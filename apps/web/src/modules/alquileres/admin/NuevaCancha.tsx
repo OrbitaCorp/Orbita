@@ -19,7 +19,7 @@ import { AvisoDeCliente } from './modulos/situacion'
 import { Semana } from './Semana'
 
 /** Lo ya elegido al abrir: la celda de la agenda, o la hora de Qué hay libre (con `repite`, para todas las semanas). */
-export type PreReserva = Partial<Reserva> & { repite?: boolean }
+export type PreReserva = Partial<Reserva> & { repite?: boolean; /** Desde un presupuesto aceptado: quién y por cuánto. */ persona?: Cliente; acordado?: number }
 type Repite = 'no' | 'mes' | 'siempre' | 'fecha'
 type Paso = 'cuando' | 'cual' | 'quien' | 'plata'
 
@@ -36,13 +36,13 @@ export function NuevaCancha({ negocio, reservas, clientes, pre, onCerrar, onRese
   const [hora, setHora] = useState<number | null>(pre.inicio ?? null)
   const [turnos, setTurnos] = useState(1)
   const [unidadId, setUnidadId] = useState(pre.unidadId ?? (negocio.unidades.length === 1 ? negocio.unidades[0].id : ''))
-  const [persona, setPersona] = useState<Cliente | null>(null)
+  const [persona, setPersona] = useState<Cliente | null>(pre.persona ?? null)
   const [extras, setExtras] = useState<string[]>([])
-  const [acordado, setAcordado] = useState<number | null>(null)
+  const [acordado, setAcordado] = useState<number | null>(pre.acordado ?? null)
   const [cambiaPrecio, setCambiaPrecio] = useState(false)
   const [yaPago, setYaPago] = useState(false)
   const [metodo, setMetodo] = useState<MetodoDePago>('EFECTIVO')
-  const [nota, setNota] = useState<string | null>(null)
+  const [nota, setNota] = useState<string | null>(pre.nota ?? null)
   const [abierto, setAbierto] = useState<Paso | null>(null)
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
@@ -70,7 +70,7 @@ export function NuevaCancha({ negocio, reservas, clientes, pre, onCerrar, onRese
   const sena = fijo ? 0 : acordado !== null ? senaPara(negocio, acordado, acordado) : senaPara(negocio, deLista, precio)
   const veces = estado?.libres.length ?? 0
   const topeDeTurnos = fijo ? Math.min(12, Math.max(1, Math.floor((negocio.apertura.hasta - negocio.apertura.desde) / negocio.duracionMin))) : negocio.maxFranjas
-  const elegirHora = (h: number) => { setHora(h); setAcordado(null); setError(''); setAbierto(null) }
+  const elegirHora = (h: number) => { setHora(h); setAcordado(pre.acordado ?? null); setError(''); setAbierto(null) }
 
   const agendar = async () => {
     if (!unidad || hora === null || !estado || !sirve || !persona) { setAbierto(null); return }
@@ -133,11 +133,11 @@ export function NuevaCancha({ negocio, reservas, clientes, pre, onCerrar, onRese
         {hora !== null && paso !== 'cuando' && (paso !== 'cual' && unidad ? hecho('cual', <>{unidad.nombre}<small>{duracionTxt(largo)}{estado && estado.tomadas.length > 0 ? ` · menos el ${estado.tomadas.map(fechaCorta).join(' y el ')}` : ''}</small></>) : paso === 'cual' && (
           <section>
             <h3>¿Cuál?</h3>
-            {topeDeTurnos > 1 && <div className="aln-medios" style={{ marginBottom: 12, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }} role="group" aria-label="Cuánto tiempo">{Array.from({ length: Math.min(3, topeDeTurnos) }, (_, i) => <button key={i} type="button" className="aln-medio" aria-pressed={turnos === i + 1} onClick={() => { setTurnos(i + 1); setAcordado(null); setAbierto('cual') }}>{duracionTxt(negocio.duracionMin * (i + 1))}</button>)}</div>}
+            {topeDeTurnos > 1 && <div className="aln-medios" style={{ marginBottom: 12, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }} role="group" aria-label="Cuánto tiempo">{Array.from({ length: Math.min(3, topeDeTurnos) }, (_, i) => <button key={i} type="button" className="aln-medio" aria-pressed={turnos === i + 1} onClick={() => { setTurnos(i + 1); setAcordado(pre.acordado ?? null); setAbierto('cual') }}>{duracionTxt(negocio.duracionMin * (i + 1))}</button>)}</div>}
             <ul className="aln-lista">{unidades.map(u => {
               const x = mirar(u.id, hora)
               const p = precioTurnosSeguidos(u.tarifaHora, negocio.duracionMin, turnos, nDia, hora, negocio.reglasPrecio).final
-              return <li key={u.id}><button type="button" className="aln-op" style={{ paddingLeft: 14 }} disabled={!x.libres.length} onClick={() => { setUnidadId(u.id); setAcordado(null); setAbierto(null); setError('') }}><span>{u.nombre}<small>{!x.libres.length ? 'Ocupada a esa hora' : !fijo ? u.detalle : x.tomadas.length ? `No se puede el ${x.tomadas.map(fechaCorta).join(', el ')}` : `Libre ${x.libres.length === 1 ? 'esa vez' : `las ${x.libres.length} veces`}`}</small></span><strong>{pesos(p)}</strong></button></li>
+              return <li key={u.id}><button type="button" className="aln-op" style={{ paddingLeft: 14 }} disabled={!x.libres.length} onClick={() => { setUnidadId(u.id); setAcordado(pre.acordado ?? null); setAbierto(null); setError('') }}><span>{u.nombre}<small>{!x.libres.length ? 'Ocupada a esa hora' : !fijo ? u.detalle : x.tomadas.length ? `No se puede el ${x.tomadas.map(fechaCorta).join(', el ')}` : `Libre ${x.libres.length === 1 ? 'esa vez' : `las ${x.libres.length} veces`}`}</small></span><strong>{pesos(p)}</strong></button></li>
             })}</ul>
           </section>
         ))}
@@ -149,7 +149,7 @@ export function NuevaCancha({ negocio, reservas, clientes, pre, onCerrar, onRese
         {paso === 'plata' && (
           <section>
             <h3>¿Cuánto?</h3>
-            {!fijo && negocio.extras.length > 0 && <div className="aln-medios" style={{ marginBottom: 14 }} role="group" aria-label="Extras">{negocio.extras.map(e => { const on = extras.includes(e.id); return <button key={e.id} type="button" className="aln-medio" aria-pressed={on} onClick={() => { setExtras(on ? extras.filter(x => x !== e.id) : [...extras, e.id]); setAcordado(null) }}>{e.nombre}<small>{pesos(e.precio)}</small></button> })}</div>}
+            {!fijo && negocio.extras.length > 0 && <div className="aln-medios" style={{ marginBottom: 14 }} role="group" aria-label="Extras">{negocio.extras.map(e => { const on = extras.includes(e.id); return <button key={e.id} type="button" className="aln-medio" aria-pressed={on} onClick={() => { setExtras(on ? extras.filter(x => x !== e.id) : [...extras, e.id]); setAcordado(pre.acordado ?? null) }}>{e.nombre}<small>{pesos(e.precio)}</small></button> })}</div>}
             <p className="aln-total"><span>{fijo ? 'Cada vez' : 'Total'}</span><b>{pesos(precio)}</b></p>
             {cambiaPrecio ? <CampoNumero label={fijo ? 'El precio de cada vez' : 'El precio que arreglaron'} plata valor={precio} onValor={setAcordado} ayuda={`Con tus precios serían ${pesos(deLista + conExtras)}.`} /> : <button type="button" className="rv-link" style={{ minHeight: 44, fontSize: 15 }} onClick={() => setCambiaPrecio(true)}>Arreglamos otro precio</button>}
             {fijo && <p className="aln-guia" style={{ marginTop: 0 }}>{repite === 'siempre' ? `Se agendan ${cuenta(veces, 'vez', 'veces')} y después se van sumando solas. Terminalo cuando quieras.` : `${cuenta(veces, 'vez', 'veces')}: ${pesos(precio * veces)} en total.`} Podés cobrar cada turno o el mes entero desde su reserva.</p>}

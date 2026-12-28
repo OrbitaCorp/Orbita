@@ -20,6 +20,18 @@ Pedido de Alan (27/12/2026): nada ordinario, un diseño propio, toda la informac
 | Guía del huésped | ¿Qué me falta contestar? | Una charla: quien reservó pregunta, el dueño contesta una vez | Hecha (`diseno-modulos-4.jpg`) |
 | Gastos | ¿Cuánto me queda? | El frasco | Hecha (`diseno-modulos-5.jpg`) |
 | Alquileres por mes | ¿Quién me debe? | Las puertas: cada unidad con quién vive adentro | Hecha (`diseno-modulos-5.jpg`) |
+| Entrega y devolución | ¿Qué plata no es mía? | Los sobres: abierto con billetes, hay que devolver; punteado, falta pedirlo | Hecha (`diseno-modulos-6.jpg`) |
+| Registro de huéspedes | ¿De quién me faltan los datos? | Los documentos en fila, con un hueco por cada uno que falta | Hecha (`diseno-modulos-6.jpg`) |
+| Arreglos | ¿Qué está roto? | La pared: con grieta, con curita o sana | Hecha (`diseno-modulos-6.jpg`) |
+| Aumentos | ¿A quién le toca? | La escalera: un escalón por precio, el que falta punteado. Cada inquilino con su número | Hecha (`diseno-modulos-6.jpg`) |
+| Equipos | ¿Qué sale y qué falta que vuelva? | El tablero del taller | Hecha (`diseno-modulos-7.jpg`) |
+| Packs | ¿Cuánto le queda a cada uno? | La pila que se gasta | Hecha (`diseno-modulos-7.jpg`) |
+| Cuentas del mes | ¿Quién me debe lo que ya usó? | La libreta: tachado el que pagó | Hecha (`diseno-modulos-7.jpg`) |
+| Hoja de preparación | ¿Qué falta preparar? | El portapapeles, con las alergias arriba | Hecha (`diseno-modulos-7.jpg`) |
+| Presupuestos | ¿Quién no me contestó? | El avioncito que vuela hasta que vence | Hecha (`diseno-modulos-8.jpg`) |
+| Plan de pagos | ¿Llega a pagar antes del día? | El camino de piedras; detrás de la bandera, lo que se cobra después de la fiesta | Hecha (`diseno-modulos-8.jpg`) |
+| Entradas | ¿Quién está adentro y a quién se le pasa la hora? | Las pulseras, que se vacían con el tiempo | Hecha (`diseno-modulos-8.jpg`) |
+| Módulos | ¿Qué uso? | Las perillas de luz | Hecha (`diseno-modulos-8.jpg`) |
 
 ## Reglas comunes
 
@@ -50,7 +62,9 @@ Piezas en `admin/resumen.tsx`: `Titular` (la conclusión en una frase), `Opcione
 
 La regla de un módulo se cambia en una ventana (`VentanaRegla` y `Botones`, en `modulos/comunes.tsx`), con la frase de cómo queda arriba. Para elegir una reserva, `TiraDeReservas`; el desplegable queda para «Es otra reserva».
 
-Orden de lo que falta: Entrega, Registro de huéspedes, Arreglos, Aumentos · Equipos, Packs, Cuentas, Hoja · Presupuestos, Plan de pagos, Entradas. Después, Configuración.
+Los 22 módulos y la pantalla Módulos están hechos. Falta Configuración (`admin/configuracion/`, 18 pantallas).
+
+Los últimos once pasaron por tres rondas de crítica (una de diseño y una de errores). Quedó afuera a propósito: en Entrega, el WhatsApp con el detalle se ofrece recién al cerrar la devolución; en Equipos, lo que vale un equipo se avisa pero no queda como deuda.
 
 ## Los modales
 

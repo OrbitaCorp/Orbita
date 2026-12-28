@@ -1,20 +1,23 @@
-// Cuentas del mes: cuánto usó cada uno y cuánto debe. No guarda nada propio:
-// sale de las reservas del mes y de los consumos de esas reservas. Cobrar todo
-// paga reserva por reserva (la plata del alquiler vive ahí) y después los
-// consumos, cada uno en su registro.
+// Cuentas del mes: cuánto usó cada uno y cuánto debe, como la libreta del
+// almacén: un renglón por persona, y tachado el que ya pagó. No guarda nada
+// propio: sale de las reservas del mes y de los consumos de esas reservas.
+// Cobrar todo paga reserva por reserva (la plata del alquiler vive ahí) y
+// después los consumos, cada uno en su registro.
 import { useState } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, Clock, HandCoins, MessageCircle, Wallet } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react'
 import { MESES, fechaCorta, hhmm, mesTxt, moverMes, partes, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { Chip, Encabezado, Kpi, Modal, Nota, Vacio } from '@/design-system/reservas/piezas'
-import { AHORA, HOY, capital, clientePorId, cuenta, fechaDeReserva, pagadoDe, palabrasDe, unidadPorId, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
+import { Modal, Nota } from '@/design-system/reservas/piezas'
+import { AHORA, HOY, capital, clientePorId, fechaDeReserva, pagadoDe, unidadPorId, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
 import { nombreDeModulo } from '../../datos/modulos'
 import { deTipo, type Registro } from '../../datos/registros'
 import { linkWhatsApp } from '../../datos/textos'
 import { cambioPorPago } from '../CambiosReserva'
-import { CSS_FILAS, cobroAMedias, faltaDeCargos, pasosDeCargos, totalDeCargo, unoPorUno } from './Consumos'
+import { BotonFinal, Facil } from '../facil'
+import { CSS_RESUMEN, Titular } from '../resumen'
+import { cobroAMedias, faltaDeCargos, pasosDeCargos, totalDeCargo, unoPorUno } from './Consumos'
 import { esDeLaPersona, horasDeReserva, reservasConPack } from './Packs'
-import { Cobrar, type PropsModulo } from './comunes'
+import { Botones, Cobrar, type PropsModulo } from './comunes'
 
 // ─── Las cuentas ─────────────────────────────────────────────────────────────
 export interface LineaDeCuenta { reserva: Reserva; horas: number; conPack: boolean; total: number; pagado: number; debe: number }
@@ -91,64 +94,73 @@ export function resumenDeCuenta(c: CuentaDelMes, mes: ISO, negocio: NegocioAlqui
 const MESES_ATRAS = 5
 const MESES_ADELANTE = 11
 
+const CSS = `
+  /* La libreta: el espiral arriba, los renglones y el margen. El papel es claro siempre. */
+  .lib { position: relative; margin-top: 14px; padding: 34px 0 0; border-radius: 14px 14px 18px 18px; color: #22304F; background: #FBFCFF; box-shadow: 0 1px 0 #C9D5EA, 0 14px 30px -22px rgba(18,39,90,0.6); overflow: hidden; }
+  .lib::before { content: ''; position: absolute; inset: 0 0 auto; height: 24px; background: #12275A radial-gradient(circle at 50% 60%, #FBFCFF 5px, transparent 5.500px) 0 0 / 26px 24px repeat-x; }
+  .lib::after { content: ''; position: absolute; top: 24px; bottom: 0; left: 18px; width: 2px; background: #F0A79F; pointer-events: none; }
+  .lib-mes { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px 8px 30px; border-bottom: 1px solid #BFD0EC; } .lib-mes b { font-size: 20px; letter-spacing: -0.02em; color: #12275A; } .lib-mes div { display: flex; gap: 6px; }
+  .lib-mes button { appearance: none; width: 46px; height: 46px; border: 0; border-radius: 12px; background: #E5EDFA; color: #12275A; display: grid; place-items: center; cursor: pointer; } .lib-mes button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .lib ul { list-style: none; margin: 0; padding: 0; }
+  .lib li { display: flex; align-items: center; gap: 8px; min-height: 70px; padding-right: 10px; border-bottom: 1px solid #BFD0EC; }
+  .lib-quien { appearance: none; flex: 1; min-width: 0; align-self: stretch; border: 0; background: none; padding: 10px 4px 10px 32px; font: inherit; font-size: 14.5px; line-height: 1.35; color: #44557B; text-align: left; cursor: pointer; }
+  .lib-quien b { display: block; font-size: 17.5px; line-height: 1.2; color: #12275A; overflow-wrap: anywhere; } .lib-quien[data-pago='true'] b { font-weight: 500; text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: #15935D; }
+  .lib :is(.lib-quien, .lib-mes button):focus-visible { outline: 3px solid #3B82F6; outline-offset: -3px; border-radius: 12px; }
+  .lib li > .rv-btn { flex-shrink: 0; min-height: 48px; border-radius: 12px; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .lib li > .lib-luego.rv-btn, .lib li > .lib-luego.rv-btn:hover { background: transparent; color: #22304F; border: 2px solid #E0A400; }
+  .lib li > span { flex-shrink: 0; font-size: 16px; font-weight: 600; color: #0F6E46; font-variant-numeric: tabular-nums; }
+  .lib-total { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 14px 14px 16px 32px; font-size: 15.5px; } .lib-total b { color: #12275A; font-variant-numeric: tabular-nums; }
+  .lib-linea { appearance: none; width: 100%; border: 0; border-bottom: 1px solid var(--color-border); background: none; font: inherit; text-align: left; color: var(--color-body); font-size: 14.5px; line-height: 1.35; padding: 10px 0; min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; } button.lib-linea { cursor: pointer; } button.lib-linea:focus-visible { outline: 2px solid var(--color-primary); }
+  .lib-linea b { display: block; font-size: 16px; color: var(--color-text); overflow-wrap: anywhere; } .lib-linea strong { flex-shrink: 0; font-size: 16px; color: var(--color-text); font-variant-numeric: tabular-nums; } .lib-linea strong[data-ok='true'] { font-weight: 600; color: var(--chip-success-fg); }
+`
+const yaFue = (r: Reserva) => { const f = fechaDeReserva(r); return f < HOY || (f === HOY && (r.fin ?? 0) <= AHORA) }
+/** La misma cuenta, solo con los turnos que ya fueron y sus consumos. */
+export function soloLoUsado(c: CuentaDelMes): CuentaDelMes {
+  const lineas = c.lineas.filter(l => yaFue(l.reserva)), ids = new Set(lineas.map(l => l.reserva.id)), cargos = c.cargos.filter(x => ids.has(x.reservaId ?? ''))
+  return { ...c, lineas, cargos, debe: lineas.reduce((s, l) => s + l.debe, 0) + faltaDeCargos(cargos) }
+}
+
 // ─── La pantalla ─────────────────────────────────────────────────────────────
 export default function Cuentas({ negocio, reservas, clientes, modulo, registros, cambiar, onCambiarReserva, onVerReserva }: PropsModulo) {
   const [mes, setMes] = useState<ISO>(() => moverMes(HOY, 0))
   const [abierta, setAbierta] = useState<string | null>(null)
   const [cobrando, setCobrando] = useState<string | null>(null)
-  const palabras = palabrasDe(negocio)
   const cuentas = cuentasDelMes(reservas, registros, clientes, mes, HOY, AHORA)
-  const suma = (k: 'total' | 'pagado' | 'debe' | 'horas' | 'horasUsadas') => Math.round(cuentas.reduce((s, c) => s + c[k], 0) * 100) / 100
+  const suma = (k: 'total' | 'pagado' | 'debe' | 'horas') => Math.round(cuentas.reduce((s, c) => s + c[k], 0) * 100) / 100
   const deben = cuentas.filter(c => c.debe > 0)
+  const usado = cuentas.reduce((s, c) => s + soloLoUsado(c).debe, 0), porVenir = suma('debe') - usado
+  const [alcance, setAlcance] = useState<'usado' | 'todo'>('usado')
   const detalle = cuentas.find(c => c.clienteId === abierta)
   const enCobro = cuentas.find(c => c.clienteId === cobrando)
   const nombreMes = MESES[partes(mes).mes - 1]
 
   return (
-    <div className="rv-pagina">
-      <style>{CSS_FILAS}</style>
-      <Encabezado titulo={modulo.label} bajada={`${modulo.para} Se arma solo con las reservas y los consumos.`}
-        acciones={<div className="rv-fila" role="group" aria-label="Mes" style={{ gap: 8 }}>
-          <button type="button" className="rv-btn rv-btn--icono" aria-label="Mes anterior" disabled={mes <= moverMes(HOY, -MESES_ATRAS)} onClick={() => setMes(moverMes(mes, -1))}><ChevronLeft size={17} aria-hidden /></button>
-          <b aria-live="polite" style={{ minWidth: 124, textAlign: 'center', fontSize: 14, color: 'var(--color-text)' }}>{capital(mesTxt(mes))}</b>
-          <button type="button" className="rv-btn rv-btn--icono" aria-label="Mes siguiente" disabled={mes >= moverMes(HOY, MESES_ADELANTE)} onClick={() => setMes(moverMes(mes, 1))}><ChevronRight size={17} aria-hidden /></button>
-        </div>} />
-      <div className="rv-kpis rv-kpis--3" style={{ marginBottom: 16 }}>
-        <Kpi i={0} label="Falta cobrar" Icon={HandCoins} tono={deben.length ? 'aviso' : 'ok'} valor={pesos(suma('debe'))} nota={deben.length ? `${cuenta(deben.length, palabras.cliente, palabras.clientes)}` : 'nadie debe'} />
-        <Kpi i={1} label="Cobrado" Icon={Wallet} tono="ok" valor={pesos(suma('pagado'))} nota={`de ${pesos(suma('total'))}`} />
-        <Kpi i={2} label="Horas reservadas" Icon={Clock} valor={suma('horas').toLocaleString('es-AR')} nota={`${suma('horasUsadas').toLocaleString('es-AR')} ya usadas`} />
-      </div>
-      {cuentas.length === 0 ? <Vacio titulo={`Sin reservas en ${nombreMes}`} texto="Cuando haya alguna, la cuenta de cada persona aparece acá." /> : (
-        <div className="rv-card" style={{ padding: '0 16px', overflowX: 'auto' }}>
-          <table className="rv-tabla">
-            <thead><tr><th>{capital(palabras.cliente)}</th><th>Horas</th><th>Total</th><th>Pagado</th><th>Debe</th><th><span className="rv-sr">Acciones</span></th></tr></thead>
-            <tbody>
-              {cuentas.map(c => (
-                <tr key={c.clienteId}>
-                  <td data-label="Nombre">{c.nombre}</td>
-                  <td data-label="Horas"><span><span className="rv-num">{c.horas.toLocaleString('es-AR')}</span>{c.horasUsadas < c.horas && <span className="rv-ayuda"> · usó {c.horasUsadas.toLocaleString('es-AR')}</span>}</span></td>
-                  <td data-label="Total" className="rv-num">{pesos(c.total)}</td>
-                  <td data-label="Pagado" className="rv-num">{pesos(c.pagado)}</td>
-                  <td data-label="Debe" className="rv-num">{c.debe > 0 ? <span className="alm-falta">{pesos(c.debe)}</span> : <Chip tono="ok">Al día</Chip>}</td>
-                  <td><span className="alm-acciones">
-                    <button type="button" className="rv-btn rv-btn--sm" onClick={() => setAbierta(c.clienteId)} aria-label={`Ver la cuenta de ${c.nombre}`}>Ver</button>
-                    {c.debe > 0 && <button type="button" className="rv-btn rv-btn--sm rv-btn--primario" onClick={() => setCobrando(c.clienteId)} aria-label={`Cobrarle todo a ${c.nombre}`}>Cobrar todo</button>}
-                  </span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <p className="ala-pie-nota">Las reservas canceladas no cuentan. Incluye las que todavía no pasaron.</p>
+    <div className="rv-pagina res">
+      <style>{CSS_RESUMEN + CSS}</style>
+      <Titular bajada={!cuentas.length ? 'Cuando haya alguna, la cuenta de cada persona aparece acá.' : porVenir > 0 ? <>{usado > 0 ? 'Y ' : 'Falta cobrar '}<b>{pesos(porVenir)}</b>{usado > 0 && ' más'} de turnos que todavía no fueron.</> : undefined}>
+        <span className="rv-sr">{modulo.label}: </span>{!cuentas.length ? `Sin reservas en ${nombreMes}` : usado > 0 ? `Te deben ${pesos(usado)}` : deben.length ? 'Nadie te debe turnos ya usados' : `Nadie te debe nada de ${nombreMes}`}
+      </Titular>
+      <section className="lib" aria-label="La libreta del mes">
+        <div className="lib-mes" role="group" aria-label="Mes"><b aria-live="polite">{capital(mesTxt(mes))}</b><div>
+          <button type="button" aria-label="Mes anterior" disabled={mes <= moverMes(HOY, -MESES_ATRAS)} onClick={() => setMes(moverMes(mes, -1))}><ChevronLeft size={22} aria-hidden /></button>
+          <button type="button" aria-label="Mes siguiente" disabled={mes >= moverMes(HOY, MESES_ADELANTE)} onClick={() => setMes(moverMes(mes, 1))}><ChevronRight size={22} aria-hidden /></button>
+        </div></div>
+        <ul>{cuentas.map(c => (
+          <li key={c.clienteId}>
+            <button type="button" className="lib-quien" data-pago={c.debe === 0} onClick={() => setAbierta(c.clienteId)}><b>{c.nombre}</b>{horasTxt(c.horas)}{c.pagado > 0 && c.debe > 0 && ` · ya pagó ${pesos(c.pagado)}`}</button>
+            {c.debe > 0 ? <button type="button" className={`rv-btn ${soloLoUsado(c).debe > 0 ? 'aln-plata' : 'lib-luego'}`} onClick={() => { setAlcance(soloLoUsado(c).debe > 0 ? 'usado' : 'todo'); setCobrando(c.clienteId) }} aria-label={`Cobrar todo o lo ya usado a ${c.nombre}: debe ${pesos(c.debe)}`}>{pesos(c.debe)}</button> : <span>{c.total > 0 ? `Pagó ${pesos(c.pagado)}` : c.lineas.some(l => l.conPack) ? 'Con pack' : 'Sin cargo'}</span>}
+          </li>))}</ul>
+        {cuentas.length > 0 && <p className="lib-total"><span>Ya entraron</span><span><b>{pesos(suma('pagado'))}</b> de {pesos(suma('total'))}</span></p>}
+      </section>
+      <p className="res-sub" style={{ margin: '14px 0 0', fontSize: 14.5 }}>Se arma sola con las reservas y los consumos. Tocá un nombre para ver el detalle, o el monto para cobrar.</p>
 
-      {detalle && <DetalleCuenta c={detalle} mes={mes} negocio={negocio} registros={registros} onCobrar={() => setCobrando(detalle.clienteId)} onVerReserva={onVerReserva} onCerrar={() => setAbierta(null)} />}
-      {enCobro && (
-        <Cobrar titulo={`Cobrarle a ${enCobro.nombre}`} bajada={`${capital(mesTxt(mes))} · ${cuenta(cuantosPagos(enCobro), 'pago', 'pagos')} para anotar`} monto={enCobro.debe} onCerrar={() => setCobrando(null)}
-          onCobrar={metodo => cobrarCuenta(enCobro, metodo, onCambiarReserva, cambiar)}>
-          <p className="rv-ayuda" style={{ margin: '0 0 12px' }}>Se anota el pago en cada reserva y en cada consumo, uno por uno. Esperá a que termine.</p>
+      {detalle && !enCobro && <DetalleCuenta c={detalle} mes={mes} negocio={negocio} registros={registros} onCobrar={() => { setAlcance(soloLoUsado(detalle).debe > 0 ? 'usado' : 'todo'); setCobrando(detalle.clienteId) }} onVerReserva={onVerReserva} onCerrar={() => setAbierta(null)} />}
+      {enCobro && (() => {
+        const deAhora = soloLoUsado(enCobro), elige = deAhora.debe > 0 && deAhora.debe < enCobro.debe, va = elige && alcance === 'usado' ? deAhora : enCobro
+        return <Cobrar titulo={`Cobrarle a ${enCobro.nombre}`} bajada={capital(mesTxt(mes))} monto={va.debe} onCerrar={() => { setCobrando(null); setAbierta(null) }} onCobrar={metodo => cobrarCuenta(va, metodo, onCambiarReserva, cambiar)}>
+          {elige && <Facil><Botones titulo="¿Qué paga?" columnas={2} valor={alcance} onChange={setAlcance} opciones={[{ id: 'usado', label: `Lo ya usado: ${pesos(deAhora.debe)}` }, { id: 'todo', label: `Todo el mes: ${pesos(enCobro.debe)}` }]} /></Facil>}
         </Cobrar>
-      )}
+      })()}
     </div>
   )
 }
@@ -156,44 +168,27 @@ export default function Cuentas({ negocio, reservas, clientes, modulo, registros
 function DetalleCuenta({ c, mes, negocio, registros, onCobrar, onVerReserva, onCerrar }: Pick<PropsModulo, 'negocio' | 'registros' | 'onVerReserva'> & { c: CuentaDelMes; mes: ISO; onCobrar: () => void; onCerrar: () => void }) {
   const wa = linkWhatsApp(c.telefono, resumenDeCuenta(c, mes, negocio))
   // La plata de un pack no es de ninguna reserva: se avisa, pero no se suma acá.
+  const linea = (l: LineaDeCuenta) => (
+    <button key={l.reserva.id} type="button" className="lib-linea" onClick={() => onVerReserva(l.reserva.id)}>
+      <span><b>{fechaCorta(fechaDeReserva(l.reserva))}, {hhmm(l.reserva.inicio ?? 0)} a {hhmm(l.reserva.fin ?? 0)}</b>{unidadPorId(negocio, l.reserva.unidadId)?.nombre ?? negocio.nombre}{l.conPack ? ` · con pack${l.pagado > 0 ? `, además pagó ${pesos(l.pagado)}` : ''}` : l.debe > 0 && l.pagado > 0 ? ` · pagó ${pesos(l.pagado)} de ${pesos(l.total)}` : ''}</span>
+      <strong data-ok={l.debe === 0}>{l.debe > 0 ? pesos(l.debe) : l.conPack ? 'Con pack' : l.total > 0 ? 'Pagó' : 'Sin cargo'}</strong>
+    </button>
+  )
+  const pagadas = c.lineas.filter(l => l.debe === 0)
   const packs = deTipo(registros, 'pack').filter(p => !p.datos.pagado && esDeLaPersona(p.datos, c))
   return (
-    <Modal titulo={c.nombre} bajada={`${capital(mesTxt(mes))} · ${horasTxt(c.horas)}${c.horasUsadas < c.horas ? ` (${c.horasUsadas.toLocaleString('es-AR')} ya usadas)` : ''}`} ancho={620} onCerrar={onCerrar} pie={<>
-      {wa && <a className="rv-btn rv-modal-izq" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} aria-hidden /> Resumen por WhatsApp</a>}
-      <button type="button" className="rv-btn" onClick={onCerrar}>Cerrar</button>
-      {c.debe > 0 && <button type="button" className="rv-btn rv-btn--primario" onClick={onCobrar}>Cobrar todo · {pesos(c.debe)}</button>}
+    <Modal titulo={c.nombre} bajada={`${capital(mesTxt(mes))} · ${horasTxt(c.horas)}${c.horasUsadas < c.horas ? `, ya usó ${c.horasUsadas.toLocaleString('es-AR')}` : ''}`} ancho={520} onCerrar={onCerrar} pie={<>
+      {c.debe > 0 && <BotonFinal plata={soloLoUsado(c).debe > 0} onClick={onCobrar}>Cobrar{soloLoUsado(c).debe === c.debe || soloLoUsado(c).debe === 0 ? ` todo: ${pesos(c.debe)}` : ''}</BotonFinal>}
+      {wa && <a className="rv-btn" style={{ flex: '1 1 100%', minHeight: 52, borderRadius: 14, fontSize: 16 }} href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} aria-hidden /> Mandarle el resumen</a>}
     </>}>
-      <p style={{ margin: '0 0 8px', fontSize: 14 }}>Total {pesos(c.total)} · pagó {pesos(c.pagado)} · {c.debe > 0 ? <span className="alm-falta">debe {pesos(c.debe)}</span> : 'no debe nada'}</p>
-      {packs.map(p => <div key={p.id} style={{ marginBottom: 10 }}><Nota tono="aviso">Aparte, falta pagar «{p.datos.nombre}»: {pesos(p.datos.precio)}. Se cobra en {nombreDeModulo(negocio.rubro, 'packs')}.</Nota></div>)}
-      <div className="rv-rotulo">Reservas</div>
-      <div className="rv-lista">
-        {c.lineas.map(l => (
-          <div key={l.reserva.id} className="alm-fila">
-            <span className="rv-item-cuerpo">
-              <span className="rv-item-titulo">{fechaCorta(fechaDeReserva(l.reserva))}, {hhmm(l.reserva.inicio ?? 0)} a {hhmm(l.reserva.fin ?? 0)}</span>
-              <span className="rv-item-sub">{unidadPorId(negocio, l.reserva.unidadId)?.nombre ?? negocio.nombre} · {horasTxt(l.horas)}{l.conPack ? (l.pagado > 0 ? ` · además pagó ${pesos(l.pagado)}` : '') : ` · ${pesos(l.total)}`}</span>
-            </span>
-            <span className="alm-acciones">
-              {l.conPack ? <Chip tono="primario">Con pack</Chip> : l.debe > 0 ? <Chip tono="aviso">Debe {pesos(l.debe)}</Chip> : <Chip tono="ok">Pagada</Chip>}
-              <button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerReserva(l.reserva.id)} aria-label={`Ver la reserva del ${fechaCorta(fechaDeReserva(l.reserva))}`}>Ver <ArrowRight size={14} aria-hidden /></button>
-            </span>
-          </div>
-        ))}
-      </div>
-      {c.cargos.length > 0 && (
-        <div className="alm-bloque">
-          <div className="rv-rotulo">Consumos</div>
-          <div className="rv-lista">
-            {c.cargos.map(x => (
-              <div key={x.id} className="alm-fila">
-                <span className="rv-item-cuerpo"><span className="rv-item-titulo">{x.datos.concepto}</span><span className="rv-item-sub">{x.datos.cantidad} × {pesos(x.datos.precio)}</span></span>
-                <span className="alm-acciones">{x.datos.pagado ? <Chip tono="ok">Pagado</Chip> : <Chip tono="aviso">Debe {pesos(totalDeCargo(x))}</Chip>}</span>
-              </div>
-            ))}
-          </div>
+      <Facil>
+        {packs.map(p => <Nota key={p.id} tono="aviso">Aparte, falta pagar «{p.datos.nombre}»: {pesos(p.datos.precio)}. Se cobra en {nombreDeModulo(negocio.rubro, 'packs')}.</Nota>)}
+        <div>
+          {c.lineas.filter(l => l.debe > 0).map(linea)}
+          {c.cargos.map(x => <div key={x.id} className="lib-linea"><span><b>{x.datos.concepto}</b>{x.datos.cantidad} × {pesos(x.datos.precio)}</span><strong data-ok={x.datos.pagado}>{x.datos.pagado ? 'Pagó' : pesos(totalDeCargo(x))}</strong></div>)}
+          {pagadas.length > 0 && <details open={c.debe === 0}><summary style={{ minHeight: 50, display: 'flex', alignItems: 'center', fontSize: 16, fontWeight: 600, color: 'var(--color-text)', cursor: 'pointer' }}>{pagadas.length === 1 ? 'La que ya está paga' : `Las ${pagadas.length} que ya están pagas`}</summary>{pagadas.map(linea)}</details>}
         </div>
-      )}
-      {wa ? <p className="ala-pie-nota">El resumen no se manda solo: se abre WhatsApp con el texto escrito.</p> : <p className="ala-pie-nota">Sin un teléfono no se le puede escribir por WhatsApp.</p>}
+      </Facil>
     </Modal>
   )
 }

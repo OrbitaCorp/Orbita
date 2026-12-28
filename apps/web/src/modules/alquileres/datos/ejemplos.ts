@@ -165,24 +165,26 @@ export function registrosDeEjemplo(rubro: string): Registro[] {
   const gasto = (concepto: string, categoria: string, monto: number, i = 0) => reg('gasto', 'activo', { concepto, categoria, monto }, { fecha: sumarDias(HOY, -3 * (i + 1)), ...(n.propiedades[i] ? { recursoId: n.propiedades[i].id } : {}) })
   const huesped = (nombre: string, documento: string, nacionalidad: string, vehiculo?: string) => { if (p1 && out.filter(x => x.tipo === 'huesped').length < (p1.huespedes ?? 1)) reg('huesped', 'activo', { nombre, documento, nacionalidad, ...(vehiculo ? { vehiculo } : {}) }, { reservaId: p1.id }) }
   const inventario = (items: [string, number][]) => {
-    const u = n.salones[0]?.id ?? n.propiedades[0]?.id
-    if (u) reg('inventario', 'activo', { items: items.map(([nombre, cantidad], i) => ({ id: `i${i}`, nombre, cantidad })) }, { recursoId: u })
+    for (const u of n.salones.length ? [n.salones[0].id] : n.propiedades.map(x => x.id)) reg('inventario', 'activo', { items: items.map(([nombre, cantidad], i) => ({ id: `i${i}`, nombre, cantidad })) }, { recursoId: u })
     if (p1) reg('entrega', 'entregado', { deposito: 80000, metodo: 'EFECTIVO', recibidoEl: HOY, faltantes: [], descuento: 0 }, { reservaId: p1.id })
   }
   const presupuesto = (estado: EstadoDe<'presupuesto'>, clienteNombre: string, evento: string, invitados: number, items: [string, number, number][], empresa?: string) =>
-    reg('presupuesto', estado, { clienteNombre, telefono: '3757 55-0188', evento, invitados, ...(empresa ? { empresa, cuit: '30-00000000-0' } : {}), items: items.map(([concepto, cantidad, precio], i) => ({ id: `p${i}`, concepto, cantidad, precio })), vence: sumarDias(HOY, 7) }, { fecha: sumarDias(HOY, 45) })
+    reg('presupuesto', estado, { clienteNombre, telefono: '3757 55-0188', evento, invitados, ...(empresa ? { empresa, cuit: '30-00000000-0' } : {}), items: items.map(([concepto, cantidad, precio], i) => ({ id: `p${i}`, concepto, cantidad, precio })), vence: sumarDias(HOY, 7) }, { fecha: sumarDias(HOY, 42) })
   const contrato = (i: number, inquilino: string, meses: number, debe: number, extra: Partial<DatosDe['contrato']> = {}) => {
     const p = n.propiedades[i]
     if (!p?.mensual) return
     const inicioMes = (() => { let [a, m] = mes.split('-').map(Number); m -= meses; while (m < 1) { m += 12; a-- } return `${a}-${String(m).padStart(2, '0')}` })()
     const monto = p.mensual.precioMes
+    // El que lleva ocho meses o más ya tuvo un aumento, a los cuatro.
+    const subio = meses >= 8 ? sumarDias(`${inicioMes}-15`, 122).slice(0, 7) : null
+    const antes = Math.round(monto * 0.84 / 1000) * 1000
     const pagos: DatosDe['contrato']['pagos'] = []
     for (let k = 0, per = inicioMes; per <= mes; k++) {
-      if (k <= meses - debe) pagos.push({ id: `c${i}${k}`, periodo: per, monto, metodo: 'TRANSFERENCIA', fecha: `${per}-05` })
+      if (k <= meses - debe) pagos.push({ id: `c${i}${k}`, periodo: per, monto: subio && per < subio ? antes : monto, metodo: 'TRANSFERENCIA', fecha: `${per}-05` })
       const [a, m] = per.split('-').map(Number)
       per = m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, '0')}`
     }
-    reg('contrato', 'vigente', { inquilino, telefono: '3757 55-01' + (60 + i), inicio: `${inicioMes}-01`, diaPago: 10, precios: [{ desde: inicioMes, monto }], cadaMeses: 4, indice: 'IPC', deposito: monto, pagos, ...extra }, { recursoId: p.id })
+    reg('contrato', 'vigente', { inquilino, telefono: '3757 55-01' + (60 + i), inicio: `${inicioMes}-01`, diaPago: 10, precios: subio ? [{ desde: inicioMes, monto: antes }, { desde: subio, monto }] : [{ desde: inicioMes, monto }], cadaMeses: 4, indice: 'IPC', deposito: monto, pagos, ...extra }, { recursoId: p.id })
   }
 
   switch (n.rubro) {
@@ -247,7 +249,7 @@ export function registrosDeEjemplo(rubro: string): Registro[] {
     case 'camping':
       huesped('Familia Ortiz (titular)', '28.333.444', 'Argentina', 'AB 123 CD'); productos([['Bolsa de leña', 5000], ['Hielo', 3000]]); cargo(p1, 'Bolsa de leña', 2, 5000)
       reg('entrada', 'adentro', { nombre: 'Familia Rojas', cantidad: 5, precio: 30000, pagado: true, metodo: 'EFECTIVO', ingreso: 9 * 60 + 30, nota: 'Auto AC 456 EF' }, { fecha: HOY }); break
-    case 'depto-mes': contrato(0, 'Lucía Fernández', 7, 0, { fin: sumarDias(HOY, 400), garante: 'Pedro Fernández · 3757 55-0195' }); contrato(1, 'Matías Rolón', 4, 1, { fin: sumarDias(HOY, 40), expensas: [{ desde: mes, monto: 45000 }] }); reg('arreglo', 'pendiente', { titulo: 'Pierde el calefón', detalle: 'Avisó Matías por WhatsApp', quien: 'Gasista Sosa' }, { recursoId: 'c2', fecha: sumarDias(HOY, -2) }); gasto('Expensas extraordinarias', 'Expensas', 45000); break
+    case 'depto-mes': contrato(0, 'Lucía Fernández', 11, 0, { fin: sumarDias(HOY, 400), garante: 'Pedro Fernández · 3757 55-0195' }); contrato(1, 'Matías Rolón', 4, 1, { fin: sumarDias(HOY, 40), expensas: [{ desde: mes, monto: 45000 }] }); reg('arreglo', 'pendiente', { titulo: 'Pierde el calefón', detalle: 'Avisó Matías por WhatsApp', quien: 'Gasista Sosa' }, { recursoId: 'c2', fecha: sumarDias(HOY, -2) }); gasto('Expensas extraordinarias', 'Expensas', 45000); break
     case 'cochera': contrato(0, 'Sergio Báez', 9, 0, { patente: 'AB 123 CD' }); contrato(1, 'Nadia Ferro', 3, 2, { patente: 'AF 555 GH' }); contrato(2, 'Fletes Mbarigüí', 5, 1, { patente: 'KJH 210' }); break
     case 'oficina-mes': contrato(0, 'Estudio Paredes', 11, 0, { fin: sumarDias(HOY, 50), documento: '30-00000000-0' }); contrato(1, 'Diseño Ñandú', 2, 1); gasto('Limpieza de áreas comunes', 'Limpieza', 60000); reg('arreglo', 'encurso', { titulo: 'Aire acondicionado sin frío', quien: 'Clima Norte', costo: 55000 }, { recursoId: 'c1', fecha: sumarDias(HOY, -4) }); break
   }

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { deTipo } from '../../../datos/registros'
-import Cuotas, { armarCuotas, cobrarCuota, faltaDe, faltaDelPlan, marcarPagada, mensajeCuota, motivoDelPlan, porCobrar, rearmarCuotas, sumaDe, type CuotaPlan } from '../Cuotas'
+import Cuotas, { armarCuotas, cobrarCuota, faltaDe, mesesHasta, faltaDelPlan, marcarPagada, mensajeCuota, motivoDelPlan, porCobrar, rearmarCuotas, sumaDe, type CuotaPlan } from '../Cuotas'
 import { HOY, props, sumarDiasDePrueba } from './hojaPrueba'
 
 const q = (id: string, vence: string, monto: number, pagada = false): CuotaPlan => ({ id, vence, monto, pagada })
@@ -82,4 +82,10 @@ describe('cobrar', () => {
     const otra = p.reservas.find(x => x.id !== r.id && x.estado === 'confirmada' && x.fecha! > HOY && faltaDe(x) > 0)!
     expect(renderToStaticMarkup(<Cuotas {...p} reservaInicial={otra.id} />)).toContain('no tiene plan')
   })
+})
+
+it('las cuotas que propone terminan antes del día', () => {
+  expect(mesesHasta('2027-03-01', '2026-11-14')).toBe(3)
+  expect(mesesHasta('2026-12-20', '2026-11-14')).toBe(2)
+  expect(mesesHasta('2026-11-14', '2026-11-14')).toBe(1)
 })

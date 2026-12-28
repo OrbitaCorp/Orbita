@@ -98,7 +98,7 @@ export function Cobrar({ titulo, bajada, monto, onCobrar, onCerrar, children }: 
     setGuardando(false); setError(motivo)
   }
   return (
-    <Modal titulo={titulo} bajada={bajada} ancho={440} onCerrar={onCerrar}
+    <Modal titulo={titulo} bajada={bajada} ancho={440} onCerrar={() => { if (!guardando) onCerrar() }}
       pie={<BotonFinal plata disabled={guardando} onClick={() => void cobrar()}>{guardando ? 'Guardando…' : `Cobré ${pesos(monto)}`}</BotonFinal>}>
       {children}
       <Facil><ElegirMetodo valor={metodo} onChange={setMetodo} /></Facil>

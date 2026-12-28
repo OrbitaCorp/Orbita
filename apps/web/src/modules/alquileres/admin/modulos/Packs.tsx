@@ -1,18 +1,21 @@
 // Packs: horas (o usos, en un pelotero) pagadas por adelantado, y cuántas
-// quedan. Lo que queda no se guarda: sale de restar los usos. La plata del pack
-// va en su registro; no es un pago de ninguna reserva.
-import { useState } from 'react'
-import { CalendarClock, HandCoins, Hourglass, MessageCircle, Pencil, Plus } from 'lucide-react'
+// quedan. Cada uno es una pila que se va gastando. Lo que queda no se guarda:
+// sale de restar los usos. La plata del pack va en su registro; no es un pago
+// de ninguna reserva.
+import { useState, type CSSProperties } from 'react'
+import { Eye, MessageCircle, Pencil, Plus, Trash2, Undo2, Wallet } from 'lucide-react'
 import { diasEntre, fechaCorta, hhmm, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { Campo, Chip, Encabezado, FilaSwitch, Kpi, Modal, Nota, Seccion, Selector, Vacio } from '@/design-system/reservas/piezas'
-import { HOY, METODOS_DE_PAGO, clientePorId, cuenta, fechaDeReserva, pagadoDe, unidadPorId, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
+import { Campo, FilaSwitch, Nota } from '@/design-system/reservas/piezas'
+import { HOY, clientePorId, fechaDeReserva, pagadoDe, unidadPorId, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
 import { deTipo, type DatosDe, type Registro } from '../../datos/registros'
 import { linkWhatsApp } from '../../datos/textos'
 import { CampoNumero } from '../configuracion/comun'
-import { BotonConfirmar } from '../piezas'
-import { CSS_FILAS, Formulario } from './Consumos'
-import { Cobrar, idCorto, type PropsModulo } from './comunes'
+import { ElegirMetodo, ElegirPersona, Hecho, Pregunta } from '../facil'
+import { nombreDePila } from '../llaves'
+import { CSS_RESUMEN, Titular } from '../resumen'
+import { Formulario } from './Consumos'
+import { Botones, Cobrar, idCorto, type PropsModulo } from './comunes'
 
 type Pack = Registro<'pack'>
 type Uso = DatosDe['pack']['usos'][number]
@@ -76,11 +79,31 @@ export function estadoDePack(p: DatosDe['pack'], hoy: ISO): { tono: 'ok' | 'avis
 }
 
 // ─── La pantalla ─────────────────────────────────────────────────────────────
+const CSS = `
+  .pck { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; } @media (min-width: 900px) { .pck { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+  .pck > li { padding: 14px; border-radius: 20px; background: var(--color-bg); min-width: 0; } .dark .pck > li { background: color-mix(in srgb, var(--color-text) 8%, var(--color-bg)); }
+  .pck-ver { appearance: none; border: 0; background: none; padding: 0; width: 100%; font: inherit; text-align: left; color: var(--color-body); font-size: 14.5px; line-height: 1.35; cursor: pointer; border-radius: 12px; }
+  .pck-ver:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 4px; }
+  .pck-ver > b { display: block; font-size: 18px; line-height: 1.2; letter-spacing: -0.015em; color: var(--color-text); overflow-wrap: anywhere; }
+  /* La pila: el cuerpo, la punta y la carga que queda. */
+  .pck-pila { position: relative; display: flex; align-items: center; height: 74px; margin: 12px 13px 10px 0; border: 4px solid #12275A; border-radius: 16px; padding: 0 16px; isolation: isolate; color: #12275A; background: #FFFFFF; overflow: visible; }
+  .pck-pila::after { content: ''; position: absolute; right: -14px; top: 19px; width: 9px; height: 28px; border-radius: 0 5px 5px 0; background: #12275A; }
+  .dark .pck-pila { border-color: #8EA9DF; } .dark .pck-pila::after { background: #8EA9DF; }
+  .pck-pila::before { content: ''; position: absolute; z-index: -1; left: 4px; top: 4px; bottom: 4px; width: calc((100% - 8px) * var(--carga)); min-width: 8px; border-radius: 8px; background: #8FE0B4; }
+  .pck-pila[data-carga='baja']::before { background: #FFB3A9; } .pck-pila[data-carga='nada']::before { display: none; } .pck-pila[data-carga='vencida']::before { background: #D5D9E2; }
+  .pck-pila strong { font-size: 24px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; } .pck-pila span { margin-left: auto; font-size: 14.5px; font-weight: 600; }
+  .pck-ver small { font-size: 14.5px; } .pck-ver small[data-ojo='true'] { color: var(--chip-error-fg); font-weight: 700; }
+  .pck-botones { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; } .pck-botones .rv-btn { min-height: 50px; border-radius: 13px; font-size: 16px; }
+  .pck-usos { list-style: none; margin: 0 0 12px; padding: 0; } .pck-usos li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--color-border); font-size: 14.5px; line-height: 1.35; color: var(--color-body); } .pck-usos b { display: block; font-size: 16px; color: var(--color-text); } .pck-usos em { font-style: normal; font-weight: 700; color: var(--chip-error-fg); } .pck-usos .rv-btn { min-width: 48px; min-height: 46px; }
+`
+const quedanTxt = (n: number, u: Unidades) => `${n === 1 ? 'Queda' : 'Quedan'} ${cuantas(n, u)}`
+
 export default function Packs({ negocio, reservas, clientes, modulo, registros, crear, cambiar, borrar, onVerReserva }: PropsModulo) {
   const [form, setForm] = useState<Pack | 'nuevo' | null>(null)
   const [usando, setUsando] = useState<string | null>(null)
   const [cobrando, setCobrando] = useState<string | null>(null)
   const [abierto, setAbierto] = useState<string | null>(null)
+  const [todos, setTodos] = useState(false)
   const u = unidadesDePack(negocio.rubro)
   const packs = deTipo(registros, 'pack').sort((a, b) => (a.datos.vence ?? '9999').localeCompare(b.datos.vence ?? '9999') || a.datos.clienteNombre.localeCompare(b.datos.clienteNombre))
   const porId = (id: string | null) => (id ? packs.find(p => p.id === id) : undefined)
@@ -88,50 +111,43 @@ export default function Packs({ negocio, reservas, clientes, modulo, registros, 
   const vigentes = packs.filter(p => estadoDePack(p.datos, HOY).sirve || !p.datos.pagado)
   const terminados = packs.filter(p => !vigentes.includes(p))
   const sirven = packs.filter(p => estadoDePack(p.datos, HOY).sirve)
-  const sinCobrar = packs.filter(p => !p.datos.pagado)
-  const pronto = sirven.filter(p => p.datos.vence && diasEntre(HOY, p.datos.vence) <= 7)
+  const sinCobrar = packs.filter(p => !p.datos.pagado && p.datos.precio > 0)
+  const pronto = sirven.find(p => p.datos.vence && diasEntre(HOY, p.datos.vence) <= 7)
+  const porUsar = redondo(sirven.reduce((s, p) => s + quedanDe(p.datos), 0))
   const enUso = porId(usando), enCobro = porId(cobrando), detalle = porId(abierto)
 
-  const fila = (p: Pack) => {
-    const d = p.datos
-    const e = estadoDePack(d, HOY)
+  const pila = (p: Pack) => {
+    const d = p.datos, quedan = quedanDe(d), e = estadoDePack(d, HOY)
+    const carga = d.horas > 0 ? Math.min(1, quedan / d.horas) : 0
+    const vencido = vencidoEl(d, HOY)
     return (
-      <div key={p.id} className="alm-fila">
-        <span className="rv-item-cuerpo">
-          <span className="rv-item-titulo">{d.clienteNombre}</span>
-          <span className="rv-item-sub">{d.nombre} · {pesos(d.precio)}{d.vence ? ` · vence ${fechaCorta(d.vence)}` : ' · sin vencimiento'}</span>
-          <span className="rv-item-sub"><b style={{ color: 'var(--color-text)' }}>{quedanDe(d) === 1 ? 'Queda' : 'Quedan'} {cuantas(quedanDe(d), u)}</b> de {d.horas.toLocaleString('es-AR')} · {d.usos.length ? `usó ${usadasDe(d).toLocaleString('es-AR')}` : 'sin usar'}</span>
-        </span>
-        <span className="alm-acciones">
-          <Chip tono={e.tono}>{e.label}</Chip>
-          {!d.pagado && <Chip tono="aviso">Sin pagar</Chip>}
-          <button type="button" className="rv-btn rv-btn--sm" onClick={() => setAbierto(p.id)} aria-label={`Ver el ${u.pack} de ${d.clienteNombre}`}>Ver</button>
-          {!d.pagado && <button type="button" className="rv-btn rv-btn--sm" onClick={() => setCobrando(p.id)} aria-label={`Cobrar el ${u.pack} de ${d.clienteNombre}`}>Cobrar</button>}
-          {quedanDe(d) > 0 && <button type="button" className="rv-btn rv-btn--sm rv-btn--primario" onClick={() => setUsando(p.id)} aria-label={`Usar ${u.varios} de ${d.clienteNombre}`}>Usar</button>}
-        </span>
-      </div>
+      <li key={p.id}>
+        <button type="button" className="pck-ver" onClick={() => setAbierto(p.id)}>
+          <b>{d.clienteNombre}</b>{d.nombre}
+          <span className="pck-pila" data-carga={quedan === 0 ? 'nada' : vencido ? 'vencida' : carga <= 0.25 ? 'baja' : 'bien'} style={{ '--carga': carga } as CSSProperties}><strong>{quedan === 0 ? 'Se usó entero' : quedanTxt(quedan, u)}</strong><span>de {d.horas.toLocaleString('es-AR')}</span></span>
+          <small data-ojo={e.tono === 'error' || e.tono === 'aviso'}>{e.tono === 'error' ? `Venció el ${fechaCorta(d.vence!)}` : e.tono === 'aviso' ? e.label : d.vence ? `Vence el ${fechaCorta(d.vence)}` : 'No vence'}</small>
+          {!d.pagado && <small> · Sin pagar</small>}
+        </button>
+        {(quedan > 0 || (!d.pagado && d.precio > 0)) && <div className="pck-botones">
+          {quedan > 0 && <button type="button" className={`rv-btn${vencido ? '' : ' rv-btn--primario'}`} onClick={() => setUsando(p.id)} aria-label={`Descontar ${u.varios} de ${d.clienteNombre}`}>Descontar</button>}
+          {!d.pagado && d.precio > 0 && <button type="button" className="rv-btn aln-plata" onClick={() => setCobrando(p.id)} aria-label={`Cobrarle ${pesos(d.precio)} a ${d.clienteNombre}`}>Cobrar {pesos(d.precio)}</button>}
+        </div>}
+      </li>
     )
   }
 
   return (
-    <div className="rv-pagina">
-      <style>{CSS_FILAS}</style>
-      <Encabezado titulo={modulo.label} bajada={u.pack === 'pase' ? 'Entradas pagadas por adelantado y cuántas quedan.' : modulo.para}
-        acciones={<button type="button" className="rv-btn rv-btn--primario" onClick={() => setForm('nuevo')}><Plus size={16} aria-hidden /> {negocio.rubro === 'cowork' ? 'Nuevo plan o pack' : `Nuevo ${u.pack}`}</button>} />
-      <div className="rv-kpis rv-kpis--3" style={{ marginBottom: 16 }}>
-        <Kpi i={0} label={`${u.varios} por usar`} Icon={Hourglass} valor={redondo(sirven.reduce((s, p) => s + quedanDe(p.datos), 0)).toLocaleString('es-AR')} nota={`en ${cuenta(sirven.length, `${u.pack} vigente`, `${u.pack}s vigentes`)}`} />
-        <Kpi i={1} label="Falta cobrar" Icon={HandCoins} tono={sinCobrar.length ? 'aviso' : 'ok'} valor={pesos(sinCobrar.reduce((s, p) => s + p.datos.precio, 0))} nota={sinCobrar.length ? cuenta(sinCobrar.length, `${u.pack} sin pagar`, `${u.pack}s sin pagar`) : 'todos pagados'} />
-        <Kpi i={2} label="Vencen esta semana" Icon={CalendarClock} tono={pronto.length ? 'aviso' : undefined} valor={pronto.length} nota={`con ${u.varios} sin usar`} />
-      </div>
-      {packs.length === 0 ? <Vacio titulo={`Todavía no vendiste ningún ${u.pack}`} texto={`Anotá quién compró y ${u.cuantos} ${u.varios}, y desconta${u.las} a medida que ${u.las} usa.`} /> : (
-        <div className="rv-pila">
-          <Seccion titulo="Vigentes o sin cobrar">{vigentes.length ? <div className="rv-lista">{vigentes.map(fila)}</div> : <p className="rv-ayuda" style={{ margin: 0 }}>No hay ninguno.</p>}</Seccion>
-          {terminados.length > 0 && <Seccion titulo="Vencidos o usados enteros"><div className="rv-lista">{terminados.map(fila)}</div></Seccion>}
-        </div>
-      )}
+    <div className="rv-pagina res">
+      <style>{CSS_RESUMEN + CSS}</style>
+      <Titular bajada={pronto ? <>{pronto.datos.clienteNombre} pierde {cuantas(quedanDe(pronto.datos), u)} si no {u.las} usa: <b>{estadoDePack(pronto.datos, HOY).label.toLowerCase()}</b>.</> : sinCobrar.length ? <>Te falta cobrar <b>{pesos(sinCobrar.reduce((s, p) => s + p.datos.precio, 0))}</b>.</> : packs.length === 0 ? `Vendé ${u.varios} ${u.las === 'las' ? 'juntas' : 'juntos'} y desconta${u.las} a medida que ${u.las} usan.` : undefined}>
+        <span className="rv-sr">{modulo.label}: </span>{packs.length === 0 ? `Todavía no vendiste ningún ${u.pack}` : porUsar ? (sirven.length === 1 ? `A ${sirven[0].datos.clienteNombre} le ${porUsar === 1 ? 'queda' : 'quedan'} ${cuantas(porUsar, u)}` : `Quedan ${cuantas(porUsar, u)} por usar en ${sirven.length} ${u.pack}s`) : `No hay ${u.varios} por usar`}
+      </Titular>
+      {vigentes.length > 0 && <ul className="pck">{vigentes.map(pila)}</ul>}
+      {terminados.length > 0 && <section aria-label="Terminados"><h2>Terminados</h2><ul className="pck">{(todos ? terminados : terminados.slice(0, 4)).map(pila)}</ul>{!todos && terminados.length > 4 && <button type="button" className="rv-btn" style={{ marginTop: 12, minHeight: 46 }} onClick={() => setTodos(true)}>Ver los {terminados.length}</button>}</section>}
+      <div className="res-pie"><button type="button" className="rv-btn rv-btn--primario" onClick={() => setForm('nuevo')}><Plus size={20} aria-hidden /> {negocio.rubro === 'cowork' ? 'Nuevo plan o pack' : `Nuevo ${u.pack}`}</button></div>
 
-      {detalle && <Detalle pack={detalle} negocio={negocio} reservas={reservas} u={u} cambiar={cambiar} borrar={borrar} onVerReserva={onVerReserva} onEditar={() => { setAbierto(null); setForm(detalle) }} onCerrar={() => setAbierto(null)} />}
-      {form && <FormPack pack={form === 'nuevo' ? null : form} negocio={negocio} clientes={clientes} u={u} crear={crear} cambiar={cambiar} onCerrar={() => setForm(null)} />}
+      {detalle && <Detalle pack={detalle} negocio={negocio} reservas={reservas} u={u} cambiar={cambiar} borrar={borrar} onVerReserva={onVerReserva} onCobrar={() => { setAbierto(null); setCobrando(detalle.id) }} onEditar={() => { setAbierto(null); setForm(detalle) }} onCerrar={() => setAbierto(null)} />}
+      {form && <FormPack pack={form === 'nuevo' ? null : form} negocio={negocio} clientes={clientes} reservas={reservas} u={u} crear={crear} cambiar={cambiar} onCerrar={() => setForm(null)} />}
       {enUso && <Usar pack={enUso} negocio={negocio} registros={registros} reservas={reservas} clientes={clientes} u={u} cambiar={cambiar} onCerrar={() => setUsando(null)} />}
       {enCobro && <Cobrar titulo={`Cobrarle a ${enCobro.datos.clienteNombre}`} bajada={enCobro.datos.nombre} monto={enCobro.datos.precio} onCerrar={() => setCobrando(null)}
         onCobrar={async metodo => (enCobro.datos.pagado ? null : cambiar(enCobro, { datos: { ...enCobro.datos, pagado: true, metodo } }, `Cobraste ${pesos(enCobro.datos.precio)}`))} />}
@@ -142,7 +158,9 @@ export default function Packs({ negocio, reservas, clientes, modulo, registros, 
 function Usar({ pack, negocio, registros, reservas, clientes, u, cambiar, onCerrar }: Pick<PropsModulo, 'negocio' | 'registros' | 'reservas' | 'clientes' | 'cambiar'> & { pack: Pack; u: Unidades; onCerrar: () => void }) {
   // Solo donde se reserva por hora: el pase de un pelotero es para la entrada, no para un cumpleaños.
   const suyas = negocio.tipo === 'cancha' ? reservasParaUsar(pack, registros, reservas, clientes, HOY) : []
-  const [reservaId, setReservaId] = useState('')
+  // Viene elegida la última que ya fue o, si no hay, la próxima: descontar sin reserva la deja figurando impaga.
+  const [reservaId, setReservaId] = useState(() => (suyas.filter(x => fechaDeReserva(x) <= HOY).at(-1) ?? suyas[0])?.id ?? '')
+  const [mas, setMas] = useState(false)
   const [texto, setTexto] = useState('1')
   const [fecha, setFecha] = useState<ISO>(HOY)
   const r = suyas.find(x => x.id === reservaId)
@@ -152,62 +170,48 @@ function Usar({ pack, negocio, registros, reservas, clientes, u, cambiar, onCerr
   const quedan = quedanDe(pack.datos)
   const uso: Omit<Uso, 'id'> = { fecha: dia, horas, ...(r ? { reservaId: r.id } : {}) }
   return (
-    <Formulario titulo={`Usar ${u.varios} de ${pack.datos.clienteNombre}`} bajada={`${pack.datos.nombre} · ${quedan === 1 ? 'queda' : 'quedan'} ${cuantas(quedan, u)}`} boton={motivo ? 'Descontar' : `Descontar ${cuantas(horas, u)}`} falta={motivo} onCerrar={onCerrar}
+    <Formulario titulo={`Descontarle a ${pack.datos.clienteNombre}`} bajada={`${pack.datos.nombre} · ${quedanTxt(quedan, u).toLowerCase()}`} boton={motivo ? 'Descontar' : `Descontar ${cuantas(horas, u)}`} falta={motivo} onCerrar={onCerrar}
       onGuardar={() => cambiar(pack, { datos: { ...pack.datos, usos: [...pack.datos.usos, { id: idCorto(), ...uso }] } }, `Descontado. ${quedan - horas === 1 ? 'Queda' : 'Quedan'} ${cuantas(redondo(quedan - horas), u)}`)}>
-      {negocio.tipo === 'cancha' && (suyas.length > 0
-        ? <Selector label="¿Para qué reserva?" valor={reservaId} onChange={setReservaId} opciones={[{ id: '', label: 'Sin reserva' }, ...suyas.map(x => ({ id: x.id, label: `${fechaCorta(fechaDeReserva(x))}, ${hhmm(x.inicio ?? 0)} a ${hhmm(x.fin ?? 0)} · ${unidadPorId(negocio, x.unidadId)?.nombre ?? ''} · ${cuantas(horasDeReserva(x), u)}` }))]} />
-        : <p className="rv-ayuda" style={{ margin: 0 }}>No tiene reservas sin pagar. Podés descontar horas igual.</p>)}
-      {!r && (
-        <div className="rv-dos">
-          <Campo label={u.uno === 'uso' ? 'Cuántos usos' : 'Cuántas horas'} value={texto} onChange={setTexto} inputMode={u.uno === 'uso' ? 'numeric' : 'decimal'} ayuda={u.uno === 'uso' ? undefined : 'Una hora y media es 1,5.'} />
-          <Campo label="Qué día" type="date" value={fecha} max={HOY} onChange={v => { if (v) setFecha(v) }} />
-        </div>
-      )}
+      {suyas.length > 0 && <Botones titulo="¿Por cuál reserva?" columnas={1} valor={reservaId} onChange={setReservaId} opciones={[...(mas ? suyas : suyas.filter((x, i) => i < 4 || x.id === reservaId)).map(x => ({ id: x.id, label: `${fechaCorta(fechaDeReserva(x))}, ${hhmm(x.inicio ?? 0)} a ${hhmm(x.fin ?? 0)} · ${unidadPorId(negocio, x.unidadId)?.nombre ?? ''} · ${cuantas(horasDeReserva(x), u)}` })), { id: '', label: 'Por ninguna: escribo cuánto' }]} />}
+      {!mas && suyas.length > 5 && <button type="button" className="rv-btn rv-btn--fantasma" style={{ minHeight: 46 }} onClick={() => setMas(true)}>Ver todas ({suyas.length})</button>}
+      {!r && <>
+        <Campo label={u.uno === 'uso' ? '¿Cuántos usos?' : '¿Cuántas horas?'} value={texto} onChange={setTexto} inputMode={u.uno === 'uso' ? 'numeric' : 'decimal'} ayuda={u.uno === 'uso' ? undefined : 'Una hora y media es 1,5.'} />
+        <Campo label="¿Qué día?" type="date" value={fecha} max={HOY} onChange={v => { if (v) setFecha(v) }} />
+      </>}
       {r && pagadoDe(r) > 0 && <Nota tono="aviso">De esa reserva ya pagó {pesos(pagadoDe(r))}. Si la cubrís con el {u.pack}, esa plata queda a su favor: arreglala con esa persona.</Nota>}
       {vencidoEl(pack.datos, dia) && <Nota tono="aviso">{vencidoEl(pack.datos, HOY) ? `Este ${u.pack} venció el ${fechaCorta(pack.datos.vence!)}.` : `Este ${u.pack} vence el ${fechaCorta(pack.datos.vence!)}, antes de esa reserva.`} Podés descontar igual.</Nota>}
     </Formulario>
   )
 }
 
-function Detalle({ pack, negocio, reservas, u, cambiar, borrar, onVerReserva, onEditar, onCerrar }: Pick<PropsModulo, 'negocio' | 'reservas' | 'cambiar' | 'borrar' | 'onVerReserva'> & { pack: Pack; u: Unidades; onEditar: () => void; onCerrar: () => void }) {
+function Detalle({ pack, negocio, reservas, u, cambiar, borrar, onVerReserva, onCobrar, onEditar, onCerrar }: Pick<PropsModulo, 'negocio' | 'reservas' | 'cambiar' | 'borrar' | 'onVerReserva'> & { pack: Pack; u: Unidades; onCobrar: () => void; onEditar: () => void; onCerrar: () => void }) {
   const [error, setError] = useState('')
+  const [pide, setPide] = useState<string | 'borrar' | null>(null)
   const d = pack.datos
   const quedan = quedanDe(d)
   const wa = linkWhatsApp(d.telefono, `Hola ${d.clienteNombre.split(' ')[0]}, te escribimos de ${negocio.nombre}. De tu ${u.pack} «${d.nombre}» ${quedan === 1 ? 'te queda' : 'te quedan'} ${cuantas(quedan, u)}${d.vence ? `. ${vencidoEl(d, HOY) ? 'Venció' : 'Vence'} el ${fechaCorta(d.vence)}` : ''}.${d.pagado ? '' : ` Falta pagar ${pesos(d.precio)}.`}`)
-  const deshacer = async (id: string) => setError((await cambiar(pack, { datos: { ...d, usos: d.usos.filter(x => x.id !== id) } }, `Devuelto al ${u.pack}`)) ?? '')
+  const deshacer = async (id: string) => { const m = await cambiar(pack, { datos: { ...d, usos: d.usos.filter(x => x.id !== id) } }, `Devuelto al ${u.pack}`); setError(m ?? ''); if (m === null) setPide(null) }
   const quitar = async () => { const m = await borrar(pack, `${u.pack === 'pase' ? 'Pase' : 'Pack'} borrado`); if (m === null) onCerrar(); else setError(m) }
+  const alerta = error && <span role="alert" className="rv-error" style={{ display: 'block', marginTop: 8 }}>{error}</span>
+  if (pide === 'borrar') return <Pregunta titulo={`¿Borrar el ${u.pack} de ${d.clienteNombre}?`} texto={<>No se puede deshacer.{alerta}</>} onVolver={() => setPide(null)} respuestas={[{ label: 'Sí, borrarlo', peligro: true, Icon: Trash2, onElegir: () => void quitar() }]} />
+  const uso = d.usos.find(x => x.id === pide)
+  if (uso) {
+    const r = uso.reservaId ? reservas.find(y => y.id === uso.reservaId) : undefined
+    return <Pregunta titulo={`${cuantas(uso.horas, u)} del ${fechaCorta(uso.fecha)}`} texto={alerta || undefined} volver="Volver" onVolver={() => setPide(null)} respuestas={[{ label: `Devolver ${cuantas(uso.horas, u)} al ${u.pack}`, Icon: Undo2, onElegir: () => void deshacer(uso.id) }, ...(r ? [{ label: 'Ver la reserva', Icon: Eye, onElegir: () => onVerReserva(r.id) }] : [])]} />
+  }
   return (
-    <Modal titulo={d.clienteNombre} bajada={`${d.nombre} · ${pesos(d.precio)} · ${d.pagado ? `pagado${d.metodo ? ` (${METODOS_DE_PAGO.find(m => m.id === d.metodo)?.label.toLowerCase()})` : ''}` : 'sin pagar'}`} ancho={560} onCerrar={onCerrar} pie={<>
-      {wa && <a className="rv-btn rv-modal-izq" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} aria-hidden /> Contarle cuánto queda</a>}
-      <button type="button" className="rv-btn" onClick={onEditar}><Pencil size={15} aria-hidden /> Editar</button>
-      <button type="button" className="rv-btn" onClick={onCerrar}>Cerrar</button>
-    </>}>
-      <p style={{ margin: '0 0 6px', fontSize: 14 }}>Compró {cuantas(d.horas, u)}, usó {usadasDe(d).toLocaleString('es-AR')} y {quedan === 1 ? 'queda' : 'quedan'} <b>{quedan.toLocaleString('es-AR')}</b>. {d.vence ? `${vencidoEl(d, HOY) ? 'Venció' : 'Vence'} el ${fechaCorta(d.vence)}.` : 'No vence.'}</p>
-      {wa && <p className="rv-ayuda" style={{ margin: '0 0 12px' }}>El mensaje no se manda solo: se abre WhatsApp con el texto escrito.</p>}
-      <div className="rv-rotulo">Lo que usó</div>
-      {d.usos.length === 0 ? <p className="rv-ayuda" style={{ margin: '8px 0' }}>Todavía nada.</p> : (
-        <div className="rv-lista">
-          {[...d.usos].sort((a, b) => b.fecha.localeCompare(a.fecha)).map(x => {
-            const r = x.reservaId ? reservas.find(y => y.id === x.reservaId) : undefined
-            return (
-              <div key={x.id} className="alm-fila">
-                <span className="rv-item-cuerpo">
-                  <span className="rv-item-titulo">{fechaCorta(x.fecha)} · {cuantas(x.horas, u)}</span>
-                  <span className="rv-item-sub">{r ? `${unidadPorId(negocio, r.unidadId)?.nombre ?? ''}, ${hhmm(r.inicio ?? 0)} a ${hhmm(r.fin ?? 0)}` : x.reservaId ? 'Una reserva anterior' : 'Sin reserva'}{r?.estado === 'cancelada' && <> · <span className="alm-falta">se canceló: podés deshacer el uso</span></>}</span>
-                </span>
-                <span className="alm-acciones">
-                  {r && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerReserva(r.id)}>Ver reserva</button>}
-                  <BotonConfirmar pregunta={`¿Devolver ${cuantas(x.horas, u)}?`} si="Sí, deshacer" onConfirmar={() => { void deshacer(x.id) }}>Deshacer</BotonConfirmar>
-                </span>
-              </div>
-            )
-          })}
-        </div>
-      )}
-      {error && <p role="alert" className="rv-error">{error}</p>}
-      {/* Solo uno cargado por error: con usos o cobrado, es historia. */}
-      {d.usos.length === 0 && !d.pagado && <div style={{ marginTop: 12 }}><BotonConfirmar pregunta={`¿Borrar este ${u.pack}?`} si="Sí, borrar" className="rv-btn rv-btn--sm rv-btn--peligro" onConfirmar={() => { void quitar() }}>Borrar {u.pack}</BotonConfirmar></div>}
-    </Modal>
+    <Pregunta titulo={d.clienteNombre} volver="Cerrar" onVolver={onCerrar} texto={<>{d.nombre}, {pesos(d.precio)}, {d.pagado ? 'pagado' : 'sin pagar'}. {quedan === 0 ? 'Se usó entero' : `${quedanTxt(quedan, u)} de ${d.horas.toLocaleString('es-AR')}`}.{alerta}</>} respuestas={[
+      ...(!d.pagado && d.precio > 0 ? [{ label: `Cobrarle ${pesos(d.precio)}`, Icon: Wallet, onElegir: onCobrar }] : []),
+      ...(wa ? [{ label: 'Contarle cuánto le queda', detalle: 'Se abre WhatsApp con el mensaje escrito.', Icon: MessageCircle, onElegir: () => { window.open(wa, '_blank', 'noopener') } }] : []),
+      { label: 'Cambiar los datos', Icon: Pencil, onElegir: onEditar },
+      // Solo uno cargado por error: con usos o cobrado, es historia.
+      ...(d.usos.length === 0 && !d.pagado ? [{ label: 'Borrarlo', peligro: true, Icon: Trash2, onElegir: () => setPide('borrar') }] : []),
+    ]}>
+      {d.usos.length > 0 && <ul className="pck-usos">{[...d.usos].sort((a, b) => b.fecha.localeCompare(a.fecha)).map(x => {
+        const r = x.reservaId ? reservas.find(y => y.id === x.reservaId) : undefined
+        return <li key={x.id}><span><b>{fechaCorta(x.fecha)}: usó {cuantas(x.horas, u)}</b>{r ? `${unidadPorId(negocio, r.unidadId)?.nombre ?? ''}, ${hhmm(r.inicio ?? 0)} a ${hhmm(r.fin ?? 0)}` : x.reservaId ? 'Una reserva anterior' : 'Sin reserva'}{r?.estado === 'cancelada' && <> · <em>se canceló</em></>}</span><button type="button" className="rv-btn" onClick={() => { setError(''); setPide(x.id) }} aria-label={`Corregir lo del ${fechaCorta(x.fecha)}`}><Pencil size={17} aria-hidden /></button></li>
+      })}</ul>}
+    </Pregunta>
   )
 }
 
@@ -215,42 +219,41 @@ function Detalle({ pack, negocio, reservas, u, cambiar, borrar, onVerReserva, on
 export const sueltasDesde = (n: Pick<NegocioAlquiler, 'tipo' | 'unidades'>, horas: number) =>
   n.tipo === 'cancha' && n.unidades.length && horas > 0 ? Math.min(...n.unidades.map(x => x.tarifaHora)) * horas : 0
 
-function FormPack({ pack, negocio, clientes, u, crear, cambiar, onCerrar }: Pick<PropsModulo, 'negocio' | 'clientes' | 'crear' | 'cambiar'> & { pack: Pack | null; u: Unidades; onCerrar: () => void }) {
+function FormPack({ pack, negocio, clientes, reservas, u, crear, cambiar, onCerrar }: Pick<PropsModulo, 'negocio' | 'clientes' | 'reservas' | 'crear' | 'cambiar'> & { pack: Pack | null; u: Unidades; onCerrar: () => void }) {
   const sugeridos = packsSugeridos(negocio.rubro)
   const [v, setV] = useState(() => ({
     clienteNombre: pack?.datos.clienteNombre ?? '', telefono: pack?.datos.telefono ?? '', nombre: pack?.datos.nombre ?? sugeridos[1][0], horas: pack?.datos.horas ?? sugeridos[1][1],
     precio: pack?.datos.precio ?? 0, vence: pack ? pack.datos.vence ?? '' : sumarDias(HOY, 60),
   }))
-  const [clienteId, setClienteId] = useState('')
+  const [otro, setOtro] = useState(false)
   const [pago, setPago] = useState(false)
+  const [gratis, setGratis] = useState(false)
   const [metodo, setMetodo] = useState<MetodoDePago>('TRANSFERENCIA')
   const poner = (c: Partial<typeof v>) => setV(a => ({ ...a, ...c }))
   const usadas = pack ? usadasDe(pack.datos) : 0
   const sueltas = sueltasDesde(negocio, v.horas)
-  const falta = !v.clienteNombre.trim() ? 'Escribí a nombre de quién es.' : !v.nombre.trim() ? `Ponele un nombre al ${u.pack}.` : v.horas <= 0 ? `Escribí ${u.cuantos} ${u.varios} tiene.`
-    : v.horas < usadas ? `Ya usó ${cuantas(usadas, u)}: no puede tener menos.` : null
+  const falta = !v.clienteNombre.trim() ? 'Elegí de quién es.' : !v.nombre.trim() ? `Ponele un nombre al ${u.pack}.` : v.horas <= 0 ? `Escribí ${u.cuantos} ${u.varios} tiene.`
+    : v.horas < usadas ? `Ya usó ${cuantas(usadas, u)}: no puede tener menos.` : v.precio <= 0 && !gratis && !pack?.datos.pagado ? 'Poné el precio, o marcá que es gratis.' : null
   const guardar = () => {
     const base = { clienteNombre: v.clienteNombre.trim(), telefono: v.telefono.trim(), nombre: v.nombre.trim(), horas: v.horas, precio: v.precio, ...(v.vence ? { vence: v.vence } : {}) }
-    if (pack) return cambiar(pack, { datos: { ...base, pagado: pack.datos.pagado, ...(pack.datos.metodo ? { metodo: pack.datos.metodo } : {}), usos: pack.datos.usos } }, 'Cambios guardados')
+    if (pack) return cambiar(pack, { datos: { ...base, pagado: pack.datos.pagado || v.precio === 0, ...(pack.datos.metodo ? { metodo: pack.datos.metodo } : {}), usos: pack.datos.usos } }, 'Cambios guardados')
     return crear({ tipo: 'pack', datos: { ...base, pagado: pago || v.precio === 0, ...(pago && v.precio > 0 ? { metodo } : {}), usos: [] } }, `${u.pack === 'pase' ? 'Pase' : 'Pack'} anotado`)
   }
+  const sugerido = sugeridos.findIndex(([n, h]) => v.nombre === n && v.horas === h)
   return (
-    <Formulario titulo={pack ? `Editar ${u.pack}` : `Nuevo ${u.pack}`} boton="Guardar" falta={falta} onGuardar={guardar} onCerrar={onCerrar} ancho={540}>
-      {!pack && clientes.length > 0 && <Selector label="¿De quién es?" valor={clienteId} opciones={[{ id: '', label: 'Alguien nuevo' }, ...[...clientes].sort((a, b) => a.nombre.localeCompare(b.nombre)).map(c => ({ id: c.id, label: c.nombre }))]}
-        onChange={id => { setClienteId(id); const c = clientePorId(id, clientes); poner({ clienteNombre: c?.nombre ?? '', telefono: c?.telefono ?? '' }) }} />}
-      <div className="rv-dos">
-        <Campo label="Nombre" value={v.clienteNombre} maxLength={80} onChange={x => poner({ clienteNombre: x })} />
-        <Campo label="Teléfono" type="tel" inputMode="tel" value={v.telefono} maxLength={40} onChange={x => poner({ telefono: x })} ayuda={negocio.tipo === 'cancha' ? 'Con el de sus reservas, las encontramos.' : undefined} />
-      </div>
-      {!pack && <div className="rv-fila" role="group" aria-label="Sugeridos">{sugeridos.map(([nombre, horas]) => <button key={nombre} type="button" className="rv-chip" aria-pressed={v.nombre === nombre && v.horas === horas} onClick={() => poner({ nombre, horas })}>{nombre}</button>)}</div>}
-      <div className="rv-dos">
-        <Campo label={`Nombre del ${u.pack}`} value={v.nombre} maxLength={60} onChange={x => poner({ nombre: x })} />
-        <CampoNumero label={u.uno === 'uso' ? 'Usos' : 'Horas'} valor={v.horas} onValor={x => poner({ horas: x })} />
+    <Formulario titulo={pack ? 'Cambiar los datos' : v.clienteNombre ? `Nuevo ${u.pack} para ${nombreDePila(v.clienteNombre)}` : `¿Para quién es el ${u.pack}?`} boton={pago && v.precio > 0 ? `Vendido y cobré ${pesos(v.precio)}` : 'Guardar'} falta={falta} onGuardar={guardar} onCerrar={onCerrar} ancho={500}>
+      {pack ? <><Campo label="Nombre" value={v.clienteNombre} maxLength={80} onChange={x => poner({ clienteNombre: x })} /><Campo label="Teléfono" type="tel" inputMode="tel" value={v.telefono} maxLength={40} onChange={x => poner({ telefono: x })} /></>
+        : v.clienteNombre ? <Hecho onCambiar={() => poner({ clienteNombre: '', telefono: '' })}>{v.clienteNombre}{v.telefono && <small>{v.telefono}</small>}</Hecho>
+          : <ElegirPersona clientes={clientes} reservas={reservas} onElegir={c => poner({ clienteNombre: c.nombre, telefono: c.telefono })} />}
+      {(pack || v.clienteNombre) && <>
+        {!pack && <Botones titulo={`¿Qué ${u.pack}?`} columnas={2} valor={otro || sugerido < 0 ? -1 : sugerido} onChange={i => { setOtro(i < 0); if (i >= 0) poner({ nombre: sugeridos[i][0], horas: sugeridos[i][1] }) }} opciones={[...sugeridos.map(([label], id) => ({ id, label })), { id: -1, label: 'Otro' }]} />}
+        {(pack || otro || sugerido < 0) && <><Campo label={`Nombre del ${u.pack}`} value={v.nombre} maxLength={60} onChange={x => poner({ nombre: x })} /><CampoNumero label={u.uno === 'uso' ? '¿Cuántos usos?' : '¿Cuántas horas?'} valor={v.horas} onValor={x => poner({ horas: x })} /></>}
         <CampoNumero label="Precio" plata valor={v.precio} onValor={x => poner({ precio: x })} ayuda={pack?.datos.pagado ? 'Ya está pagado: cambiarlo no registra otro cobro.' : sueltas ? `Sueltas saldrían desde ${pesos(sueltas)}.` : undefined} />
+        {v.precio <= 0 && !pack?.datos.pagado && <FilaSwitch titulo="Es gratis" on={gratis} onChange={setGratis} />}
         <Campo label="Vence" type="date" value={v.vence} onChange={x => poner({ vence: x })} ayuda="Vacío: no vence." />
-      </div>
-      {!pack && v.precio > 0 && <FilaSwitch titulo="Ya lo pagó" on={pago} onChange={setPago} />}
-      {!pack && v.precio > 0 && pago && <Selector label="¿Cómo pagó?" valor={metodo} onChange={setMetodo} opciones={METODOS_DE_PAGO} />}
+        {!pack && v.precio > 0 && <FilaSwitch titulo="Ya lo pagó" on={pago} onChange={setPago} />}
+        {!pack && v.precio > 0 && pago && <ElegirMetodo valor={metodo} onChange={setMetodo} />}
+      </>}
     </Formulario>
   )
 }

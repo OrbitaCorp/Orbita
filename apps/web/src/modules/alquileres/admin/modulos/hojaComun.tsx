@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { Check, Copy, MessageCircle } from 'lucide-react'
 import { Modal } from '@/design-system/reservas/piezas'
 import { linkWhatsApp } from '../../datos/textos'
+import { BotonFinal, Facil } from '../facil'
 
 /** Lo escrito por una persona, como texto adentro de un HTML: nada de lo que diga se vuelve una etiqueta. */
 export const esc = (v: string | number) => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
@@ -43,37 +44,39 @@ export function BotonCopiar({ texto, label = 'Copiar mensaje' }: { texto: string
   )
 }
 
+/** WhatsApp con el mensaje escrito; sin un teléfono que sirva, deja elegir a quién. */
+export const enlaceWhatsApp = (telefono: string, texto: string) => linkWhatsApp(telefono, texto) ?? `https://wa.me/?text=${encodeURIComponent(texto)}`
 /** Abre WhatsApp con el mensaje escrito. Sin un teléfono que sirva, deja elegir a quién. */
 export const BotonWhatsApp = ({ telefono, texto, quien }: { telefono: string; texto: string; quien: string }) => (
-  <a className="rv-btn rv-btn--sm" href={linkWhatsApp(telefono, texto) ?? `https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer" aria-label={`Escribirle a ${quien} por WhatsApp`}><MessageCircle size={15} aria-hidden /> WhatsApp</a>
+  <a className="rv-btn rv-btn--sm" href={enlaceWhatsApp(telefono, texto)} target="_blank" rel="noopener noreferrer" aria-label={`Escribirle a ${quien} por WhatsApp`}><MessageCircle size={15} aria-hidden /> WhatsApp</a>
 )
 
-/** Una ventana que guarda: se cierra recién con null, y si no, muestra el motivo al lado del botón. */
-export function Ventana({ titulo, bajada, resumen, boton, bloqueado, ancho = 560, onCerrar, onGuardar, otro, children }: {
-  titulo: string; bajada?: ReactNode; resumen?: ReactNode; boton: string; bloqueado?: string | null; ancho?: number
-  onCerrar: () => void; onGuardar: () => Promise<string | null>
+/** Una ventana que guarda (con Enter no: acá se cierra una devolución o se anota plata): se cierra recién con null, y si no, muestra el motivo arriba del botón. `onListo` es a dónde ir cuando quedó; sin eso, se cierra. */
+export function Ventana({ titulo, bajada, resumen, boton, plata, bloqueado, ancho = 560, onCerrar, onListo, onGuardar, otro, children }: {
+  titulo: string; bajada?: ReactNode; resumen?: ReactNode; boton: string; /** Si es para cobrar: el botón va en amarillo. */ plata?: boolean; bloqueado?: string | null; ancho?: number
+  onCerrar: () => void; onListo?: () => void; onGuardar: () => Promise<string | null>
   /** Un segundo modo de guardar ("Guardar sin devolver"). */
   otro?: { label: string; onGuardar: () => Promise<string | null> }
   children: ReactNode
 }) {
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
-  const guardar = async (como: () => Promise<string | null>) => {
+  const guardar = async (como: () => Promise<string | null>, listo = onListo ?? onCerrar) => {
+    if (guardando) return
     if (bloqueado) { setError(bloqueado); return }
     setError(''); setGuardando(true)
     const motivo = await como()
-    if (motivo === null) { onCerrar(); return }
+    if (motivo === null) { listo(); return }
     setGuardando(false); setError(motivo)
   }
   const cerrar = () => { if (!guardando) onCerrar() }
   return (
     <Modal titulo={titulo} bajada={bajada} ancho={ancho} onCerrar={cerrar} pie={<>
-      {error ? <span className="rv-modal-izq rv-error" role="alert">{error}</span> : resumen ? <span className="rv-modal-izq rv-ayuda">{resumen}</span> : null}
-      <button type="button" className="rv-btn" onClick={cerrar} disabled={guardando}>Volver</button>
-      {otro && <button type="button" className="rv-btn" onClick={() => void guardar(otro.onGuardar)} disabled={guardando}>{otro.label}</button>}
-      <button type="button" className="rv-btn rv-btn--primario" onClick={() => void guardar(onGuardar)} disabled={guardando} aria-busy={guardando}><Check size={15} aria-hidden /> {guardando ? 'Guardando…' : boton}</button>
+      {error ? <span className="rv-modal-izq rv-error" role="alert" style={{ fontSize: 14 }}>{error}</span> : resumen ? <span className="rv-modal-izq" style={{ fontSize: 16, color: 'var(--color-text)' }}>{resumen}</span> : null}
+      <BotonFinal plata={plata} disabled={guardando} aria-busy={guardando} onClick={() => void guardar(onGuardar)}><Check size={19} aria-hidden /> {guardando ? 'Guardando…' : boton}</BotonFinal>
+      {otro && <button type="button" className="rv-btn rv-btn--fantasma" style={{ flex: '1 1 100%', minHeight: 46, fontSize: 15 }} onClick={() => void guardar(otro.onGuardar, onCerrar)} disabled={guardando}>{otro.label}</button>}
     </>}>
-      <div className="rv-pila">{children}</div>
+      <Facil>{children}</Facil>
     </Modal>
   )
 }
@@ -89,9 +92,9 @@ export const CSS_HOJA = `
   .alm-fila .rv-item-titulo { white-space: normal; overflow-wrap: anywhere; }
   .alm-fila > .alm-botones { margin-top: 0; }
   .alm-falta { color: var(--chip-warning-fg); font-weight: 600; }
-  .alm-renglon { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; gap: 8px; align-items: end; }
-  .alm-renglon--item { grid-template-columns: minmax(0, 1fr) 84px 130px 40px; }
-  .alm-renglon--cosa { grid-template-columns: minmax(0, 1fr) 84px 40px; }
+  .alm-renglon { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 48px; gap: 8px; align-items: end; }
+  .alm-renglon--item { grid-template-columns: minmax(0, 1fr) 84px 130px 48px; }
+  .alm-renglon--cosa { grid-template-columns: minmax(0, 1fr) 84px 48px; }
   .alm-alergia { border-radius: 8px; padding: 10px 12px; margin: 12px 0 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; background: var(--color-error-bg); color: var(--chip-error-fg); }
   .alm-alergia[data-vacia='true'] { background: var(--color-warning-bg); color: var(--chip-warning-fg); }
   .alm-datos { margin: 12px 0 0; display: grid; gap: 8px; font-size: 14px; }
@@ -101,12 +104,13 @@ export const CSS_HOJA = `
   .alm-tareas label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; color: var(--color-text); cursor: pointer; overflow-wrap: anywhere; }
   .alm-tareas input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--color-primary); }
   .alm-tareas input:checked + span { color: var(--color-muted); text-decoration: line-through; }
+  .aln .rv-h3 { margin: 10px 0 0; font-size: 18px; letter-spacing: -0.015em; }
   .alm-contador { display: inline-flex; align-items: center; gap: 6px; }
   .alm-contador output { min-width: 28px; text-align: center; }
   @media (max-width: 900px) { .alm-grilla { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 600px) {
-    .alm-renglon--item { grid-template-columns: 84px minmax(0, 1fr) 40px; padding-bottom: 12px; border-bottom: 1px solid var(--color-border); }
-    .alm-renglon--cuota { grid-template-columns: minmax(0, 1fr) 40px; padding-bottom: 12px; border-bottom: 1px solid var(--color-border); }
+    .alm-renglon--item { grid-template-columns: 84px minmax(0, 1fr) 48px; padding-bottom: 12px; border-bottom: 1px solid var(--color-border); }
+    .alm-renglon--cuota { grid-template-columns: minmax(0, 1fr) 48px; padding-bottom: 12px; border-bottom: 1px solid var(--color-border); }
     .alm-renglon:is(.alm-renglon--item, .alm-renglon--cuota) > :first-child { grid-column: 1 / -1; }
   }
 `

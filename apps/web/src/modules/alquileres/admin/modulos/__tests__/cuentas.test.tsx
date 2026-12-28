@@ -4,7 +4,7 @@ import { CLIENTES, type CambioReserva, type Cliente, type Reserva } from '../../
 import { negocioDeEjemplo, registrosDeEjemplo, reservasDeEjemplo } from '../../../datos/ejemplos'
 import { infoDeModulo } from '../../../datos/modulos'
 import type { Registro } from '../../../datos/registros'
-import Cuentas, { cobrarCuenta, cuantosPagos, cuentasDelMes, resumenDeCuenta } from '../Cuentas'
+import Cuentas, { cobrarCuenta, cuantosPagos, cuentasDelMes, resumenDeCuenta, soloLoUsado } from '../Cuentas'
 import type { PropsModulo } from '../comunes'
 
 const HOY = '2026-11-14'
@@ -61,4 +61,11 @@ it.each(['boxes', 'cowork', 'canchas'])('%s: la pantalla se dibuja', rubro => {
     crear={nada} cambiar={nada} borrar={nada} crearSerie={nada} terminarSerie={nada} onCambiarReserva={nada} onVerReserva={() => {}} />)
   expect(html).toContain('Noviembre 2026')
   expect(html).toContain('Cobrar todo')
+})
+
+it('se puede cobrar solo lo ya usado: sin los turnos que no fueron ni sus consumos', () => {
+  const usado = soloLoUsado(ana)
+  expect(usado.lineas.map(l => l.reserva.id)).toEqual(['1', '3'])
+  expect(usado.cargos.map(x => x.reservaId)).toEqual(['1'])
+  expect(usado.debe).toBe(1000)
 })

@@ -59,7 +59,7 @@ export const CSS_RESUMEN = `
 export const cuantoMas = (cambio: number) => (cambio > 200 ? 'mucho más' : `${Math.abs(Math.round(cambio))}% ${cambio > 0 ? 'más' : 'menos'}`)
 
 export function Titular({ children, bajada }: { children: ReactNode; bajada?: ReactNode }) {
-  return <><h1 className="res-titular">{children}</h1>{bajada && <p className="res-sub">{bajada}</p>}</>
+  return <><h1 className="res-titular" style={bajada ? undefined : { marginBottom: 18 }}>{children}</h1>{bajada && <p className="res-sub">{bajada}</p>}</>
 }
 
 export function Opciones<T extends string>({ label, valor, onChange, opciones }: { label: string; valor: T; onChange: (v: T) => void; opciones: { id: T; label: string; cuantos?: number }[] }) {

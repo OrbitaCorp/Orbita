@@ -48,7 +48,7 @@ describe('la pantalla', () => {
   it('pelotero: cuánto le queda a cada uno, con la hora fija de la demo', () => {
     const html = dibujar('pelotero')
     expect(html).toContain('10:40')
-    expect(html).toContain('Le quedan 10 min')
+    expect(html).toContain('Les quedan 10 min')
     expect(html).toContain('Le quedan 45 min')
     expect(html).toContain('Ya salieron hoy')
   })
@@ -56,7 +56,7 @@ describe('la pantalla', () => {
     const html = dibujar('camping')
     expect(html).toContain('Visitantes de día')
     expect(html).toContain('Auto AC 456 EF')
-    expect(html).not.toMatch(/Le queda|Se pasó/)
+    expect(html).not.toMatch(/Les? queda|Se pas/)
   })
   it('un negocio real usa el día y la hora de ahora, no la de cuando se abrió el panel', () => {
     const [fecha, min] = ahoraEnArgentina()

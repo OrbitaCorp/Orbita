@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { negocioDeEjemplo, registrosDeEjemplo } from '../../../datos/ejemplos'
 import { infoDeModulo } from '../../../datos/modulos'
 import { cuotasDe, proximoAumento, type DatosDe, type Registro } from '../../../datos/registros'
-import Aumentos from '../Aumentos'
+import Aumentos, { primerMes } from '../Aumentos'
 import { conAumento, conPorcentaje, historialDePrecios, leToca, leerPorcentaje, mensajeAumento, motivoDeNoAumentar, sePuedeQuitar, sinUltimoPrecio, variacion } from '../contratoCuentas'
 
 type D = DatosDe['contrato']
@@ -81,4 +81,10 @@ it.each(['depto-mes', 'cochera', 'oficina-mes'])('se dibuja en %s y aclara que e
   const html = renderToStaticMarkup(<Aumentos negocio={n} reservas={[]} clientes={[]} real={false} modulo={infoDeModulo(rubro, 'aumentos')} registros={registrosDeEjemplo(n.rubro)} crear={nada} cambiar={nada} borrar={nada} crearSerie={nada} terminarSerie={nada} onCambiarReserva={nada} onVerReserva={() => {}} />)
   expect(html).toContain('no trae el índice')
   expect(html).toContain('Le tocaba en')
+})
+
+it('el primer mes que se le puede aumentar es el que sigue al último cobrado', () => {
+  expect(primerMes(contrato(datos()))).toBe('2026-11')
+  expect(primerMes(contrato(datos({ pagos: [pago('2026-11')] })))).toBe('2026-12')
+  expect(primerMes(contrato(datos({ fin: '2026-11-01' })))).toBeUndefined()
 })

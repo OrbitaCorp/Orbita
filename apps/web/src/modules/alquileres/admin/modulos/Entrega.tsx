@@ -1,17 +1,21 @@
-// Entregar y recibir el lugar: el depósito que deja quien alquila, el control
-// de lo que hay adentro al volver y cuánto se le devuelve. El depósito es plata
-// ajena: no se anota como pago de la reserva ni suma en los ingresos.
-import { useState, type ReactNode } from 'react'
-import { Boxes, Copy, KeyRound, Minus, Pencil, Plus, Trash2 } from 'lucide-react'
-import { fechaCorta, type ISO } from '@/lib/reservas/fechas'
+// Entregar y recibir el lugar, contado con sobres: el depósito que deja quien
+// alquila se guarda en un sobre con su nombre y se devuelve al irse, después de
+// controlar lo que hay adentro. Es plata ajena: no se anota como pago de la
+// reserva ni suma en los ingresos.
+import { useState } from 'react'
+import { Copy, Eye, MessageCircle, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { fechaCorta, fechaRelativa, hhmm, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { Campo, Chip, Encabezado, FilaSwitch, Nota, Segmentado, Selector, Vacio } from '@/design-system/reservas/piezas'
-import { HOY, METODOS_DE_PAGO, clientePorId, cuenta, fechaDeReserva, pagadoDe, palabrasDe, salonDe, unidadPorId, unidadesDe, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
+import { Campo, FilaSwitch, Vacio } from '@/design-system/reservas/piezas'
+import { HOY, clientePorId, cuenta, fechaDeReserva, pagadoDe, palabrasDe, salonDe, unidadPorId, unidadesDe, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
 import { deTipo, type DatosDe, type Registro } from '../../datos/registros'
 import { CampoNumero } from '../configuracion/comun'
-import { BotonConfirmar } from '../piezas'
+import { ElegirMetodo, Pregunta } from '../facil'
+import { Llavero } from '../LlaveDibujo'
+import { siglaDeUnidad } from '../llaves'
+import { CSS_RESUMEN, Opciones, Titular } from '../resumen'
 import { dondeYCuando, idCorto, quienDe, type PropsModulo } from './comunes'
-import { BotonWhatsApp, CSS_HOJA, Ventana } from './hojaComun'
+import { CSS_HOJA, Ventana, enlaceWhatsApp } from './hojaComun'
 
 type DatosEntrega = DatosDe['entrega']
 type ItemInventario = DatosDe['inventario']['items'][number]
@@ -58,11 +62,42 @@ export function mensajeDevolucion(n: NegocioAlquiler, d: DatosEntrega, nombre: s
 }
 
 const VACIA: DatosEntrega = { deposito: 0, faltantes: [], descuento: 0 }
+/** Lo que hay que pedirle: lo ya anotado, lo que dice la reserva o lo que fijó el lugar. */
+const depositoDe = (n: NegocioAlquiler, r?: Reserva, e?: Registro<'entrega'>) => e?.datos.deposito ?? r?.deposito ?? (r ? salonDe(n, r.unidadId)?.deposito : undefined) ?? 0
+
+const CSS = `
+  .ent-sobres { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 14px 12px; list-style: none; margin: 0; padding: 0; }
+  .ent-sobre { appearance: none; position: relative; width: 100%; height: 100%; min-height: 148px; border: 0; border-radius: 6px 6px 14px 14px; padding: 50px 14px 14px; background: #E6C99B; color: #3A2609; font: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; isolation: isolate; }
+  /* La solapa. Cerrado: baja sobre el papel. Abierto: levantada, con los billetes asomando. */
+  .ent-sobre::before { content: ''; position: absolute; z-index: -1; inset: 0 0 auto; height: 42px; background: #D3AE74; clip-path: polygon(0 0, 100% 0, 50% 100%); border-radius: 6px 6px 0 0; }
+  .ent-sobre[data-abierto='true'] { margin-top: 26px; height: calc(100% - 26px); padding-top: 24px; border-radius: 0 0 14px 14px; }
+  .ent-sobre[data-abierto='true']::before { top: -26px; height: 27px; background: #B98F52; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .ent-sobre > i { position: absolute; z-index: -1; left: 22%; right: 22%; top: -15px; height: 20px; border-radius: 3px 3px 0 0; background: #2E9A67; box-shadow: inset 0 0 0 3px #BFE6CF; }
+  .ent-sobre[data-vacio='true'] { background: transparent; color: var(--color-text); border: 2px dashed var(--color-muted); padding: 22px 13px 12px; min-height: 122px; }
+  .ent-sobre[data-vacio='true']::before { display: none; }
+  .ent-sobre b { font-size: 16.5px; line-height: 1.2; overflow-wrap: anywhere; }
+  .ent-sobre small { font-size: 14px; line-height: 1.3; margin-top: 2px; }
+  .ent-sobre strong { margin-top: auto; padding-top: 10px; font-size: 24px; line-height: 1; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+  .ent-sobre em { font-style: normal; font-size: 14px; line-height: 1.25; font-weight: 700; margin-top: 5px; }
+  .ent-sobre[data-pedir='true'] strong { align-self: flex-start; margin-top: auto; padding: 6px 9px; border-radius: 8px; background: #FFC83D; color: #2E1D00; }
+  .ent-sobre:focus-visible, .ent-lugar:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+  .ent-cosa { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; border-bottom: 1px solid var(--color-border); }
+  .ent-cosa > span:first-child { min-width: 0; font-size: 16px; font-weight: 600; color: var(--color-text); overflow-wrap: anywhere; } .ent-cosa small { display: block; font-size: 14px; font-weight: 500; color: var(--color-body); }
+  .ent-cosa[data-falta='true'] small { color: var(--chip-error-fg); font-weight: 700; }
+  .ent-debe { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: #FFC83D; color: #2E1D00; font-size: 16px; line-height: 1.3; } .ent-debe .rv-btn { min-height: 46px; background: #2E1D00; color: #FFFFFF; border-color: transparent; }
+  .ent-sobre small[data-debe='true'] { align-self: flex-start; margin-top: 8px; padding: 4px 8px; border-radius: 7px; background: #FFC83D; color: #2E1D00; font-weight: 600; }
+  .ent-cosa .rv-btn { min-height: 46px; } .ent-cosa output { min-width: 74px; text-align: center; font-size: 16px; color: var(--chip-error-fg); font-weight: 700; }
+  .ent-lugar { appearance: none; border: 0; background: none; font: inherit; width: 100%; text-align: left; cursor: pointer; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; align-items: center; padding: 14px 16px; color: var(--color-body); }
+  .ent-lugar b { display: block; font-size: 16.5px; color: var(--color-text); }
+  .ent-lugar span span { display: inline-block; margin: 5px 5px 0 0; padding: 4px 9px; border-radius: 8px; background: var(--color-surface-alt); color: var(--color-text); font-size: 14px; }
+  .ent-sugeridas { display: flex; flex-wrap: wrap; gap: 8px; } .ent-sugeridas .rv-btn { min-height: 44px; }
+`
 
 function VentanaEntregar({ p, r, e, onCerrar }: { p: PropsModulo; r: Reserva; e?: Registro<'entrega'>; onCerrar: () => void }) {
-  const [deposito, setDeposito] = useState(e?.datos.deposito ?? r.deposito ?? salonDe(p.negocio, r.unidadId)?.deposito ?? 0)
+  const [deposito, setDeposito] = useState(depositoDe(p.negocio, r, e))
   const [metodo, setMetodo] = useState<MetodoDePago>(e?.datos.metodo ?? 'EFECTIVO')
   const [entregado, setEntregado] = useState(fechaDeReserva(r) <= HOY)
+  const yaLoTiene = !!e?.datos.recibidoEl && e.datos.deposito === deposito
   const guardar = () => {
     const { metodo: _m, recibidoEl: _r, ...antes } = e?.datos ?? VACIA
     void _m; void _r
@@ -72,89 +107,98 @@ function VentanaEntregar({ p, r, e, onCerrar }: { p: PropsModulo; r: Reserva; e?
     return e ? p.cambiar(e, { estado, datos }, texto) : p.crear({ tipo: 'entrega', estado, reservaId: r.id, datos }, texto)
   }
   return (
-    <Ventana titulo="Entregar" bajada={`${quienDe(r, p.clientes)} · ${dondeYCuando(p.negocio, r)}`} boton={!entregado ? 'Guardar depósito' : deposito > 0 ? `Recibí ${pesos(deposito)} y entregué` : 'Entregué sin depósito'} onCerrar={onCerrar} onGuardar={guardar}
+    <Ventana titulo={`Entregarle a ${quienDe(r, p.clientes)}`} bajada={dondeYCuando(p.negocio, r)} plata={deposito > 0 && !yaLoTiene} boton={!entregado ? 'Guardar el depósito' : deposito > 0 && !yaLoTiene ? `Recibí ${pesos(deposito)} y entregué` : 'Ya le entregué'} onCerrar={onCerrar} onGuardar={guardar}
       bloqueado={!entregado && deposito <= 0 ? 'Escribí el depósito que recibiste.' : null}>
-      <div className="rv-dos">
-        <CampoNumero label="Depósito" plata valor={deposito} onValor={setDeposito} ayuda="En 0 si no te dejó." />
-        <Selector label="¿Cómo lo dejó?" valor={metodo} onChange={setMetodo} opciones={METODOS_DE_PAGO} />
-      </div>
+      <CampoNumero label="¿Cuánto dejó de depósito?" plata valor={deposito} onValor={setDeposito} ayuda="En 0 si no te dejó." />
+      {deposito > 0 && <ElegirMetodo titulo="¿Cómo lo dejó?" valor={metodo} onChange={setMetodo} />}
       <FilaSwitch titulo="Ya le entregué el lugar" ayuda="Apagalo si solo te adelantó el depósito." on={entregado} onChange={setEntregado} />
-      <Nota><span>El depósito no es un ingreso: no suma en lo cobrado ni baja lo que falta pagar de la reserva.</span></Nota>
+      <div><button type="button" className="rv-btn" style={{ minHeight: 46 }} onClick={() => p.onVerReserva(r.id)}><Eye size={17} aria-hidden /> Ver la reserva</button></div>
     </Ventana>
   )
 }
 
-function VentanaRecibir({ p, r, e, items, onCerrar }: { p: PropsModulo; r?: Reserva; e: Registro<'entrega'>; items: ItemInventario[]; onCerrar: () => void }) {
+/** El motivo que se arma solo: si nadie lo tocó, al volver a abrir se arma de nuevo con lo que falte. */
+const motivoSolo = (fs: DatosEntrega['faltantes']) => `Falta o se rompió: ${faltantesTxt(fs)}`.slice(0, 200)
+const debeDe = (r?: Reserva) => (r && r.estado !== 'cancelada' ? Math.max(0, r.total - pagadoDe(r)) : 0)
+
+function VentanaRecibir({ p, r, e, items, onCerrar, onListo }: { p: PropsModulo; r?: Reserva; e: Registro<'entrega'>; items: ItemInventario[]; onCerrar: () => void; onListo: () => void }) {
   const d = e.datos
   const [faltan, setFaltan] = useState<Record<string, number>>(() => Object.fromEntries(items.map(i => [i.id, Math.min(i.cantidad, d.faltantes.find(f => f.nombre === i.nombre)?.cantidad ?? 0)])))
   const [otras, setOtras] = useState(() => d.faltantes.filter(f => !items.some(i => i.nombre === f.nombre)).map(f => ({ id: idCorto(), ...f })))
   const [descuento, setDescuento] = useState(d.descuento)
-  const [motivo, setMotivo] = useState(d.motivo ?? '')
+  // Sin escribir nada, el motivo es lo que faltó.
+  const [escrito, setEscrito] = useState<string | null>(d.motivo && d.motivo !== motivoSolo(d.faltantes) ? d.motivo : null)
   const faltantes = [...items.map(i => ({ nombre: i.nombre, cantidad: faltan[i.id] ?? 0 })), ...otras].filter(f => f.nombre.trim() && f.cantidad > 0)
-  const poner = (i: ItemInventario, n: number) => setFaltan(f => ({ ...f, [i.id]: Math.max(0, Math.min(i.cantidad, n)) }))
+  const motivo = escrito ?? (descuento > 0 && faltantes.length ? motivoSolo(faltantes) : '')
+  const [tocado, setTocado] = useState('')
+  const poner = (i: ItemInventario, n: number) => { setTocado(i.id); setFaltan(f => ({ ...f, [i.id]: Math.max(0, Math.min(i.cantidad, n)) })) }
   const devuelve = aDevolver(d.deposito, descuento)
   const control = { faltantes, descuento, motivo }
   const guardar = (cerrar: boolean) => p.cambiar(e, { estado: cerrar ? 'cerrado' : e.estado, datos: conControl(d, control, cerrar ? HOY : undefined) }, cerrar ? 'Devolución cerrada' : 'Control guardado')
+  /** A la reserva, sin perder lo que ya se contó. */
+  const irASinPerder = async () => { const cambio = faltantes.length > 0 || descuento > 0 || d.faltantes.length > 0; if (!r || (cambio && (await p.cambiar(e, { datos: conControl(d, motivoDelControl({ deposito: d.deposito, ...control }) ? { ...control, descuento: 0 } : control) }, 'Control guardado')) !== null)) return; p.onVerReserva(r.id) }
   return (
-    <Ventana titulo="Recibir y controlar" bajada={r ? `${quienDe(r, p.clientes)} · ${dondeYCuando(p.negocio, r)}` : undefined} onCerrar={onCerrar}
-      boton={devuelve > 0 ? `Devolví ${pesos(devuelve)} y cerrar` : 'Cerrar'} bloqueado={motivoDelControl({ deposito: d.deposito, ...control })} onGuardar={() => guardar(true)} otro={{ label: 'Guardar sin cerrar', onGuardar: () => guardar(false) }}
-      resumen={d.deposito > 0 ? <>Dejó {pesos(d.deposito)}. <b>Le devolvés {pesos(devuelve)}.</b></> : 'No dejó depósito.'}>
+    <Ventana titulo="¿Está todo?" bajada={r ? `${quienDe(r, p.clientes)} · ${dondeYCuando(p.negocio, r)}` : undefined} onCerrar={onCerrar} onListo={onListo}
+      boton={devuelve > 0 ? `Le devolví ${pesos(devuelve)}` : 'Listo, cerrar'} bloqueado={motivoDelControl({ deposito: d.deposito, ...control })} onGuardar={() => guardar(true)} otro={{ label: 'Guardar y devolver después', onGuardar: () => guardar(false) }}
+      resumen={d.deposito > 0 ? <>Dejó {pesos(d.deposito)}{descuento > 0 && ` y le descontás ${pesos(descuento)}`}.</> : 'No dejó depósito: lo que falte se cobra aparte.'}>
+      {debeDe(r) > 0 && r && <div className="ent-debe"><span>Todavía te debe <b>{pesos(debeDe(r))}</b> del alquiler</span><button type="button" className="rv-btn" onClick={() => void irASinPerder()}>Cobrarle</button></div>}
       <div>
-        <h3 className="rv-h3">¿Falta o se rompió algo?</h3>
-        {items.length === 0 && <p className="rv-ayuda" style={{ margin: '4px 0 0' }}>No cargaste el inventario de este lugar. Podés anotar lo que falta a mano.</p>}
-        <div className="rv-lista">
-          {items.map(i => {
-            const n = faltan[i.id] ?? 0
-            return (
-              <div key={i.id} className="rv-entre" style={{ padding: '8px 0', flexWrap: 'nowrap' }}>
-                <span className="rv-item-cuerpo"><span className="rv-item-titulo" style={{ whiteSpace: 'normal' }}>{i.nombre}</span><span className="rv-item-sub">{n > 0 ? <span className="alm-falta">Hay {i.cantidad - n} de {i.cantidad}</span> : `Están los ${i.cantidad}`}</span></span>
+        {items.length === 0 && <p className="aln-guia" style={{ margin: 0 }}>Este lugar no tiene cargado qué hay adentro. Si falta algo, anotalo a mano.</p>}
+        {items.map(i => {
+          const n = faltan[i.id] ?? 0
+          return (
+            <div key={i.id} className="ent-cosa" data-falta={n > 0}>
+              <span>{i.nombre}<small>{i.cantidad === 1 ? 'Tiene que haber 1' : `Tienen que ser ${i.cantidad}`}</small></span>
+              {n === 0 ? <button type="button" className="rv-btn" autoFocus={tocado === i.id} onClick={() => poner(i, 1)} aria-label={`Falta: ${i.nombre}`}>Falta</button> : (
                 <span className="alm-contador" role="group" aria-label={`Cuántos faltan: ${i.nombre}`}>
-                  <button type="button" className="rv-btn rv-btn--icono" disabled={n === 0} onClick={() => poner(i, n - 1)} aria-label={`Falta uno menos: ${i.nombre}`}><Minus size={16} aria-hidden /></button>
-                  <output className="rv-num">{n}</output>
-                  <button type="button" className="rv-btn rv-btn--icono" disabled={n >= i.cantidad} onClick={() => poner(i, n + 1)} aria-label={`Falta uno más: ${i.nombre}`}><Plus size={16} aria-hidden /></button>
+                  <button type="button" className="rv-btn rv-btn--icono" onClick={() => poner(i, n - 1)} aria-label={`Falta uno menos: ${i.nombre}`}><Minus size={18} aria-hidden /></button>
+                  <output>{n === 1 ? 'Falta 1' : `Faltan ${n}`}</output>
+                  <button type="button" className="rv-btn rv-btn--icono" aria-disabled={n >= i.cantidad} autoFocus={tocado === i.id && n === 1} onClick={() => poner(i, n + 1)} aria-label={`Falta uno más: ${i.nombre}`}><Plus size={18} aria-hidden /></button>
                 </span>
-              </div>
-            )
-          })}
-        </div>
+              )}
+            </div>
+          )
+        })}
         {otras.map(o => (
-          <div key={o.id} className="alm-renglon alm-renglon--cosa" style={{ marginTop: 8 }}>
+          <div key={o.id} className="alm-renglon alm-renglon--cosa" style={{ marginTop: 10 }}>
             <Campo label="Otra cosa" value={o.nombre} maxLength={80} placeholder="Mancha en el mantel" onChange={v => setOtras(xs => xs.map(x => (x.id === o.id ? { ...x, nombre: v } : x)))} />
             <CampoNumero label="Cuántas" min={1} valor={o.cantidad} onValor={v => setOtras(xs => xs.map(x => (x.id === o.id ? { ...x, cantidad: v } : x)))} />
-            <button type="button" className="rv-btn rv-btn--icono" onClick={() => setOtras(xs => xs.filter(x => x.id !== o.id))} aria-label={`Sacar ${o.nombre || 'este renglón'}`}><Trash2 size={16} aria-hidden /></button>
+            <button type="button" className="rv-btn rv-btn--icono" onClick={() => setOtras(xs => xs.filter(x => x.id !== o.id))} aria-label={`Sacar ${o.nombre || 'este renglón'}`}><Trash2 size={17} aria-hidden /></button>
           </div>
         ))}
-        <button type="button" className="rv-btn rv-btn--sm" style={{ marginTop: 10 }} onClick={() => setOtras(xs => [...xs, { id: idCorto(), nombre: '', cantidad: 1 }])}><Plus size={15} aria-hidden /> Anotar otra cosa</button>
+        <button type="button" className="rv-btn" style={{ marginTop: 12, minHeight: 46 }} onClick={() => setOtras(xs => [...xs, { id: idCorto(), nombre: '', cantidad: 1 }])}><Plus size={17} aria-hidden /> Falta otra cosa</button>
       </div>
-      {d.deposito > 0 ? <>
-        <CampoNumero label="Cuánto le descontás" plata valor={descuento} onValor={setDescuento} ayuda={`Hasta ${pesos(d.deposito)}. En 0 se devuelve entero.`} />
-        {descuento > 0 && <>
-          <Campo label="Por qué" value={motivo} maxLength={200} onChange={setMotivo} placeholder="Tres copas rotas" />
-          {!motivo.trim() && faltantes.length > 0 && <div><button type="button" className="rv-link" onClick={() => setMotivo(`Falta o se rompió: ${faltantesTxt(faltantes)}`)}>Usar lo que falta como motivo</button></div>}
-        </>}
-      </> : <Nota><span>Como no dejó depósito, lo que falte se cobra aparte.</span></Nota>}
+      {d.deposito > 0 && <>
+        <CampoNumero label="¿Cuánto le descontás?" plata valor={descuento} onValor={setDescuento} ayuda="En 0 se lleva todo el depósito." />
+        {descuento > 0 && <Campo label="¿Por qué?" value={motivo} maxLength={200} onChange={setEscrito} placeholder="Tres copas rotas" />}
+      </>}
+      {r && debeDe(r) === 0 && <div><button type="button" className="rv-btn" style={{ minHeight: 46 }} onClick={() => p.onVerReserva(r.id)}><Eye size={17} aria-hidden /> Ver la reserva</button></div>}
     </Ventana>
   )
 }
 
+const SUGERIDAS = ['Platos', 'Vasos', 'Copas', 'Cubiertos', 'Sillas', 'Mesas', 'Toallas', 'Sábanas', 'Almohadas', 'Controles remotos', 'Llaves']
+
 function VentanaInventario({ p, unidadId, inv, onCerrar }: { p: PropsModulo; unidadId: string; inv?: Registro<'inventario'>; onCerrar: () => void }) {
-  const [items, setItems] = useState<ItemInventario[]>(() => inv?.datos.items.length ? inv.datos.items : [{ id: idCorto(), nombre: '', cantidad: 1 }])
+  const [items, setItems] = useState<ItemInventario[]>(() => inv?.datos.items ?? [])
   const tocar = (id: string, c: Partial<ItemInventario>) => setItems(xs => xs.map(x => (x.id === id ? { ...x, ...c } : x)))
   const limpios = items.filter(i => i.nombre.trim()).map(i => ({ ...i, nombre: i.nombre.trim() }))
   const otros = deTipo(p.registros, 'inventario').filter(x => x.recursoId !== unidadId && x.datos.items.length && unidadPorId(p.negocio, x.recursoId ?? ''))
+  const libres = SUGERIDAS.filter(s => !items.some(i => i.nombre.trim().toLowerCase() === s.toLowerCase()))
+  const agregar = (nombre: string) => setItems(xs => [...xs, { id: idCorto(), nombre, cantidad: 1 }])
   return (
-    <Ventana titulo={`Inventario de ${unidadPorId(p.negocio, unidadId)?.nombre ?? ''}`} bajada="Lo que tiene que estar cuando te lo devuelven." boton="Guardar" onCerrar={onCerrar}
+    <Ventana titulo={`Qué hay en ${unidadPorId(p.negocio, unidadId)?.nombre ?? ''}`} boton="Guardar" onCerrar={onCerrar}
       bloqueado={!inv && !limpios.length ? 'Anotá al menos una cosa.' : motivoDelInventario(limpios)}
-      onGuardar={() => inv ? p.cambiar(inv, { datos: { items: limpios } }, 'Inventario guardado') : p.crear({ tipo: 'inventario', recursoId: unidadId, datos: { items: limpios } }, 'Inventario guardado')}>
-      {!limpios.length && otros.length > 0 && <div className="rv-fila">{otros.map(o => <button key={o.id} type="button" className="rv-btn rv-btn--sm" onClick={() => setItems(o.datos.items.map(i => ({ ...i, id: idCorto() })))}><Copy size={14} aria-hidden /> Copiar de {unidadPorId(p.negocio, o.recursoId ?? '')?.nombre}</button>)}</div>}
-      {items.map(i => (
+      onGuardar={() => inv ? p.cambiar(inv, { datos: { items: limpios } }, 'Lista guardada') : p.crear({ tipo: 'inventario', recursoId: unidadId, datos: { items: limpios } }, 'Lista guardada')}>
+      {!limpios.length && otros.length > 0 && <div className="ent-sugeridas">{otros.map(o => <button key={o.id} type="button" className="rv-btn rv-btn--primario" onClick={() => setItems(o.datos.items.map(i => ({ ...i, id: idCorto() })))}><Copy size={16} aria-hidden /> Copiar de {unidadPorId(p.negocio, o.recursoId ?? '')?.nombre}</button>)}</div>}
+      {items.map((i, n) => (
         <div key={i.id} className="alm-renglon alm-renglon--cosa">
           <Campo label="Qué es" value={i.nombre} maxLength={80} placeholder="Sillas" onChange={v => tocar(i.id, { nombre: v })} />
           <CampoNumero label="Cuántos" min={1} valor={i.cantidad} onValor={v => tocar(i.id, { cantidad: v })} />
-          <button type="button" className="rv-btn rv-btn--icono" onClick={() => setItems(xs => xs.filter(x => x.id !== i.id))} aria-label={`Sacar ${i.nombre || 'este renglón'}`}><Trash2 size={16} aria-hidden /></button>
+          <button type="button" className="rv-btn rv-btn--icono" onClick={() => setItems(xs => xs.filter(x => x.id !== i.id))} aria-label={`Sacar ${i.nombre || `el renglón ${n + 1}`}`}><Trash2 size={17} aria-hidden /></button>
         </div>
       ))}
-      <div><button type="button" className="rv-btn rv-btn--sm" onClick={() => setItems(xs => [...xs, { id: idCorto(), nombre: '', cantidad: 1 }])}><Plus size={15} aria-hidden /> Agregar</button></div>
+      <div role="group" aria-label="Agregar"><h4>Tocá para agregar</h4><div className="ent-sugeridas">{libres.map(s => <button key={s} type="button" className="rv-btn" onClick={() => agregar(s)}><Plus size={15} aria-hidden /> {s}</button>)}<button type="button" className="rv-btn" onClick={() => agregar('')}><Plus size={15} aria-hidden /> Otra cosa</button></div></div>
     </Ventana>
   )
 }
@@ -171,103 +215,92 @@ export function filasDeEntrega(reservas: Reserva[], entregas: Registro<'entrega'
     .sort((a, b) => orden.indexOf(a.grupo) - orden.indexOf(b.grupo) || dia(a).localeCompare(dia(b)) * (a.grupo === 'cerradas' ? -1 : 1) || (a.r?.inicio ?? 0) - (b.r?.inicio ?? 0))
 }
 
-const CHIPS: Record<GrupoEntrega, { tono: 'aviso' | 'ok' | 'gris' | 'primario'; label: string }> = {
-  recibir: { tono: 'aviso', label: 'Para recibir' }, entregar: { tono: 'primario', label: 'Para entregar' }, uso: { tono: 'ok', label: 'Entregado' }, proximas: { tono: 'gris', label: 'Pendiente' }, cerradas: { tono: 'gris', label: 'Cerrado' },
-}
+const PALABRA: Record<GrupoEntrega, string> = { recibir: 'Controlá y devolvele', entregar: 'Entregale la llave', uso: 'Guardado', proximas: 'Todavía no vino', cerradas: 'Devuelto' }
 
 export default function Entrega(p: PropsModulo) {
   const { negocio, reservas, clientes, modulo, registros, reservaInicial } = p
-  const [pestana, setPestana] = useState<'entregas' | 'inventario'>('entregas')
-  const [ventana, setVentana] = useState<{ que: 'entregar' | 'recibir' | 'inventario'; id: string } | null>(null)
+  const [ver, setVer] = useState<'sobres' | 'inventario'>('sobres')
+  const [ventana, setVentana] = useState<{ que: 'entregar' | 'recibir' | 'cerrada' | 'inventario'; id: string } | null>(null)
   const [todas, setTodas] = useState(false)
   const palabras = palabrasDe(negocio)
   const inventarios = deTipo(registros, 'inventario')
   const inventarioDe = (unidadId?: string) => inventarios.find(i => i.recursoId === unidadId)
   const filas = filasDeEntrega(reservas, deTipo(registros, 'entrega'), HOY)
-  const deGrupo = (...gs: GrupoEntrega[]) => filas.filter(f => gs.includes(f.grupo))
   const inicial = filas.find(f => f.r?.id === reservaInicial)
+  const deGrupo = (...gs: GrupoEntrega[]) => filas.filter(f => gs.includes(f.grupo) && f !== inicial)
   const abierta = ventana && ventana.que !== 'inventario' ? filas.find(f => f.clave === ventana.id) : undefined
-  const retenido = filas.filter(f => f.grupo !== 'cerradas' && f.e?.datos.recibidoEl).reduce((s, f) => s + (f.e?.datos.deposito ?? 0), 0)
+  const guardados = filas.filter(f => f.grupo !== 'cerradas' && f.e?.datos.recibidoEl && f.e.datos.deposito > 0)
+  const retenido = guardados.reduce((s, f) => s + (f.e?.datos.deposito ?? 0), 0)
+  const hoy = deGrupo('recibir', 'entregar')
+  const reciben = hoy.filter(f => f.grupo === 'recibir').length, entregan = hoy.length - reciben
+  /** "se va hoy", "se fue el jue 12 nov"; por hora, el horario. */
+  const cuando = (f: Fila) => {
+    const r = f.r!, vuelve = f.grupo === 'recibir' || f.grupo === 'uso', dia = vuelve ? finDe(r) : fechaDeReserva(r)
+    if (r.estado === 'cancelada') return 'canceló'
+    if (r.inicio !== undefined) return `${fechaRelativa(dia, HOY).toLowerCase()}, ${hhmm(r.inicio)} a ${hhmm(r.fin ?? r.inicio)}`
+    return dia < HOY ? `${vuelve ? 'se fue' : 'llegó'} el ${fechaCorta(dia)}` : `${vuelve ? 'se va' : 'llega'} ${fechaRelativa(dia, HOY).toLowerCase()}`
+  }
 
-  const fila = (f: Fila) => {
+  const sobre = (f: Fila) => {
     const { r, e, grupo } = f
-    const quien = r ? quienDe(r, clientes) : 'Reserva que ya no está en la lista'
-    const c = r ? clientePorId(r.clienteId, clientes) : undefined
-    const falta = r && r.estado !== 'cancelada' ? Math.max(0, r.total - pagadoDe(r)) : 0
-    const d = e?.datos
+    const quien = r ? quienDe(r, clientes) : 'Una reserva vieja o borrada'
+    const deposito = depositoDe(negocio, r, e), loTiene = !!e?.datos.recibidoEl && deposito > 0
+    const debe = grupo !== 'cerradas' ? debeDe(r) : 0
+    const devuelto = grupo === 'cerradas' && e ? aDevolver(e.datos.deposito, e.datos.descuento) : 0
     return (
-      <div key={f.clave} className="alm-fila">
-        <div className="rv-item-cuerpo">
-          <span className="rv-item-titulo">{quien}</span>
-          {r && <span className="rv-item-sub">{dondeYCuando(negocio, r)}</span>}
-          <span className="rv-item-sub">{!d ? 'Depósito sin recibir' : d.deposito <= 0 ? 'Sin depósito' : grupo === 'cerradas'
-            ? `Dejó ${pesos(d.deposito)} · ${d.devueltoEl ? `se devolvieron ${pesos(aDevolver(d.deposito, d.descuento))} el ${fechaCorta(d.devueltoEl)}` : 'no se devolvió nada'}`
-            : `Dejó ${pesos(d.deposito)}${d.metodo ? ` · ${METODOS_DE_PAGO.find(m => m.id === d.metodo)?.label}` : ''}`}</span>
-          {d && d.faltantes.length > 0 && <span className="rv-item-sub">Faltó o se rompió: {faltantesTxt(d.faltantes)}</span>}
-          {d && d.descuento > 0 && <span className="rv-item-sub">{grupo === 'cerradas' ? 'Se descontó' : 'A descontar'} {pesos(d.descuento)}: {d.motivo}</span>}
-          {falta > 0 && grupo !== 'cerradas' && <span className="rv-item-sub alm-falta">Falta cobrar {pesos(falta)} del alquiler</span>}
-        </div>
-        <Chip tono={r?.estado === 'cancelada' && grupo === 'recibir' ? 'error' : CHIPS[grupo].tono}>{r?.estado === 'cancelada' && grupo === 'recibir' ? 'Cancelada: devolver' : CHIPS[grupo].label}</Chip>
-        <div className="alm-botones">
-          {(grupo === 'entregar' || grupo === 'proximas') && <button type="button" className={`rv-btn rv-btn--sm${grupo === 'entregar' ? ' rv-btn--primario' : ''}`} onClick={() => setVentana({ que: 'entregar', id: f.clave })} aria-label={`Entregar a ${quien}`}><KeyRound size={14} aria-hidden /> {grupo === 'entregar' ? 'Entregar' : d ? 'Cambiar depósito' : 'Recibir depósito'}</button>}
-          {(grupo === 'recibir' || grupo === 'uso') && <button type="button" className={`rv-btn rv-btn--sm${grupo === 'recibir' ? ' rv-btn--primario' : ''}`} onClick={() => setVentana({ que: 'recibir', id: f.clave })} aria-label={`Recibir y controlar lo de ${quien}`}><Boxes size={14} aria-hidden /> Recibir</button>}
-          {d && d.deposito > 0 && (grupo === 'cerradas' || grupo === 'recibir') && <BotonWhatsApp telefono={c?.telefono ?? ''} quien={c?.nombre ?? 'quien alquiló'} texto={mensajeDevolucion(negocio, d, c?.nombre ?? '')} />}
-          {r && <button type="button" className="rv-btn rv-btn--sm" onClick={() => p.onVerReserva(r.id)} aria-label={`Ver la reserva de ${quien}`}>Ver reserva</button>}
-          {grupo === 'cerradas' && e && d && <BotonConfirmar pregunta="¿Volver a abrir la devolución?" si="Sí, abrir" onConfirmar={() => { const { devueltoEl: _x, ...datos } = d; void _x; void p.cambiar(e, { estado: 'entregado', datos }, 'Devolución abierta otra vez') }}>Corregir</BotonConfirmar>}
-        </div>
-      </div>
+      <li key={f.clave}>
+        <button type="button" className="ent-sobre" data-abierto={grupo === 'recibir' && loTiene} data-vacio={!loTiene || grupo === 'cerradas'} data-pedir={grupo === 'entregar' && !loTiene && deposito > 0}
+          onClick={() => setVentana({ que: grupo === 'cerradas' ? 'cerrada' : grupo === 'recibir' || grupo === 'uso' ? 'recibir' : 'entregar', id: f.clave })}>
+          {grupo === 'recibir' && loTiene && <i aria-hidden />}
+          <b>{quien}</b>
+          {r && <small>{unidadPorId(negocio, r.unidadId)?.nombre ?? ''}{grupo !== 'cerradas' && ` · ${cuando(f)}`}</small>}
+          <strong>{grupo === 'cerradas' ? pesos(devuelto) : deposito > 0 ? pesos(deposito) : e ? 'Sin depósito' : '¿Depósito?'}</strong>
+          <em>{grupo === 'cerradas' ? (e?.datos.descuento ? `Le descontaste ${pesos(e.datos.descuento)}` : e?.datos.devueltoEl ? `Devuelto el ${fechaCorta(e.datos.devueltoEl)}` : 'Sin nada que devolver') : grupo === 'entregar' && deposito > 0 && !loTiene ? 'Pedíselo y entregale' : grupo === 'proximas' && loTiene ? 'Ya te lo dejó' : grupo === 'uso' && !loTiene ? 'Ya tiene la llave' : grupo === 'recibir' && !loTiene ? 'Controlá y cerrá' : PALABRA[grupo]}</em>
+          {debe > 0 && <small data-debe="true">Debe {pesos(debe)} del alquiler</small>}
+        </button>
+      </li>
     )
   }
-  const caja = (titulo: string, fs: Fila[], vacio?: string, tope = 8) => {
-    const resto = fs.filter(f => f !== inicial)
-    if (!resto.length && (!vacio || fs.length)) return null
-    const ver = todas ? resto : resto.slice(0, tope)
-    return (
-      <section className="rv-card rv-card--pad" aria-label={titulo}>
-        <div className="rv-entre"><h2 className="rv-h2">{titulo}</h2>{resto.length > 0 && <span className="rv-ayuda">{resto.length}</span>}</div>
-        {ver.length ? <div className="rv-lista">{ver.map(fila)}</div> : <p className="rv-ayuda" style={{ margin: '6px 0 0' }}>{vacio}</p>}
-        {resto.length > ver.length && <button type="button" className="rv-link" style={{ marginTop: 8 }} onClick={() => setTodas(true)}>Ver los {resto.length}</button>}
-      </section>
-    )
-  }
-  let contenido: ReactNode
-  if (pestana === 'entregas') {
-    contenido = <>
-      <Nota><span>{retenido > 0 ? <>Tenés <b>{pesos(retenido)}</b> en depósitos para devolver. </> : null}El depósito no es un ingreso: no suma en lo cobrado.</span></Nota>
-      {inicial && <section className="rv-card rv-card--pad rv-card--sel" aria-label="La reserva que estabas viendo">{fila(inicial)}</section>}
-      {caja('Para hoy', deGrupo('recibir', 'entregar'), 'Hoy no hay nada para entregar ni recibir.', 30)}
-      {caja('Entregados', deGrupo('uso'))}
-      {caja('Próximas', deGrupo('proximas'))}
-      {caja('Cerradas', deGrupo('cerradas'))}
-    </>
-  } else {
-    const unidades = unidadesDe(negocio)
-    contenido = unidades.length === 0 ? <Vacio titulo={`Todavía no cargaste ${palabras.unidades}`} /> : (
-      <div className="alm-grilla">
-        {unidades.map(u => {
-          const items = inventarioDe(u.id)?.datos.items ?? []
-          return (
-            <section key={u.id} className="rv-card rv-card--pad" aria-label={u.nombre}>
-              <div className="alm-cab"><div><h2 className="rv-h3">{u.nombre}</h2><p className="rv-ayuda" style={{ margin: '2px 0 0' }}>{items.length ? cuenta(items.length, 'cosa anotada', 'cosas anotadas') : 'Sin inventario'}</p></div>
-                <button type="button" className="rv-btn rv-btn--sm" onClick={() => setVentana({ que: 'inventario', id: u.id })} aria-label={`${items.length ? 'Cambiar' : 'Cargar'} el inventario de ${u.nombre}`}><Pencil size={14} aria-hidden /> {items.length ? 'Cambiar' : 'Cargar'}</button></div>
-              {items.length > 0 && <div className="rv-lista" style={{ marginTop: 8 }}>{items.map(i => <div key={i.id} className="rv-entre" style={{ padding: '8px 0', flexWrap: 'nowrap' }}><span className="alm-txt">{i.nombre}</span><span className="rv-num">{i.cantidad}</span></div>)}</div>}
-            </section>
-          )
-        })}
-      </div>
-    )
-  }
+  const grupo = (titulo: string, fs: Fila[], tope = 6) => fs.length > 0 && <section aria-label={titulo}><h2>{titulo}</h2><ul className="ent-sobres">{(todas ? fs : fs.slice(0, tope)).map(sobre)}</ul>{!todas && fs.length > tope && <button type="button" className="rv-btn" style={{ marginTop: 12, minHeight: 46 }} onClick={() => setTodas(true)}>Ver los {fs.length}</button>}</section>
+  const unidades = unidadesDe(negocio)
+  const porVenir = deGrupo('proximas')
+  const cerrada = ventana?.que === 'cerrada' && abierta?.e ? abierta : undefined
+  const c = cerrada?.r ? clientePorId(cerrada.r.clienteId, clientes) : undefined
+
   return (
-    <div className="rv-pagina">
-      <style>{CSS_HOJA}</style>
-      <Encabezado titulo={modulo.label} bajada={modulo.para} />
-      <div className="rv-pila" style={{ gap: 16 }}>
-        <div><Segmentado label="Qué ver" valor={pestana} onChange={setPestana} opciones={[{ id: 'entregas', label: 'Entregas' }, { id: 'inventario', label: `Inventario por ${palabras.unidad}` }]} /></div>
-        {contenido}
-      </div>
+    <div className="rv-pagina res ent">
+      <style>{CSS_RESUMEN + CSS_HOJA + CSS}</style>
+      {ver === 'inventario' ? <Titular bajada="Con esta lista controlás cuando te devuelven la llave."><span className="rv-sr">{modulo.label}: </span>Lo que tiene que estar cuando se van</Titular> : <Titular bajada={<>{guardados.length > 0 ? `${cuenta(guardados.length, 'sobre', 'sobres')} para devolver. ` : ''}El depósito no es un ingreso: no suma en lo que cobraste.</>}>
+        <span className="rv-sr">{modulo.label}: </span>{retenido > 0 ? `Tenés ${pesos(retenido)} que no son tuyos` : 'No tenés plata de nadie guardada'}
+      </Titular>}
+      <Opciones label="Qué ver" valor={ver} onChange={setVer} opciones={[{ id: 'sobres', label: 'Depósitos' }, { id: 'inventario', label: `Qué hay en cada ${palabras.unidad}` }]} />
+      {ver === 'sobres' ? <>
+        {inicial && <section aria-label="La reserva que estabas viendo"><h2>La que estabas viendo</h2><ul className="ent-sobres">{sobre(inicial)}</ul></section>}
+        {(hoy.length > 0 || !inicial || !['recibir', 'entregar'].includes(inicial.grupo)) && <section aria-label="Para hoy">
+          <h2>Para hoy{hoy.length > 0 && `: ${[reciben && `recibir ${reciben}`, entregan && `entregar ${entregan}`].filter(Boolean).join(' y ')}`}</h2>
+          {hoy.length ? <ul className="ent-sobres">{hoy.map(sobre)}</ul> : <p className="res-sub">No hay nada para entregar ni recibir.</p>}
+        </section>}
+        {grupo('Están adentro', deGrupo('uso'))}
+        {grupo('Ya te dejaron el depósito', porVenir.filter(f => f.e?.datos.recibidoEl))}
+        {porVenir.some(f => !f.e?.datos.recibidoEl) && <section aria-label="Por venir"><h2>Por venir</h2><ul className="res-lista">{porVenir.filter(f => !f.e?.datos.recibidoEl).slice(0, todas ? undefined : 5).map(f => f.r && (
+          <li key={f.clave} className="res-persona"><div><span><b>{quienDe(f.r, clientes)}</b><small>{unidadPorId(negocio, f.r.unidadId)?.nombre ?? ''} · {cuando(f)}</small></span></div><button type="button" className="rv-btn" onClick={() => setVentana({ que: 'entregar', id: f.clave })} aria-label={`Anotar el depósito de ${quienDe(f.r, clientes)}`}>Dejó el depósito</button></li>))}</ul>{!todas && porVenir.filter(f => !f.e?.datos.recibidoEl).length > 5 && <button type="button" className="rv-btn" style={{ marginTop: 12, minHeight: 46 }} onClick={() => setTodas(true)}>Ver los {porVenir.filter(f => !f.e?.datos.recibidoEl).length}</button>}</section>}
+        {grupo('Ya devueltos', deGrupo('cerradas'), 4)}
+      </> : unidades.length === 0 ? <Vacio titulo={`Todavía no cargaste ${palabras.unidades}`} /> : (
+        <ul className="res-lista">{unidades.map((u, i) => {
+          const items = inventarioDe(u.id)?.datos.items ?? []
+          return <li key={u.id}><button type="button" className="ent-lugar" onClick={() => setVentana({ que: 'inventario', id: u.id })} aria-label={`${items.length ? 'Cambiar' : 'Cargar'} qué hay en ${u.nombre}`}><Llavero i={i} sigla={siglaDeUnidad(u.nombre)} size={42} /><span><b>{u.nombre}</b>{items.length ? items.map(x => <span key={x.id}>{x.cantidad} {x.nombre}</span>) : 'Tocá para cargar qué hay'}</span></button></li>
+        })}</ul>
+      )}
       {ventana?.que === 'entregar' && abierta?.r && <VentanaEntregar p={p} r={abierta.r} e={abierta.e} onCerrar={() => setVentana(null)} />}
-      {ventana?.que === 'recibir' && abierta?.e && <VentanaRecibir p={p} r={abierta.r} e={abierta.e} items={inventarioDe(abierta.r?.unidadId)?.datos.items ?? []} onCerrar={() => setVentana(null)} />}
+      {ventana?.que === 'recibir' && abierta?.e && <VentanaRecibir p={p} r={abierta.r} e={abierta.e} items={inventarioDe(abierta.r?.unidadId)?.datos.items ?? []} onCerrar={() => setVentana(null)} onListo={() => setVentana({ que: 'cerrada', id: abierta.clave })} />}
       {ventana?.que === 'inventario' && <VentanaInventario p={p} unidadId={ventana.id} inv={inventarioDe(ventana.id)} onCerrar={() => setVentana(null)} />}
+      {cerrada?.e && <Pregunta titulo={aDevolver(cerrada.e.datos.deposito, cerrada.e.datos.descuento) > 0 ? `Le devolviste ${pesos(aDevolver(cerrada.e.datos.deposito, cerrada.e.datos.descuento))}` : 'Quedó cerrado'} volver="Listo" onVolver={() => setVentana(null)}
+        texto={cerrada.e.datos.faltantes.length ? `Faltó o se rompió: ${faltantesTxt(cerrada.e.datos.faltantes)}.` : 'No faltó nada.'}
+        respuestas={[
+          ...(cerrada.e.datos.deposito > 0 ? [{ label: 'Mandarle el detalle', detalle: 'Se abre WhatsApp con el mensaje escrito.', Icon: MessageCircle, onElegir: () => { window.open(enlaceWhatsApp(c?.telefono ?? '', mensajeDevolucion(negocio, cerrada.e!.datos, c?.nombre ?? '')), '_blank', 'noopener') } }] : []),
+          ...(cerrada.r ? [{ label: 'Ver la reserva', Icon: Eye, onElegir: () => p.onVerReserva(cerrada.r!.id) }] : []),
+          { label: 'Me equivoqué, abrirlo otra vez', Icon: RotateCcw, onElegir: () => { const { devueltoEl: _x, ...datos } = cerrada.e!.datos; void _x; void p.cambiar(cerrada.e!, { estado: 'entregado', datos }, 'Devolución abierta otra vez').then(m => { if (m === null) setVentana(null) }) } },
+        ]} />}
     </div>
   )
 }

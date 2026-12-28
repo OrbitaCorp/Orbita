@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { Registro } from '../../../datos/registros'
 import { negocioDeEjemplo } from '../../../datos/ejemplos'
 import { paginaParaImprimir } from '../hojaComun'
-import Presupuestos from '../Presupuestos'
+import Presupuestos, { reservaDe } from '../Presupuestos'
 import { estaVencido, mensajePresupuesto, motivoDePasar, motivoDelPresupuesto, preciosDelNegocio, presupuestoParaImprimir, totalPresupuesto, type DatosPresupuesto } from '../presupuestoCuentas'
 import { HOY, props } from './hojaPrueba'
 
@@ -75,4 +75,13 @@ describe('la pantalla', () => {
   it('marca los vencidos', () => {
     expect(renderToStaticMarkup(<Presupuestos {...props('salon-eventos', 'presupuestos', { registros: [pres()] })} />)).toContain('Vencido</span>')
   })
+})
+
+it('reconoce la reserva que ya se cargó: la misma persona y el mismo día', () => {
+  const x = { ...pres(), fecha: '2026-12-29', datos: { ...datos, clienteNombre: 'Ana Ruiz', telefono: '' } }
+  const ana = { id: 'k', nombre: 'Ana Ruiz', telefono: '' }
+  const r = (c: object) => ({ id: 'r', unidadId: 's1', clienteId: 'k', estado: 'confirmada', creada: '2026-11-01', fecha: '2026-12-29', extras: [], total: 1, sena: 0, senaPagada: false, saldoPagado: false, ...c }) as never
+  expect(reservaDe(x, [r({})], [ana])?.id).toBe('r')
+  expect(reservaDe(x, [r({ fecha: '2026-12-30' })], [ana])).toBeUndefined()
+  expect(reservaDe(x, [r({ estado: 'cancelada' })], [ana])).toBeUndefined()
 })

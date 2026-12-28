@@ -108,6 +108,7 @@ export function Formulario({ titulo, bajada, boton, falta, onGuardar, onCerrar, 
       {error && <span className="rv-modal-izq rv-error" role="alert" style={{ fontSize: 14 }}>{error}</span>}
       <BotonFinal disabled={guardando} onClick={() => void guardar()}><Check size={19} aria-hidden /> {guardando ? 'Guardando…' : boton}</BotonFinal>
     </>}>
+      <button type="submit" hidden tabIndex={-1} aria-hidden />
       <Facil>{children}</Facil>
     </Modal>
   )

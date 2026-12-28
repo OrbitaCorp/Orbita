@@ -47,10 +47,12 @@ export function Ventana({ titulo, bajada, boton, plata, bloqueado, ancho = 560, 
     setGuardando(false); setError(motivo)
   }
   return (
-    <Modal titulo={titulo} bajada={bajada} ancho={ancho} onCerrar={onCerrar} onEnviar={() => void guardar()} pie={<>
+    <Modal titulo={titulo} bajada={bajada} ancho={ancho} onCerrar={() => { if (!guardando) onCerrar() }} onEnviar={() => void guardar()} pie={<>
       {error && <span className="rv-modal-izq rv-error" role="alert" style={{ fontSize: 14 }}>{error}</span>}
       <BotonFinal plata={plata} disabled={guardando} aria-busy={guardando} onClick={() => void guardar()}><Check size={19} aria-hidden /> {guardando ? 'Guardando…' : boton}</BotonFinal>
     </>}>
+      {/* El botón grande no es de envío: este hace que Enter guarde. */}
+      <button type="submit" hidden tabIndex={-1} aria-hidden />
       <Facil>{children}</Facil>
     </Modal>
   )

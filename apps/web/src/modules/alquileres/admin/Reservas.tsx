@@ -504,22 +504,25 @@ function NuevaDeUnaPagina({ negocio, reservas, clientes, pre, onCerrar, onReserv
   // Nombre del grupo de radios de los horarios.
   const prefijo = useId()
   // Sin nadie elegido de entrada: antes arrancaba con el primero de la lista y una reserva podía quedar a nombre de otro.
-  const [persona, setPersona] = useState<Cliente | null>(null)
+  const [persona, setPersona] = useState<Cliente | null>(pre.persona ?? null)
   const [yaPago, setYaPago] = useState(false)
   const [metodo, setMetodo] = useState<MetodoDePago>('TRANSFERENCIA')
   // El precio que arregló el dueño; null = el de sus precios.
-  const [acordado, setAcordado] = useState<number | null>(null)
+  const [acordado, setAcordado] = useState<number | null>(pre.acordado ?? null)
   const [unidadId, setUnidadId] = useState(pre.unidadId ?? (tipo === 'cancha' ? negocio.unidades[0]?.id : tipo === 'estadia' ? negocio.propiedades[0]?.id : negocio.salones[0]?.id) ?? '')
   const [fecha, setFecha] = useState<ISO>(pre.fecha ?? pre.entrada ?? HOY)
   const [hora, setHora] = useState<number | ''>(pre.inicio ?? '')
   const [horas, setHoras] = useState(1)
   const [bloqueId, setBloqueId] = useState(pre.bloqueId ?? '')
-  const [paqueteId, setPaqueteId] = useState(salonDe(negocio, pre.unidadId ?? negocio.salones[0]?.id)?.paquetes[0]?.id ?? '')
-  const [agasajado, setAgasajado] = useState('')
+  const [paqueteId, ponerPaquete] = useState(() => { const ps = salonDe(negocio, pre.unidadId ?? negocio.salones[0]?.id)?.paquetes ?? []; return (ps.find(x => pre.evento && x.hastaInvitados >= pre.evento.invitados) ?? ps[0])?.id ?? '' })
+  const [agasajado, setAgasajado] = useState(pre.evento?.agasajado ?? '')
   const [edad, setEdad] = useState('')
-  const [invitados, setInvitados] = useState('')
-  const [extrasElegidos, setExtrasElegidos] = useState<string[]>([])
-  const [notas, setNotas] = useState('')
+  const [invitados, setInvitados] = useState(pre.evento?.invitados ? String(pre.evento.invitados) : '')
+  const [extrasElegidos, ponerExtras] = useState<string[]>([])
+  // El precio de un presupuesto vale por lo que incluía: si se cambia el paquete o un extra, vuelve el de lista.
+  const setPaqueteId = (id: string) => { ponerPaquete(id); if (tipo === 'bloque') setAcordado(null) }
+  const setExtrasElegidos = (x: Parameters<typeof ponerExtras>[0]) => { ponerExtras(x); if (tipo === 'bloque') setAcordado(null) }
+  const [notas, setNotas] = useState(pre.evento?.notas ?? '')
   const [rango, setRango] = useState<Rango>({ entrada: pre.entrada ?? null, salida: pre.salida ?? null })
   const [mes, setMes] = useState<ISO>(pre.entrada ?? HOY)
   const [meses, setMeses] = useState(pre.meses ?? 0)
@@ -563,7 +566,7 @@ function NuevaDeUnaPagina({ negocio, reservas, clientes, pre, onCerrar, onReserv
   const deLista = tipo === 'cancha' ? (precioCancha ? precioBloque(precioCancha, negocio.extras, extrasElegidos).total : 0)
     : tipo === 'bloque' && s ? precioBloque(paquete?.precio ?? 0, negocio.extras, extrasElegidos).total
       : mensual ? precioMes?.total ?? 0 : precioNoches?.total ?? 0
-  const conAcuerdo = acordado !== null && !!precioNoches
+  const conAcuerdo = acordado !== null && (!!precioNoches || (tipo === 'bloque' && pre.acordado !== undefined))
   const total = conAcuerdo ? acordado : deLista
   const sena = conAcuerdo ? senaPara(negocio, acordado, acordado) : senaPara(negocio, base, total)
   const listaExtras = tipo === 'estadia' ? [] : negocio.extras
