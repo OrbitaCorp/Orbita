@@ -5,12 +5,13 @@
 // calendario de ejemplo). Lo importado bloquea de verdad: en los tres modos,
 // ese día no se puede reservar.
 import { useState } from 'react'
-import { Download, Link2, Trash2, Upload } from 'lucide-react'
+import { Download, Trash2, Upload } from 'lucide-react'
 import { fechaCorta, rangoTxt, sumarDias } from '@/lib/reservas/fechas'
 import { descargarICS, generarICS, leerICS, type EventoICS } from '@/lib/reservas/ics'
-import { EtiquetaDemo, Campo, Nota, Seccion, Selector } from '@/design-system/reservas/piezas'
-import { HOY, TIPOS, cuenta, palabrasDe, unidadesDe, type Bloqueo, type CalendarioExterno, type NegocioAlquiler, type Reserva } from '../../datos'
+import { EtiquetaDemo, Campo, Seccion } from '@/design-system/reservas/piezas'
+import { HOY, cuenta, unidadesDe, type Bloqueo, type CalendarioExterno, type NegocioAlquiler, type Reserva } from '../../datos'
 import { deCalendario } from '../../datos/negocio'
+import { Llaves } from './frase'
 import { PaginaForm, idNuevo } from './comun'
 import { BotonConfirmar } from '../piezas'
 
@@ -58,49 +59,41 @@ export default function Calendarios({ negocio, reservas, onCalendario, onQuitarC
     onCalendario({ id, unidadId, nombre: nombre.trim() || 'Calendario externo', url: url.trim(), ultimaSync: HOY }, bloqueos)
     setUrl(''); setNombre('')
   }
+  const conectados = negocio.calendariosExternos.length
+  const sueltas = unidades.filter(u => !negocio.calendariosExternos.some(c => c.unidadId === u.id))
   return (
-    <PaginaForm rotulo={TIPOS[negocio.tipo].label} titulo="Calendarios (.ics)" bajada="Exportá tus reservas a Google Calendar, Airbnb o Booking, e importá lo que tengas reservado por otro lado para que acá quede bloqueado.">
+    <PaginaForm titulo="Calendarios (.ics)" conclusion={!conectados ? 'Todavía no conectaste otro calendario' : sueltas.length ? `Falta conectar ${sueltas.length < 3 ? sueltas.map(u => u.nombre).join(' y ') : `${sueltas.length} de ${unidades.length}`}` : 'Todo conectado con otro calendario'} bajada="Lo que te reservan en Airbnb, Booking o Google se cierra acá.">
       <div className="rv-pila">
-        <Nota tono="info"><span>Sin sincronización en vivo con Airbnb, Booking ni Google: eso necesita las APIs de cada uno y un servidor. Se resuelve con iCal (.ics), el formato que esos servicios ya usan.</span></Nota>
-        <Seccion titulo="Exportar" bajada={`Descargá el calendario de cada ${palabrasDe(negocio).unidad} con sus reservas y cargalo en Google Calendar, Airbnb o Booking.`}>
+        {conectados > 0 && <ul className="res-lista">{negocio.calendariosExternos.map(c => {
+          const suyos = negocio.bloqueos.filter(b => b.origen === 'ical' && deCalendario(b, c.id)), vienen = suyos.filter(b => b.hasta > HOY)
+          return (
+            <li key={c.id} style={{ padding: '15px 16px' }}>
+              <b style={{ display: 'block', fontSize: 17.5, lineHeight: 1.25, color: 'var(--color-text)' }}>{c.nombre.includes(unidades.find(u => u.id === c.unidadId)?.nombre ?? '—') ? c.nombre : `${c.nombre} → ${unidades.find(u => u.id === c.unidadId)?.nombre ?? ''}`}</b>
+              <span style={{ fontSize: 14.5, color: 'var(--color-body)' }}>Al día desde el {fechaCorta(c.ultimaSync)}</span>
+              {vienen.length > 0
+                ? <ul className="alc-bloqueos" style={{ margin: '8px 0 10px', fontSize: 15 }} aria-label={`Fechas que trae ${c.nombre}`}>{vienen.map(b => <li key={b.id}><span>{rangoTxt(b.desde, b.hasta)}</span><span>{b.motivo}</span></li>)}</ul>
+                : <p className="rv-ayuda" style={{ margin: '8px 0 10px' }}>No trae fechas cerradas por delante.</p>}
+              <BotonConfirmar pregunta={suyos.length ? `¿Sacarlo? ${suyos.length === 1 ? 'Se abre 1 fecha' : `Se abren ${suyos.length} fechas`}.` : '¿Sacarlo?'} onConfirmar={() => onQuitarCalendario(c.id)}><Trash2 size={16} aria-hidden /> Sacar</BotonConfirmar>
+            </li>
+          )
+        })}</ul>}
+        <Seccion titulo="Traer uno de afuera" acciones={<EtiquetaDemo />}>
+          <div className="rv-pila">
+            {unidades.length > 1 && <Llaves unidades={unidades} valor={unidadId} onChange={setUnidadId} label="Para cuál" />}
+            <Campo label="El enlace del calendario" value={url} onChange={setUrl} placeholder="https://www.airbnb.com/calendar/ical/…ics" error={error || undefined} ayuda="Te lo dan Airbnb, Booking o Google. En la demo se cargan dos fechas de ejemplo." inputMode="text" />
+            <Campo label="Cómo le decimos" value={nombre} onChange={setNombre} placeholder="Airbnb" />
+            <button type="button" className="rv-btn rv-btn--primario res-grande" onClick={importar}><Upload size={18} aria-hidden /> Conectar</button>
+          </div>
+        </Seccion>
+        <Seccion titulo="Bajar una copia" bajada="Es la agenda de hoy, para tenerla en Google Calendar. No se actualiza sola: no alcanza para evitar que te reserven dos veces.">
           <div className="rv-lista">
             {unidades.map(u => (
               <div key={u.id} className="rv-item" style={{ flexWrap: 'wrap' }}>
-                <span className="rv-item-cuerpo" style={{ minWidth: 140 }}><span className="rv-item-titulo">{u.nombre}</span><span className="rv-item-sub">{cuenta(reservas.filter(r => r.unidadId === u.id && r.estado !== 'cancelada').length, 'reserva', 'reservas')}</span></span>
-                <button type="button" className="rv-btn rv-btn--sm" onClick={() => exportar(u.id)}><Download size={15} aria-hidden /> Descargar calendario (.ics)</button>
+                <span className="rv-item-cuerpo" style={{ minWidth: 140 }}><span className="rv-item-titulo" style={{ whiteSpace: 'normal' }}>{u.nombre}</span><span className="rv-item-sub">{cuenta(reservas.filter(r => r.unidadId === u.id && r.estado !== 'cancelada').length, 'reserva', 'reservas')}</span></span>
+                <button type="button" className="rv-btn" onClick={() => exportar(u.id)} aria-label={`Bajar el calendario de ${u.nombre}`}><Download size={17} aria-hidden /> Bajar</button>
               </div>
             ))}
           </div>
-        </Seccion>
-        <Seccion titulo="Importar" bajada="Pegá la URL .ics de un calendario externo. Las fechas que trae quedan bloqueadas." acciones={<EtiquetaDemo />}>
-          <div className="rv-pila">
-            <div className="rv-dos">
-              <Selector label="Para" valor={unidadId} onChange={setUnidadId} opciones={unidades.map(u => ({ id: u.id, label: u.nombre }))} />
-              <Campo label="Nombre" value={nombre} onChange={setNombre} placeholder="Airbnb · Cabaña Lapacho" />
-            </div>
-            <Campo label="URL del calendario" value={url} onChange={setUrl} placeholder="https://www.airbnb.com/calendar/ical/…ics" error={error || undefined} ayuda="En la demo no se descarga nada: se cargan dos bloqueos de ejemplo." inputMode="text" />
-            <button type="button" className="rv-btn rv-btn--primario" style={{ alignSelf: 'flex-start' }} onClick={importar}><Upload size={15} aria-hidden /> Importar</button>
-          </div>
-          {negocio.calendariosExternos.length > 0 && (
-            <div className="rv-lista" style={{ marginTop: 16, borderTop: '1px solid var(--color-border)' }}>
-              {negocio.calendariosExternos.map(c => {
-                const suyos = negocio.bloqueos.filter(b => b.origen === 'ical' && deCalendario(b, c.id))
-                return (
-                  <div key={c.id} style={{ padding: '4px 0 10px' }}>
-                    <div className="rv-item">
-                      <Link2 size={16} aria-hidden style={{ color: 'var(--color-muted)', flexShrink: 0 }} />
-                      {/* El título se parte en dos renglones si hace falta: cortado con "…" no se leía a qué propiedad va. */}
-                      <span className="rv-item-cuerpo"><span className="rv-item-titulo" style={{ whiteSpace: 'normal' }}>{c.nombre} → {unidades.find(u => u.id === c.unidadId)?.nombre}</span><span className="rv-item-sub">Última sincronización: {fechaCorta(c.ultimaSync)} · {suyos.length} {suyos.length === 1 ? 'bloqueo' : 'bloqueos'}</span></span>
-                      <BotonConfirmar pregunta={`¿Quitar? Sus ${suyos.length} ${suyos.length === 1 ? 'bloqueo se libera' : 'bloqueos se liberan'}.`} onConfirmar={() => onQuitarCalendario(c.id)}><Trash2 size={15} aria-hidden /> Quitar</BotonConfirmar>
-                    </div>
-                    {suyos.length > 0
-                      ? <ul className="alc-bloqueos" aria-label={`Bloqueos que trae ${c.nombre}`}>{suyos.map(b => <li key={b.id}><span>{rangoTxt(b.desde, b.hasta)}</span><span>{b.motivo}</span></li>)}</ul>
-                      : <p className="rv-ayuda" style={{ margin: '0 0 0 28px' }}>No trae fechas bloqueadas.</p>}
-                  </div>
-                )
-              })}
-            </div>
-          )}
         </Seccion>
       </div>
     </PaginaForm>

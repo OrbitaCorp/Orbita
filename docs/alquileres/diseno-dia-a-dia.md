@@ -32,6 +32,7 @@ Pedido de Alan (27/12/2026): nada ordinario, un diseño propio, toda la informac
 | Plan de pagos | ¿Llega a pagar antes del día? | El camino de piedras; detrás de la bandera, lo que se cobra después de la fiesta | Hecha (`diseno-modulos-8.jpg`) |
 | Entradas | ¿Quién está adentro y a quién se le pasa la hora? | Las pulseras, que se vacían con el tiempo | Hecha (`diseno-modulos-8.jpg`) |
 | Módulos | ¿Qué uso? | Las perillas de luz | Hecha (`diseno-modulos-8.jpg`) |
+| Configuración | ¿Cómo está hoy? | Frases con huecos: se lee la regla y se toca lo resaltado | Hecha (`diseno-configuracion-1.jpg` y `-2.jpg`) |
 
 ## Reglas comunes
 
@@ -62,9 +63,17 @@ Piezas en `admin/resumen.tsx`: `Titular` (la conclusión en una frase), `Opcione
 
 La regla de un módulo se cambia en una ventana (`VentanaRegla` y `Botones`, en `modulos/comunes.tsx`), con la frase de cómo queda arriba. Para elegir una reserva, `TiraDeReservas`; el desplegable queda para «Es otra reserva».
 
-Los 22 módulos y la pantalla Módulos están hechos. Falta Configuración (`admin/configuracion/`, 18 pantallas).
+Los 22 módulos, Módulos y Configuración están hechos: no queda ninguna pantalla con el diseño viejo.
 
 Los últimos once pasaron por tres rondas de crítica (una de diseño y una de errores). Quedó afuera a propósito: en Entrega, el WhatsApp con el detalle se ofrece recién al cerrar la devolución; en Equipos, lo que vale un equipo se avisa pero no queda como deuda.
+
+## Configuración
+
+`admin/configuracion/`. Las reglas son **frases con huecos** (`frase.tsx`): «Se cancela sin cargo hasta [1 día antes]». `Hueco` elige, `HuecoNumero` escribe, `HuecoDias` marca días; `Llaves` cambia de propiedad y `Plegable` muestra una cosa cerrada y la abre para cambiarla. Un valor guardado que no está entre las opciones se lee con `formato`. `PaginaForm` pide una `conclusion`: cómo está hoy, no el nombre de la pantalla.
+
+Dibujos propios: persianas (horarios), credenciales (equipo), el billete partido (seña), el celular del cliente (mensajes), el día y el año en barras (precios y temporadas), la hoja con la cinta (bloqueos), la tarjeta personal (datos).
+
+No prometer de más: Airbnb solo dice que lo de allá entra acá (el paso 2 no se puede comprobar), y el .ics descargado es una copia de hoy.
 
 ## Los modales
 

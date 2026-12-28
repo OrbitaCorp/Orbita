@@ -21,9 +21,10 @@ import { AlertTriangle, Check, Copy, Link2, RefreshCw, Unplug } from 'lucide-rea
 import { diasEntre, rangoTxt } from '@/lib/reservas/fechas'
 import { urlDelCalendario } from '@/lib/reservasApi/cliente'
 import { Campo, Nota, Seccion } from '@/design-system/reservas/piezas'
-import { TIPOS, cuenta, palabrasDe, type CalendarioExterno, type NegocioAlquiler } from '../../datos'
+import { cuenta, palabrasDe, type CalendarioExterno, type NegocioAlquiler } from '../../datos'
 import { hace } from '../../datos/textos'
 import { PaginaForm } from './comun'
+import { Llaves } from './frase'
 import { BotonConfirmar } from '../piezas'
 
 /** Tope de calendarios por propiedad (el mismo que aplica el servidor). */
@@ -48,9 +49,10 @@ const CSS = `
   .ala-cal-cab { display: flex; align-items: flex-start; gap: 10px; }
   .ala-cal-cab > svg { margin-top: 3px; color: var(--color-muted); flex-shrink: 0; }
   .ala-cal-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .ala-cal-txt b { font-size: 14.5px; color: var(--color-text); overflow-wrap: anywhere; }
-  .ala-cal-txt span { font-size: 13px; color: var(--color-muted); overflow-wrap: anywhere; }
+  .ala-cal-txt b { font-size: 17px; color: var(--color-text); overflow-wrap: anywhere; }
+  .ala-cal-txt span { font-size: 14.5px; line-height: 1.4; color: var(--color-body); overflow-wrap: anywhere; }
   .ala-cal-acc { display: flex; gap: 8px; flex-wrap: wrap; padding-left: 26px; }
+  .ala-paso { display: inline-flex; align-items: center; gap: 11px; } .ala-paso i { flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #12275A; color: #FFFFFF; font-style: normal; font-size: 17px; } .ala-paso[data-hecho='true'] i { background: #15935D; }
   .ala-gira { animation: ala-gira 900ms linear infinite; }
   @keyframes ala-gira { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .ala-gira { animation: none; } }
@@ -90,16 +92,18 @@ export default function Airbnb({ negocio, onConectar, onDesconectar, onSincroniz
   // Las noches que bloquea un calendario: las cuenta el servidor (el panel carga solo medio año para adelante).
   const nochesDe = (c: CalendarioExterno) => c.noches ?? negocio.bloqueos.filter(b => b.origen === 'ical' && b.calendarioId === c.id).reduce((s, b) => s + Math.max(1, diasEntre(b.desde, b.hasta)), 0)
 
+  const sinConectar = propiedades.filter(p => !negocio.calendariosExternos.some(c => c.unidadId === p.id)), conError = negocio.calendariosExternos.some(c => c.error)
+
   if (propiedades.length === 0) {
     return (
-      <PaginaForm rotulo={TIPOS.estadia.label} titulo="Airbnb" bajada="Sincronizá el calendario de cada propiedad con su aviso de Airbnb.">
+      <PaginaForm titulo="Airbnb" bajada="Sincronizá el calendario de cada propiedad con su aviso de Airbnb.">
         <Nota tono="info"><span>Primero cargá una {palabras.unidad} en Propiedades: el calendario se conecta por propiedad.</span></Nota>
       </PaginaForm>
     )
   }
 
   return (
-    <PaginaForm rotulo={TIPOS.estadia.label} titulo="Airbnb" bajada="Que lo que te reservan en Airbnb se bloquee acá, y lo que te reservan acá se bloquee en Airbnb. Se conecta una vez por propiedad, con el calendario de su aviso.">
+    <PaginaForm titulo="Airbnb" conclusion={conflictos.length ? 'Hay dos reservas para las mismas noches' : conError ? 'Hay un calendario que no se pudo leer' : sinConectar.length === propiedades.length ? 'Airbnb y Órbita todavía no se hablan' : sinConectar.length ? `Falta conectar ${sinConectar.length === 1 ? sinConectar[0].nombre : `${sinConectar.length} ${palabras.unidades}`}` : 'Lo de Airbnb ya entra a Órbita'} bajada={sinConectar.length === propiedades.length ? 'Son dos pasos por propiedad, una sola vez.' : 'Fijate de haber hecho también el paso 2: sin eso, Airbnb no se entera de lo que te reservan acá.'}>
       <style>{CSS}</style>
       <div className="rv-pila">
         {conflictos.length > 0 && (
@@ -117,26 +121,9 @@ export default function Airbnb({ negocio, onConectar, onDesconectar, onSincroniz
           </Nota>
         )}
 
-        {propiedades.length > 1 && (
-          <div className="rv-seg" role="group" aria-label="Propiedad" style={{ maxWidth: '100%', overflowX: 'auto' }}>
-            {propiedades.map(p => <button key={p.id} type="button" aria-pressed={p.id === propiedadId} onClick={() => { setPropiedadId(p.id); setUrl(''); setCopiado(false) }}>{p.nombre}</button>)}
-          </div>
-        )}
+        <Llaves unidades={propiedades} valor={propiedadId} onChange={id => { setPropiedadId(id); setUrl(''); setCopiado(false) }} label="Propiedad" />
 
-        <Seccion titulo="De Órbita a Airbnb" bajada={`Para que Airbnb bloquee las noches que ${propiedad?.nombre ?? 'esta propiedad'} tiene tomadas acá. Solo viajan las fechas: ni nombres ni montos.`}>
-          <div className="ala-url">
-            <input className="rv-input" readOnly value={exportar} aria-label={`Enlace del calendario de ${propiedad?.nombre ?? 'la propiedad'}`} onFocus={e => e.currentTarget.select()} />
-            <button type="button" className="rv-btn rv-btn--primario" onClick={copiar}>{copiado ? <><Check size={15} aria-hidden /> Copiado</> : <><Copy size={15} aria-hidden /> Copiar enlace</>}</button>
-          </div>
-          <span className="rv-sr" role="status">{copiado ? 'Enlace copiado.' : ''}</span>
-          <ol className="ala-pasos">
-            <li>En Airbnb, abrí el aviso y andá a <b>Calendario → Disponibilidad → Conectar calendarios</b>.</li>
-            <li>Elegí <b>Importar calendario</b>, pegá este enlace y ponele un nombre (por ejemplo, “Órbita”).</li>
-            <li>Listo. Airbnb lo vuelve a leer solo cada pocas horas.</li>
-          </ol>
-        </Seccion>
-
-        <Seccion titulo="De Airbnb a Órbita" bajada={`Para que acá se bloqueen las noches que ${propiedad?.nombre ?? 'esta propiedad'} tiene reservadas en Airbnb.`}>
+        <Seccion titulo={<span className="ala-paso" data-hecho={suyos.length > 0}><i>{suyos.length > 0 ? '✓' : 1}</i>Traé lo de Airbnb a Órbita</span>}>
           {suyos.length > 0 && (
             <div style={{ marginBottom: 16 }}>
               {suyos.map(c => {
@@ -172,6 +159,19 @@ export default function Airbnb({ negocio, onConectar, onDesconectar, onSincroniz
               <button type="submit" className="rv-btn rv-btn--primario" style={{ alignSelf: 'flex-start' }} disabled={!url.trim() || ocupado !== null} aria-busy={ocupado === 'conectar'}><Link2 size={15} aria-hidden /> {ocupado === 'conectar' ? 'Conectando…' : 'Conectar'}</button>
             </form>
           ) : <p className="rv-ayuda" style={{ margin: 0 }}>Hasta {MAXIMO} calendarios por propiedad. Desconectá uno para sumar otro.</p>}
+        </Seccion>
+
+        <Seccion titulo={<span className="ala-paso"><i>2</i>Decile a Airbnb lo de Órbita</span>} bajada="Solo viajan las fechas: ni nombres ni montos.">
+          <div className="ala-url">
+            <input className="rv-input" readOnly value={exportar} aria-label={`Enlace del calendario de ${propiedad?.nombre ?? 'la propiedad'}`} onFocus={e => e.currentTarget.select()} />
+            <button type="button" className="rv-btn rv-btn--primario" onClick={copiar}>{copiado ? <><Check size={15} aria-hidden /> Copiado</> : <><Copy size={15} aria-hidden /> Copiar enlace</>}</button>
+          </div>
+          <span className="rv-sr" role="status">{copiado ? 'Enlace copiado.' : ''}</span>
+          <ol className="ala-pasos">
+            <li>En Airbnb, abrí el aviso y andá a <b>Calendario → Disponibilidad → Conectar calendarios</b>.</li>
+            <li>Elegí <b>Importar calendario</b>, pegá este enlace y ponele un nombre (por ejemplo, “Órbita”).</li>
+            <li>Listo. Airbnb lo vuelve a leer solo cada pocas horas.</li>
+          </ol>
         </Seccion>
 
         {onIrAGanancias && (

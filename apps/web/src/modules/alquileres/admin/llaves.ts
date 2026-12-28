@@ -27,7 +27,7 @@ export interface Llave {
 }
 export interface Movimiento { r: Reserva; p?: Propiedad; que: 'llega' | 'seVa'; hora: number; hecho: boolean; vencido: boolean; recambio: boolean; falta: number }
 
-const GENERICAS = /^(la|el|los|las|de|del|caba[ñn]a|casa|depto|departamento|habitaci[oó]n|parcela|quinta|cuarto|suite|loft|domo|d[uú]plex|glamping)$/i
+const GENERICAS = /^(la|el|los|las|de|del|caba[ñn]a|casa|depto|departamento|habitaci[oó]n|parcela|quinta|cuarto|suite|loft|domo|d[uú]plex|glamping|sal[oó]n|sala|box|consultorio|cabina)$/i
 /** Lo que va escrito en el llavero: "2A" para "Depto 2.º A", "AR" para "Cabaña Arrayán". */
 export function siglaDeUnidad(nombre: string): string {
   const palabras = nombre.replace(/[.º°ª,·()-]/g, ' ').split(/\s+/).filter(Boolean)

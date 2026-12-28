@@ -9,10 +9,17 @@ import { ArrowRight, Plus, Trash2 } from 'lucide-react'
 import { hhmm, MESES, partes } from '@/lib/reservas/fechas'
 import { armarBloques } from '@/lib/reservas/disponibilidad'
 import { pesos } from '@/lib/reservas/precio'
-import { BarraGuardar, Campo, Nota, Seccion, Selector } from '@/design-system/reservas/piezas'
-import { HOY, TIPOS, capital, cuenta, laUnidad, palabrasDe, type Reserva, type Salon } from '../../datos'
+import { BarraGuardar, Campo } from '@/design-system/reservas/piezas'
+import { HOY, capital, cuenta, laUnidad, palabrasDe, type Reserva, type Salon } from '../../datos'
 import type { Vista } from '../navegacion'
-import { PaginaForm, idNuevo, igual, CampoNumero, type Form } from './comun'
+import { BotonConfirmar } from '../piezas'
+import { Frase, Hueco, HuecoNumero, Llaves } from './frase'
+import { PaginaForm, idNuevo, igual, type Form } from './comun'
+
+const CSS = `
+  .sal-dia { position: relative; height: 84px; margin-bottom: 14px; border-radius: 14px; background: repeating-linear-gradient(-45deg, var(--color-surface-alt) 0 8px, transparent 8px 16px), var(--color-bg); overflow: hidden; }
+  .sal-dia span { position: absolute; top: 0; bottom: 0; padding: 12px 10px; border-radius: 12px; background: #12275A; color: #DCE8FF; font-size: 13.5px; line-height: 1.3; overflow: hidden; } .sal-dia b { display: block; font-size: 16px; color: #FFFFFF; }
+`
 
 export default function Salones({ negocio, reservas, onGuardar, onIr }: Form & { reservas: Reserva[]; onIr: (vista: Vista) => void }) {
   const palabras = palabrasDe(negocio)
@@ -33,40 +40,29 @@ export default function Salones({ negocio, reservas, onGuardar, onIr }: Form & {
   const delMes = s ? reservas.filter(r => r.unidadId === s.id && r.estado !== 'cancelada' && (r.fecha ?? '').startsWith(mes)) : []
   const facturado = delMes.filter(r => r.estado !== 'pendiente').reduce((a, r) => a + r.total, 0)
   const sinBloques = lista.some(x => armarBloques([negocio.apertura.desde, negocio.apertura.hasta], x.duracionBloque, x.limpieza).length === 0)
+  const porVenir = s ? reservas.filter(r => r.unidadId === s.id && r.estado !== 'cancelada' && (r.fecha ?? '') >= HOY).length : 0
+  const largo = Math.max(1, negocio.apertura.hasta - negocio.apertura.desde)
   return (
-    <PaginaForm rotulo={TIPOS.bloque.label} titulo={capital(palabras.unidades)} bajada={`${lista.length === 1 ? `Tu ${palabras.unidad}` : `Cada ${palabras.unidad}`}: capacidad, duración de cada bloque, limpieza entre uno y otro y las fotos del sitio. Lo que no esté acá no se puede reservar.`}
-      acciones={<button type="button" className="rv-btn rv-btn--sm" onClick={agregar}><Plus size={15} aria-hidden /> Agregar {palabras.unidad}</button>}>
-      {lista.length > 1 && (
-        <div className="rv-seg" role="group" aria-label={capital(palabras.unidad)} style={{ marginBottom: 14, maxWidth: '100%', overflowX: 'auto' }}>
-          {lista.map(x => <button key={x.id} type="button" aria-pressed={x.id === s?.id} onClick={() => setAbierto(x.id)}>{x.nombre}</button>)}
-        </div>
-      )}
+    <PaginaForm titulo={capital(palabras.unidades)} conclusion={s ? (bloques.length ? `${lista.length > 1 ? s.nombre : capital(laUnidad(palabras))} toma ${cuenta(bloques.length, 'evento', 'eventos')} por día` : `En ${s.nombre} no entra ningún evento`) : undefined} bajada="Lo que no esté acá no se puede reservar.">
+      <style>{CSS}</style>
+      <Llaves unidades={lista} valor={s?.id ?? ''} onChange={setAbierto} label={capital(palabras.unidad)} />
       {s && (
         <div className="rv-pila">
-          <Seccion titulo={lista.length > 1 ? s.nombre : capital(laUnidad(palabras))} bajada={negocio.salones.some(x => x.id === s.id) ? `${cuenta(delMes.length, 'evento', 'eventos')} en ${MESES[partes(HOY).mes - 1]} · ${pesos(facturado)} facturados.` : 'Nuevo: todavía sin eventos.'}>
-            <div className="rv-pila">
-              <div className="rv-dos">
-                <Campo label="Nombre" value={s.nombre} onChange={x => editar({ nombre: x })} maxLength={40} />
-                <Campo label="Detalle" value={s.detalle} onChange={x => editar({ detalle: x })} placeholder="Pelotero y patio · hasta 60" maxLength={60} ayuda="Se ve debajo del nombre en el sitio." />
-              </div>
-              <div className="rv-grid rv-grid--3">
-                <CampoNumero label="Capacidad máxima" valor={s.capacidad} onValor={n => editar({ capacidad: n })} ayuda="Personas, contando a los adultos. Nadie puede reservar para más." />
-                <Selector label="Cada bloque dura" valor={s.duracionBloque} onChange={x => editar({ duracionBloque: x })} opciones={[180, 240, 300, 360].map(m => ({ id: m, label: `${m / 60} horas` }))} />
-                <Selector label="Limpieza entre bloques" valor={s.limpieza} onChange={x => editar({ limpieza: x })} opciones={[30, 60, 90, 120].map(m => ({ id: m, label: `${m} minutos` }))} />
-              </div>
-              {bloques.length
-                ? <Nota tono="info"><span>Con el horario de {hhmm(negocio.apertura.desde)} a {hhmm(negocio.apertura.hasta)} quedan {bloques.length === 1 ? 'un bloque fijo' : `${bloques.length} bloques fijos`}: {bloques.map(b => `${b.nombre.toLowerCase()} de ${hhmm(b.inicio)} a ${hhmm(b.fin)}`).join(', ')}. Los {s.limpieza} minutos de limpieza del medio no se pueden reservar.</span></Nota>
-                : <Nota tono="aviso"><span>Con el horario de {hhmm(negocio.apertura.desde)} a {hhmm(negocio.apertura.hasta)} no entra ningún bloque de {s.duracionBloque / 60} horas: acortalos o cambiá el horario en Horarios.</span></Nota>}
-            </div>
-          </Seccion>
-          <Seccion titulo="Fotos" bajada="Las del sitio. La primera es la de la tarjeta.">
-            <div className="alc-fotos">
-              {s.fotos.map((f, i) => <img key={`${i}-${f}`} src={f} alt={`Foto ${i + 1} de ${s.nombre}`} loading="lazy" />)}
-            </div>
-            <p className="ala-pie-nota">En la demo son fotos de ejemplo: no se cargan nuevas.</p>
-          </Seccion>
-          <Nota><span style={{ flex: 1, minWidth: 0 }}>Los paquetes de {s.nombre} ({cuenta(s.paquetes.length, 'paquete', 'paquetes')}) tienen su página; el depósito de garantía ({s.deposito ? pesos(s.deposito) : 'no se pide'}) se define en Pagos y señas; los extras son del negocio.</span><button type="button" className="rv-btn rv-btn--sm" onClick={() => onIr('paquetes')}>Ir a Paquetes <ArrowRight size={14} aria-hidden /></button></Nota>
-          {lista.length > 1 && <button type="button" className="rv-btn rv-btn--peligro" style={{ alignSelf: 'flex-start' }} onClick={() => { const resto = lista.filter(x => x.id !== s.id); setLista(resto); setAbierto(resto[0].id) }}><Trash2 size={15} aria-hidden /> Quitar {s.nombre}</button>}
+          <section className="rv-card rv-card--pad" aria-label="Cómo se reserva">
+            {/* El día de apertura: cada evento con su lugar y, rayado, el rato de limpieza. */}
+            <div className="sal-dia" role="img" aria-label={bloques.length ? bloques.map(b => `${b.nombre} de ${hhmm(b.inicio)} a ${hhmm(b.fin)}`).join(', ') : 'No entra ningún evento'}>{bloques.map(b => <span key={b.id} style={{ left: `${((b.inicio - negocio.apertura.desde) / largo) * 100}%`, width: `${((b.fin - b.inicio) / largo) * 100}%` }}><b>{b.nombre}</b>{hhmm(b.inicio)} a {hhmm(b.fin)}</span>)}</div>
+            <Frase>Entran hasta <HuecoNumero label="Cuánta gente entra" valor={s.capacidad} onChange={n => editar({ capacidad: n })} dice={`${s.capacidad} personas`} ayuda="Contando a los adultos. Nadie puede reservar para más." />. Cada evento dura <Hueco label="Cuánto dura cada evento" valor={s.duracionBloque} onChange={x => editar({ duracionBloque: x })} opciones={[180, 240, 300, 360].map(m => ({ id: m, label: `${m / 60} horas` }))} /> y después se limpia <Hueco label="Cuánto se tarda en limpiar" valor={s.limpieza} onChange={x => editar({ limpieza: x })} opciones={[30, 60, 90, 120].map(m => ({ id: m, label: `${m} minutos` }))} /></Frase>
+            {!bloques.length && <p className="rv-error" style={{ margin: '10px 0 0', fontSize: 15 }}>Con el horario de {hhmm(negocio.apertura.desde)} a {hhmm(negocio.apertura.hasta)} no entra ninguno: acortalos o abrí más horas en Horarios.</p>}
+          </section>
+          <section className="rv-card rv-card--pad" aria-label="Datos"><div className="rv-pila">
+            <Campo label="Nombre" value={s.nombre} onChange={x => editar({ nombre: x })} maxLength={40} />
+            <Campo label="Detalle" value={s.detalle} onChange={x => editar({ detalle: x })} placeholder="Pelotero y patio" maxLength={60} ayuda="Se ve debajo del nombre en el sitio." />
+            <div className="alc-fotos">{s.fotos.map((f, i) => <img key={`${i}-${f}`} src={f} alt={`Foto ${i + 1} de ${s.nombre}`} loading="lazy" />)}</div>
+            <p className="ala-pie-nota" style={{ margin: 0 }}>En la demo son fotos de ejemplo: no se cargan nuevas.{negocio.salones.some(x => x.id === s.id) && ` En ${MESES[partes(HOY).mes - 1]}: ${cuenta(delMes.length, 'evento', 'eventos')}, ${pesos(facturado)}.`}</p>
+          </div></section>
+          <button type="button" className="rv-btn res-grande" onClick={() => onIr('paquetes')}>{cuenta(s.paquetes.length, 'paquete', 'paquetes')} de {s.nombre} <ArrowRight size={18} aria-hidden /></button>
+          <button type="button" className="rv-btn res-grande" onClick={agregar}><Plus size={19} aria-hidden /> Agregar {palabras.unidad}</button>
+          {lista.length > 1 && <BotonConfirmar className="rv-btn fra-sacar" pregunta={porVenir ? `Tiene ${cuenta(porVenir, 'evento', 'eventos')} por venir. ¿Sacarlo igual?` : `¿Sacar ${s.nombre}?`} si="Sí, sacar" onConfirmar={() => { const resto = lista.filter(x => x.id !== s.id); setLista(resto); setAbierto(resto[0].id) }}><Trash2 size={17} aria-hidden /> Sacar {s.nombre}</BotonConfirmar>}
         </div>
       )}
       <BarraGuardar cambiado={cambiado} motivo={sinBloques ? 'Con esos valores a un salón no le queda ningún bloque.' : lista.length === 0 ? `Dejá al menos ${palabras.genero === 'm' ? 'un' : 'una'} ${palabras.unidad}.` : undefined}

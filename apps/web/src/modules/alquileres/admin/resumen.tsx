@@ -10,6 +10,7 @@ export const CSS_RESUMEN = `
   .res-sub { margin: 0 0 18px; font-size: 16px; line-height: 1.4; color: var(--color-body); text-wrap: pretty; }
   .res-sub b { color: var(--color-text); }
   .res h2 { margin: 28px 0 10px; font-size: 20px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; color: var(--color-text); }
+  .res .rv-modal h2 { margin: 9px 0 0; }
   .res-opciones { display: flex; gap: 8px; margin: 0 0 18px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
   .res-opciones::-webkit-scrollbar { display: none; }
   .res-opciones button { appearance: none; flex-shrink: 0; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--color-bg); color: var(--color-body); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; white-space: nowrap; }

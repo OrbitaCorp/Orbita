@@ -4,11 +4,11 @@
 // agenda) y se quitan los propios; los de un calendario externo se quitan
 // desconectando el calendario en Calendarios (.ics).
 import { useState } from 'react'
-import { ArrowRight, Ban, Link2, Trash2 } from 'lucide-react'
+import { ArrowRight, Ban, Link2 } from 'lucide-react'
+import { MESES, partes } from '@/lib/reservas/fechas'
 import { textoBloqueo } from '../../datos/textos'
 import { BotonConfirmar } from '../piezas'
-import { Chip, Nota, Seccion, Vacio } from '@/design-system/reservas/piezas'
-import { HOY, TIPOS, capital, cuenta, palabrasDe, todasLasUnidades, unidadesDe, type Bloqueo, type NegocioAlquiler, type Reserva, type TipoAlquiler } from '../../datos'
+import { HOY, capital, palabrasDe, todasLasUnidades, unidadesDe, type Bloqueo, type NegocioAlquiler, type Reserva, type TipoAlquiler } from '../../datos'
 import { BloquearDia, BloquearFechas } from '../Bloquear'
 import type { Vista } from '../navegacion'
 import { PaginaForm } from './comun'
@@ -27,15 +27,24 @@ interface P {
 /** Varios bloqueos iguales (el torneo que cierra las cuatro canchas, el feriado de los dos salones) se muestran como uno solo, con el nombre de lo que cierran ya armado. */
 interface Grupo { clave: string; ids: string[]; que: string; desde: string; hasta: string; motivo: string; origen: Bloqueo['origen'] }
 
+const CSS = `
+  /* Cada fecha cerrada, como la hoja del calendario con la cinta cruzada. */
+  .blo { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } @media (min-width: 900px) { .blo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .blo li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 4px 14px; align-items: center; padding: 14px; border-radius: 18px; background: var(--color-bg); font-size: 14.5px; line-height: 1.35; color: var(--color-body); } .dark .blo li { background: color-mix(in srgb, var(--color-text) 8%, var(--color-bg)); }
+  .blo b { display: block; font-size: 17.5px; line-height: 1.2; color: var(--color-text); overflow-wrap: anywhere; } .blo li > :last-child:not(div) { grid-column: 2; justify-self: start; }
+  .blo-hoja { position: relative; grid-row: 1 / span 2; height: 82px; border-radius: 12px; background: #FFFFFF; color: #12275A; border-top: 17px solid #C8372D; box-shadow: inset 0 0 0 1px #D8DFEC; text-align: center; font-size: 13px; line-height: 1; overflow: hidden; } .blo-hoja { isolation: isolate; } .blo-hoja strong { display: block; margin: 9px 0 3px; font-size: 27px; letter-spacing: -0.04em; }
+  .blo-hoja::after { content: ''; position: absolute; left: -12px; right: -12px; top: 27px; height: 11px; background: repeating-linear-gradient(-55deg, #FFC83D 0 9px, #12275A 9px 18px); opacity: 0.5; transform: rotate(-24deg); z-index: -1; } .blo[data-paso='true'] .blo-hoja { filter: grayscale(1); opacity: 0.7; }
+`
 // Afuera de Bloqueos: definida adentro sería un componente nuevo en cada render y React la remontaría.
 function Fila({ g, tipo, onQuitar }: { g: Grupo; tipo: TipoAlquiler; onQuitar: (ids: string[]) => void }) {
+  const p = partes(g.desde)
   // En canchas y salones el fin se guarda sin incluir: "25 al 27" mostraba un día que no estaba bloqueado (textoBloqueo).
   return (
-    <div className="rv-item" style={{ flexWrap: 'wrap' }}>
-      <span className="rv-num" style={{ flex: '0 0 auto', minWidth: 150, fontSize: 13.5, color: 'var(--color-text)' }}>{textoBloqueo(g.desde, g.hasta, tipo)}</span>
-      <span className="rv-item-cuerpo"><span className="rv-item-titulo" style={{ whiteSpace: 'normal' }}>{g.que}</span><span className="rv-item-sub">{g.motivo}</span></span>
-      {g.origen === 'ical' ? <Chip tono="gris"><Link2 size={12} aria-hidden /> Calendario externo</Chip> : <BotonConfirmar pregunta="¿Quitar el bloqueo?" onConfirmar={() => onQuitar(g.ids)}><Trash2 size={15} aria-hidden /> Quitar</BotonConfirmar>}
-    </div>
+    <li>
+      <div className="blo-hoja" aria-hidden><strong>{p.dia}</strong>{MESES[p.mes - 1].slice(0, 3)}</div>
+      <div><b>{g.que}</b>{textoBloqueo(g.desde, g.hasta, tipo)}<br />{g.motivo}</div>
+      {g.origen === 'ical' ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Link2 size={15} aria-hidden /> Vino de otro calendario</span> : <BotonConfirmar pregunta="¿Abrir de nuevo esas fechas?" si="Sí, abrir" onConfirmar={() => onQuitar(g.ids)}>Abrir de nuevo</BotonConfirmar>}
+    </li>
   )
 }
 
@@ -57,23 +66,15 @@ export default function Bloqueos({ negocio, reservas, onBloqueo, onQuitarBloqueo
   const pasados = grupos.filter(g => g.hasta <= HOY).sort((a, b) => b.desde.localeCompare(a.desde))
   const deDias = tipo !== 'estadia'
   const quitar = (ids: string[]) => (onQuitarBloqueos ? onQuitarBloqueos(ids) : ids.forEach(id => onQuitarBloqueo(id)))
+  const [viejos, setViejos] = useState(false)
   return (
-    <PaginaForm rotulo={TIPOS[tipo].label} titulo={deDias ? 'Días bloqueados' : 'Bloqueos'}
-      bajada={tipo === 'cancha' ? `Mantenimiento, torneos, feriados: los días en que ${palabras.genero === 'm' ? 'un' : 'una'} ${palabras.unidad} (o ${todasLasUnidades(palabras)}) no se puede reservar.` : tipo === 'bloque' ? `Feriados, eventos propios, arreglos: los días en que nadie puede reservar ${negocio.salones.length > 1 ? `un ${palabras.unidad} o ${todasLasUnidades(palabras)}` : `el ${palabras.unidad}`}.` : 'Mantenimiento, uso propio o lo que se alquiló por otro lado: las fechas que no se pueden reservar.'}
-      acciones={<button type="button" className="rv-btn rv-btn--primario" onClick={() => setAbrir(true)}><Ban size={15} aria-hidden /> {deDias ? 'Bloquear un día' : 'Bloquear fechas'}</button>}>
-      <div className="rv-pila">
-        <Seccion titulo="Próximos" bajada={proximos.length ? `${cuenta(proximos.length, 'bloqueo', 'bloqueos')} por delante.` : 'Nada bloqueado por delante.'}>
-          {proximos.length ? <div className="rv-lista">{proximos.map(g => <Fila key={g.clave} g={g} tipo={tipo} onQuitar={quitar} />)}</div> : <Vacio titulo={deDias ? 'Ningún día bloqueado' : 'Ninguna fecha bloqueada'} texto="Todo lo que abre se puede reservar." />}
-        </Seccion>
-        {pasados.length > 0 && (
-          <Seccion titulo="Pasados" bajada="Quedan como historial.">
-            <div className="rv-lista">{pasados.map(g => <Fila key={g.clave} g={g} tipo={tipo} onQuitar={quitar} />)}</div>
-          </Seccion>
-        )}
-        {negocio.calendariosExternos.length > 0 && (
-          <Nota><span style={{ flex: 1, minWidth: 0 }}>Lo que trae un calendario externo se quita desconectando ese calendario.</span><button type="button" className="rv-btn rv-btn--sm" onClick={() => onIr('calendarios')}>Calendarios (.ics) <ArrowRight size={14} aria-hidden /></button></Nota>
-        )}
-      </div>
+    <PaginaForm titulo={deDias ? 'Días bloqueados' : 'Bloqueos'} conclusion={proximos.length ? `${proximos[0].desde <= HOY ? 'Cerrado ahora' : 'Lo próximo cerrado'}: ${textoBloqueo(proximos[0].desde, proximos[0].hasta, tipo)}` : 'No tenés nada cerrado'}
+      bajada={proximos.length ? undefined : tipo === 'cancha' ? 'Un arreglo, un torneo, un feriado: cerrá el día y nadie lo reserva.' : tipo === 'bloque' ? 'Un feriado, un evento tuyo, un arreglo: cerrá el día y nadie lo reserva.' : 'Un arreglo, uso propio o lo que alquilaste por otro lado: cerrá las fechas y nadie las reserva.'}>
+      <style>{CSS}</style>
+      <button type="button" className="rv-btn rv-btn--primario res-grande" style={{ marginBottom: 16 }} onClick={() => setAbrir(true)}><Ban size={19} aria-hidden /> {deDias ? 'Cerrar un día' : 'Cerrar fechas'}</button>
+      {proximos.length > 0 && <ul className="blo">{proximos.map(g => <Fila key={g.clave} g={g} tipo={tipo} onQuitar={quitar} />)}</ul>}
+      {pasados.length > 0 && <section aria-label="Pasados">{viejos ? <><h2>Ya pasaron</h2><ul className="blo" data-paso="true">{pasados.map(g => <Fila key={g.clave} g={g} tipo={tipo} onQuitar={quitar} />)}</ul></> : <button type="button" className="rv-btn" style={{ marginTop: 16 }} onClick={() => setViejos(true)}>Ver {pasados.length === 1 ? 'el que pasó' : `los ${pasados.length} que pasaron`}</button>}</section>}
+      {negocio.calendariosExternos.length > 0 && <button type="button" className="rv-btn" style={{ marginTop: 16 }} onClick={() => onIr('calendarios')}>Los de otro calendario se sacan desde ahí <ArrowRight size={17} aria-hidden /></button>}
       {abrir && (deDias
         ? <BloquearDia negocio={negocio} reservas={reservas} onCerrar={() => setAbrir(false)} onBloqueos={bs => { if (onBloqueos) onBloqueos(bs); else bs.forEach(b => onBloqueo(b)); setAbrir(false) }} />
         : <BloquearFechas negocio={negocio} reservas={reservas} onCerrar={() => setAbrir(false)} onBloqueos={bs => { if (onBloqueos) onBloqueos(bs); else bs.forEach(b => onBloqueo(b)); setAbrir(false) }} />)}

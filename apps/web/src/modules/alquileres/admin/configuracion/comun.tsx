@@ -13,7 +13,9 @@ import { useState, type ReactNode } from 'react'
 import { hhmm } from '@/lib/reservas/fechas'
 import type { NegocioAlquiler } from '../../datos'
 import { leerCantidad, leerPesos, milesTxt } from '../../datos/textos'
-import { Campo, Encabezado } from '@/design-system/reservas/piezas'
+import { Campo } from '@/design-system/reservas/piezas'
+import { CSS_RESUMEN, Titular } from '../resumen'
+import { CSS_FRASE } from './estiloFrase'
 
 /** Lo que recibe cada página: el negocio y cómo guardar (con el aviso que se muestra, y un detalle opcional debajo). */
 export type Form = { negocio: NegocioAlquiler; onGuardar: (cambio: Partial<NegocioAlquiler>, aviso?: string, detalle?: string) => void }
@@ -38,6 +40,9 @@ export function CampoNumero({ valor, onValor, min = 0, plata = false, ...resto }
 }
 
 export const HORAS = Array.from({ length: 25 }, (_, i) => ({ id: i * 60, label: i === 24 ? '24:00' : hhmm(i * 60) }))
+
+/** "las fotos", "las fotos y el precio", "la descripción, las fotos y el precio". */
+export const unir = (l: string[]) => l.join(', ').replace(/, ([^,]*)$/, ' y $1')
 
 /** Comparar dos borradores: alcanza con el JSON, son objetos chicos y sin funciones. */
 export const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -105,15 +110,34 @@ export const CSS_CONFIG = `
   }
 `
 
+/** Los formularios de siempre, a la medida del pulgar: sin bordes grises, campos altos y lo elegido bien marcado. */
+const CSS_FORMA = `
+  .alc { max-width: 880px; }
+  .alc .rv-card { border: 0; border-radius: 20px; } .alc .rv-card--pad { padding: 18px 16px; } .alc .rv-card .rv-card { background: var(--color-surface-alt); }
+  .alc .rv-card h2.rv-h2 { margin: 0; font-size: 20px; line-height: 1.15; } .alc .rv-bajada { font-size: 15px; line-height: 1.4; color: var(--color-body); }
+  .alc :is(.rv-input, .rv-select) { min-height: 52px; font-size: 17px; border-radius: 12px; } .alc .rv-textarea { font-size: 17px; line-height: 1.45; border-radius: 12px; padding: 12px; }
+  .alc .rv-campo > label { font-size: 15px; font-weight: 700; color: var(--color-text); } .alc :is(.rv-ayuda, .ala-pie-nota, .rv-nota) { font-size: 14.5px; line-height: 1.45; color: var(--color-body); }
+  .alc .rv-btn:not(.rv-modal .rv-btn) { min-height: 48px; border-radius: 13px; font-size: 15.5px; } .alc .rv-btn--icono { width: 48px; }
+  .alc .rv-btn.res-grande.res-grande:not(.rv-modal .rv-btn) { min-height: 56px; border-radius: 16px; font-size: 17px; }
+  .alc .rv-btn svg { flex-shrink: 0; }
+  .alc button.rv-chip { min-height: 46px; padding: 0 16px; font-size: 15px; } .alc button.rv-chip[aria-pressed='true'] { background: #12275A; border-color: #12275A; color: #FFFFFF; } .dark .alc button.rv-chip[aria-pressed='true'] { background: #DCE8FF; border-color: #DCE8FF; color: #12275A; }
+  .alc .rv-item-titulo { font-size: 16.5px; } .alc .rv-item-sub { font-size: 14.5px; line-height: 1.35; color: var(--color-body); }
+  .alc .rv-fila-switch b { font-size: 16.5px; } .alc .rv-fila-switch small { font-size: 14.5px; }
+  @media (max-width: 768px) { .alc .rv-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .alc .rv-guardar { border-radius: 18px; } .alc-acciones { margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+`
+
 /**
- * Una página de configuración: 880 px, el encabezado estándar y la hoja de
- * las filas editables. El rótulo es el del modo ("Salón para eventos").
+ * Una página de configuración. Arriba, cómo está hoy en una frase
+ * (`conclusion`); el nombre de la página queda para el lector de pantalla. Sin
+ * conclusión, el nombre es el título.
  */
-export function PaginaForm({ rotulo, titulo, bajada, acciones, children, ancha }: { rotulo?: string; titulo: string; bajada?: ReactNode; acciones?: ReactNode; children: ReactNode; ancha?: boolean }) {
+export function PaginaForm({ titulo, conclusion, bajada, acciones, children }: { rotulo?: string; titulo: string; conclusion?: ReactNode; bajada?: ReactNode; acciones?: ReactNode; children: ReactNode }) {
   return (
-    <div className={`rv-pagina alc${ancha ? '' : ' rv-pagina--form'}`}>
-      <style>{CSS_CONFIG}</style>
-      <Encabezado rotulo={rotulo} titulo={titulo} bajada={bajada} acciones={acciones} />
+    <div className="rv-pagina res alc">
+      <style>{CSS_RESUMEN + CSS_CONFIG + CSS_FORMA + CSS_FRASE}</style>
+      <Titular bajada={bajada}>{conclusion ? <><span className="rv-sr">{titulo}: </span>{conclusion}</> : titulo}</Titular>
+      {acciones && <div className="alc-acciones">{acciones}</div>}
       {children}
     </div>
   )
