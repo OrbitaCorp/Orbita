@@ -1,4 +1,4 @@
-// Los correos que manda Órbita en Turnos y se pueden apagar (Recordatorios y mensajes → Qué avisa Órbita).
+// Los correos que manda Órbita en Turnos y se pueden apagar (Recordatorios y mensajes).
 // La API los aplica: apps/api/src/reservas/dominio/avisos-turnos.ts tiene la misma lista con los mismos valores de
 // fábrica (lo cuida __tests__/avisos.test.ts). Se guardan en `datos.turnos.avisos` de la config.
 
@@ -23,29 +23,29 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 export function gruposDeAvisos(voz: Voz, conEquipo: boolean): GrupoDeAvisos[] {
   return [
     {
-      id: 'cliente', titulo: `A tus ${voz.clientes}`,
+      id: 'cliente', titulo: `Correos a tus ${voz.clientes}`,
       siempre: 'Los de la reserva salen siempre: confirmación, cambio de horario, cancelación y seña pagada.',
       avisos: [
-        { id: 'clienteGracias', titulo: 'Gracias por venir', ayuda: `Al día siguiente, con el link para sacar otro ${voz.turno}.` },
-        { id: 'clienteNoVino', titulo: 'Te esperábamos', ayuda: 'Al día siguiente, a quien marcaste como ausente.' },
+        { id: 'clienteGracias', titulo: 'Gracias por venir, al otro día', ayuda: `Al día siguiente, con el link para sacar otro ${voz.turno}.` },
+        { id: 'clienteNoVino', titulo: 'Te esperábamos, si faltó', ayuda: 'Al día siguiente, a quien marcaste como ausente.' },
       ],
     },
     {
-      id: 'dueno', titulo: 'A vos',
+      id: 'dueno', titulo: 'Te avisamos a vos, por correo',
       avisos: [
         { id: 'duenoTurnos', titulo: `Cada ${voz.turno} que entra`, ayuda: 'También si cancelan, cambian el horario o pagan una seña.' },
-        { id: 'duenoDia', titulo: `Los ${voz.turnos} de hoy`, ayuda: `A las 7 de la mañana, si hay ${voz.turnos}.` },
-        { id: 'duenoSemana', titulo: 'Tu semana', ayuda: 'Los lunes, el resumen de la semana anterior.' },
+        { id: 'duenoDia', titulo: `Los ${voz.turnos} de hoy, a las 7`, ayuda: `A las 7 de la mañana, si hay ${voz.turnos}.` },
+        { id: 'duenoSemana', titulo: 'Tu semana, los lunes', ayuda: 'Los lunes, el resumen de la semana anterior.' },
       ],
     },
     ...(conEquipo ? [{
-      id: 'equipo' as const, titulo: 'A tu equipo',
+      id: 'equipo' as const, titulo: 'Y a tu equipo',
       siempre: 'A cada uno, solo lo suyo.',
       avisos: [
         { id: 'equipoTurnos' as const, titulo: `${cap(voz.turnos)} en su agenda`, ayuda: 'Los que entran, se cancelan o cambian.' },
-        { id: 'equipoDia' as const, titulo: `Sus ${voz.turnos} de hoy`, ayuda: 'A las 7 de la mañana, si tiene.' },
+        { id: 'equipoDia' as const, titulo: `Sus ${voz.turnos} de hoy, a las 7`, ayuda: 'A las 7 de la mañana, si tiene.' },
         { id: 'equipoPagos' as const, titulo: 'Pagos y adelantos', ayuda: 'Cuando le registrás un pago o un adelanto en Ganancias.' },
-        { id: 'equipoSemana' as const, titulo: 'Su semana', ayuda: 'Los lunes, el resumen de la semana anterior.' },
+        { id: 'equipoSemana' as const, titulo: 'Su semana, los lunes', ayuda: 'Los lunes, el resumen de la semana anterior.' },
       ],
     }] : []),
   ]

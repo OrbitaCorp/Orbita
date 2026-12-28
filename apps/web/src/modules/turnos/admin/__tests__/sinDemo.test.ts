@@ -8,7 +8,7 @@ import type { Reserva } from '@/lib/reservasApi/tipos'
 import { enEsperaDeApi, turnoDeApi } from '../../datos/origen/mapear'
 import type { ReglasApi } from '../../datos/origen/mapear'
 import Pagos from '../configuracion/Pagos'
-import { FormReglas } from '../configuracion/Reservas'
+import { FormReglas, Resumen } from '../configuracion/Reservas'
 import { BloquesReglas } from '../configuracion/reglas'
 import { BENEFICIOS_INICIALES, POLITICA_INICIAL, politicaTxt } from '../../datos/negocio'
 import InvitarPersona from '../InvitarPersona'
@@ -44,14 +44,18 @@ describe('Reglas de reserva en un negocio real', () => {
     minAnt: 60, maxAnt: 30, buffer: 0, confirmacion: 'manual', sena: true, senaTipo: 'pct', senaPct: 30, senaFijo: 5000, reprogramar: true, reproHoras: 24, reproMax: 2,
     limite: 2, espera: true, cancelaHasta: 24,
   }
+  const propias = { ...guardadas, senaFijo: '5000', grilla: 30, elegirRecurso: true, cualquiera: true, esperaMin: 30, ausentes: true, obraSocial: false, dni: false, motivo: false }
+  // La pantalla y lo que abre "Ver como cliente".
   const reglas = (api: boolean) => texto(renderToStaticMarkup(createElement(FormReglas, {
     rubro, avisar: () => {}, servicios: [{ nombre: 'Fade con navaja', precio: 20000, duracion: 40 }],
     ...(api ? { api: { reglas: { leer: async () => ({ reglas: guardadas, extras: {} }), guardar: async () => {} }, guardadas: { reglas: guardadas, extras: {} } } } : {}),
+  })) + renderToStaticMarkup(createElement(Resumen, {
+    v: propias, rubro, ejemplo: api ? { nombre: 'Fade con navaja', precio: 20000, duracion: 40 } : { nombre: 'Corte clásico', precio: 12000, duracion: 30 }, senaMonto: api ? 6000 : 3600, politica: POLITICA_INICIAL, motor: api,
   })))
 
   // Todas las reglas con lo que se despliega, y la política escrita (que en la pantalla va plegada).
   const alCambiar = (real: boolean) => { const textos = politicaTxt(POLITICA_INICIAL, { real }); return `${textos.cambios} ${textos.tarde} ` + texto(renderToStaticMarkup(createElement(BloquesReglas, {
-    rubro, real, v: { ...guardadas, senaFijo: '5000', grilla: 30, elegirRecurso: true, cualquiera: true, esperaMin: 30, ausentes: true, obraSocial: false, dni: false, motivo: false },
+    rubro, real, v: propias,
     set: () => {}, politica: POLITICA_INICIAL, ponerPolitica: () => {}, cuentas: BENEFICIOS_INICIALES, ponerCuenta: () => {},
     ejemplo: { nombre: 'Fade con navaja', precio: 20000, duracion: 40 }, senaMonto: 6000, textos, onCopiar: () => {},
   }))) }

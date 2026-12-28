@@ -1,8 +1,8 @@
 // Reglas de reserva: la pantalla más propia de Turnos. Todo lo que decide
 // cuándo y cómo puede reservar un cliente (anticipación, grilla, seña,
-// cancelación, lista de espera). Un solo diseño, con un bloque por tema
-// (reglas.tsx); al lado va "Así lo ve tu cliente": traduce cada elección a lo
-// que va a leer el que reserva.
+// cancelación, lista de espera). Un solo diseño: se elige un estilo ya armado
+// y se ajusta cada regla (reglas.tsx). "Ver como cliente" abre cómo le queda a
+// quien reserva.
 //
 // En la demo casi todo se "guarda" en memoria. Las excepciones son la cuenta de
 // clientes con sus beneficios y la política de cancelación y llegadas tarde:
@@ -33,8 +33,8 @@ import { DIAS } from '@/modules/turnos/datos'
 import { AHORA as AHORA_PANEL } from '@/modules/turnos/horario'
 import { fechaDe, indiceDia } from '@/modules/turnos/datos/agenda'
 import { temaDe } from '@/modules/turnos/storefront/tema'
-import { Encabezado, BotonBorde, Vacio, type PropsTab } from './ui'
-import { BarraGuardar, useBorrador } from '@/design-system/reservas/piezas'
+import { Encabezado, Boton, BotonBorde, Vacio, type PropsTab } from './ui'
+import { BarraGuardar, Modal, useBorrador } from '@/design-system/reservas/piezas'
 import { SkeletonVista } from '@/design-system/reservas/skeleton'
 import { useOrigenTurnos, type EscrituraReglas } from '@/modules/turnos/datos/origen'
 import type { ReglasApi } from '@/modules/turnos/datos/origen/mapear'
@@ -44,15 +44,8 @@ import { BloquesReglas, CSS_REGLAS, type Reglas, type ServicioEjemplo } from './
 
 const CSS = `
   .tuc-resumen { overflow: hidden; }
-  .tuc-resumen > h2 { margin: 0; padding: 14px 16px; font-size: 14px; font-weight: 600; color: var(--color-text); }
   .tuc-resumen-lineas { margin: 0; padding: 14px 18px; display: grid; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--color-body); }
   .tuc-resumen-lineas p { margin: 0; }
-  .tuc-res-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 20px; align-items: start; }
-  .tuc-res-resumen { position: sticky; top: 16px; }
-  @media (max-width: 1024px) {
-    .tuc-res-split { grid-template-columns: minmax(0, 1fr); }
-    .tuc-res-resumen { position: static; }
-  }
 `
 
 type PropsReglas = PropsTab & {
@@ -132,6 +125,7 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
   const cuentasGuardadas = baseApi?.cuentas ?? demo.cuentas
   const politicaGuardada = baseApi?.politica ?? demo.politica
   const [guardando, setGuardando] = useState(false)
+  const [viendo, setViendo] = useState(false)
   const [cuentasBorrador, setCuentasBorrador] = useState<BeneficiosCuenta | null>(null)
   const cuentas = cuentasBorrador ?? cuentasGuardadas
   const cuentasDirty = cuentasBorrador !== null && JSON.stringify(cuentasBorrador) !== JSON.stringify(cuentasGuardadas)
@@ -185,15 +179,16 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
   return (
     <div className="rv-pagina">
       <style>{CSS}{CSS_REGLAS}</style>
-      <Encabezado titulo="Reglas de reserva" />
+      <Encabezado titulo="Reglas de reserva" acciones={<Boton variant="outline" onClick={() => setViendo(true)}>Ver como {voz.cliente}</Boton>} />
 
-      <div className="tuc-res-split">
-        <BloquesReglas rubro={rubro} real={!!api} v={v} set={b.set} politica={politica} ponerPolitica={ponerPolitica} cuentas={cuentas} ponerCuenta={ponerCuenta}
-          ejemplo={ejemplo} senaMonto={senaMonto} textos={textos} onCopiar={copiarPolitica} />
-        <aside className="tuc-res-resumen tuf-tablero" aria-label="Así lo ve tu cliente">
+      <BloquesReglas rubro={rubro} real={!!api} v={v} set={b.set} politica={politica} ponerPolitica={ponerPolitica} cuentas={cuentas} ponerCuenta={ponerCuenta}
+        ejemplo={ejemplo} senaMonto={senaMonto} textos={textos} onCopiar={copiarPolitica} />
+
+      {viendo && (
+        <Modal titulo={`Así lo ve tu ${voz.cliente}`} onCerrar={() => setViendo(false)} ancho={440}>
           <Resumen v={v} rubro={rubro} ejemplo={ejemplo} senaMonto={senaMonto} politica={politica} motor={!!api} />
-        </aside>
-      </div>
+        </Modal>
+      )}
 
       <BarraGuardar cambiado={b.cambiado || seAplica} onDescartar={descartar} onGuardar={guardar}
         motivo={guardando ? 'Guardando…' : senaFijaSinMonto ? 'Poné el monto de la seña.' : undefined} />
@@ -214,7 +209,7 @@ const AHORA = 10 * 60 // la demo "está" a las 10:00
 // Tarjeta que imita el paso de elegir horario del sitio público, con lo que
 // más importa de las reglas: confirmación, seña y cancelación. Pinta con los colores del sitio del negocio
 // (tema.ts) para que se sienta "del otro lado del mostrador".
-function Resumen({ v, rubro, ejemplo, senaMonto, politica, motor }: { v: Reglas; rubro: PropsTab['rubro']; ejemplo: ServicioEjemplo; senaMonto: number; politica: PoliticaReserva; motor: boolean }) {
+export function Resumen({ v, rubro, ejemplo, senaMonto, politica, motor }: { v: Reglas; rubro: PropsTab['rubro']; ejemplo: ServicioEjemplo; senaMonto: number; politica: PoliticaReserva; motor: boolean }) {
   const voz = vozDe(rubro)
   const t = temaDe(rubro)
   const paso = v.grilla
@@ -231,7 +226,6 @@ function Resumen({ v, rubro, ejemplo, senaMonto, politica, motor }: { v: Reglas;
 
   return (
     <div className="rv-card tuc-resumen">
-      <h2>Así lo ve tu {voz.cliente}</h2>
       <div style={{ background: t.c.bg, color: t.c.body, padding: 18, fontFamily: t.fb }}>
         <div style={{ fontFamily: t.fh, fontSize: 20, fontWeight: 700, color: t.c.text, textTransform: t.mayus ? 'uppercase' : 'none', lineHeight: 1.1 }}>Elegí día y horario</div>
         <div style={{ fontSize: 12.5, color: t.c.muted, marginTop: 4 }}>{ejemplo.nombre} · {duracionTxt(ejemplo.duracion)}</div>

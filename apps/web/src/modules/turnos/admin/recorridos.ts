@@ -119,16 +119,17 @@ export function recorridoTurnosDe(clave: string, r: RubroTurnos, q: QuienMira = 
 
     // ── Reservas ──
     case 'reglas': return { titulo: 'las Reglas de reserva', pasos: [
-      { donde: { ayuda: 'reglas-horarios' }, titulo: 'Con cuánta anticipación', texto: 'Acá elegís con cuánto tiempo antes te pueden reservar, y cada cuánto se ofrece un horario.' },
-      { donde: { ayuda: 'reglas-reservan' }, titulo: 'Quién confirma', texto: 'Que el turno quede confirmado solo, o que lo revises vos primero.' },
-      { donde: { ayuda: 'reglas-sena' }, titulo: 'Si pedís seña', texto: 'Un porcentaje del precio o un monto fijo. Al elegir, ves el ejemplo con uno de tus precios.' },
-      { donde: { ayuda: 'reglas-cancelan' }, titulo: 'Cancelaciones y cambios', texto: 'Hasta cuándo pueden cancelar o cambiar de día, y cuánto los esperás si llegan tarde.' },
+      { donde: { ayuda: 'reglas-estilos' }, titulo: 'Elegí cómo trabajar', texto: 'Tres maneras ya armadas, de la más flexible a la más firme. Tocá una y listo.' },
+      { donde: { ayuda: 'reglas-ajustar' }, titulo: 'Cambiá lo que quieras', texto: 'Tocá una regla y elegí otro valor, o escribí el tuyo. Ninguna es obligatoria.' },
+      { donde: { ayuda: 'reglas-leen' }, titulo: 'Tu política, ya escrita', texto: 'Se arma sola con lo que elegís. Copiala para tus redes o un cartel.' },
+      { donde: { boton: 'Ver como', parcial: true }, titulo: 'Mirá cómo queda', texto: 'Te muestra la reserva como la ve quien saca el turno.' },
     ] }
 
     case 'mensajes': return { titulo: 'los recordatorios', pasos: [
-      { donde: { texto: 'Recordatorio automático', tarjeta: true }, titulo: 'Que no se olviden', texto: `Le llega solo a cada ${cliente} antes del turno. Por email es gratis.` },
-      { donde: { texto: 'Hoy', tarjeta: true }, titulo: 'Quién falta confirmar', texto: 'Si alguien no confirmó su turno de hoy, aparece acá.' },
-      { donde: { texto: 'Mensajes por WhatsApp' }, titulo: 'Tus mensajes, ya escritos', texto: 'Cambiá los textos a tu manera. Después los mandás desde cada turno con un toque.' },
+      { donde: { ayuda: 'mensajes-hoy' }, titulo: 'Quién falta confirmar', texto: 'Si alguien no confirmó su turno de hoy, aparece acá.', opcional: true },
+      { donde: { ayuda: 'mensajes-chat' }, titulo: 'Esto es lo que lee', texto: `Los mensajes que recibe cada ${cliente}, en orden. Tocá uno para cambiarlo.` },
+      { donde: { ayuda: 'mensajes-editor' }, titulo: 'Cambialo acá', texto: 'Qué dice, cuándo y por dónde sale. El globo cambia mientras escribís.', opcional: true },
+      { donde: { ayuda: 'mensajes-avisos' }, titulo: 'Los correos', texto: 'Prendé o apagá cada uno con un toque. Se guarda solo.', opcional: true },
     ] }
 
     case 'pagos': return { titulo: 'Pagos', pasos: [

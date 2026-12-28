@@ -398,9 +398,10 @@ export const MANUAL_TURNOS: ManualDeModulo = {
             temas: [
                 {
                     id: 'reglas', titulo: 'Reglas de reserva',
-                    pista: 'anticipación, confirmar a mano, pedir seña, política de cancelación',
+                    pista: 'anticipación, confirmar a mano, pedir seña, política de cancelación, flexible, firme',
                     bloques: [
-                        { tipo: 'parrafo', texto: 'Cada tema tiene su bloque y cada regla se cambia ahí mismo. En la compu, al lado se ve cómo le queda a quien reserva.' },
+                        { tipo: 'parrafo', texto: 'Arriba elegís cómo querés trabajar: **Flexible**, **Equilibrado** o **Firme**. Cada uno trae su seña, su plazo para cancelar o cambiar, cuánto esperás a quien llega tarde y cómo se confirma el turno. No toca las demás reglas.' },
+                        { tipo: 'parrafo', texto: 'En **Ajustá lo que quieras** está cada regla con lo que vale hoy. Tocá una para cambiarla: elegís un valor de la lista o escribís el tuyo en **Otro**. Si lo que queda no coincide con un estilo, figura como **A tu manera**.' },
                         { tipo: 'campos', items: [
                             { label: 'Horarios', texto: 'La anticipación mínima, hasta cuánto antes se ve la agenda, cada cuánto se ofrecen horarios y el margen entre turnos.' },
                             { label: 'Confirmación', texto: '**Automática**, o **La reviso yo**: el turno queda pendiente hasta que lo aceptás desde la agenda.' },
@@ -408,7 +409,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { label: 'Cancelaciones', texto: 'Hasta cuándo se cancela sin cargo, si se puede cambiar el turno de día y cuántas veces, qué pasa con la seña y la tolerancia si alguien llega tarde.' },
                             { label: 'Lista de espera', texto: 'Si un horario está lleno, se anotan. Si alguien cancela, el primero que esperaba se queda con el lugar.' },
                         ] },
-                        { tipo: 'parrafo', texto: 'En Cancelaciones y cambios, tocá **Lo que leen tus clientes** para ver tu política escrita: [[Copiar el texto]] lo copia para pegarlo en WhatsApp, Instagram o un cartel.' },
+                        { tipo: 'parrafo', texto: 'Abajo, **Lo que leen tus clientes** es tu política ya escrita: [[Copiar el texto]] la copia para pegarla en WhatsApp, Instagram o un cartel. Arriba, **Ver como cliente** muestra cómo queda la reserva.' },
                         { tipo: 'parrafo', texto: 'Los cambios se guardan con [[Guardar cambios]] en la barra de abajo, y [[Descartar]] vuelve a lo guardado. Valen para las reservas nuevas.' },
                     ],
                 },
@@ -416,13 +417,13 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     id: 'recordatorio-automatico', titulo: 'El recordatorio automático',
                     pista: 'avisar antes del turno, que no falten, recordatorio por email o WhatsApp',
                     bloques: [
-                        { tipo: 'parrafo', texto: 'En Recordatorios y mensajes, el **Recordatorio automático** le llega solo a cada persona antes de su turno confirmado, con el link para cancelar o cambiar.' },
+                        { tipo: 'parrafo', texto: 'Recordatorios y mensajes se ve como un chat: cada globo es un mensaje, en el orden en que llegan. El que dice “horas antes” es el **Recordatorio automático**: le llega solo a cada persona antes de su turno confirmado, con el link para cancelar o cambiar.' },
                         { tipo: 'campos', items: [
-                            { label: 'Sin recordatorio', texto: 'No se manda nada.' },
+                            { label: 'No sale', texto: 'No se manda nada.' },
                             { label: 'Por email', texto: 'Gratis, a quien dejó su email al reservar.' },
                             { label: 'Por WhatsApp', texto: 'Desde el número del negocio. Hace falta tener WhatsApp Business conectado (más abajo en la misma pantalla), y Meta cobra cada mensaje a la cuenta del negocio. A quien no tiene un celular que se pueda usar le llega por email.' },
                         ] },
-                        { tipo: 'parrafo', texto: 'En **Cuándo sale** elegís cuántas horas antes. Se guarda con [[Guardar cambios]].' },
+                        { tipo: 'parrafo', texto: 'Tocá el globo para elegir cómo sale y cuánto antes: un valor de la lista o las horas que escribas, hasta 72. El texto de este mensaje es fijo. Se guarda con [[Guardar cambios]].' },
                         { tipo: 'nota', variante: 'dato', texto: 'Por WhatsApp, el mensaje lo tiene que aprobar Meta: la pantalla dice si ya está aprobado. Mientras tanto, o si Meta lo pausa, sale por email.' },
                     ],
                 },
@@ -430,7 +431,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     id: 'que-avisa-orbita', titulo: 'Qué correos manda Órbita y cómo apagarlos',
                     pista: 'emails automáticos, avisos al dueño, avisos al barbero, resumen de la semana, turnos de hoy, gracias por venir',
                     bloques: [
-                        { tipo: 'parrafo', texto: 'En Recordatorios y mensajes, **Qué avisa Órbita por correo** tiene los correos que salen solos, sin costo, agrupados según quién los recibe. Tocá un grupo para abrirlo: cada correo tiene su interruptor, que se guarda al tocarlo.' },
+                        { tipo: 'parrafo', texto: 'En Recordatorios y mensajes, al costado del chat (abajo en el celular), están los correos que salen solos, sin costo, agrupados según quién los recibe. Tocá uno para prenderlo o apagarlo: se guarda en el momento.' },
                         { tipo: 'campos', items: [
                             { label: 'A tus clientes, siempre', texto: 'Cuando reservan, cuando se confirma, cuando cambia el horario, cuando se cancela, cuando les toca un lugar de la lista de espera y cuando pagan la seña con Mercado Pago. Estos no se apagan.' },
                             { label: 'A tus clientes, si querés', texto: '**Gracias por venir**, al día siguiente, con el link para sacar otro turno. **Te esperábamos**, a quien faltó: viene apagado. Si ese mensaje ya sale solo por tu WhatsApp, no se repite por correo.' },
@@ -494,8 +495,8 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     bloques: [
                         { tipo: 'parrafo', texto: 'Hay un mensaje armado para cada estado del turno: **Pedir que confirme**, **Recordatorio**, **Gracias por venir**, **No vino** y **Turno cancelado**. Desde el detalle de un turno, el botón de WhatsApp abre tu WhatsApp con el mensaje que corresponde, listo para mandar.' },
                         { tipo: 'pasos', items: [
-                            { titulo: 'Abrí el mensaje', texto: 'En Recordatorios y mensajes, tocá el que querés cambiar.' },
-                            { titulo: 'Escribilo a tu manera', texto: 'Tocá un dato (el nombre, la hora, el servicio, el link) para sumarlo donde está el cursor. Al lado se ve cómo queda.' },
+                            { titulo: 'Abrí el mensaje', texto: 'En Recordatorios y mensajes, tocá el globo del que querés cambiar.' },
+                            { titulo: 'Escribilo a tu manera', texto: 'Tocá un dato (el nombre, la hora, el servicio, el link) para sumarlo donde está el cursor. El globo muestra cómo queda.' },
                             { titulo: 'Guardalo', texto: 'Tocá [[Guardar cambios]]. [[Volver al texto sugerido]] recupera el original.' },
                         ] },
                         { tipo: 'nota', variante: 'dato', texto: 'Así los mandás vos desde tu WhatsApp, con un toque: no pasan por Meta y andan con cualquier WhatsApp, conectado o no.' },
@@ -508,7 +509,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         { tipo: 'parrafo', texto: 'Con WhatsApp Business conectado, **Gracias por venir**, **No vino** y **Turno cancelado** pueden salir solos: cuando marcás el turno como atendido, cuando marcás que no vino o cuando se cancela. Salen de 9 a 21 h, una vez por turno.' },
                         { tipo: 'pasos', items: [
                             { titulo: 'Mandalo a revisión', texto: 'Abrí el mensaje, escribilo como quieras y tocá [[Enviar a revisión de Meta]]. Meta revisa cada texto antes de dejarlo salir solo: suele tardar unos minutos, a veces un día.' },
-                            { titulo: 'Prendelo', texto: 'Prendé **Mandarlo solo**. Debajo dice cómo va: en revisión, aprobado o rechazado.' },
+                            { titulo: 'Prendelo', texto: 'En **Cómo sale**, elegí **Sale solo**. Debajo dice cómo va: en revisión, aprobado o rechazado.' },
                         ] },
                         { tipo: 'nota', variante: 'aviso', texto: 'Si cambiás el texto, hay que mandarlo a revisión otra vez. Mientras Meta revisa el nuevo, sale el que ya tenías aprobado; si no había ninguno aprobado, no sale nada solo. Pedir que confirme y Recordatorio no salen solos: para eso está el recordatorio automático.' },
                     ],

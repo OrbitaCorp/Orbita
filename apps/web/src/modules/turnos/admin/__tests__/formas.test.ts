@@ -16,6 +16,7 @@ import GastosTurnos from '../GastosTurnos'
 import MetricasTurnos from '../MetricasTurnos'
 import RolesPermisos from '../Roles'
 import { BloquesReglas, type CtxReglas, type Reglas } from '../configuracion/reglas'
+import { ESTILOS, aplicarEstilo, diasTxt, loDelEstilo, plazoHasta, unidadDe, valorEscrito } from '../configuracion/estilosReglas'
 import { FORMAS_DE, claveDeFormas, parsearFormas } from '../formas'
 
 const texto = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,;])/g, '$1')
@@ -195,20 +196,42 @@ describe('las reglas de reserva: un solo diseño, un bloque por tema', () => {
     ejemplo: { nombre: 'Corte', precio: 10000, duracion: 30 }, senaMonto: 3000, textos: { cambios: 'Cancelás sin cargo', tarde: 'Te esperamos' }, onCopiar: () => {}, ...o,
   })
   const ver = (o: Partial<CtxReglas> = {}) => texto(renderToStaticMarkup(createElement(BloquesReglas, ctx(o))))
-  const elegido = (o: Partial<CtxReglas> = {}) => [...renderToStaticMarkup(createElement(BloquesReglas, ctx(o))).matchAll(/<option[^>]*selected=""[^>]*>([^<]*)/g)].map(m => m[1])
+  /** Lo que dice cada ficha: su nombre y lo que vale. */
+  const ficha = (nombre: string, o: Partial<CtxReglas> = {}) => new RegExp(`<small>${nombre}</small><span>([^<]*)`).exec(renderToStaticMarkup(createElement(BloquesReglas, ctx(o))))?.[1]
+  /** El nombre del estilo que figura elegido. */
+  const estilo = (o: Partial<CtxReglas>) => [...renderToStaticMarkup(createElement(BloquesReglas, ctx(o))).matchAll(/class="tur-estilo" aria-pressed="true".*?<b>([^<]*)/g)].map(m => m[1])
 
   it.each(RUBROS_TURNOS.map(r => [r.key, r] as const))('%s: los datos del paciente, solo en salud', (_, rubro) => {
     const t = ver({ rubro })
-    for (const x of ['Horarios', 'Cómo reservan', 'Seña', 'Cancelaciones y cambios']) expect(t).toContain(x)
+    for (const x of ['Horarios', 'Al reservar', 'Seña, cancelaciones y cambios']) expect(t).toContain(x)
     expect(t.includes('Datos del paciente')).toBe(esSalud(rubro))
   })
   it('lo que depende de otra elección aparece solo cuando hace falta', () => {
-    expect(ver()).toContain('Porcentaje del precio: 30%')
-    expect(ver()).toContain('Cuántas veces')
+    expect(ver()).toContain('¿Qué porcentaje del precio?')
+    expect(ver()).toContain('¿Cuántas veces?')
     const sin = ver({ v: { ...base, sena: false, reprogramar: false, elegirRecurso: false } })
-    for (const x of ['Porcentaje del precio', 'fuera de plazo', 'Cuántas veces', 'Cualquiera']) expect(sin).not.toContain(x)
+    for (const x of ['¿Qué porcentaje del precio?', 'fuera de plazo', '¿Cuántas veces?', 'Cualquiera']) expect(sin).not.toContain(x)
   })
-  it('los valores raros de la API se muestran', () => {
-    expect(elegido({ v: { ...base, minAnt: 90, buffer: 7 } })).toEqual(expect.arrayContaining(['90 min', '7 min']))
+  it('un valor propio se muestra, y queda escrito en su campo', () => {
+    const o = { v: { ...base, minAnt: 90, buffer: 7 } }
+    expect([ficha('Cerrás la reserva', o), ficha('Entre turnos', o)]).toEqual(['1 h 30 min antes', '7 min'])
+    expect(renderToStaticMarkup(createElement(BloquesReglas, ctx(o)))).toMatch(/data-usado="true"><input[^>]*value="90"/)
+  })
+  it('cada estilo se reconoce, y lo que se toca a mano pasa a ser propio', () => {
+    const inicial = loDelEstilo(base, POLITICA_INICIAL)
+    for (const e of ESTILOS) {
+      const { cancelaHasta, tolerancia, ...reglas } = aplicarEstilo(e, inicial)
+      const politica = { ...POLITICA_INICIAL, cancelaHasta, tolerancia }
+      expect(estilo({ v: { ...base, ...reglas }, politica })).toEqual([e.nombre])
+      expect(estilo({ v: { ...base, ...reglas }, politica: { ...politica, tolerancia: 12 } })).toEqual(['A tu manera'])
+      // Un estilo no toca lo que su tarjeta no dice.
+      expect({ ...base, ...reglas }).toMatchObject({ minAnt: 120, maxAnt: 30, buffer: 5, grilla: 30, limite: 2, espera: true, reproMax: 2 })
+    }
+  })
+  it('lo escrito queda dentro de los topes, y se lee en la unidad que da justo', () => {
+    expect([valorEscrito('90', 1, 0, 10_080), valorEscrito('3', 60, 0, 240), valorEscrito('9', 60, 0, 240), valorEscrito('0', 1, 5, 720), valorEscrito('', 1, 0, 9)]).toEqual([90, 180, 240, 5, null])
+    expect([unidadDe(90, [1, 60, 1440]), unidadDe(180, [1, 60, 1440]), unidadDe(2880, [1, 60, 1440]), unidadDe(0, [1, 60])]).toEqual([1, 60, 1440, 1])
+    expect([plazoHasta(0), plazoHasta(1), plazoHasta(24), plazoHasta(72)]).toEqual(['Hasta último momento', 'Hasta 1 hora antes', 'Hasta 24 horas antes', 'Hasta 3 días antes'])
+    expect([diasTxt(14), diasTxt(30), diasTxt(90), diasTxt(45)]).toEqual(['2 semanas', '30 días', '3 meses', '45 días'])
   })
 })
