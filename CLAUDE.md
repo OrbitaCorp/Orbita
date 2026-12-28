@@ -60,7 +60,7 @@ por email ([`espacios.ts`](apps/api/src/auth/espacios.ts)). Fuente de verdad:
 
 Es **del equipo de Órbita y de nadie más**: quienes administran la plataforma (Alan, Mateo, Mili y
 Ale; cualquier `platform_admin`). Es un armazón nativo (Expo) que muestra **el superadmin de esta
-web** adentro de una vista web. Abre `orbita.site/app` (`apps/web/src/pages/app/index.tsx`), que pide
+web** adentro de una vista web. Se entra por `orbita.site/app` (`apps/web/src/pages/app/index.tsx`), que pide
 email, contraseña y el código por mail, y manda al superadmin; la cuenta de un negocio no entra (se
 le dice que su panel está en el navegador). La sesión es la cookie de siempre (dura 60 días adentro
 de la app, 7 en el navegador). La app no llama a la API ni guarda tokens. Le manda notificaciones
@@ -74,7 +74,8 @@ Todo el detalle: [`apps/mobile/README.md`](apps/mobile/README.md).
 Si tocás `apps/web`, esto es lo que la app necesita que siga igual (la tabla completa está en ese
 README, § El contrato con la web):
 
-- **`/app` existe** en el dominio raíz, y la sesión vencida o cerrada termina en una navegación a
+- **`/app` existe** en el dominio raíz (es la puerta cuando no hay una sesión hecha; con sesión la app
+  abre `/superadmin` directo), y la sesión vencida o cerrada termina en una navegación a
   **`/login`** (la app la intercepta y vuelve a `/app`; el login común nunca se muestra adentro).
   `/app?ir=<pantalla del superadmin>` lleva a esa pantalla: es lo que abre una notificación tocada,
   y trae el lugar justo (`&canal=whatsapp&charla=<id>` en Marketing, `&consulta=<número>` en Soporte).
@@ -95,6 +96,10 @@ README, § El contrato con la web):
   `pages/app/index.tsx`, que es la única que puede decir "recién entró con su contraseña". La
   sesión del equipo dura 60 días adentro de la app: `APP_PLATFORM_ADMIN_REFRESH_DAYS` en
   `auth.service.ts`.
+- **Cada versión de la app lleva su entrada en el cartel de novedades** (pedido de Ale, 28/12):
+  `apps/web/src/modules/superadmin/novedades/lista.ts`. Al abrir la app sale «La app se actualizó» con
+  dos o tres cambios, una vez por teléfono. `pnpm test` de `apps/web` falla si la versión de
+  `apps/mobile/app.json` no tiene la suya. Lo que se publica solo en la web se suma si vale la pena contarlo.
 - **Un suceso nuevo que el equipo tenga que mirar decide si va al teléfono**: se suma a
   `EVENTOS_DEL_EQUIPO` en `apps/api/src/notificaciones-app/avisos-del-equipo.ts`, con su tipo (lo que
   cada persona prende o apaga), cuánto molesta, su canal, la pantalla del superadmin que abre y los

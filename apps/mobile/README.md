@@ -169,7 +169,7 @@ el mismo intent que arma Firebase al tocar su notificación.
 ### Pruebas automáticas
 
 ```
-pnpm test        # 219 pruebas: navegación, enlaces, mensajes, archivos, notificaciones, el bloqueo, y el guion contra un DOM simulado
+pnpm test        # 223 pruebas: navegación, enlaces, mensajes, archivos, notificaciones, el bloqueo, y el guion contra un DOM simulado
 pnpm typecheck
 pnpm doctor      # revisa versiones y configuración de Expo
 ```
@@ -185,7 +185,7 @@ App.tsx                      Arranque: imagen de inicio, límite de errores
 src/Armazon.tsx              LA pantalla: la vista web y todo lo que la rodea
 src/config/entorno.ts        Contra qué web corre (variables EXPO_PUBLIC_*)
 src/navegacion/clasificar.ts Qué se abre adentro (el superadmin), qué afuera y qué vuelve a la entrada
-src/navegacion/enlaces.ts    Links que abren la app en una pantalla del superadmin (orbita://abrir?url=…)
+src/navegacion/enlaces.ts    Links que abren la app en una pantalla del superadmin (orbita://abrir?url=…), y cómo ir a ella sin pasar por la entrada
 src/puente/guion.ts          El script que la app corre adentro de cada página
 src/puente/mensajes.ts       Lo que la página le dice a la app, validado
 src/puente/acciones.ts       Descargar, imprimir y compartir con el teléfono
@@ -205,9 +205,12 @@ scripts/tocar-aviso-de-firebase.sh  Simula tocar una notificación con la app en
 
 ### El recorrido
 
-1. La app abre `orbita.site/app`. Si hay una sesión del equipo, esa página va derecho a
-   `/superadmin`. Si no, muestra el formulario. Con la cuenta de un negocio, avisa que la app es
-   del equipo y no deja la sesión abierta.
+1. Si la última vez había una sesión del equipo, la app abre `/superadmin` directo (o la pantalla
+   de la notificación que se tocó). Si no, abre la entrada, `orbita.site/app`, que muestra el
+   formulario; con la cuenta de un negocio avisa que la app es del equipo y no deja la sesión
+   abierta. Si la sesión ya no estaba, la web manda a `/login` y la app va a la entrada, con la
+   pantalla que se había pedido. Hasta la 1.0.1 se pasaba siempre por la entrada: eran dos páginas
+   y dos preguntas por la sesión en cada apertura.
 2. La pantalla de carga de la app se queda hasta que el superadmin se ve de verdad (el guion mira
    cuándo la web saca su propia carga). Se ve una sola carga, no tres seguidas.
 3. Cada navegación pasa por `clasificar()`:
@@ -261,7 +264,8 @@ hecha, la app pide lo que ya desbloquea ese teléfono antes de mostrar nada.
 - **Cómo sabe la app que hay una sesión.** Se lo dice la web (`lib/app/cuenta.ts`) antes de que el
   superadmin se vea, y además cualquier dirección bajo `/superadmin` cuenta. La app recuerda en un
   archivo si la última vez había una sesión, para taparse desde el primer instante de la próxima
-  apertura; si ese archivo falta, se tapa igual cuando avisa la web.
+  apertura y abrir el superadmin directo; si ese archivo falta, pasa por la entrada y se tapa igual
+  cuando avisa la web.
 - **Si se pierde el teléfono:** cambiar la contraseña desde la web cierra todas las demás
   sesiones de esa cuenta, también la del teléfono.
 
@@ -276,14 +280,15 @@ de esta lista en `apps/web`, hay que mirar acá.**
 
 | Qué | Dónde está en la web | Para qué lo usa la app |
 |---|---|---|
-| La página `/app` en el dominio raíz | `pages/app/index.tsx` | Es lo primero que abre, y la única puerta. Si contesta 404, la app muestra su pantalla de error. |
+| La página `/app` en el dominio raíz | `pages/app/index.tsx` | Es la única puerta: lo que abre cuando no hay una sesión hecha (con sesión abre `/superadmin` directo). Si contesta 404, la app muestra su pantalla de error. |
 | `/app` solo deja pasar a una cuenta del equipo | `pages/app/index.tsx`, `lib/app/destino.ts` | Es lo que hace que la app sea del equipo: a la cuenta de un negocio le avisa y le cierra la sesión que se abrió con ese formulario. |
 | Sesión vencida o cerrada → navegación a `/login` | `lib/auth/RequireAuth.tsx`, `modules/superadmin/Shell.tsx` | La app la intercepta y vuelve a la entrada, que borra de la cortina los avisos de esa cuenta. El login común nunca se muestra adentro. |
-| `/app?ir=<pantalla>` lleva a esa pantalla del superadmin | `pages/app/index.tsx`, `lib/app/destino.ts` (`rutaDeAviso`) | Es lo que abre la app al tocar una notificación. Con sesión va a la pantalla; sin sesión pide la contraseña y después va. Si la ruta no es del superadmin, va a su inicio. |
+| `/app?ir=<pantalla>` lleva a esa pantalla del superadmin | `pages/app/index.tsx`, `lib/app/destino.ts` (`rutaDeAviso`) | Es lo que abre la app al tocar una notificación si no hay una sesión hecha: pide la contraseña y después va. Con sesión, la app abre esa pantalla directo (y las versiones hasta la 1.0.1 pasan siempre por acá). Si la ruta no es del superadmin, va a su inicio. |
 | Marketing se abre en una charla (`&canal=whatsapp\|instagram&charla=<id>`) y Soporte, en una consulta (`&consulta=<número>`) | `modules/superadmin/Marketing.tsx`, `BandejaWhatsapp.tsx`, `InstagramBandeja.tsx`, `Soporte.tsx` | Es adonde llevan los avisos. Si la charla o la consulta ya no está, queda la lista. |
 | El teléfono se registra y se da de baja por la web | `pages/api/app/dispositivo.ts`, `pages/api/app/prueba.ts`, `pages/api/auth/logout.ts`, `lib/app/telefono.ts` | La app le cuenta a la página el permiso y el token (`window.__orbitaApp.notificaciones`); la página lo ata a la sesión del superadmin. La app no llama a la API. |
 | «Notificaciones», al pie del menú del superadmin (solo dentro de la app) | `modules/superadmin/EsteTelefono.tsx`, `modules/superadmin/avisos/`, `modules/superadmin/Shell.tsx` | Muestra los avisos que ya llegaron, dice si ese teléfono los recibe (deja activarlos, abrir los ajustes si se apagaron ahí y mandar una prueba) y deja elegir cuáles. |
 | La invitación a activar las notificaciones, al abrir la app | `modules/superadmin/avisos/Invitacion.tsx` y `cuandoInvitar.ts` (en el `Shell`) | Mientras a ese teléfono le falten, la página deja una marca invisible con `aria-modal="true"` (`.sa-invita-la-web`): el guion la lee como un cuadro abierto y así la app no pone encima la invitación suya. Si se saca, salen las dos. |
+| El cartel de novedades («La app se actualizó»), al abrir la app | `modules/superadmin/novedades/` (en el `Shell`) | Cuenta una sola vez por teléfono lo que cambió: la versión instalada la saca del User-Agent. Va antes que la invitación a las notificaciones y espera si hay otro cuadro abierto. Cada versión de `app.json` lleva su entrada en `lista.ts`: sin ella falla `novedades.test.ts`. |
 | El superadmin tiene **Cerrar sesión** (al pie del menú) | `modules/superadmin/Shell.tsx` | En la app no hay barra de direcciones: sin ese botón no se puede salir ni cambiar de cuenta (queda "Entrar con email y contraseña" del bloqueo). |
 | La página dice que **hay una sesión del equipo**, y si la persona recién entró con su contraseña | `lib/app/cuenta.ts` (en `_app.tsx`, para todas las pantallas) y `pages/app/index.tsx` (la entrada, que es la única que puede decir "recién entró") | La app pide el bloqueo del teléfono antes de mostrar nada ([El bloqueo](#el-bloqueo)). Si la web dejara de avisar, la app igual se traba al ver `/superadmin`, pero un instante más tarde. |
 | La página **cierra la sesión cuando la app se lo pide** (evento `orbitaapp:salir`) y vuelve a `/app` | `lib/app/cuenta.ts` | Es "Entrar con email y contraseña" de la pantalla de bloqueo. Sin esto, quien no puede pasar el bloqueo queda encerrado. |
@@ -406,9 +411,9 @@ que se elige es de la persona y vale para todos sus teléfonos.
    alguien del equipo: con la de un negocio contesta 401.
 3. Cuando pasa algo de la tabla de arriba, la API le manda el aviso a Expo, que lo entrega a
    Apple o a Google. Nunca tira: un aviso que no sale no puede voltear la consulta que lo disparó.
-4. Al tocarlo, la app abre `/app?ir=<pantalla>`: con sesión va a esa pantalla (pasando por el
-   bloqueo del teléfono); sin sesión pide la contraseña y después va. La pantalla trae el lugar
-   justo: la charla (`&canal=whatsapp&charla=<id>`), la consulta (`&consulta=<número>`) o la ficha
+4. Al tocarlo, la app abre esa pantalla (pasando por el bloqueo del teléfono): directo si hay una
+   sesión hecha; si no, por `/app?ir=<pantalla>`, que pide la contraseña y después va. La pantalla
+   trae el lugar justo: la charla (`&canal=whatsapp&charla=<id>`), la consulta (`&consulta=<número>`) o la ficha
    del negocio.
 5. El teléfono vale mientras viva la sesión: la sigue cuando el token de refresh rota, y se da de
    baja al cerrar sesión, al revocarla, al vencer, o si a la persona se la desactiva en Admins.
@@ -515,6 +520,11 @@ la web y la API locales y la base de desarrollo. De eso, lo que esta versión co
   email y contraseña" cierra la sesión; un lector de pantalla no ve lo que hay debajo. Eso fue en
   Android. Lo de la 1.0.2 (sale solo en un iPhone, y el paso al email) se recorrió el 28/12 con el
   código de la app en un iPhone simulado, que imita el orden de los estados y las respuestas de iOS.
+- **Abrir directo en el superadmin** (28/12, con el código de la app en un teléfono simulado y una web
+  de mentira): con la sesión hecha, la primera vez en el teléfono, con la sesión vencida, desde una
+  notificación (cerrada, abierta, con el formulario a la vista y con la sesión recién vencida), sin
+  internet al abrir, y cancelando o sin pasar Face ID. En todos llega a donde tiene que llegar y el
+  panel no se ve antes del desbloqueo. Falta en un teléfono de verdad.
 - **El superadmin dentro de la app:** atrás cierra su cajón y sus cuadros. A 390 px, las 19
   secciones y la ficha de un negocio sin desbordes.
 
@@ -622,6 +632,11 @@ carpeta (unos 2 MB), sin la web ni la API. Cuando ese archivo existe, EAS deja d
 Un build de Android sin `google-services.json` sale igual, sin notificaciones, y lo deja dicho en
 el registro del build (`[Órbita] Sin google-services.json…`). Es lo que pasa hoy
 ([Notificaciones](#lo-que-falta-para-que-salgan-de-verdad)).
+
+**Cada versión lleva su entrada en el cartel de novedades** (`apps/web/src/modules/superadmin/novedades/lista.ts`):
+al subir el número en `app.json`, arriba de todo van dos o tres cambios que el equipo note, con esa
+`version`. El cartel sale cuando el teléfono ya la tiene instalada. Sin la entrada falla
+`pnpm test` de `apps/web`.
 
 Los builds quedan en `https://expo.dev/accounts/orbita2026s-team/projects/orbita-site/builds`:
 de ahí se baja el instalable (o se abre el link desde el teléfono). En el plan gratis el archivo

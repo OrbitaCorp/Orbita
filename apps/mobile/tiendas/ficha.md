@@ -135,6 +135,8 @@ Las capturas se sacan de la cuenta de demostración: datos de ejemplo, nunca de 
   pantallas propias de la app (arranque, bloqueo, avisos) y capturas nuevas, y se publica sola cuando Apple
   la apruebe. Las versiones siguientes: subir el número en `app.json` y `package.json`,
   correr `orbita-ios` en Codemagic sobre `main` y elegir esa compilación en App Store Connect. La que
-  sigue es la 1.0.2: Face ID sale solo al abrir la app y, si no reconoce a la persona, se entra con el email.
+  sigue es la 1.0.2: Face ID sale solo al abrir la app y, si no reconoce a la persona, se entra con el email;
+  y con la sesión hecha abre directo en el panel. Cada versión lleva además su entrada en el cartel de
+  novedades (README, § Compilar y publicar).
 - **Google Play:** la 1.0.0 (2) está en la prueba cerrada «Alpha». Google exige 12 testers durante 14 días
   seguidos antes de dejar publicar; sin notificaciones en Android por decisión de Ale.

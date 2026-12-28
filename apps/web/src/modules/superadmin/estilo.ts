@@ -556,6 +556,18 @@ html.dark .sa-segmentos button[aria-pressed="true"], html.dark .sa-segmentos but
 .sa-invitacion h3 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.15; color: var(--color-text); }
 .sa-invitacion p { margin: 8px 0 0; font-size: 15.5px; line-height: 1.5; color: var(--color-body); }
 .sa-invita-la-web { position: fixed; top: 0; left: 0; width: 1px; height: 1px; pointer-events: none; }
+/* El cartel de novedades: el mismo cielo, más bajo, con el ícono de la app. */
+.sa-novedades-cielo { justify-items: center; height: 176px; padding-block: 0 34px; }
+/* El satélite, más atrás en la misma órbita: en su lugar de siempre lo tapa el ícono. */
+.sa-novedades-cielo .sa-horizonte i { left: 24%; top: calc(100% - var(--flecha) * 0.741 - var(--anillo) * 4.85); }
+.sa-novedades-cielo img { width: 68px; height: 68px; border-radius: 16px; box-shadow: 0 10px 28px rgba(3,8,22,0.5); }
+.sa-novedades { display: grid; gap: 18px; margin: 0 0 14px; padding: 0; list-style: none; }
+.sa-novedades li { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 14px; row-gap: 1px; }
+.sa-novedades svg { grid-row: 1 / 3; margin-top: 1px; color: var(--color-primary); }
+.sa-novedades b { font-size: 16px; font-weight: 650; line-height: 1.35; color: var(--color-text); }
+.sa-novedades span { font-size: 14.5px; line-height: 1.45; color: var(--color-body); text-wrap: pretty; }
+/* En un teléfono chico la lista se desplaza y el botón queda siempre a la vista. */
+.sa-novedades + .sa-acciones { position: sticky; bottom: 0; margin: 0 -4px -24px; padding: 12px 4px 24px; background: var(--color-bg); }
 
 /* ─── Resumen ──────────────────────────────────────────────────────────────── */
 /* Resumen arranca en el cielo, con el número del mes, y sigue en el planeta, que es la hoja (los anillos están en ./cielo.ts). */
