@@ -15,7 +15,7 @@ import { getStorefrontSitemap } from '@/lib/storefront/api'
 import { esHostPrincipal, tiendaDeHost } from '@/lib/storefront/hostTienda'
 import { origenDeTienda, sitemapDeTienda } from '@/lib/storefront/seo'
 
-const STATIC_PATHS = ['/', '/demo', '/nosotros', '/planes', '/tiendas', '/terminos', '/privacidad', '/cookies', '/eliminacion-de-datos']
+export const STATIC_PATHS = ['/', '/demo', '/nosotros', '/planes', '/tiendas', '/terminos', '/privacidad', '/cookies', '/eliminacion-de-datos']
 
 export const getServerSideProps: GetServerSideProps = async ({ req, res }) => {
     // Una tienda (por subdominio o dominio propio) sirve su propio sitemap, con
