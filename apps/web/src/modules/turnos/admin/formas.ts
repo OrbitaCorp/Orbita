@@ -11,7 +11,6 @@ export const FORMAS_DE = {
   equipo: ['renglones', 'tablero'],
   espacios: ['renglones', 'tablero'],
   ganancias: ['renglones', 'tablero', 'libreta'],
-  reglas: ['palabras', 'renglones', 'tablero'],
 } as const
 
 export type Modulo = keyof typeof FORMAS_DE
@@ -20,7 +19,7 @@ export type Forma = FormaDe<Modulo>
 export type Elegidas = Partial<Record<Modulo, Forma>>
 
 export const NOMBRE_FORMA: Record<Forma, string> = {
-  columnas: 'Columnas', tablero: 'Tablero', libreta: 'Libreta', estados: 'Por estado', renglones: 'Renglones', palabras: 'En palabras',
+  columnas: 'Columnas', tablero: 'Tablero', libreta: 'Libreta', estados: 'Por estado', renglones: 'Renglones',
 }
 
 /** `memberId`: la persona en ese negocio (en otro negocio tiene otro). Sin él, la demo. */

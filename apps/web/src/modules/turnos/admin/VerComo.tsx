@@ -1,11 +1,11 @@
 // "Ver como": el selector con el que cada persona elige en qué forma ve un módulo. Va siempre en
 // el mismo lugar, debajo del título. Qué formas tiene cada uno y cómo se guardan, en formas.ts.
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import { AlignLeft, BookOpen, Columns3, Kanban, LayoutGrid, Rows3, type LucideIcon } from 'lucide-react'
+import { BookOpen, Columns3, Kanban, LayoutGrid, Rows3, type LucideIcon } from 'lucide-react'
 import { useAnchoDesde } from './useAncho'
 import { FORMAS_DE, NOMBRE_FORMA, claveDeFormas, guardarForma, leerFormas, type Forma, type FormaDe, type Modulo } from './formas'
 
-const ICONO: Record<Forma, LucideIcon> = { columnas: Columns3, tablero: LayoutGrid, libreta: BookOpen, estados: Kanban, renglones: Rows3, palabras: AlignLeft }
+const ICONO: Record<Forma, LucideIcon> = { columnas: Columns3, tablero: LayoutGrid, libreta: BookOpen, estados: Kanban, renglones: Rows3 }
 
 // Las piezas que comparten las formas de todos los módulos. Las monta PanelTurnos, una vez.
 export const CSS_FORMAS = `
@@ -17,15 +17,15 @@ export const CSS_FORMAS = `
   .tuf-ver > .rv-seg > button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; }
   .tuf-ver > .rv-seg > button > svg { flex-shrink: 0; }
 
-  /* Una pieza: el bloque relleno y sin borde del que están hechos el tablero, la libreta y las columnas por estado. */
-  .tuf-pieza { min-width: 0; padding: 20px 22px; border: none; border-radius: 18px; background: var(--tuf-pieza); color: var(--color-body); font: inherit; text-align: left; }
+  /* Una pieza: el bloque relleno y sin borde a la vista (transparente, porque el tutorial reconoce una tarjeta por su borde) del que están hechos el tablero, la libreta y las columnas por estado. */
+  .tuf-pieza { min-width: 0; padding: 20px 22px; border: 1px solid transparent; border-radius: 18px; background: var(--tuf-pieza); color: var(--color-body); font: inherit; text-align: left; }
   button.tuf-pieza { cursor: pointer; }
   button.tuf-pieza:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
   @media (hover: hover) { button.tuf-pieza:hover { box-shadow: inset 0 0 0 1px var(--color-border-strong); } }
   .tuf-pieza > h2, .tuf-hoja > h2, .tuf-hoja-dia > h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; color: var(--color-text); }
   .tuf-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px; }
   /* Lo que ya venía en tarjetas con borde, en el tablero, toma la superficie de las piezas. */
-  .tuf-tablero .rv-card { border: none; border-radius: 18px; background: var(--tuf-pieza); }
+  .tuf-tablero .rv-card { border-color: transparent; border-radius: 18px; background: var(--tuf-pieza); }
   .tuf-apagado { color: var(--color-muted); }
 
   /* La libreta: dos hojas en una sola superficie, con la línea del medio. */
@@ -37,6 +37,9 @@ export const CSS_FORMAS = `
   button.tuf-linea { cursor: pointer; }
   button.tuf-linea:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: 8px; }
   @media (hover: hover) { button.tuf-linea:hover { background: color-mix(in srgb, var(--color-text) 4%, transparent); } }
+  /* Un renglón que además tiene su botón: la línea de abajo va en el conjunto. */
+  .tuf-renglon { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--color-border); }
+  .tuf-renglon > .tuf-linea { flex: 1; min-width: 0; border-bottom: none; }
   .tuf-crece { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tuf-linea b, .tuf-linea > .tuf-crece { color: var(--color-text); font-weight: 600; }
   .tuf-est { font-size: 13px; color: var(--color-muted); white-space: nowrap; }

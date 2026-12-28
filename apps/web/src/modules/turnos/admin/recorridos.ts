@@ -119,10 +119,10 @@ export function recorridoTurnosDe(clave: string, r: RubroTurnos, q: QuienMira = 
 
     // ── Reservas ──
     case 'reglas': return { titulo: 'las Reglas de reserva', pasos: [
-      { donde: { ayuda: 'reglas-horarios' }, titulo: 'Con cuánta anticipación', texto: 'Tocá lo que quieras cambiar. Acá elegís con cuánto tiempo antes te pueden reservar.' },
+      { donde: { ayuda: 'reglas-horarios' }, titulo: 'Con cuánta anticipación', texto: 'Acá elegís con cuánto tiempo antes te pueden reservar, y cada cuánto se ofrece un horario.' },
       { donde: { ayuda: 'reglas-reservan' }, titulo: 'Quién confirma', texto: 'Que el turno quede confirmado solo, o que lo revises vos primero.' },
-      { donde: { ayuda: 'reglas-sena' }, titulo: 'Seña y cancelaciones', texto: 'Si pedís una parte para reservar, y hasta cuándo pueden cancelar o mover su turno.' },
-      { donde: { ayuda: 'turnos-ver-como' }, titulo: 'Miralas como prefieras', texto: 'En palabras, en renglones o en tablero. Queda guardado como lo dejes.', opcional: true },
+      { donde: { ayuda: 'reglas-sena' }, titulo: 'Si pedís seña', texto: 'Un porcentaje del precio o un monto fijo. Al elegir, ves el ejemplo con uno de tus precios.' },
+      { donde: { ayuda: 'reglas-cancelan' }, titulo: 'Cancelaciones y cambios', texto: 'Hasta cuándo pueden cancelar o cambiar de día, y cuánto los esperás si llegan tarde.' },
     ] }
 
     case 'mensajes': return { titulo: 'los recordatorios', pasos: [

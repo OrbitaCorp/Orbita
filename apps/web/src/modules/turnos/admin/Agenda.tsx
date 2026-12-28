@@ -33,7 +33,7 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from '
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { Sigla } from '@/design-system/reservas/piezas'
 import { ESTADO_TURNO, DIAS, DIAS_CORTOS, horaTxt, type Cliente, type EstadoTurno, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
-import { AgendaLibreta, AgendaPorEstado, AgendaTablero, CSS_AGENDA_FORMAS } from './AgendaFormas'
+import { AgendaLibreta, AgendaPorEstado, AgendaTablero, CSS_AGENDA_FORMAS, type OnVarios, type Tomar } from './AgendaFormas'
 import { CSS_AGENDA_PERIODO, LibretaMes, LibretaSemana, TableroMes, TableroSemana } from './AgendaPeriodo'
 import { useForma } from './VerComo'
 import { AHORA, diasAbiertos, extremos, tramosDelDia, type Semana, type Tramo } from '@/modules/turnos/horario'
@@ -246,6 +246,8 @@ interface Props {
   onAbrir: (t: TurnoAgenda) => void
   /** Confirmar un turno o marcarlo atendido sin abrirlo (en el tablero y por estado). */
   onEstado: (t: TurnoAgenda, estado: EstadoTurno) => Promise<void>
+  /** El mismo cambio para varios juntos. */
+  onVarios: OnVarios
   /** Lo que va entre el título y la grilla (la lista de espera). */
   arriba?: ReactNode
   onNuevo: (pre?: NuevoTurnoPre) => void
@@ -266,7 +268,7 @@ function bandasCerradas(tramos: Tramo[], desde: number, hasta: number): { a: num
   return out
 }
 
-export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada, clientes, puedeAgendar, editables, onMover, onAbrir, onNuevo, onMirar, onEstado, arriba }: Props) {
+export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada, clientes, puedeAgendar, editables, onMover, onAbrir, onNuevo, onMirar, onEstado, onVarios, arriba }: Props) {
   const [vista, setVista] = useState<Vista>('dia')
   // Lo que en el día y en la semana son columnas, en el mes es el calendario.
   const { forma, verComo } = useForma('agenda', vista === 'mes' ? { rotulos: { columnas: { nombre: 'Calendario', Icono: CalendarDays } } } : undefined)
@@ -359,12 +361,26 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
   // ── Arrastrar un turno ──
   const raiz = useRef<HTMLDivElement>(null)
   const flotante = useRef<HTMLDivElement>(null)
+  /** La línea del día, en el tablero. */
+  const linea = useRef<HTMLElement>(null)
+  // En el mes, y en el tablero y la libreta de la semana, se elige solo el día.
+  const porDia = vista === 'mes' || (vista === 'semana' && enForma)
   // Lo que se soltó en otro lugar, hasta que se confirma.
   const [propuesta, setPropuesta] = useState<{ turno: TurnoAgenda; destino: Destino } | null>(null)
-  const destinoEn = (t: TurnoAgenda, x: number, yPuntero: number, agarre: number): Destino | null => {
-    if (vista === 'mes') {
+  const destinoEn = (t: TurnoAgenda, x: number, yPuntero: number, agarre: number, agarreX: number): Destino | null => {
+    if (porDia) {
       const celda = document.elementFromPoint(x, yPuntero)?.closest<HTMLElement>('[data-dia]')
       return celda ? dondeCaeEnElDia(t, enDia(t.recursoId, Number(celda.dataset.dia))) : null
+    }
+    if (enForma) {
+      for (const el of linea.current?.querySelectorAll<HTMLElement>('[data-fila]') ?? []) {
+        const c = el.getBoundingClientRect()
+        const id = el.dataset.fila
+        if (!id || yPuntero < c.top || yPuntero > c.bottom || x < c.left || x > c.right) continue
+        const cae = dondeCae(t, enDia(id, dia), desde + ((x - agarreX - c.left) / c.width) * (hasta - desde))
+        return editables.includes(id) ? cae : { ...cae, libre: false }
+      }
+      return null
     }
     const marco = grilla.current
     const r = marco?.getBoundingClientRect()
@@ -384,14 +400,20 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
   })
   const enMano = arrastre ?? propuesta
   const movible = (t: TurnoAgenda) => sePuedeMover(t) && editables.includes(t.recursoId)
+  const tomar: Tomar = t => (movible(t) ? { onPointerDown: e => agarrar(e, t), 'data-movible': true, 'data-va': enMano?.turno.id === t.id } : {})
+  /** Cómo se marca un día mientras se arrastra un turno por encima. */
+  const caeEn = (d: number) => {
+    const a = enMano?.destino
+    return !enMano || !a || a.dia !== d || d === (enMano.turno.dia ?? 0) ? undefined : a.libre ? 'si' as const : 'no' as const
+  }
 
   const conQuien = recursos.length > 1 && (vista === 'dia' || filtroMes === 'todos')
   const dePeriodo = {
-    rubro, dias: diasVista, turnosDe, atiende, recursos, conQuien, nombreCliente, puedeAgendar, editables, onAbrir, onEstado,
+    rubro, dias: diasVista, turnosDe, atiende, recursos, conQuien, nombreCliente, puedeAgendar, editables, onAbrir, onEstado, onVarios, tomar, caeEn,
     onNuevo: (pre: NuevoTurnoPre) => onNuevo({ ...pre, recursoId: filtroMes !== 'todos' ? filtroMes : undefined }),
     onVerDia: (d: number) => { setDia(d); setVista('dia') },
   }
-  const deForma = { rubro, dia, recursos, turnos, jornada: (id: string) => jornada(id, dia), nombreCliente, puedeAgendar, editables, onAbrir, onNuevo, onEstado }
+  const deForma = { rubro, dia, recursos, turnos, jornada: (id: string) => jornada(id, dia), nombreCliente, puedeAgendar, editables, onAbrir, onNuevo, onEstado, onVarios }
 
   const chip = (id: string, activo: boolean, contenido: ReactNode, onClick: () => void) => (
     <button key={id} type="button" onClick={onClick} aria-pressed={activo} className="rv-chip rv-chip--borde ds-tira-chip" data-activa={activo} style={{ flexShrink: 0 }}>
@@ -438,7 +460,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
       {enForma && <>
         {arriba}
         {forma === 'estados' ? <AgendaPorEstado key={vista} {...deForma} turnos={vista === 'dia' ? turnos : diasVista.flatMap(turnosDe)} conHoy={hoyALaVista} variosDias={vista !== 'dia'} conQuien={conQuien} />
-          : vista === 'dia' ? (forma === 'tablero' ? <AgendaTablero {...deForma} desde={desde} hasta={hasta} /> : <AgendaLibreta {...deForma} />)
+          : vista === 'dia' ? (forma === 'tablero' ? <AgendaTablero {...deForma} desde={desde} hasta={hasta} tomar={tomar} enMano={enMano} linea={linea} /> : <AgendaLibreta {...deForma} />)
           : diasVista.length === 0 ? <div className="tuf-pieza"><p className="tuf-vacio">No hay días de atención en este período.</p></div>
           : forma === 'tablero' ? (vista === 'semana' ? <TableroSemana {...dePeriodo} /> : <TableroMes {...dePeriodo} />)
           : vista === 'semana' ? <LibretaSemana {...dePeriodo} /> : <LibretaMes {...dePeriodo} />}
@@ -617,8 +639,8 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
         </aside>}
       </div>}
 
-      {/* En el mes no hay horas: el turno va con el puntero y dice a qué hora quedaría ese día */}
-      {arrastre && vista === 'mes' && (
+      {/* Donde se elige solo el día, el turno va con el puntero y dice a qué hora quedaría */}
+      {arrastre && porDia && (
         <div ref={flotante} aria-hidden className="tu-ag-flota" style={{ visibility: arrastre.destino ? undefined : 'hidden' }}>
           {arrastre.destino?.libre === false ? 'No hay lugar ese día' : <><span className="rv-num">{horaTxt(arrastre.destino?.inicio ?? arrastre.turno.inicio)}</span> {nombreCliente(arrastre.turno.clienteId).split(' ')[0]}</>}
         </div>

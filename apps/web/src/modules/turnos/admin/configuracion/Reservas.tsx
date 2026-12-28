@@ -1,9 +1,8 @@
 // Reglas de reserva: la pantalla más propia de Turnos. Todo lo que decide
 // cuándo y cómo puede reservar un cliente (anticipación, grilla, seña,
-// cancelación, lista de espera). Las reglas están definidas en reglas.tsx y se
-// ven en palabras, en renglones o en tablero (ReglasFormas.tsx), como elija cada
-// persona. En palabras, al lado va "Así lo ve tu cliente": traduce cada elección
-// a lo que va a leer el que reserva.
+// cancelación, lista de espera). Un solo diseño, con un bloque por tema
+// (reglas.tsx); al lado va "Así lo ve tu cliente": traduce cada elección a lo
+// que va a leer el que reserva.
 //
 // En la demo casi todo se "guarda" en memoria. Las excepciones son la cuenta de
 // clientes con sus beneficios y la política de cancelación y llegadas tarde:
@@ -34,27 +33,21 @@ import { DIAS } from '@/modules/turnos/datos'
 import { AHORA as AHORA_PANEL } from '@/modules/turnos/horario'
 import { fechaDe, indiceDia } from '@/modules/turnos/datos/agenda'
 import { temaDe } from '@/modules/turnos/storefront/tema'
-import { Encabezado, Mas, BotonBorde, Vacio, type PropsTab } from './ui'
+import { Encabezado, BotonBorde, Vacio, type PropsTab } from './ui'
 import { BarraGuardar, useBorrador } from '@/design-system/reservas/piezas'
 import { SkeletonVista } from '@/design-system/reservas/skeleton'
 import { useOrigenTurnos, type EscrituraReglas } from '@/modules/turnos/datos/origen'
 import type { ReglasApi } from '@/modules/turnos/datos/origen/mapear'
 import type { ExtrasReglas } from '@/modules/turnos/datos/origen/datosConfig'
 import { vozDe } from './datos'
-import { gruposDeReglas, type Reglas, type ServicioEjemplo } from './reglas'
-import { CSS_REGLAS, ReglasFormas } from './ReglasFormas'
-import { useForma } from '../VerComo'
+import { BloquesReglas, CSS_REGLAS, type Reglas, type ServicioEjemplo } from './reglas'
 
 const CSS = `
-  .tuc-politica p { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--color-body); text-wrap: pretty; }
-  .tuc-politica p + p { margin-top: 8px; }
-  .tuc-leen { padding: 8px 22px; }
-  .tuc-politica + .rv-btn { margin-bottom: 4px; }
   .tuc-resumen { overflow: hidden; }
   .tuc-resumen > h2 { margin: 0; padding: 14px 16px; font-size: 14px; font-weight: 600; color: var(--color-text); }
   .tuc-resumen-lineas { margin: 0; padding: 14px 18px; display: grid; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--color-body); }
   .tuc-resumen-lineas p { margin: 0; }
-  .tuc-res-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 20px; align-items: start; }
+  .tuc-res-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 20px; align-items: start; }
   .tuc-res-resumen { position: sticky; top: 16px; }
   @media (max-width: 1024px) {
     .tuc-res-split { grid-template-columns: minmax(0, 1fr); }
@@ -189,33 +182,17 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
   }
   const descartar = () => { b.descartar(); setCuentasBorrador(null); setPoliticaBorrador(null) }
 
-  const { forma, verComo } = useForma('reglas')
-  const grupos = gruposDeReglas({ rubro, real: !!api, v, set: b.set, politica, ponerPolitica, cuentas, ponerCuenta, ejemplo, senaMonto })
-  const conVista = forma === 'palabras'
-
   return (
     <div className="rv-pagina">
       <style>{CSS}{CSS_REGLAS}</style>
       <Encabezado titulo="Reglas de reserva" />
-      {verComo}
 
-      <div className={conVista ? 'tuc-res-split' : undefined}>
-        <div className="tur">
-          <ReglasFormas forma={forma} grupos={grupos} />
-          <div className="tuf-pieza tuc-leen">
-            <Mas titulo={`Lo que leen tus ${voz.clientes}`}>
-              <div className="tuc-politica">
-                <p>{textos.cambios}</p>
-                <p>{textos.tarde}</p>
-              </div>
-              <BotonBorde style={{ marginTop: 12 }} onClick={copiarPolitica}>Copiar el texto</BotonBorde>
-            </Mas>
-          </div>
-        </div>
-
-        {conVista && <aside className="tuc-res-resumen" aria-label="Así lo ve tu cliente">
+      <div className="tuc-res-split">
+        <BloquesReglas rubro={rubro} real={!!api} v={v} set={b.set} politica={politica} ponerPolitica={ponerPolitica} cuentas={cuentas} ponerCuenta={ponerCuenta}
+          ejemplo={ejemplo} senaMonto={senaMonto} textos={textos} onCopiar={copiarPolitica} />
+        <aside className="tuc-res-resumen tuf-tablero" aria-label="Así lo ve tu cliente">
           <Resumen v={v} rubro={rubro} ejemplo={ejemplo} senaMonto={senaMonto} politica={politica} motor={!!api} />
-        </aside>}
+        </aside>
       </div>
 
       <BarraGuardar cambiado={b.cambiado || seAplica} onDescartar={descartar} onGuardar={guardar}

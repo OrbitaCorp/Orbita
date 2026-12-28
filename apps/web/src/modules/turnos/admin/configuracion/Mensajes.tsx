@@ -14,7 +14,7 @@ import type { LucideIcon } from 'lucide-react'
 import { MessageCircle, Mail, ChevronDown, RotateCcw } from 'lucide-react'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { recursosDe, CLIENTES, horaTxt, type Turno } from '@/modules/turnos/datos'
-import { Encabezado, SecCard, Switch, Selector, Chip, FilaSwitch, Campo, BotonBorde, Boton, type PropsTab } from './ui'
+import { Encabezado, SecCard, Switch, Selector, Chip, Desplegable, FilaSwitch, Campo, BotonBorde, Boton, type PropsTab } from './ui'
 import { BarraGuardar, useBorrador } from '@/design-system/reservas/piezas'
 import { vozDe, subdominioDe, type Voz } from './datos'
 import { PLANTILLAS, VARIABLES as VARIABLES_WA, plantillasDeFabrica, textosAlAbrir, type Plantilla, type Plantillas } from '@/modules/turnos/datos/mensajes'
@@ -55,34 +55,48 @@ function textos(voz: Voz): Record<string, string> {
 }
 
 const CSS = `
-  /* Los mensajes: un renglón por cada uno en la misma superficie; el que se abre muestra el texto y cómo llega. */
-  .tuc-msjs { display: flex; flex-direction: column; gap: 14px; }
-  .tuc-msjs-cab { margin-top: 8px; }
-  .tuc-msjs-cab > p { margin: 4px 0 0; }
-  .tuc-msj { overflow: hidden; }
-  @media (min-width: 769px) {
-    .tuc-msjs { gap: 0; border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
-    .tuc-msjs-cab { margin: 0; padding: 20px 20px 16px; }
-    .tuc-msjs > .tuc-msj { border: 0 solid var(--color-border); border-top-width: 1px; border-radius: 0; background: none; }
-    .tuc-msjs > .tuc-msj > div { padding-left: 20px !important; padding-right: 20px !important; }
+  /* Tres partes: qué sale solo, qué mandás vos y tu número. El título de cada una a la izquierda y sus
+     bloques, separados, a la derecha. */
+  .tuc-partes { display: flex; flex-direction: column; gap: 40px; }
+  .tuc-parte { display: grid; gap: 14px; }
+  .tuc-parte > * { min-width: 0; }
+  .tuc-parte-cab > h2 { margin: 0; font-size: 18px; font-weight: 600; color: var(--rv-tinta-fondo, var(--color-text)); }
+  .tuc-parte-cab > p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--rv-tinta-fondo, var(--color-body)); }
+  .tuc-parte-bloques { display: flex; flex-direction: column; gap: 14px; }
+  @media (min-width: 1100px) {
+    .tuc-parte { grid-template-columns: 220px minmax(0, 1fr); gap: 32px; }
+    .tuc-parte-cab { padding-top: 18px; }
   }
-  .tuc-msj[data-on='false'] { opacity: 0.8; }
-  .tuc-msj[data-abierto='true'] { border-color: var(--color-border-strong); }
-  .tuc-msj-flecha { color: var(--color-muted); flex-shrink: 0; }
-  .tuc-msj[data-abierto='true'] .tuc-msj-flecha { transform: rotate(180deg); }
-  .tuc-msj-cab { flex: 1; min-width: 0; min-height: 44px; text-align: left; background: none; border: none; padding: 0; cursor: pointer; font: inherit; display: flex; align-items: center; gap: 8px; }
+  .tuc-partes .rv-card--pad { padding: 20px 24px; }
+  /* Cada mensaje es su propio bloque; el que se abre muestra el texto y cómo llega. */
+  .tuc-msjs { display: flex; flex-direction: column; gap: 8px; }
+  .tuc-msjs + .tuc-msjs { margin-top: 10px; }
+  .tuc-msjs > h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; color: var(--rv-tinta-fondo, var(--color-text)); }
+  .tuc-msj { transition: box-shadow 200ms ease; }
+  .tuc-msj[data-abierto='true'] { box-shadow: inset 0 0 0 1px var(--color-border-strong); }
+  .tuc-msj-fila { display: flex; align-items: center; gap: 14px; padding: 12px 24px; }
+  .tuc-msj-cab { flex: 1; min-width: 0; min-height: 44px; text-align: left; background: none; border: none; padding: 0; cursor: pointer; font: inherit; display: flex; align-items: center; gap: 12px; }
+  .tuc-msj-cab > span { flex: 1; min-width: 0; }
+  .tuc-msj-cab b { display: block; font-size: 14.5px; font-weight: 600; color: var(--color-text); }
+  .tuc-msj-cab small { display: block; margin-top: 2px; font-size: 13px; color: var(--color-muted); }
+  .tuc-msj[data-on='false'] .tuc-msj-cab b { color: var(--color-muted); }
   .tuc-msj-cab:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: 6px; }
-  .tuc-msj-cuerpo { border-top: 1px solid var(--color-border); padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+  .tuc-msj-flecha { color: var(--color-muted); flex-shrink: 0; transition: transform 240ms cubic-bezier(0.4, 0, 0.2, 1); }
+  .tuc-msj[data-abierto='true'] .tuc-msj-flecha { transform: rotate(180deg); }
+  .tuc-msj-cuerpo { padding: 6px 24px 22px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
   /* Cómo lo va a leer: el texto con los datos puestos. */
   .tuc-asi { min-width: 0; align-self: start; }
-  .tuc-asi > p { margin: 8px 0 0; padding: 12px 14px; border-radius: var(--rv-r-sm); background: var(--color-surface-alt); color: var(--color-text); font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .tuc-asi > p { margin: 8px 0 0; padding: 14px 16px; border-radius: 4px 14px 14px 14px; background: var(--tuf-dentro); color: var(--color-text); font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .tuc-solo { margin-top: 16px; padding: 14px 16px; border-radius: 12px; background: var(--tuf-dentro); }
   .tuc-hoy { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13.5px; line-height: 1.5; color: var(--color-body); }
-  @media (max-width: 760px), (min-width: 1200px) and (max-width: 1599px) { .tuc-msj-cuerpo { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 860px) { .tuc-msj-cuerpo { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 768px) { .tuc-msj-fila { padding: 10px 16px; } .tuc-msj-cuerpo { padding: 4px 16px 18px; } .tuc-partes .rv-card--pad { padding: 18px 16px; } }
+  @media (prefers-reduced-motion: reduce) { .tuc-msj, .tuc-msj-flecha, .tuc-canal-op { transition: none; } }
   /* Los canales van a la par del selector de "Cuándo": 42 px como el campo, 46 en celular (también el campo crece). */
   .rv-chip.tuc-canal { min-height: 42px; }
-  /* Por dónde sale el recordatorio (negocio real): una opción por renglón, elegida con borde y fondo del acento. */
-  .tuc-canales { display: grid; gap: 8px; }
-  .tuc-canal-op { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 44px; padding: 11px 14px; text-align: left; font: inherit; border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-body); cursor: pointer; }
+  /* Por dónde sale el recordatorio (negocio real): las opciones una al lado de la otra, la elegida con borde y fondo del acento. */
+  .tuc-canales { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 10px; }
+  .tuc-canal-op { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 44px; padding: 11px 14px; text-align: left; font: inherit; border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-body); cursor: pointer; transition: background 160ms ease, border-color 160ms ease; }
   .tuc-canal-op b { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--color-text); }
   .tuc-canal-op span { font-size: 12.5px; color: var(--color-muted); line-height: 1.45; }
   .tuc-canal-op[aria-checked='true'] { border-color: var(--color-primary); background: var(--color-primary-bg); }
@@ -117,6 +131,15 @@ interface Props extends PropsTab {
     /** Abre Suscripción. Sin esto (dentro de la app del celular) no se invita a pagar. */
     onVerPlan?: () => void
   }
+}
+
+function Parte({ titulo, bajada, children }: { titulo: string; bajada?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="tuc-parte" aria-label={titulo}>
+      <div className="tuc-parte-cab"><h2>{titulo}</h2>{bajada && <p>{bajada}</p>}</div>
+      <div className="tuc-parte-bloques">{children}</div>
+    </section>
+  )
 }
 
 export default function Mensajes(props: Props) {
@@ -156,35 +179,32 @@ function MensajesDemo({ rubro, avisar, turnosHoy, nombreDe, onAbrir }: Props) {
       <style>{CSS}</style>
       <Encabezado titulo="Recordatorios y mensajes" />
 
-      <div className="tuc-cols">
-        <div className="rv-pila">
+      <div className="tuc-partes tuf-tablero">
         <Hoy voz={voz} turnos={deHoy.length} sinConfirmar={sinConfirmar} nombreDe={nombreDe} onAbrir={onAbrir} />
 
-        <SecCard titulo="Canales">
-          <FilaSwitch titulo="WhatsApp" on={v.wa} onChange={x => b.set('wa', x)}>
-            <Campo label="Número que envía" value={v.numero} onChange={x => b.set('numero', x)} prefijo="+54" mono sufijo={<Chip tono="ok">Verificado</Chip>} style={{ marginBottom: 0, maxWidth: 380 }} />
-          </FilaSwitch>
-          <FilaSwitch titulo="Email" on={v.email} onChange={x => b.set('email', x)} />
-          <FilaSwitch titulo={`Firmar con el nombre de ${t.nombre}`} on={v.firma} onChange={x => b.set('firma', x)} />
-        </SecCard>
+        <Parte titulo="Mensajes automáticos" bajada="Salen solos.">
+          <div className="tuc-msjs">
+            {lista.map(m => {
+              const msj = v.mensajes.find(x => x.id === m.id)
+              if (!msj) return null
+              return (
+                <TarjetaMensaje key={m.id} meta={m} msj={msj} abierto={abierto === m.id} onAbrir={() => setAbierto(a => a === m.id ? null : m.id)}
+                  onCambio={x => setMsj(m.id, x)} ejemplo={ejemplo} negocio={t.nombre} firma={v.firma} canalesOn={{ wa: v.wa, email: v.email }}
+                  original={textos(voz)[m.id]} />
+              )
+            })}
+          </div>
+        </Parte>
 
-        </div>
-
-        <section className="tuc-msjs">
-        <div className="tuc-msjs-cab">
-          <h2 className="rv-h2">Mensajes automáticos</h2>
-        </div>
-
-        {lista.map(m => {
-          const msj = v.mensajes.find(x => x.id === m.id)
-          if (!msj) return null
-          return (
-            <TarjetaMensaje key={m.id} meta={m} msj={msj} abierto={abierto === m.id} onAbrir={() => setAbierto(a => a === m.id ? null : m.id)}
-              onCambio={x => setMsj(m.id, x)} ejemplo={ejemplo} negocio={t.nombre} firma={v.firma} canalesOn={{ wa: v.wa, email: v.email }}
-              original={textos(voz)[m.id]} />
-          )
-        })}
-        </section>
+        <Parte titulo="Por dónde salen">
+          <SecCard titulo="Canales">
+            <FilaSwitch titulo="WhatsApp" on={v.wa} onChange={x => b.set('wa', x)}>
+              <Campo label="Número que envía" value={v.numero} onChange={x => b.set('numero', x)} prefijo="+54" mono sufijo={<Chip tono="ok">Verificado</Chip>} style={{ marginBottom: 0, maxWidth: 380 }} />
+            </FilaSwitch>
+            <FilaSwitch titulo="Email" on={v.email} onChange={x => b.set('email', x)} />
+            <FilaSwitch titulo={`Firmar con el nombre de ${t.nombre}`} on={v.firma} onChange={x => b.set('firma', x)} />
+          </SecCard>
+        </Parte>
       </div>
 
       <BarraGuardar cambiado={b.cambiado} onDescartar={b.descartar} onGuardar={() => { b.guardar(); avisar('Mensajes guardados', 'Es una demo: no se envía nada.') }} />
@@ -213,19 +233,16 @@ function TarjetaMensaje({ meta, msj, abierto, onAbrir, onCambio, ejemplo, negoci
 
   return (
     <div role="group" aria-label={meta.titulo} className="rv-card tuc-msj" data-on={msj.on} data-abierto={abierto}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px' }}>
+      <div className="tuc-msj-fila">
         <button type="button" onClick={onAbrir} aria-expanded={abierto} aria-controls={idPanel} className="tuc-msj-cab">
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>{meta.titulo}</span>
-            <span style={{ display: 'block', fontSize: 12.5, color: 'var(--color-muted)', marginTop: 3 }}>{[cuandoLabel ?? meta.ayuda, ...(msj.on && msj.canales.includes('wa') && canalesOn.wa ? ['WhatsApp'] : []), ...(msj.on && msj.canales.includes('email') && canalesOn.email ? ['Email'] : [])].join(' · ')}</span>
-          </span>
+          <span><b>{meta.titulo}</b><small>{[cuandoLabel ?? meta.ayuda, ...(msj.on && msj.canales.includes('wa') && canalesOn.wa ? ['WhatsApp'] : []), ...(msj.on && msj.canales.includes('email') && canalesOn.email ? ['Email'] : [])].join(' · ')}</small></span>
           <ChevronDown size={16} aria-hidden className="tuc-msj-flecha" />
         </button>
         <Switch on={msj.on} onChange={x => onCambio({ on: x })} label={`Enviar ${meta.titulo.toLowerCase()}`} />
       </div>
 
-      {abierto && (
-        <div id={idPanel} className="tuc-msj-cuerpo">
+      <Desplegable id={idPanel} abierto={abierto}>
+        <div className="tuc-msj-cuerpo">
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
               {meta.cuando && (
@@ -263,7 +280,7 @@ function TarjetaMensaje({ meta, msj, abierto, onAbrir, onCambio, ejemplo, negoci
           </div>
           <AsiLeLlega texto={msj.texto} ejemplo={ejemplo} firma={firma ? negocio : undefined} />
         </div>
-      )}
+      </Desplegable>
     </div>
   )
 }
@@ -414,62 +431,60 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
       <style>{CSS}</style>
       <Encabezado titulo="Recordatorios y mensajes" />
 
-      <div className="tuc-cols">
-        <div className="rv-pila">
+      <div className="tuc-partes tuf-tablero">
         <Hoy voz={voz} turnos={deHoy.length} sinConfirmar={sinConfirmar} nombreDe={nombreDe} onAbrir={onAbrir} />
 
-        <SecCard titulo="Recordatorio automático" bajada={`Antes de cada ${voz.turno} confirmado, con el link para cancelar o cambiar.`}>
-          <div role="radiogroup" aria-label="Por dónde sale el recordatorio" className="tuc-canales">
-            {([
-              ['NINGUNO', 'Sin recordatorio', ''],
-              ['EMAIL', 'Por email', 'Gratis, a quien dejó su email.'],
-            ] as const).map(([id, titulo, ayuda]) => (
-              <button key={id} type="button" role="radio" aria-checked={r.v.canal === id} onClick={() => r.set('canal', id)} className="tuc-canal-op">
-                <b>{titulo}</b>{ayuda && <span>{ayuda}</span>}
-              </button>
-            ))}
-            {waConectado ? (
-              <button type="button" role="radio" aria-checked={r.v.canal === 'WHATSAPP'} onClick={() => r.set('canal', 'WHATSAPP')} className="tuc-canal-op">
-                <b>Por WhatsApp</b><span>Meta cobra cada mensaje a tu cuenta. A quien no tenga un celular válido, le llega por email.</span>
-              </button>
-            ) : (
-              <div className="tuc-canal-op" aria-disabled="true">
-                <b>Por WhatsApp</b>
-                <span>{waConectado === null ? 'Mirando si tenés WhatsApp conectado…' : 'Primero conectá tu WhatsApp Business, más abajo. Meta cobra cada mensaje a tu cuenta.'}</span>
-              </div>
-            )}
-          </div>
-          {r.v.canal === 'WHATSAPP' && !r.cambiado && <p className="rv-ayuda" role="status" style={{ margin: '12px 0 0' }}>{estadoPlantillaTxt(plantilla)}</p>}
-          {r.v.canal !== 'NINGUNO' && (
-            <Selector label="Cuándo sale" valor={r.v.horas} onChange={x => r.set('horas', x)} style={{ marginTop: 14, marginBottom: 0, maxWidth: 260 }}
-              opciones={[48, 24, 12, 3, 2].map(h => ({ id: h, label: `${horasTxt(h)} antes` }))} />
-          )}
-        </SecCard>
+        <Parte titulo="Avisos automáticos" bajada="Salen solos.">
+          <SecCard titulo="Recordatorio automático" bajada={`Antes de cada ${voz.turno} confirmado, con el link para cancelar o cambiar.`}>
+            <div role="radiogroup" aria-label="Por dónde sale el recordatorio" className="tuc-canales">
+              {([
+                ['NINGUNO', 'Sin recordatorio', ''],
+                ['EMAIL', 'Por email', 'Gratis, a quien dejó su email.'],
+              ] as const).map(([id, titulo, ayuda]) => (
+                <button key={id} type="button" role="radio" aria-checked={r.v.canal === id} onClick={() => r.set('canal', id)} className="tuc-canal-op">
+                  <b>{titulo}</b>{ayuda && <span>{ayuda}</span>}
+                </button>
+              ))}
+              {waConectado ? (
+                <button type="button" role="radio" aria-checked={r.v.canal === 'WHATSAPP'} onClick={() => r.set('canal', 'WHATSAPP')} className="tuc-canal-op">
+                  <b>Por WhatsApp</b><span>Meta cobra cada mensaje a tu cuenta. A quien no tenga un celular válido, le llega por email.</span>
+                </button>
+              ) : (
+                <div className="tuc-canal-op" aria-disabled="true">
+                  <b>Por WhatsApp</b>
+                  <span>{waConectado === null ? 'Mirando si tenés WhatsApp conectado…' : 'Primero conectá tu WhatsApp Business, más abajo. Meta cobra cada mensaje a tu cuenta.'}</span>
+                </div>
+              )}
+            </div>
+            {r.v.canal === 'WHATSAPP' && !r.cambiado && <p className="rv-ayuda" role="status" style={{ margin: '12px 0 0' }}>{estadoPlantillaTxt(plantilla)}</p>}
+            <Desplegable abierto={r.v.canal !== 'NINGUNO'}>
+              <Selector label="Cuándo sale" valor={r.v.horas} onChange={x => r.set('horas', x)} style={{ paddingTop: 16, marginBottom: 0, maxWidth: 260 }}
+                opciones={[48, 24, 12, 3, 2].map(h => ({ id: h, label: `${horasTxt(h)} antes` }))} />
+            </Desplegable>
+          </SecCard>
+          <QueAvisa voz={voz} conEquipo={real.conEquipo} avisos={real.avisos} onGuardar={real.onAvisos} avisar={avisar} />
+        </Parte>
 
-        <QueAvisa voz={voz} conEquipo={real.conEquipo} avisos={real.avisos} onGuardar={real.onAvisos} avisar={avisar} />
+        <Parte titulo="Mensajes por WhatsApp" bajada={<>Los mandás vos, con el botón WhatsApp de cada {voz.turno}.{waConectado ? ` Los de después del ${voz.turno} también pueden salir solos.` : ''}</>}>
+          {([[`Antes del ${voz.turno}`, false], [`Después del ${voz.turno}`, true]] as const).map(([titulo, despues]) => (
+            <div key={titulo} className="tuc-msjs" role="group" aria-label={titulo}>
+              <h3>{titulo}</h3>
+              {PLANTILLAS.filter(p => esAuto(p.id) === despues).map(p => (
+                <PlantillaWA key={p.id} id={p.id} titulo={p.titulo} ayuda={p.ayuda} texto={b.v[p.id]} original={fabrica[p.id]} abierto={abierto === p.id}
+                  onAbrir={() => setAbierto(a => (a === p.id ? null : p.id))} onCambio={x => b.set(p.id, x)} ejemplo={ejemplo}
+                  solo={waConectado ? <SaleSolo id={p.id} texto={b.v[p.id]} auto={auto} ocupado={autoOcupado === p.id} turno={voz.turno}
+                    onRevision={() => void mandarARevision(p.id as MensajeTurnoAuto)} onActivo={v => void activarAuto(p.id as MensajeTurnoAuto, v)} /> : undefined} />
+              ))}
+            </div>
+          ))}
+        </Parte>
 
-        {/* Orbi para el dueño, por el WhatsApp de Órbita. Solo la ven el dueño y los administradores (la API les contesta a ellos). */}
-        <ManejaPorWhatsapp modulo="turnos" onToast={m => avisar(m, '')} onVerPlan={real.onVerPlan} />
-        <WhatsappTurnos avisar={avisar} onConectado={setWaConectado} />
-        {waConectado && <OrbiTurnos avisar={avisar} />}
-
-        </div>
-
-        <section className="tuc-msjs">
-        <div className="tuc-msjs-cab">
-          <h2 className="rv-h2">Mensajes por WhatsApp</h2>
-        <p className="rv-ayuda">
-          Los mandás vos, con el botón WhatsApp de cada {voz.turno}.{waConectado ? ` Los de después del ${voz.turno} también pueden salir solos.` : ''}
-        </p>
-        </div>
-
-        {PLANTILLAS.map(p => (
-          <PlantillaWA key={p.id} id={p.id} titulo={p.titulo} ayuda={p.ayuda} texto={b.v[p.id]} original={fabrica[p.id]} abierto={abierto === p.id}
-            onAbrir={() => setAbierto(a => (a === p.id ? null : p.id))} onCambio={x => b.set(p.id, x)} ejemplo={ejemplo}
-            solo={waConectado ? <SaleSolo id={p.id} texto={b.v[p.id]} auto={auto} ocupado={autoOcupado === p.id} turno={voz.turno}
-              onRevision={() => void mandarARevision(p.id as MensajeTurnoAuto)} onActivo={v => void activarAuto(p.id as MensajeTurnoAuto, v)} /> : undefined} />
-        ))}
-        </section>
+        <Parte titulo="Tu WhatsApp">
+          {/* Orbi para el dueño, por el WhatsApp de Órbita. Solo la ven el dueño y los administradores (la API les contesta a ellos). */}
+          <ManejaPorWhatsapp modulo="turnos" onToast={m => avisar(m, '')} onVerPlan={real.onVerPlan} />
+          <WhatsappTurnos avisar={avisar} onConectado={setWaConectado} />
+          {waConectado && <OrbiTurnos avisar={avisar} />}
+        </Parte>
       </div>
 
       {/* Como Horarios: con un motivo, el botón de guardar queda apagado y se dice por qué. */}
@@ -495,9 +510,8 @@ function SaleSolo({ id, texto, auto, ocupado, turno, onRevision, onActivo }: {
   id: Plantilla; texto: string; auto: Record<MensajeTurnoAuto, EstadoMensajeAuto> | null; ocupado: boolean; turno: string
   onRevision: () => void; onActivo: (v: boolean) => void
 }) {
-  const caja = { marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--color-border)' }
   if (!esAuto(id)) return null
-  if (!auto) return <p className="rv-ayuda" style={{ ...caja, marginBottom: 0 }}>Revisando si sale solo…</p>
+  if (!auto) return <p className="rv-ayuda tuc-solo" style={{ marginBottom: 0 }}>Revisando si sale solo…</p>
   const m = auto[id]
   const distinto = texto.trim() !== (m.texto ?? '').trim()
   const estado = m.plantilla?.estado
@@ -509,7 +523,7 @@ function SaleSolo({ id, texto, auto, ocupado, turno, onRevision, onActivo }: {
   else if (aprobado) txt = m.activo ? `Aprobado por Meta: sale solo ${DISPARO[id](turno)}, de 9 a 21 h.` : 'Aprobado por Meta. Prendé “Mandarlo solo” para que salga.'
   else txt = m.anterior ? 'Meta lo está revisando. Mientras tanto sale el que ya tenías aprobado.' : 'Meta lo está revisando (suele tardar unos minutos, a veces un día). Hasta que lo apruebe, no sale solo.'
   return (
-    <div style={caja}>
+    <div className="tuc-solo">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>Mandarlo solo</span>
         <Switch on={m.activo} disabled={ocupado || (!m.activo && !m.texto)} onChange={onActivo} label={`Mandar solo: ${m.activo ? 'prendido' : 'apagado'}`} />
@@ -540,17 +554,14 @@ function PlantillaWA({ id, titulo, ayuda, texto, original, abierto, onAbrir, onC
   }
   return (
     <div role="group" aria-label={titulo} className="rv-card tuc-msj" data-on="true" data-abierto={abierto}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px' }}>
+      <div className="tuc-msj-fila">
         <button type="button" onClick={onAbrir} aria-expanded={abierto} aria-controls={idPanel} className="tuc-msj-cab">
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>{titulo}</span>
-            <span style={{ display: 'block', fontSize: 12.5, color: 'var(--color-muted)', marginTop: 3 }}>{ayuda}</span>
-          </span>
+          <span><b>{titulo}</b><small>{ayuda}</small></span>
           <ChevronDown size={16} aria-hidden className="tuc-msj-flecha" />
         </button>
       </div>
-      {abierto && (
-        <div id={idPanel} className="tuc-msj-cuerpo">
+      <Desplegable id={idPanel} abierto={abierto}>
+        <div className="tuc-msj-cuerpo">
           <div style={{ minWidth: 0 }}>
             <div className="rv-campo">
               <label htmlFor={`${idPanel}-tx`}>Mensaje</label>
@@ -571,7 +582,7 @@ function PlantillaWA({ id, titulo, ayuda, texto, original, abierto, onAbrir, onC
           </div>
           <AsiLeLlega texto={texto} ejemplo={ejemplo} />
         </div>
-      )}
+      </Desplegable>
     </div>
   )
 }

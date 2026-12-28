@@ -12,7 +12,7 @@
 //
 // Lo visual que cambia con hover, foco o selección vive en clases y no en
 // estilos inline a propósito: un estilo inline le gana a cualquier :hover.
-import { useId, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
+import { useId, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { ChevronDown, Check } from 'lucide-react'
 import { Encabezado as EncabezadoKit } from '@/design-system/reservas/piezas'
@@ -117,14 +117,20 @@ export const CSS_UI_CONFIG = `
   .tuc-renglon { border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-bg); }
 
   /* ── Lo que casi nadie necesita leer, plegado ── */
-  .tuc-mas > summary { min-height: 40px; display: flex; align-items: center; gap: 6px; width: fit-content; cursor: pointer; border-radius: 6px; font-size: 13.5px; font-weight: 600; color: var(--color-text); list-style: none; }
-  .tuc-mas > summary::-webkit-details-marker { display: none; }
-  .tuc-mas > summary > svg { color: var(--color-muted); transition: transform 160ms ease; }
-  .tuc-mas[open] > summary > svg { transform: rotate(180deg); }
-  .tuc-mas > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-  .tuc-mas > div { padding-bottom: 8px; }
-  @media (max-width: 768px) { .tuc-mas > summary { min-height: 44px; } }
-  @media (prefers-reduced-motion: reduce) { .tuc-mas > summary > svg { transition: none; } }
+  .tuc-mas > button { min-height: 40px; display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 0; border: none; background: none; cursor: pointer; border-radius: 6px; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--color-text); text-align: left; }
+  .tuc-mas > button > small { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--color-muted); }
+  .tuc-mas > button > svg { flex-shrink: 0; color: var(--color-muted); transition: transform 240ms cubic-bezier(0.4, 0, 0.2, 1); }
+  .tuc-mas > button[aria-expanded='true'] > svg { transform: rotate(180deg); }
+  .tuc-mas > button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .tuc-mas-dentro { padding: 2px 0 8px; }
+  @media (max-width: 768px) { .tuc-mas > button { min-height: 44px; } }
+  /* Todo lo que se abre y se cierra en estas pantallas crece y se achica, no aparece de golpe. */
+  .tuc-plegable { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 240ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease, visibility 240ms; }
+  .tuc-plegable[data-abierto='true'] { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+  /* El margen deja ver el anillo de foco de lo que toca el borde. */
+  .tuc-plegable > div { min-width: 0; min-height: 0; overflow: hidden; overflow: clip; overflow-clip-margin: 5px; }
+  /* 1 ms y no "none": al terminar la transición se saca lo que quedó plegado. */
+  @media (prefers-reduced-motion: reduce) { .tuc-plegable { transition-duration: 1ms; } .tuc-mas > button > svg { transition: none; } }
 
   /* ── Vista previa a pantalla completa (Apariencia en celular): un velo oscuro, como el de un modal ── */
   .tuc-velo { position: fixed; inset: var(--rv-tope, 0px) 0 0 0; z-index: 300; background: rgba(3,6,14,0.62); display: flex; flex-direction: column; padding: 12px; }
@@ -201,8 +207,26 @@ export function Rotulo({ children, ayuda, htmlFor }: { children: ReactNode; ayud
 }
 
 /** Lo que se lee una vez, o nunca: queda plegado con su título a la vista. */
-export function Mas({ titulo, children }: { titulo: string; children: ReactNode }) {
-  return <details className="tuc-mas"><summary>{titulo}<ChevronDown size={15} aria-hidden /></summary><div>{children}</div></details>
+export function Mas({ titulo, dato, children }: { titulo: string; /** Corto, a la derecha: qué hay adentro sin abrirlo. */ dato?: string; children: ReactNode }) {
+  const [abierto, setAbierto] = useState(false)
+  const id = useId()
+  return (
+    <div className="tuc-mas">
+      <button type="button" aria-expanded={abierto} aria-controls={id} onClick={() => setAbierto(x => !x)}>{titulo}{dato && <small>{dato}</small>}<ChevronDown size={15} aria-hidden /></button>
+      <Desplegable id={id} abierto={abierto} siempre><div className="tuc-mas-dentro">{children}</div></Desplegable>
+    </div>
+  )
+}
+
+/** Lo que se abre y se cierra con una transición. Cerrado no está en la página, salvo mientras termina de cerrarse o con `siempre`. */
+export function Desplegable({ id, abierto, siempre = false, children }: { id?: string; abierto: boolean; siempre?: boolean; children: ReactNode }) {
+  const [queda, setQueda] = useState(abierto)
+  if (abierto && !queda) setQueda(true)
+  return (
+    <div id={id} className="tuc-plegable" data-abierto={abierto} inert={!abierto} onTransitionEnd={e => { if (e.target === e.currentTarget && !abierto) setQueda(false) }}>
+      <div>{(siempre || abierto || queda) && children}</div>
+    </div>
+  )
 }
 
 export function Divisor() {
@@ -228,7 +252,7 @@ export function FilaSwitch({ titulo, ayuda, on, onChange, children }: {
         </div>
         <Switch on={on} onChange={onChange} label={titulo} />
       </div>
-      {on && children && <div className="tuc-fila-hijos">{children}</div>}
+      {children && <Desplegable abierto={on}><div className="tuc-fila-hijos">{children}</div></Desplegable>}
     </div>
   )
 }

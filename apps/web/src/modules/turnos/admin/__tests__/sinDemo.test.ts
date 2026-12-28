@@ -9,8 +9,8 @@ import { enEsperaDeApi, turnoDeApi } from '../../datos/origen/mapear'
 import type { ReglasApi } from '../../datos/origen/mapear'
 import Pagos from '../configuracion/Pagos'
 import { FormReglas } from '../configuracion/Reservas'
-import { gruposDeReglas } from '../configuracion/reglas'
-import { BENEFICIOS_INICIALES, POLITICA_INICIAL } from '../../datos/negocio'
+import { BloquesReglas } from '../configuracion/reglas'
+import { BENEFICIOS_INICIALES, POLITICA_INICIAL, politicaTxt } from '../../datos/negocio'
 import InvitarPersona from '../InvitarPersona'
 import { pagoInicialDe } from '../../datos/equipo'
 
@@ -49,12 +49,12 @@ describe('Reglas de reserva en un negocio real', () => {
     ...(api ? { api: { reglas: { leer: async () => ({ reglas: guardadas, extras: {} }), guardar: async () => {} }, guardadas: { reglas: guardadas, extras: {} } } } : {}),
   })))
 
-  // Lo que se lee al abrir cada regla para cambiarla.
-  const alCambiar = (real: boolean) => texto(gruposDeReglas({
+  // Todas las reglas con lo que se despliega, y la política escrita (que en la pantalla va plegada).
+  const alCambiar = (real: boolean) => { const textos = politicaTxt(POLITICA_INICIAL, { real }); return `${textos.cambios} ${textos.tarde} ` + texto(renderToStaticMarkup(createElement(BloquesReglas, {
     rubro, real, v: { ...guardadas, senaFijo: '5000', grilla: 30, elegirRecurso: true, cualquiera: true, esperaMin: 30, ausentes: true, obraSocial: false, dni: false, motivo: false },
     set: () => {}, politica: POLITICA_INICIAL, ponerPolitica: () => {}, cuentas: BENEFICIOS_INICIALES, ponerCuenta: () => {},
-    ejemplo: { nombre: 'Fade con navaja', precio: 20000, duracion: 40 }, senaMonto: 6000,
-  }).flatMap(g => g.reglas).map(r => renderToStaticMarkup(createElement('div', null, r.editor(() => {})))).join(' '))
+    ejemplo: { nombre: 'Fade con navaja', precio: 20000, duracion: 40 }, senaMonto: 6000, textos, onCopiar: () => {},
+  }))) }
 
   it('el ejemplo y la vista previa usan sus servicios y la fecha de hoy', () => {
     const t = reglas(true)
@@ -68,8 +68,8 @@ describe('Reglas de reserva en un negocio real', () => {
     const t = reglas(true)
     expect(t).toContain('que pagás con Mercado Pago o coordinás con el negocio')
     expect(t).toContain('te avisa por email')
-    expect(t).toContain('desde el link del email de confirmación')
-    expect(t).toContain('el negocio te la devuelve')
+    expect(alCambiar(true)).toContain('desde el link del email de confirmación')
+    expect(alCambiar(true)).toContain('el negocio te la devuelve')
     expect(alCambiar(true)).toMatch(/la seña es \$6\.000 \. Se paga con Mercado Pago si prendés el cobro online en Pagos/)
     for (const demo of ['por WhatsApp', 'Tarjeta de sellos', 'Descuento de bienvenida', 'Promos por WhatsApp', 'recordatorio', 'medio de pago', 'antes de pagar']) expect(`${t} ${alCambiar(true)}`).not.toContain(demo)
   })

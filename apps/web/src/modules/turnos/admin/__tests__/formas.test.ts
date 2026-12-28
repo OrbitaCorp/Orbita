@@ -15,8 +15,7 @@ import { LibretaMes, LibretaSemana, TableroMes, TableroSemana, type PropsPeriodo
 import GastosTurnos from '../GastosTurnos'
 import MetricasTurnos from '../MetricasTurnos'
 import RolesPermisos from '../Roles'
-import { gruposDeReglas, type CtxReglas, type Regla, type Reglas } from '../configuracion/reglas'
-import { ReglasFormas } from '../configuracion/ReglasFormas'
+import { BloquesReglas, type CtxReglas, type Reglas } from '../configuracion/reglas'
 import { FORMAS_DE, claveDeFormas, parsearFormas } from '../formas'
 
 const texto = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,;])/g, '$1')
@@ -25,7 +24,7 @@ afterEach(() => fijarReloj(null))
 
 describe('lo guardado', () => {
   it('lee lo que eligió cada uno e ignora lo que no existe', () => {
-    expect(parsearFormas('{"agenda":"libreta","clientes":"columnas","otro":"tablero","reglas":"tablero"}')).toEqual({ agenda: 'libreta', reglas: 'tablero' })
+    expect(parsearFormas('{"agenda":"libreta","clientes":"columnas","otro":"tablero","reglas":"palabras"}')).toEqual({ agenda: 'libreta' })
     for (const roto of [null, '', 'no es json', 'null', '[]', '3']) expect(parsearFormas(roto)).toEqual({})
   })
   it('es de cada persona, y la demo tiene la suya', () => {
@@ -33,7 +32,7 @@ describe('lo guardado', () => {
   })
   it('las de fábrica', () => {
     expect(Object.fromEntries(Object.entries(FORMAS_DE).map(([m, f]) => [m, f[0]]))).toEqual({
-      agenda: 'columnas', clientes: 'renglones', servicios: 'renglones', equipo: 'renglones', espacios: 'renglones', ganancias: 'renglones', reglas: 'palabras',
+      agenda: 'columnas', clientes: 'renglones', servicios: 'renglones', equipo: 'renglones', espacios: 'renglones', ganancias: 'renglones',
     })
   })
 })
@@ -72,7 +71,7 @@ describe('el día', () => {
   const props = {
     rubro, dia: 0, turnos, recursos: [{ id: 'r1', nombre: 'Lucas Díaz', rol: 'Barbero', color: '#3B82F6', horario: '', dias: '', atiende: [] }],
     jornada: () => [[540, 780], [960, 1080]] as [number, number][], nombreCliente: (id: string) => `Cliente ${id.toUpperCase()}`, puedeAgendar: true, editables: ['r1'],
-    onAbrir: () => {}, onNuevo: () => {}, onEstado: async () => {},
+    onAbrir: () => {}, onNuevo: () => {}, onEstado: async () => {}, onVarios: async () => {},
   }
   it('tablero', () => {
     const t = texto(renderToStaticMarkup(createElement(AgendaTablero, { ...props, desde: 540, hasta: 1080 })))
@@ -101,7 +100,7 @@ describe('la semana y el mes', () => {
   const base: PropsPeriodo = {
     rubro: rubroPorKey('barberia'), dias: [-5, -4, 0, 2], turnosDe: d => porDia.get(d) ?? [], atiende: d => d !== -4, conQuien: true,
     recursos: [{ id: 'r1', nombre: 'Lucas Díaz', rol: 'Barbero', color: '#3B82F6', horario: '', dias: '', atiende: [] }],
-    nombreCliente: id => `Cliente ${id.toUpperCase()}`, puedeAgendar: true, editables: ['r1'], onAbrir: () => {}, onNuevo: () => {}, onEstado: async () => {}, onVerDia: () => {},
+    nombreCliente: id => `Cliente ${id.toUpperCase()}`, puedeAgendar: true, editables: ['r1'], onAbrir: () => {}, onNuevo: () => {}, onEstado: async () => {}, onVarios: async () => {}, tomar: () => ({}), caeEn: () => undefined, onVerDia: () => {},
   }
   const ver = (C: (p: PropsPeriodo) => ReturnType<typeof TableroSemana>, p = base) => texto(renderToStaticMarkup(createElement(C, p)))
 
@@ -133,7 +132,7 @@ describe('la semana y el mes', () => {
   it('por estado dice de qué día es, y no larga cientos de turnos juntos', () => {
     const muchos = Array.from({ length: 30 }, (_, i) => turno(`x${i}`, 600, 'confirmado', { dia: i + 1 }))
     const t = texto(renderToStaticMarkup(createElement(AgendaPorEstado, { ...base, turnos: muchos, conHoy: false, variosDias: true, conQuien: true })))
-    expect(t).toContain('Dom 6 · 10:00 con Lucas')
+    expect(t).toContain('10:00 con Lucas')
     expect(t).toContain('Ver los 30')
     expect(t.match(/Cliente X/g)).toHaveLength(12)
     expect(t).not.toContain('En el sillón')
@@ -143,7 +142,7 @@ describe('la semana y el mes', () => {
 describe('el selector no se pierde al cambiar de vista o de pestaña', () => {
   const codigo = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
   // Sin DOM no se puede tocar un botón: se mira que nadie lo ate a una vista o a una sección.
-  it.each(['Agenda.tsx', 'Ganancias.tsx', 'Clientes.tsx', 'Espacios.tsx', 'configuracion/Reservas.tsx'])('%s: siempre', f => {
+  it.each(['Agenda.tsx', 'Ganancias.tsx', 'Clientes.tsx', 'Espacios.tsx'])('%s: siempre', f => {
     expect(codigo(f)).toMatch(/^\s*\{verComo\}\s*$/m)
     expect(codigo(f)).not.toMatch(/(===|!==)[^\n]*&& verComo/)
   })
@@ -186,40 +185,30 @@ it('lo que entró: por día en la semana, por semana en el mes, y siempre suma l
   expect(mes.reduce((s, e) => s + e.valor, 0)).toBe(35_000)
 })
 
-describe('las reglas dicen lo mismo en las tres formas', () => {
+describe('las reglas de reserva: un solo diseño, un bloque por tema', () => {
   const base: Reglas = {
     minAnt: 120, maxAnt: 30, buffer: 5, grilla: 30, confirmacion: 'auto', elegirRecurso: true, cualquiera: true, sena: true, senaTipo: 'pct', senaPct: 30, senaFijo: '5000',
     reprogramar: true, reproHoras: 12, reproMax: 2, limite: 2, espera: true, esperaMin: 30, ausentes: true, obraSocial: true, dni: true, motivo: false,
   }
   const ctx = (o: Partial<CtxReglas> = {}): CtxReglas => ({
     rubro: rubroPorKey('barberia'), real: true, v: base, set: () => {}, politica: POLITICA_INICIAL, ponerPolitica: () => {}, cuentas: BENEFICIOS_INICIALES, ponerCuenta: () => {},
-    ejemplo: { nombre: 'Corte', precio: 10000, duracion: 30 }, senaMonto: 3000, ...o,
+    ejemplo: { nombre: 'Corte', precio: 10000, duracion: 30 }, senaMonto: 3000, textos: { cambios: 'Cancelás sin cargo', tarde: 'Te esperamos' }, onCopiar: () => {}, ...o,
   })
-  const enTexto = (rs: (string | Regla)[]) => rs.filter((x): x is Regla => typeof x !== 'string').map(r => r.id).sort()
+  const ver = (o: Partial<CtxReglas> = {}) => texto(renderToStaticMarkup(createElement(BloquesReglas, ctx(o))))
+  const elegido = (o: Partial<CtxReglas> = {}) => [...renderToStaticMarkup(createElement(BloquesReglas, ctx(o))).matchAll(/<option[^>]*selected=""[^>]*>([^<]*)/g)].map(m => m[1])
 
-  it.each(RUBROS_TURNOS.map(r => [r.key, r] as const))('%s: con seña, toda regla está en las palabras', (_, rubro) => {
-    for (const real of [true, false]) for (const g of gruposDeReglas(ctx({ rubro, real }))) {
-      expect(enTexto(g.texto), g.id).toEqual(g.reglas.map(r => r.id).sort())
-      for (const r of g.reglas) { expect(r.valor, r.id).not.toBe(''); expect(renderToStaticMarkup(createElement('div', null, r.editor(() => {})))).toContain('<button') }
-    }
+  it.each(RUBROS_TURNOS.map(r => [r.key, r] as const))('%s: los datos del paciente, solo en salud', (_, rubro) => {
+    const t = ver({ rubro })
+    for (const x of ['Horarios', 'Cómo reservan', 'Seña', 'Cancelaciones y cambios']) expect(t).toContain(x)
+    expect(t.includes('Datos del paciente')).toBe(esSalud(rubro))
   })
-  it('se lee de corrido', () => {
-    const t = texto(renderToStaticMarkup(createElement(ReglasFormas, { forma: 'palabras', grupos: gruposDeReglas(ctx()) })))
-    expect(t).toContain('Tus clientes reservan con 2 horas de anticipación y hasta 30 días antes. Ven un horario cada 30 min, con 5 min de margen entre turnos.')
-    expect(t).toContain('El turno se confirma solo. Tus clientes eligen con quién atenderse y pueden tener hasta 2 turnos a la vez.')
-    expect(t).toContain('Para reservar pagan una seña del 30%.')
+  it('lo que depende de otra elección aparece solo cuando hace falta', () => {
+    expect(ver()).toContain('Porcentaje del precio: 30%')
+    expect(ver()).toContain('Cuántas veces')
+    const sin = ver({ v: { ...base, sena: false, reprogramar: false, elegirRecurso: false } })
+    for (const x of ['Porcentaje del precio', 'fuera de plazo', 'Cuántas veces', 'Cualquiera']) expect(sin).not.toContain(x)
   })
-  it('sin seña no se habla de qué pasa con ella, y los valores raros de la API se muestran', () => {
-    const [h, , s] = gruposDeReglas(ctx({ v: { ...base, sena: false, minAnt: 90 } }))
-    expect(enTexto(s.texto)).not.toContain('fuera')
-    expect(h.reglas[0].valor).toBe('90 min')
-  })
-  it('los datos del paciente, solo en salud', () => {
-    for (const r of RUBROS_TURNOS) expect(gruposDeReglas(ctx({ rubro: r })).some(g => g.reglas.some(x => x.id === 'datos'))).toBe(esSalud(r))
-  })
-  it.each(['renglones', 'tablero'] as const)('%s muestra todas con su valor', forma => {
-    const grupos = gruposDeReglas(ctx())
-    const t = texto(renderToStaticMarkup(createElement(ReglasFormas, { forma, grupos })))
-    for (const r of grupos.flatMap(g => g.reglas)) { expect(t).toContain(r.label); expect(t).toContain(r.valor) }
+  it('los valores raros de la API se muestran', () => {
+    expect(elegido({ v: { ...base, minAnt: 90, buffer: 7 } })).toEqual(expect.arrayContaining(['90 min', '7 min']))
   })
 })

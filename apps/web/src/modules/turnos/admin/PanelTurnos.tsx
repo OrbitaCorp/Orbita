@@ -466,6 +466,23 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     else if (estado === 'ausente') avisar('Marcado como ausente', quien ? `Queda anotado en la ficha de ${quien}.` : undefined)
     else if (estado === 'cancelado') avisar('Turno cancelado', 'El horario volvió a quedar libre.')
   }
+  /** El mismo cambio para varios. Van de a uno, y si la API corta uno, los que ya pasaron quedan. */
+  const cambiarVarios = async (ts: TurnoAgenda[], estado: EstadoTurno) => {
+    const hechos: TurnoAgenda[] = []
+    let fallo: unknown = null
+    if (origen.turnos) {
+      for (const t of ts) {
+        try { hechos.push((await origen.turnos.estado(t.id, estado)).turno) } catch (e) { fallo = e; break }
+      }
+      hechos.forEach(aplicar)
+    } else {
+      setCambios(c => ({ ...c, ...Object.fromEntries(ts.map(t => [t.id, { ...c[t.id], estado }])) }))
+      hechos.push(...ts)
+    }
+    const que = estado === 'confirmado' ? 'confirmados' : 'atendidos'
+    if (fallo) noSePudo(`Quedaron ${que} ${hechos.length} de ${ts.length}`, fallo)
+    else avisar(`${hechos.length} turnos ${que}`)
+  }
   /**
    * Mover un turno: a otro horario del mismo día, o a otro día (ahí deja el suyo y aparece en el nuevo).
    * Arrastrándolo en la agenda puede pasar a otra agenda (`recursoId`) y su detalle no se abre.
@@ -1138,7 +1155,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'agenda' && (
             <Agenda
               rubro={rubro} semana={semana} recursos={recursosVista} turnosDelDia={delDiaVista} jornada={jornada} clientes={clientes} puedeAgendar={puedeAgendar} onAbrir={abrir} onNuevo={agendar}
-              onMirar={alMirar} editables={puedeAgendar ? recursosAgendables.map(r => r.id) : []} onMover={(t, d, inicio, recursoId) => moverTurno(t, d, inicio, { recursoId, abrirlo: false })} onEstado={(t, estado) => cambiarEstado(t.id, estado, t)}
+              onMirar={alMirar} editables={puedeAgendar ? recursosAgendables.map(r => r.id) : []} onMover={(t, d, inicio, recursoId) => moverTurno(t, d, inicio, { recursoId, abrirlo: false })} onEstado={(t, estado) => cambiarEstado(t.id, estado, t)} onVarios={cambiarVarios}
               arriba={esperas.length > 0 ? <ListaEspera esperas={esperas} recursos={recursos} puedeEditar={puedeAgendar} verContacto={verContacto} onDarLugar={darLugar} onQuitar={quitarDeEspera} /> : undefined}
             />
           )}

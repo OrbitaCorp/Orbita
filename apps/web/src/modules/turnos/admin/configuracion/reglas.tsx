@@ -1,11 +1,33 @@
-// Las reglas de reserva, definidas una sola vez: cómo se llama cada una, qué vale ahora, cómo se
-// dice en una frase y con qué se cambia. Las tres formas de verlas (ReglasFormas.tsx) salen de
-// acá, así ninguna muestra una regla que las otras no tengan.
-import type { ReactNode } from 'react'
+// Las reglas de reserva: una pantalla fija, con un bloque por tema y cada regla con su control a la
+// vista, sin nada que abrir para cambiarla. Lo que depende de otra elección (el monto de la seña,
+// hasta cuándo se cambia de día) se despliega debajo. El estado y el guardado están en Reservas.tsx.
+import { useId, type ReactNode } from 'react'
 import { duracionTxt, esSalud, pesos, type RubroTurnos } from '@/modules/turnos/datos'
 import type { BeneficiosCuenta, PoliticaReserva } from '@/modules/turnos/datos/negocio'
-import { Campo, Dos, FilaSwitch, Rotulo, Selector } from './ui'
+import { Campo, Desplegable, Dos, Mas, Rotulo, Segmentado, Selector, Switch } from './ui'
 import { vozDe } from './datos'
+
+export const CSS_REGLAS = `
+  .tur { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .tur-bloque { padding: 22px 26px 24px; }
+  .tur-bloque > h2 { margin: 0 0 14px; font-size: 17px; }
+  .tur-filas { display: flex; flex-direction: column; gap: 14px; }
+  .tur-fila { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; min-height: 44px; }
+  .tur-fila > :first-child { flex: 1 1 200px; min-width: 0; }
+  .tur-fila-nombre { display: block; font-size: 14.5px; font-weight: 500; color: var(--color-text); }
+  .tur-fila .tuc-ayuda { max-width: 52ch; }
+  .tur-fila > .rv-select { flex: 0 0 210px; width: 210px; }
+  .tur-sub { padding: 16px 18px; border-radius: 12px; background: var(--tuf-dentro); }
+  /* El segmentado, dentro de un bloque: el fondo de adentro y la elegida con el acento. */
+  .tur .rv-seg { border-color: transparent; background: var(--tuf-dentro); }
+  .tur .rv-seg > button[aria-checked='true'] { background: var(--color-primary-bg); color: var(--chip-primary-fg); box-shadow: none; }
+  .tur-leen p { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--color-body); text-wrap: pretty; }
+  .tur-leen p + p { margin-top: 8px; }
+  @media (max-width: 768px) {
+    .tur-bloque { padding: 18px; }
+    .tur-fila > .rv-select, .tur-fila > .rv-seg { flex: 1 1 100%; width: 100%; }
+  }
+`
 
 export interface Reglas {
   minAnt: number; maxAnt: number; buffer: number; grilla: number; confirmacion: 'auto' | 'manual'; elegirRecurso: boolean; cualquiera: boolean
@@ -31,38 +53,45 @@ const SELLOS: Opcion<number>[] = [0, 5, 6, 8, 10].map(n => ({ id: n, label: n ? 
 /** Con la API puede venir un valor que no está en la lista (cargado de otro lado): se suma para no mostrar otro. */
 const conActual = (opciones: Opcion<number>[], valor: number, label: string) =>
   (opciones.some(o => o.id === valor) ? opciones : [...opciones, { id: valor, label }].sort((a, b) => a.id - b.id))
-const labelDe = <T,>(opciones: Opcion<T>[], valor: T) => opciones.find(o => o.id === valor)?.label ?? ''
 
-export interface Regla {
-  id: string
-  label: string
-  /** Lo elegido, corto: "2 horas", "30% del precio". */
-  valor: string
-  /** Lo elegido como parte de una frase: "con 2 horas de anticipación". */
-  frase: string
-  /** Con qué se cambia. `listo` cierra lo abierto: lo usan las que se resuelven con un toque. */
-  editor: (listo: () => void) => ReactNode
-}
-export interface GrupoReglas {
-  id: string
-  titulo: string
-  /** La marca con la que el tutorial encuentra el grupo, en cualquiera de las formas. */
-  marca: { 'data-ayuda': string }
-  reglas: Regla[]
-  /** El texto del grupo: las cadenas van tal cual y los objetos son los valores que se tocan. */
-  texto: (string | Regla)[]
-}
-
-/** Un toque para elegir, todas las opciones a la vista. */
-function Opciones<T extends string | number | boolean>({ label, valor, opciones, onChange, ayuda }: { label: string; valor: T; opciones: Opcion<T>[]; onChange: (v: T) => void; ayuda?: ReactNode }) {
+/** Una regla: su nombre a la izquierda y con qué se cambia a la derecha. */
+function Fila({ nombre, ayuda, htmlFor, children }: { nombre: string; ayuda?: ReactNode; htmlFor?: string; children: ReactNode }) {
   return (
-    <>
-      <div role="radiogroup" aria-label={label} className="tur-ops">
-        {opciones.map(o => <button key={String(o.id)} type="button" role="radio" aria-checked={o.id === valor} onClick={() => onChange(o.id)}>{o.label}</button>)}
+    <div className="tur-fila">
+      <div>
+        {htmlFor ? <label htmlFor={htmlFor} className="tur-fila-nombre">{nombre}</label> : <span className="tur-fila-nombre">{nombre}</span>}
+        {ayuda && <div className="tuc-ayuda">{ayuda}</div>}
       </div>
-      {ayuda && <p className="tuc-ayuda" style={{ margin: '12px 0 0' }}>{ayuda}</p>}
-    </>
+      {children}
+    </div>
   )
+}
+
+/** Hasta tres opciones van todas a la vista; con más, una lista. */
+function Elegir<T extends string | number>({ nombre, ayuda, valor, opciones, onChange }: { nombre: string; ayuda?: ReactNode; valor: T; opciones: Opcion<T>[]; onChange: (v: T) => void }) {
+  const id = useId()
+  if (opciones.length <= 3) return <Fila nombre={nombre} ayuda={ayuda}><Segmentado label={nombre} valor={valor} opciones={opciones} onChange={onChange} /></Fila>
+  return (
+    <Fila nombre={nombre} ayuda={ayuda} htmlFor={id}>
+      <select id={id} className="rv-select" value={String(valor)} onChange={e => { const o = opciones.find(x => String(x.id) === e.target.value); if (o) onChange(o.id) }}>
+        {opciones.map(o => <option key={String(o.id)} value={String(o.id)}>{o.label}</option>)}
+      </select>
+    </Fila>
+  )
+}
+
+/** Un sí o no, y lo que se abre debajo cuando está prendido. */
+function Llave({ nombre, ayuda, on, onChange, children }: { nombre: string; ayuda?: ReactNode; on: boolean; onChange: (v: boolean) => void; children?: ReactNode }) {
+  return (
+    <div>
+      <Fila nombre={nombre} ayuda={ayuda}><Switch on={on} onChange={onChange} label={nombre} /></Fila>
+      {children && <Desplegable abierto={on}><div style={{ paddingTop: 10 }}><div className="tur-sub">{children}</div></div></Desplegable>}
+    </div>
+  )
+}
+
+function Bloque({ titulo, children, ...marca }: { titulo: string; /** Con esto lo encuentra el tutorial. */ 'data-ayuda'?: string; children: ReactNode }) {
+  return <section className="tuf-pieza tur-bloque" aria-label={titulo} {...marca}><h2>{titulo}</h2><div className="tur-filas">{children}</div></section>
 }
 
 export interface CtxReglas {
@@ -77,139 +106,93 @@ export interface CtxReglas {
   ponerCuenta: (c: Partial<BeneficiosCuenta>) => void
   ejemplo: ServicioEjemplo
   senaMonto: number
+  /** La política escrita, como la lee quien reserva. */
+  textos: { cambios: string; tarde: string }
+  onCopiar: () => void
 }
 
-export function gruposDeReglas({ rubro, real, v, set, politica, ponerPolitica, cuentas, ponerCuenta, ejemplo, senaMonto }: CtxReglas): GrupoReglas[] {
+export function BloquesReglas({ rubro, real, v, set, politica, ponerPolitica, cuentas, ponerCuenta, ejemplo, senaMonto, textos, onCopiar }: CtxReglas) {
   const voz = vozDe(rubro)
   const conPersona = rubro.modo === 'profesional'
-
-  /** Una regla que se resuelve eligiendo una opción. */
-  const elegir = <T extends string | number | boolean>(id: string, label: string, valor: T, opciones: Opcion<T>[], onChange: (x: T) => void, frase: string, ayuda?: ReactNode): Regla => ({
-    id, label, valor: labelDe(opciones, valor), frase,
-    editor: listo => <Opciones label={label} valor={valor} opciones={opciones} ayuda={ayuda} onChange={x => { onChange(x); listo() }} />,
-  })
-
-  // ── Horarios ──
-  const antMin = conActual(ANT_MIN, v.minAnt, `${v.minAnt} min`)
-  const antMax = conActual(ANT_MAX, v.maxAnt, `${v.maxAnt} días`)
-  const minAnt = elegir('min', 'Anticipación mínima', v.minAnt, antMin, x => set('minAnt', x), v.minAnt ? `con ${labelDe(antMin, v.minAnt)} de anticipación` : 'sin anticipación mínima')
-  const maxAnt = elegir('max', 'Hasta cuánto antes', v.maxAnt, antMax, x => set('maxAnt', x), `hasta ${labelDe(antMax, v.maxAnt)} antes`)
-  const grilla = elegir('grilla', 'Un horario cada', v.grilla, [15, 30, 60].map(g => ({ id: g, label: duracionTxt(g) })), x => set('grilla', x), `cada ${duracionTxt(v.grilla)}`)
-  const buffer = elegir('margen', `Margen entre ${voz.turnos}`, v.buffer, [...new Set([0, 5, 10, 15, v.buffer])].sort((x, y) => x - y).map(m => ({ id: m, label: m ? `${m} min` : 'Sin margen' })), x => set('buffer', x), v.buffer ? `con ${v.buffer} min de margen` : 'sin margen')
-
-  // ── Cómo reservan ──
-  const confirmacion = elegir('confirmacion', 'Confirmación', v.confirmacion, [{ id: 'auto', label: 'Automática' }, { id: 'manual', label: 'La reviso yo' }], x => set('confirmacion', x),
-    v.confirmacion === 'auto' ? 'se confirma solo' : 'lo confirmás vos')
-  const quien: Regla = conPersona
-    ? {
-      id: 'quien', label: `Elegir ${voz.recurso}`, valor: v.elegirRecurso ? 'Lo eligen' : 'Lo asigna la agenda', frase: v.elegirRecurso ? 'eligen con quién atenderse' : 'no eligen con quién atenderse',
-      editor: () => <>
-        <Opciones label={`Elegir ${voz.recurso}`} valor={v.elegirRecurso} opciones={[{ id: true, label: 'Lo eligen' }, { id: false, label: 'Lo asigna la agenda' }]} onChange={x => set('elegirRecurso', x)} />
-        {v.elegirRecurso && <div style={{ marginTop: 14 }}><FilaSwitch titulo="Mostrar la opción “Cualquiera”" ayuda="Muestra todos los horarios libres, sin importar quién atiende." on={v.cualquiera} onChange={x => set('cualquiera', x)} /></div>}
-      </>,
-    }
-    : elegir('quien', `Asignar ${voz.recurso}`, v.elegirRecurso, [{ id: true, label: 'Automático' }, { id: false, label: 'Lo asigno yo' }], x => set('elegirRecurso', x), v.elegirRecurso ? 'se asigna solo' : 'lo asignás vos', 'Automático toma el primero que esté libre.')
-  const topes = conActual(LIMITE, v.limite, `${v.limite} a la vez`)
-  const limite = elegir('limite', `${voz.turnos.charAt(0).toUpperCase()}${voz.turnos.slice(1)} por ${voz.cliente}`, v.limite, topes, x => set('limite', x),
-    v.limite === 0 ? `los ${voz.turnos} que hagan falta` : v.limite === 1 ? `un solo ${voz.turno}` : `hasta ${v.limite} ${voz.turnos}`)
-  const siNo = (si = 'Sí', no = 'No'): Opcion<boolean>[] => [{ id: true, label: si }, { id: false, label: no }]
-  const espera: Regla = {
-    id: 'espera', label: 'Lista de espera', valor: v.espera ? 'Sí' : 'No', frase: v.espera ? 'se anotan en la lista de espera' : 'no se pueden anotar',
-    editor: listo => <>
-      <Opciones label="Lista de espera" valor={v.espera} opciones={siNo()} onChange={x => { set('espera', x); if (real || !x) listo() }}
-        ayuda={real ? 'Si alguien cancela, el primero de la lista se queda con el lugar y le avisamos.' : 'Si alguien cancela, le ofrecemos el lugar al primero por WhatsApp.'} />
-      {!real && v.espera && <div style={{ marginTop: 16 }}>
-        <Rotulo>Tiempo para aceptar el lugar</Rotulo>
-        <Opciones label="Tiempo para aceptar el lugar" valor={v.esperaMin} opciones={[15, 30, 60].map(m => ({ id: m, label: duracionTxt(m) }))} onChange={x => set('esperaMin', x)} />
-      </div>}
-    </>,
-  }
-  const lista = [v.obraSocial && 'obra social', v.dni && 'DNI', v.motivo && 'motivo de la consulta'].filter(x => typeof x === 'string')
-  const pedidos = [lista.slice(0, -1).join(', '), lista.at(-1)].filter(Boolean).join(' y ')
-  const datos: Regla = {
-    id: 'datos', label: 'Datos del paciente', valor: pedidos ? pedidos.charAt(0).toUpperCase() + pedidos.slice(1) : 'No se piden', frase: pedidos ? `les pedís ${pedidos}` : 'no les pedís datos extra',
-    editor: () => <>
-      <FilaSwitch titulo="Obra social o prepaga" on={v.obraSocial} onChange={x => set('obraSocial', x)} />
-      <FilaSwitch titulo="DNI" on={v.dni} onChange={x => set('dni', x)} />
-      <FilaSwitch titulo="Motivo de la consulta" ayuda="Pedí que no escriban un diagnóstico: alcanza con “control” o “primera consulta”." on={v.motivo} onChange={x => set('motivo', x)} />
-      <p className="tuc-ayuda" style={{ margin: '12px 0 0' }}>Solo lo ven vos y tu equipo.</p>
-    </>,
-  }
-  // En un negocio real no hay nada para elegir: se reserva sin registrarse.
-  const cuenta: Regla = {
-    id: 'cuenta', label: `Cuenta de ${voz.clientes}`, valor: cuentas.activo ? 'Opcional' : 'Sin cuenta', frase: cuentas.activo ? 'pueden crearse una cuenta con beneficios' : 'no necesitan crearse una cuenta',
-    editor: () => (
-      <FilaSwitch titulo="Ofrecer una cuenta opcional" ayuda="Entra con su celular, sin contraseña. Para reservar nunca hace falta." on={cuentas.activo} onChange={x => ponerCuenta({ activo: x })}>
-        <Dos>
-          <Selector label="Descuento de bienvenida" ayuda={`En el primer ${voz.turno} con cuenta.`} valor={cuentas.bienvenida} opciones={BIENVENIDA} onChange={x => ponerCuenta({ bienvenida: x })} />
-          <Selector label="Tarjeta de sellos" valor={cuentas.sellos} opciones={SELLOS} onChange={x => ponerCuenta({ sellos: x })} />
-        </Dos>
-        <FilaSwitch titulo="Promos por WhatsApp" on={cuentas.promos} onChange={x => ponerCuenta({ promos: x })} />
-      </FilaSwitch>
-    ),
-  }
-
-  // ── Seña y cancelaciones ──
-  const montoFijo = pesos(Number(v.senaFijo) || 0)
-  const sena: Regla = {
-    id: 'sena', label: 'Seña', valor: !v.sena ? 'No se pide' : v.senaTipo === 'pct' ? `${v.senaPct}% del precio` : montoFijo,
-    frase: !v.sena ? 'no pagan seña' : v.senaTipo === 'pct' ? `pagan una seña del ${v.senaPct}%` : `pagan una seña de ${montoFijo}`,
-    editor: () => <>
-      <Opciones label="Seña" valor={v.sena ? v.senaTipo : 'no'} opciones={[{ id: 'no', label: 'No pedir' }, { id: 'pct', label: 'Un porcentaje' }, { id: 'fijo', label: 'Un monto fijo' }]}
-        onChange={x => { set('sena', x !== 'no'); if (x === 'pct' || x === 'fijo') set('senaTipo', x) }} />
-      {v.sena && <div style={{ marginTop: 18, maxWidth: 420 }}>
-        {v.senaTipo === 'pct' ? <>
-          <Rotulo htmlFor="tuc-sena">Porcentaje del precio: <b className="rv-num">{v.senaPct}%</b></Rotulo>
-          <input id="tuc-sena" type="range" min={10} max={100} step={5} value={v.senaPct} onChange={e => set('senaPct', Number(e.target.value))} className="tuc-rango" />
-        </> : <Campo label="Monto" value={v.senaFijo} onChange={x => set('senaFijo', x.replace(/\D/g, ''))} prefijo="$" style={{ marginBottom: 0 }} />}
-        <p className="tuc-ayuda" style={{ margin: '10px 0 0' }}>En “{ejemplo.nombre}” (<span className="rv-num">{pesos(ejemplo.precio)}</span>) la seña es <b className="rv-num" style={{ color: 'var(--color-text)' }}>{pesos(senaMonto)}</b>. {real ? 'Se paga con Mercado Pago si prendés el cobro online en Pagos. Si no, la coordinás vos.' : 'Se paga con Mercado Pago al reservar.'}</p>
-      </div>}
-    </>,
-  }
-  const ausentes = elegir('ausentes', 'Seña a quien faltó', v.ausentes, siNo('Se la pido', 'No'), x => set('ausentes', x), v.ausentes ? 'paga seña la próxima vez' : 'reserva como todos', 'En su próximo turno, aunque no le pidas a los demás.')
-  const plazos = conActual(PLAZOS, politica.cancelaHasta, `${politica.cancelaHasta} horas antes`)
-  const plazo = labelDe(plazos, politica.cancelaHasta)
-  const cancela = elegir('cancelar', 'Cancelan sin cargo', politica.cancelaHasta, plazos, x => ponerPolitica({ cancelaHasta: x }), politica.cancelaHasta ? `hasta ${plazo}` : 'hasta último momento',
-    real ? 'A tiempo, le devolvés la seña.' : 'A tiempo, la seña se devuelve al mismo medio de pago.')
-  const fuera = elegir('fuera', politica.cancelaHasta > 0 ? 'La seña, fuera de plazo o si falta' : 'La seña, si falta', politica.senaFueraDePlazo, FUERA, x => ponerPolitica({ senaFueraDePlazo: x }), politica.senaFueraDePlazo === 'se-pierde' ? 'no se devuelve' : 'queda a favor')
   const plazosCambio = conActual(CANCEL_H, v.reproHoras, `${v.reproHoras} horas antes`)
-  const reprogramar: Regla = {
-    id: 'reprogramar', label: `Cambiar el ${voz.turno} de día`, valor: v.reprogramar ? `Hasta ${labelDe(plazosCambio, v.reproHoras)}` : 'No se puede',
-    frase: v.reprogramar ? `se puede cambiar hasta ${labelDe(plazosCambio, v.reproHoras)}` : 'no se puede cambiar de día',
-    editor: () => <>
-      <Opciones label={`Cambiar el ${voz.turno} de día`} valor={v.reprogramar} opciones={siNo('Se puede', 'No se puede')} onChange={x => set('reprogramar', x)}
-        ayuda={`Desde el link del ${real ? 'email de confirmación' : 'recordatorio'}. La seña pasa al nuevo ${voz.turno}.`} />
-      {v.reprogramar && <div style={{ marginTop: 16 }}><Dos>
-        <Selector label="Hasta" valor={v.reproHoras} opciones={plazosCambio} onChange={x => set('reproHoras', x)} />
-        <Selector label="Cuántas veces" valor={v.reproMax} opciones={conActual(VECES, v.reproMax, `${v.reproMax} veces`)} onChange={x => set('reproMax', x)} />
-      </Dos></div>}
-    </>,
-  }
-  const tolerancia = elegir('tolerancia', 'Si llegan tarde', politica.tolerancia, conActual(TOLERANCIAS, politica.tolerancia, `${politica.tolerancia} min`), x => ponerPolitica({ tolerancia: x }), politica.tolerancia ? `los esperás ${politica.tolerancia} min` : 'no los esperás')
+  const senaEs = v.sena ? v.senaTipo : 'no'
+  return (
+    <div className="tur">
+      <Bloque titulo="Horarios" data-ayuda="reglas-horarios">
+        <Elegir nombre="Anticipación mínima" valor={v.minAnt} opciones={conActual(ANT_MIN, v.minAnt, `${v.minAnt} min`)} onChange={x => set('minAnt', x)} />
+        <Elegir nombre="Hasta cuánto antes" valor={v.maxAnt} opciones={conActual(ANT_MAX, v.maxAnt, `${v.maxAnt} días`)} onChange={x => set('maxAnt', x)} />
+        <Elegir nombre="Un horario cada" valor={v.grilla} opciones={conActual([15, 30, 60].map(g => ({ id: g, label: duracionTxt(g) })), v.grilla, duracionTxt(v.grilla))} onChange={x => set('grilla', x)} />
+        <Elegir nombre={`Margen entre ${voz.turnos}`} valor={v.buffer} opciones={conActual([0, 5, 10, 15].map(m => ({ id: m, label: m ? `${m} min` : 'Sin margen' })), v.buffer, `${v.buffer} min`)} onChange={x => set('buffer', x)} />
+      </Bloque>
 
-  const salud = esSalud(rubro)
-  return [
-    {
-      id: 'horarios', titulo: 'Horarios', marca: { 'data-ayuda': 'reglas-horarios' }, reglas: [minAnt, maxAnt, grilla, buffer],
-      texto: [`Tus ${voz.clientes} reservan `, minAnt, ' y ', maxAnt, '. Ven un horario ', grilla, ', ', buffer, ` entre ${voz.turnos}.`],
-    },
-    {
-      id: 'reservan', titulo: 'Cómo reservan', marca: { 'data-ayuda': 'reglas-reservan' },
-      reglas: [confirmacion, quien, limite, espera, ...(salud ? [datos] : []), ...(real ? [] : [cuenta])],
-      texto: [
-        `El ${voz.turno} `, confirmacion, '. ',
-        ...(conPersona ? [`Tus ${voz.clientes} `, quien, ' y pueden tener '] : ['El lugar ', quien, `. Cada ${voz.cliente} puede tener `]), limite, ' a la vez. Si no hay lugar, ', espera, '.',
-        ...(salud ? [' Al reservar, ', datos, '.'] : []),
-        ...(real ? [] : [` Tus ${voz.clientes} `, cuenta, '.']),
-      ],
-    },
-    {
-      id: 'cancelan', titulo: 'Seña y cancelaciones', marca: { 'data-ayuda': 'reglas-sena' }, reglas: [sena, ...(real ? [] : [ausentes]), cancela, fuera, reprogramar, tolerancia],
-      texto: [
-        'Para reservar ', sena, '. ', ...(real ? [] : ['Quien faltó sin avisar ', ausentes, '. ']), 'Cancelan sin cargo ', cancela,
-        ...(v.sena || (!real && v.ausentes) ? [politica.cancelaHasta > 0 ? '; después de eso, la seña ' : '; si faltan, la seña ', fuera] : []),
-        `. El ${voz.turno} `, reprogramar, '. Si llegan tarde, ', tolerancia, '.',
-      ],
-    },
-  ]
+      <Bloque titulo="Cómo reservan" data-ayuda="reglas-reservan">
+        <Elegir nombre="Confirmación" valor={v.confirmacion} opciones={[{ id: 'auto', label: 'Automática' }, { id: 'manual', label: 'La reviso yo' }]} onChange={x => set('confirmacion', x)} />
+        {conPersona
+          ? <Llave nombre={`Pueden elegir ${voz.recurso}`} on={v.elegirRecurso} onChange={x => set('elegirRecurso', x)}>
+              <Fila nombre="Mostrar la opción “Cualquiera”" ayuda="Con todos los horarios libres, sin importar quién atiende."><Switch on={v.cualquiera} onChange={x => set('cualquiera', x)} label="Mostrar la opción “Cualquiera”" /></Fila>
+            </Llave>
+          : <Elegir nombre={`Asignar ${voz.recurso}`} valor={v.elegirRecurso ? 'si' : 'no'} opciones={[{ id: 'si', label: 'Automático' }, { id: 'no', label: 'Lo asigno yo' }]} onChange={x => set('elegirRecurso', x === 'si')} />}
+        <Elegir nombre={`${voz.turnos.charAt(0).toUpperCase()}${voz.turnos.slice(1)} por ${voz.cliente}`} valor={v.limite} opciones={conActual(LIMITE, v.limite, `${v.limite} a la vez`)} onChange={x => set('limite', x)} />
+        <Llave nombre="Lista de espera" ayuda={real ? 'Si alguien cancela, el primero se queda con el lugar.' : 'Si alguien cancela, le ofrecemos el lugar al primero por WhatsApp.'} on={v.espera} onChange={x => set('espera', x)}>
+          {!real && <Elegir nombre="Tiempo para aceptar el lugar" valor={v.esperaMin} opciones={[15, 30, 60].map(m => ({ id: m, label: duracionTxt(m) }))} onChange={x => set('esperaMin', x)} />}
+        </Llave>
+        {/* En un negocio real no hay nada para elegir: se reserva sin registrarse. */}
+        {!real && (
+          <Llave nombre={`Cuenta de ${voz.clientes}, opcional`} ayuda="Entra con su celular, sin contraseña. Para reservar nunca hace falta." on={cuentas.activo} onChange={x => ponerCuenta({ activo: x })}>
+            <Dos>
+              <Selector label="Descuento de bienvenida" valor={cuentas.bienvenida} opciones={BIENVENIDA} onChange={x => ponerCuenta({ bienvenida: x })} />
+              <Selector label="Tarjeta de sellos" valor={cuentas.sellos} opciones={SELLOS} onChange={x => ponerCuenta({ sellos: x })} />
+            </Dos>
+            <Fila nombre="Promos por WhatsApp"><Switch on={cuentas.promos} onChange={x => ponerCuenta({ promos: x })} label="Promos por WhatsApp" /></Fila>
+          </Llave>
+        )}
+      </Bloque>
+
+      {esSalud(rubro) && (
+        <Bloque titulo="Datos del paciente">
+          <Fila nombre="Obra social o prepaga"><Switch on={v.obraSocial} onChange={x => set('obraSocial', x)} label="Obra social o prepaga" /></Fila>
+          <Fila nombre="DNI"><Switch on={v.dni} onChange={x => set('dni', x)} label="DNI" /></Fila>
+          <Fila nombre="Motivo de la consulta" ayuda="Pedí que no escriban un diagnóstico: alcanza con “control” o “primera consulta”."><Switch on={v.motivo} onChange={x => set('motivo', x)} label="Motivo de la consulta" /></Fila>
+          <p className="tuc-ayuda" style={{ margin: 0 }}>Solo lo ven vos y tu equipo.</p>
+        </Bloque>
+      )}
+
+      <Bloque titulo="Seña" data-ayuda="reglas-sena">
+        <div>
+          <Elegir nombre="Pedir seña para reservar" valor={senaEs} opciones={[{ id: 'no', label: 'No' }, { id: 'pct', label: 'Un porcentaje' }, { id: 'fijo', label: 'Un monto fijo' }]}
+            onChange={x => { set('sena', x !== 'no'); if (x === 'pct' || x === 'fijo') set('senaTipo', x) }} />
+          <Desplegable abierto={v.sena}>
+            <div style={{ paddingTop: 12 }}><div className="tur-sub">
+              {v.senaTipo === 'pct' ? <>
+                <Rotulo htmlFor="tuc-sena">Porcentaje del precio: <b className="rv-num">{v.senaPct}%</b></Rotulo>
+                <input id="tuc-sena" type="range" min={10} max={100} step={5} value={v.senaPct} onChange={e => set('senaPct', Number(e.target.value))} className="tuc-rango" />
+              </> : <Campo label="Monto" value={v.senaFijo} onChange={x => set('senaFijo', x.replace(/\D/g, ''))} prefijo="$" style={{ marginBottom: 0, maxWidth: 260 }} />}
+              <p className="tuc-ayuda" style={{ margin: '10px 0 0' }}>En “{ejemplo.nombre}” (<span className="rv-num">{pesos(ejemplo.precio)}</span>) la seña es <b className="rv-num" style={{ color: 'var(--color-text)' }}>{pesos(senaMonto)}</b>. {real ? 'Se paga con Mercado Pago si prendés el cobro online en Pagos. Si no, la coordinás vos.' : 'Se paga con Mercado Pago al reservar.'}</p>
+            </div></div>
+          </Desplegable>
+        </div>
+        {!real && <Fila nombre="Pedírsela a quien faltó" ayuda={`En su próximo ${voz.turno}, aunque no le pidas a los demás.`}><Switch on={v.ausentes} onChange={x => set('ausentes', x)} label="Pedir seña a quien faltó" /></Fila>}
+        {(v.sena || (!real && v.ausentes)) && <Elegir nombre={politica.cancelaHasta > 0 ? 'Si cancela fuera de plazo o falta' : 'Si falta'} valor={politica.senaFueraDePlazo} opciones={FUERA} onChange={x => ponerPolitica({ senaFueraDePlazo: x })} />}
+      </Bloque>
+
+      <Bloque titulo="Cancelaciones y cambios" data-ayuda="reglas-cancelan">
+        <Elegir nombre="Cancelan sin cargo" valor={politica.cancelaHasta} opciones={conActual(PLAZOS, politica.cancelaHasta, `${politica.cancelaHasta} horas antes`)} onChange={x => ponerPolitica({ cancelaHasta: x })}
+          ayuda={!v.sena ? undefined : real ? 'A tiempo, le devolvés la seña.' : 'A tiempo, la seña se devuelve al mismo medio de pago.'} />
+        <Llave nombre={`Pueden cambiar el ${voz.turno} de día`} on={v.reprogramar} onChange={x => set('reprogramar', x)}>
+          <div className="tur-filas">
+            <Elegir nombre="Hasta" valor={v.reproHoras} opciones={plazosCambio} onChange={x => set('reproHoras', x)} />
+            <Elegir nombre="Cuántas veces" valor={v.reproMax} opciones={conActual(VECES, v.reproMax, `${v.reproMax} veces`)} onChange={x => set('reproMax', x)} />
+          </div>
+        </Llave>
+        <Elegir nombre="Si llegan tarde, los esperás" valor={politica.tolerancia} opciones={conActual(TOLERANCIAS, politica.tolerancia, `${politica.tolerancia} min`)} onChange={x => ponerPolitica({ tolerancia: x })} />
+        <Mas titulo={`Lo que leen tus ${voz.clientes}`}>
+          <div className="tur-sub tur-leen">
+            <p>{textos.cambios}</p>
+            <p>{textos.tarde}</p>
+          </div>
+          <button type="button" className="rv-btn rv-btn--sm" style={{ marginTop: 12 }} onClick={onCopiar}>Copiar el texto</button>
+        </Mas>
+      </Bloque>
+    </div>
+  )
 }
