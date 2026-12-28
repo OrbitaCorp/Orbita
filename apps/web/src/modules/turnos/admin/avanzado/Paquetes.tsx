@@ -1,168 +1,94 @@
 // Paquetes y bonos: packs de sesiones que el cliente paga por adelantado y se
 // van descontando solos con cada turno. La vista previa muestra el pack en
-// venta y, abajo, cómo ve el cliente su pack en curso.
+// venta y, abajo, cómo ve el cliente su pack en curso. Es una muestra: no guarda.
 import { useState } from 'react'
-import { Plus, Trash2, Eye } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { Barra } from '../piezasPanel'
-import { Boton, ShellFuncion, SecCard, CampoLibre, Segmentado, FilaSwitch, Dato, VistaCliente, BotonVista, BotonIcono } from './ui'
-import { ars, paquetesDe, serviciosVendibles, redondear, USOS_PAQUETE, type Paquete } from './datosAvanzado'
-import type { PropsFuncion } from './tipos'
 import { pluralCliente } from '../Clientes'
+import { Elegir, SiNo, Valor, con } from '../configuracion/opciones'
+import { USOS_PAQUETE, ars, paquetesDe, redondear, serviciosVendibles, tiempoTxt, type Paquete } from './datosAvanzado'
+import { BotonDibujado, Tramos } from './dibujos'
+import { Bloque, Boton, CampoLibre, ShellFuncion, VistaCliente } from './ui'
+import type { PropsFuncion } from './tipos'
 
-const venceTxt = (d: number) => d === 0 ? 'No vence' : `Vence a los ${d} días`
+const venceTxt = (d: number) => (d === 0 ? 'No vence' : `Vence a los ${tiempoTxt(d)}`)
 
 export default function Paquetes(p: PropsFuncion) {
   const { rubro } = p
   const vendibles = serviciosVendibles(rubro)
   const [paquetes, setPaquetes] = useState<Paquete[]>(() => paquetesDe(rubro))
-  const [verId, setVerId] = useState<string>('p1')
   const [siguiente, setSiguiente] = useState(1)
-
-  // Borrador del formulario "Nuevo paquete".
-  const [servicio, setServicio] = useState(vendibles[0].nombre)
-  const [sesiones, setSesiones] = useState(8)
-  const [precio, setPrecio] = useState<number | ''>('')
-  const [vence, setVence] = useState(90)
+  // Lo que se está armando. `verId` = 'borrador': es lo que se ve en grande.
+  const [verId, setVerId] = useState('p1')
+  const [nuevo, setNuevo] = useState({ servicio: vendibles[0].nombre, sesiones: 8, precio: '', vence: 90 })
   const [compartir, setCompartir] = useState(false)
-  const [avisoUltimas, setAvisoUltimas] = useState(true)
-  const [avisoVence, setAvisoVence] = useState(true)
-  const [estado, setEstado] = useState('')
+  const [avisos, setAvisos] = useState(true)
 
   const precioServicio = (nombre: string) => vendibles.find(s => s.nombre === nombre)?.precio ?? vendibles[0].precio
-  const sugerido = redondear(precioServicio(servicio) * sesiones * 0.88)
-  const borrador: Paquete = { id: 'borrador', servicio, sesiones, precio: precio === '' ? sugerido : precio, vence, vendidos: 0 }
-  const enPreview = verId === 'borrador' ? borrador : paquetes.find(x => x.id === verId) ?? paquetes[0] ?? borrador
-
+  const sugerido = redondear(precioServicio(nuevo.servicio) * nuevo.sesiones * 0.88)
+  const borrador: Paquete = { ...nuevo, id: 'borrador', precio: Number(nuevo.precio) || sugerido, vendidos: 0 }
+  const visto = verId === 'borrador' ? borrador : paquetes.find(x => x.id === verId) ?? paquetes[0] ?? borrador
+  const poner = (c: Partial<typeof nuevo>) => { setNuevo(x => ({ ...x, ...c })); setVerId('borrador') }
   const agregar = () => {
-    const nuevo = { ...borrador, id: `n${siguiente}` }
+    const id = `n${siguiente}`
     setSiguiente(n => n + 1)
-    setPaquetes(l => [...l, nuevo])
-    setVerId(nuevo.id)
-    setPrecio('')
-    setEstado(`Listo: ${nuevo.sesiones} × ${nuevo.servicio} a ${ars(nuevo.precio)} ya está en “Tus paquetes”.`)
+    setPaquetes(l => [...l, { ...borrador, id }])
+    setVerId(id)
+    setNuevo(x => ({ ...x, precio: '' }))
   }
-  const tocarBorrador = () => setVerId('borrador')
-
-  const cobrado = paquetes.reduce((s, x) => s + x.precio * x.vendidos, 0)
 
   return (
-    <ShellFuncion
-      {...p}
-      bajada="Varias sesiones por un precio menor. Se paga una vez y cada turno se descuenta solo."
-      textoOn="Los paquetes se ven en tu sitio."
-      kpis={<>
-        <Dato label="Packs vendidos" valor={String(paquetes.reduce((s, x) => s + x.vendidos, 0))} />
-        <Dato label="Cobrado por adelantado" valor={ars(cobrado)} />
-        <Dato label="Sesiones por usar" valor="38" />
-      </>}
-      preview={<PreviewPaquete p={enPreview} precioSuelto={precioServicio(enPreview.servicio)} {...p} />}
-    >
-      <SecCard titulo="Tus paquetes">
-        {paquetes.length === 0 && <p className="rv-ayuda" style={{ margin: 0 }}>Todavía no armaste ningún paquete.</p>}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {paquetes.map(x => {
-            const suelto = precioServicio(x.servicio) * x.sesiones
-            const ahorro = suelto > 0 ? Math.round((1 - x.precio / suelto) * 100) : 0
-            const sel = verId === x.id
-            return (
-              <div key={x.id} className="tua-item" data-sel={sel}>
-                <button type="button" className="tua-item-txt" aria-pressed={sel} onClick={() => setVerId(x.id)}>
-                  <b>{x.sesiones} × {x.servicio}</b>
-                  <small>{venceTxt(x.vence)} · {x.vendidos} vendidos</small>
-                </button>
-                <span className="tua-item-num">
-                  <b className="rv-num">{ars(x.precio)}</b>
-                  {ahorro > 0 && <small>{ahorro}% menos que suelto</small>}
-                </span>
-                <BotonIcono Icon={Trash2} peligro label={`Borrar paquete ${x.sesiones} × ${x.servicio}`} onClick={() => { setPaquetes(l => l.filter(y => y.id !== x.id)); if (sel) setVerId('p1'); setEstado(`Se borró el paquete ${x.sesiones} × ${x.servicio}.`) }} />
-              </div>
-            )
-          })}
-        </div>
-      </SecCard>
+    <ShellFuncion {...p} preview={<Preview p={visto} suelto={precioServicio(visto.servicio) * visto.sesiones} rubro={rubro} />}>
+      <Bloque titulo="Tus paquetes" accion={paquetes.some(x => x.id === verId) && <Boton variant="ghost" size="sm" onClick={() => { setPaquetes(l => l.filter(x => x.id !== verId)); setVerId('') }}>Borrar el elegido</Boton>}>
+        {paquetes.length === 0 ? <p>Todavía no armaste ninguno.</p> : (
+          <div className="tua-lista">
+            {paquetes.map(x => (
+              <button key={x.id} type="button" className="tua-item" aria-pressed={verId === x.id} onClick={() => setVerId(x.id)}>
+                <span className="tua-crece"><b>{x.sesiones} de {x.servicio}</b>{venceTxt(x.vence)}</span>
+                <span className="rv-num">{ars(x.precio)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </Bloque>
 
-      <SecCard titulo="Nuevo paquete">
-        <div className="tua-2">
-          <CampoLibre label="Servicio" htmlFor="tua-paq-serv">
-            <select id="tua-paq-serv" className="rv-select" value={servicio} onChange={e => { setServicio(e.target.value); tocarBorrador() }}>
-              {vendibles.map(s => <option key={s.nombre} value={s.nombre}>{s.nombre} · {ars(s.precio)}</option>)}
-            </select>
-          </CampoLibre>
-          <CampoLibre label="Precio del pack" htmlFor="tua-paq-precio" ayuda={<>Suelto serían {ars(precioServicio(servicio) * sesiones)}. Sugerido: <button type="button" className="tuc-link" onClick={() => { setPrecio(sugerido); tocarBorrador() }}>{ars(sugerido)} (12% menos)</button></>}>
-            <span className="rv-con-prefijo"><i>$</i><input id="tua-paq-precio" className="rv-input rv-num" type="number" inputMode="numeric" min={0} step={1000} placeholder={String(sugerido)} value={precio} onChange={e => { setPrecio(e.target.value === '' ? '' : Number(e.target.value)); tocarBorrador() }} /></span>
-          </CampoLibre>
-        </div>
-        <CampoLibre label="Cantidad de sesiones">
-          <Segmentado label="Cantidad de sesiones" valor={sesiones} onChange={v => { setSesiones(v); tocarBorrador() }} opciones={[4, 6, 8, 10, 12].map(n => ({ id: n, label: String(n) }))} />
+      <Bloque titulo="Nuevo paquete">
+        <Elegir nombre="Servicio" valor={nuevo.servicio} opciones={vendibles.map(s => ({ id: s.nombre, label: s.nombre }))} onChange={servicio => poner({ servicio })} />
+        <Valor nombre="Sesiones" valor={nuevo.sesiones} opciones={con([4, 6, 8, 10], String)} unidades={[{ id: 1, label: 'sesiones' }]} min={2} max={50} onChange={sesiones => poner({ sesiones })} />
+        <Elegir nombre="Vence" valor={nuevo.vence} opciones={con([60, 90, 120, 180, 0], d => (d ? tiempoTxt(d) : 'Nunca'))} onChange={vence => poner({ vence })} />
+        <CampoLibre label="Precio del paquete" htmlFor="tua-paq-precio" ayuda={`Suelto serían ${ars(precioServicio(nuevo.servicio) * nuevo.sesiones)}.`} style={{ maxWidth: 260 }}>
+          <span className="rv-con-prefijo"><i>$</i><input id="tua-paq-precio" className="rv-input rv-num" inputMode="numeric" placeholder={String(sugerido)} value={nuevo.precio} onChange={e => poner({ precio: e.target.value.replace(/\D/g, '').slice(0, 9) })} /></span>
         </CampoLibre>
-        <CampoLibre label="Vencimiento">
-          <Segmentado label="Vencimiento" valor={vence} onChange={v => { setVence(v); tocarBorrador() }} opciones={[{ id: 60, label: '60 días' }, { id: 90, label: '90 días' }, { id: 120, label: '4 meses' }, { id: 180, label: '6 meses' }, { id: 0, label: 'No vence' }]} />
-        </CampoLibre>
-        <FilaSwitch titulo="Se puede compartir" ayuda="Por ejemplo, entre dos personas de la misma familia." on={compartir} onChange={v => { setCompartir(v); tocarBorrador() }} />
-        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-          <Boton variant="outline" icon={<Plus size={15} aria-hidden />} onClick={agregar}>Agregar paquete</Boton>
-          {verId !== 'borrador' && <Boton variant="ghost" icon={<Eye size={15} aria-hidden />} onClick={tocarBorrador}>Ver borrador</Boton>}
-        </div>
-        <div role="status" className="tua-estado">{estado}</div>
-      </SecCard>
+        <div className="tua-acciones"><Boton variant="outline" icon={<Plus size={15} aria-hidden />} onClick={agregar}>Agregar paquete</Boton></div>
+      </Bloque>
 
-      <SecCard titulo={`${pluralCliente(rubro)} con un pack en curso`} bajada="Datos de ejemplo.">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <Bloque titulo={`${pluralCliente(rubro)} con un paquete`}>
+        <ul className="tua-lista">
           {USOS_PAQUETE.map(u => {
-            const pk = paquetes.find(x => x.id === u.paquete) ?? paquetesDe(rubro).find(x => x.id === u.paquete)!
+            const pk = paquetesDe(rubro).find(x => x.id === u.paquete)!
             return (
-              <div key={u.cliente}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, marginBottom: 6, flexWrap: 'wrap' }}>
-                  <span style={{ color: 'var(--color-text)', fontWeight: 600 }}>{u.cliente} <span style={{ color: 'var(--color-muted)', fontWeight: 400 }}>· {pk.servicio}</span></span>
-                  <span style={{ color: 'var(--color-muted)' }}><b className="rv-num" style={{ color: 'var(--color-text)' }}>{u.usadas}/{pk.sesiones}</b> · vence <span className="rv-num">{u.vence}</span></span>
-                </div>
-                <Barra valor={u.usadas / pk.sesiones} label={`Sesiones usadas por ${u.cliente}: ${u.usadas} de ${pk.sesiones}`} />
-              </div>
+              <li key={u.cliente} className="tua-item">
+                <span className="tua-crece"><b>{u.cliente}</b>{pk.servicio}</span>
+                <span style={{ flex: '0 1 150px', display: 'grid', gap: 7, paddingRight: 6 }}>Usó {u.usadas} de {pk.sesiones}<Barra valor={u.usadas / pk.sesiones} label={`Sesiones usadas por ${u.cliente}: ${u.usadas} de ${pk.sesiones}`} /></span>
+              </li>
             )
           })}
-        </div>
-      </SecCard>
+        </ul>
+      </Bloque>
 
-      <SecCard titulo="Avisos automáticos">
-        <FilaSwitch titulo="Avisar cuando quedan 2 sesiones" ayuda="Un WhatsApp con el link para renovar el pack." on={avisoUltimas} onChange={setAvisoUltimas} />
-        <FilaSwitch titulo="Avisar 7 días antes de que venza" on={avisoVence} onChange={setAvisoVence} />
-      </SecCard>
+      <Bloque><SiNo nombre="¿Se puede compartir?" ayuda="Por ejemplo, entre dos personas de la misma familia." on={compartir} onChange={setCompartir} /></Bloque>
+      <Bloque><SiNo nombre="¿Les avisamos cuando se les termina?" ayuda="Un WhatsApp cuando quedan 2 sesiones, y otro 7 días antes de que venza." on={avisos} onChange={setAvisos} /></Bloque>
     </ShellFuncion>
   )
 }
 
-function PreviewPaquete({ p, precioSuelto, rubro }: { p: Paquete; precioSuelto: number } & PropsFuncion) {
-  const suelto = precioSuelto * p.sesiones
-  const ahorro = Math.max(0, suelto - p.precio)
+function Preview({ p, suelto, rubro }: { p: Paquete; suelto: number } & Pick<PropsFuncion, 'rubro'>) {
   const usadas = Math.min(3, p.sesiones - 1)
-  return (
-    <VistaCliente rubro={rubro}>
-      <div className="tua-eyebrow">Paquetes</div>
-      <div className="tua-tarjeta">
-        <div className="tua-titulo">Pack de {p.sesiones} sesiones</div>
-        <div style={{ fontSize: 13, color: 'var(--color-muted)', marginTop: 4 }}>{p.servicio}</div>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 26, fontWeight: 800, color: 'var(--color-text)' }}>{ars(p.precio)}</span>
-          {ahorro > 0 && <span style={{ fontSize: 13, color: 'var(--color-muted)', textDecoration: 'line-through' }}>{ars(suelto)}</span>}
-        </div>
-        <div style={{ fontSize: 12.5, color: 'var(--color-body)', marginTop: 2 }}>{ars(p.precio / p.sesiones)} por sesión</div>
-        {ahorro > 0 && <div style={{ display: 'inline-block', marginTop: 10, padding: '4px 10px', borderRadius: 999, background: 'var(--color-primary-bg)', color: 'var(--color-primary)', fontSize: 12, fontWeight: 700 }}>Ahorrás {ars(ahorro)}</div>}
-        <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 10 }}>{venceTxt(p.vence)} desde la compra</div>
-        <BotonVista style={{ marginTop: 14 }} aviso={`Demo: acá se paga el pack (${ars(p.precio)}) y las ${p.sesiones} sesiones quedan en “Mis turnos”.`}>Comprar pack</BotonVista>
-      </div>
-
-      <div className="tua-eyebrow" style={{ color: 'var(--color-muted)', marginTop: 4 }}>En “Mis turnos”</div>
-      <div className="tua-tarjeta" style={{ background: 'transparent' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--color-text)', fontWeight: 600 }}>
-          <span>Tu pack</span><span>{p.sesiones - usadas} de {p.sesiones} disponibles</span>
-        </div>
-        <div aria-hidden style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(p.sesiones, 12)}, 1fr)`, gap: 4, marginTop: 10 }}>
-          {Array.from({ length: p.sesiones }).map((_, i) => (
-            <span key={i} style={{ height: 8, borderRadius: 4, background: i < usadas ? 'var(--color-border)' : 'var(--color-primary)' }} />
-          ))}
-        </div>
-        <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 8 }}>Al reservar, elegís “Usar una sesión del pack”.</div>
-      </div>
+  return <>
+    <VistaCliente rubro={rubro} titulo={`${p.sesiones} sesiones de ${p.servicio.toLowerCase()}`} bajada={`${venceTxt(p.vence)}${p.vence ? ' de la compra' : ''}`} nota={null}>
+      <span className="tua-entre" style={{ marginBottom: 20 }}><span className="tua-monto" style={{ fontSize: 34, lineHeight: 1.1 }}>{ars(p.precio)}</span>{suelto > p.precio && <span>Ahorrás {ars(suelto - p.precio)}</span>}</span>
+      <BotonDibujado>Comprar el paquete</BotonDibujado>
     </VistaCliente>
-  )
+    <VistaCliente rubro={rubro} chica titulo="Tu paquete" bajada={`Te quedan ${p.sesiones - usadas} de ${p.sesiones}`}><Tramos total={p.sesiones} usados={usadas} /></VistaCliente>
+  </>
 }

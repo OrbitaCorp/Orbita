@@ -3,35 +3,38 @@
 // turno, le llega un WhatsApp con el link para reservar (de 10 a 20 h, una vez
 // por visita). Hace falta la plantilla aprobada por Meta en el WhatsApp del
 // negocio; sin ella, la lista igual se ve acá y se le escribe a mano.
-import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useState } from 'react'
-import { Wand2 } from 'lucide-react'
-import { Boton, ShellFuncion, SecCard, VistaCliente } from './ui'
-import { servicioBase } from './datosAvanzado'
-import { useAvanzadoReal } from './avanzadoReal'
-import { AVANZADO_DE_FABRICA, diasSugeridos, type Mantenimiento } from '@/modules/turnos/datos/avanzado'
+import { Cargando } from '@/design-system/reservas/Cargando'
+import { AVANZADO_DE_FABRICA, LIMITES, diasSugeridos, type Mantenimiento } from '@/modules/turnos/datos/avanzado'
 import { enlaceWhatsApp } from '@/modules/turnos/datos/mensajes'
 import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
-import { useNegocioDemo } from '@/modules/turnos/datos/negocio'
 import type { ParaVolver } from '@/lib/reservasApi/tipos'
-import type { PropsFuncion } from './tipos'
+import { Valor, con } from '../configuracion/opciones'
+import { Fichas } from '../configuracion/reglas'
 import { pluralCliente } from '../Clientes'
+import { useAvanzadoReal, useGuardarParte } from './avanzadoReal'
+import { tiempoTxt } from './datosAvanzado'
+import { Mensaje, ejemploVolver, textoVolver } from './dibujos'
+import { Bloque, Boton, ShellFuncion, VistaCliente } from './ui'
+import { temaDe } from '@/modules/turnos/storefront/tema'
+import type { PropsFuncion } from './tipos'
 
-const OPCIONES = [7, 14, 21, 28, 30, 45, 60, 90, 120, 180, 365]
-const tiempo = (d: number) => (d >= 60 && d % 30 === 0 ? `${d / 30} meses` : d % 7 === 0 ? (d === 7 ? '1 semana' : `${d / 7} semanas`) : `${d} días`)
-const cada = (d: number) => (d === 7 ? 'Cada semana' : d === 30 ? 'Cada mes' : d === 365 ? 'Cada año' : `Cada ${tiempo(d)}`)
+const TIEMPOS = [{ id: 1, label: 'días' }, { id: 7, label: 'semanas' }, { id: 30, label: 'meses' }]
 const fechaCorta = (iso: string) => { const [, m, d] = iso.split('-'); return `${Number(d)}/${Number(m)}` }
 
 type Plantilla = { estado: string; motivo: string | null } | null
 
 export default function Volver(p: PropsFuncion) {
   const real = useAvanzadoReal()
+  const guardarParte = useGuardarParte(p.avisar)
   const origen = useOrigenTurnos()
   const escritura = origen.tipo === 'api' ? origen.avanzado : undefined
   const [m, setM] = useState<Mantenimiento>(() => real.config?.mantenimiento ?? AVANZADO_DE_FABRICA.mantenimiento)
   const [plantilla, setPlantilla] = useState<Plantilla | 'sin-whatsapp' | undefined>(undefined)
   const [lista, setLista] = useState<ParaVolver[] | null>(null)
+  const [abierto, setAbierto] = useState<string | null>(null)
   const servicios = real.servicios.filter(s => !s.pausado)
+  const clientes = pluralCliente(p.rubro).toLowerCase()
 
   useEffect(() => {
     if (!escritura) return
@@ -49,78 +52,58 @@ export default function Volver(p: PropsFuncion) {
     for (const s of servicios) { const n = diasSugeridos(s.nombre); if (n && !dias[s.id]) dias[s.id] = n }
     return { ...x, dias }
   })
+  // Con todo lo sugerible ya puesto, el botón no tiene nada para hacer.
+  const faltanSugeridos = servicios.some(s => !m.dias[s.id] && diasSugeridos(s.nombre))
 
   const crearPlantilla = async () => {
     if (!escritura) return
     try { setPlantilla(await escritura.crearPlantillaVolver()) } catch { setPlantilla('sin-whatsapp') }
   }
 
-  const guardar = async () => {
-    try {
-      await real.guardar({ mantenimiento: { ...m, activa: real.config?.mantenimiento.activa ?? false } })
-      p.avisar?.('Cambios guardados', real.deVerdad ? 'Los avisos van a salir con estos tiempos.' : 'Es una demo: quedan solo en esta pantalla.')
-    } catch (e) {
-      p.avisar?.('No se pudo guardar', e instanceof Error ? e.message : 'Probá de nuevo en un rato.')
-    }
-  }
-
-  // Al prenderlo con la API, se pide a Meta la plantilla del mensaje (si ya está, no pasa nada).
-  const onActivo = (v: boolean) => {
-    p.onActivo(v)
-    if (v && escritura && (plantilla === null || plantilla === undefined)) void crearPlantilla()
+  /** Encender también guarda lo que está en pantalla. */
+  const guardar = async (encender = false) => {
+    const listo = await guardarParte({ mantenimiento: { ...m, activa: encender || (real.config?.mantenimiento.activa ?? false) } },
+      encender ? 'Avisos encendidos' : 'Cambios guardados', 'Los avisos van a salir con estos tiempos.')
+    // Al encenderlo se pide a Meta la plantilla del mensaje (si ya está, no pasa nada).
+    if (listo && encender && escritura && (plantilla === null || plantilla === undefined)) void crearPlantilla()
   }
 
   const conTiempo = servicios.filter(s => m.dias[s.id])
-  const clientes = pluralCliente(p.rubro).toLowerCase()
+  const quienes = escritura ? lista : ejemplo(conTiempo.map(s => ({ id: s.id, nombre: s.nombre, dias: m.dias[s.id] })))
+  const e = ejemploVolver({ rubro: p.rubro, config: { ...(real.config ?? AVANZADO_DE_FABRICA), mantenimiento: m }, servicios })
   return (
-    <ShellFuncion
-      {...p}
-      onActivo={onActivo}
-      bajada="Cuando se cumple el tiempo y no reservó, le llega un WhatsApp con el link."
-      textoOn={`Sale solo por tu WhatsApp, de 10 a 20 h. A tus ${clientes} con turno no les llega.`}
-      onGuardar={guardar}
-      guardando={real.guardando}
-      preview={<Preview {...p} m={m} />}
-    >
-      <SecCard titulo="Cada cuánto vuelve" badge={
-        <Boton variant="outline" size="sm" icon={<Wand2 size={14} aria-hidden />} onClick={sugerir} disabled={servicios.length === 0}>Usar sugeridos</Boton>
+    <ShellFuncion {...p} onActivo={v => (v ? void guardar(true) : p.onActivo(false))} onGuardar={() => guardar()} guardando={real.guardando}
+      preview={
+        <VistaCliente rubro={p.rubro} nota={`Sale solo por tu WhatsApp, de 10 a 20 h. A tus ${clientes} con turno no les llega.`}>
+          <Mensaje boton="Reservar mi turno">{textoVolver('Ana', e.dias, e.servicio, temaDe(p.rubro).nombre)} Elegí el día desde el botón o respondé este mensaje.</Mensaje>
+        </VistaCliente>
       }>
-        <div style={{ display: 'grid', gap: 8 }}>
-          {servicios.map(s => (
-            <div key={s.id} style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-              <label htmlFor={`vv-${s.id}`} style={{ fontSize: 14, color: 'var(--color-text)', flex: '1 1 160px' }}>{s.nombre}</label>
-              <select id={`vv-${s.id}`} className="rv-select" style={{ width: 'auto', minWidth: 160 }} value={m.dias[s.id] ?? 0} onChange={e => ponerDias(s.id, Number(e.target.value))}>
-                <option value={0}>No avisar</option>
-                {OPCIONES.map(d => <option key={d} value={d}>{cada(d)}</option>)}
-                {m.dias[s.id] && !OPCIONES.includes(m.dias[s.id]) && <option value={m.dias[s.id]}>{cada(m.dias[s.id])}</option>}
-              </select>
-            </div>
-          ))}
-          {servicios.length === 0 && <p className="rv-ayuda" style={{ margin: 0 }}>Todavía no cargaste servicios.</p>}
-        </div>
-      </SecCard>
+      {servicios.length === 0 ? <Bloque titulo="¿Cada cuánto vuelven?"><p>Todavía no cargaste servicios.</p></Bloque> : (
+        <section className="tua-suelto" aria-label="¿Cada cuánto vuelven?" data-ayuda="volver-tiempos">
+          <div className="tua-bloque-cab">
+            <h2>¿Cada cuánto vuelven?</h2>
+            {faltanSugeridos && <Boton variant="outline" size="sm" onClick={sugerir}>Usar sugeridos</Boton>}
+          </div>
+          <Fichas columnas={2} abierta={abierto} onAbrir={setAbierto} fichas={servicios.map(s => ({
+            id: s.id, nombre: s.nombre, valor: m.dias[s.id] ? tiempoTxt(m.dias[s.id]) : 'No avisar',
+            panel: <Valor nombre={`¿A cuánto de “${s.nombre}”?`} valor={m.dias[s.id] ?? 0} opciones={con([0, 14, 21, 28, 45, 60], d => (d ? tiempoTxt(d) : 'No avisar'))} unidades={TIEMPOS} min={LIMITES.dias[0]} max={LIMITES.dias[1]} onChange={d => ponerDias(s.id, d)} />,
+          }))} />
+        </section>
+      )}
 
-      <SecCard titulo="El mensaje de WhatsApp">
-        <EstadoPlantilla plantilla={escritura ? plantilla : 'demo'} onCrear={crearPlantilla} />
-      </SecCard>
+      <Bloque data-ayuda="volver-quienes" titulo={quienes?.length ? `Hoy les toca a ${quienes.length}` : 'A quiénes les toca hoy'}>
+        <ListaVolver lista={quienes} rubro={p.rubro} />
+      </Bloque>
 
-      <SecCard titulo={`A quiénes les toca volver`}>
-        <ListaVolver lista={escritura ? lista : ejemplo(conTiempo.map(s => ({ id: s.id, nombre: s.nombre, dias: m.dias[s.id] })))} rubro={p.rubro} />
-      </SecCard>
+      {escritura && <Bloque titulo="El mensaje de WhatsApp"><EstadoPlantilla plantilla={plantilla} onCrear={crearPlantilla} /></Bloque>}
     </ShellFuncion>
   )
 }
 
-function EstadoPlantilla({ plantilla, onCrear }: { plantilla: Plantilla | 'sin-whatsapp' | 'demo' | undefined; onCrear: () => void }) {
-  if (plantilla === undefined) return <p className="rv-ayuda" style={{ margin: 0 }}>Revisando…</p>
-  if (plantilla === 'demo') return <p className="rv-ayuda" style={{ margin: 0 }}>En tu panel real se pide a Meta al prender la función.</p>
-  if (plantilla === 'sin-whatsapp') return <p className="rv-ayuda" style={{ margin: 0 }}>Conectá tu WhatsApp en <b>Mensajes</b> para que los avisos salgan solos. Mientras tanto, escribiles vos desde la lista.</p>
-  if (plantilla === null) return (
-    <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-      <p className="rv-ayuda" style={{ margin: 0, flex: '1 1 200px' }}>Todavía no está creado en tu WhatsApp.</p>
-      <Boton variant="outline" size="sm" onClick={onCrear}>Crear el mensaje</Boton>
-    </div>
-  )
+function EstadoPlantilla({ plantilla, onCrear }: { plantilla: Plantilla | 'sin-whatsapp' | undefined; onCrear: () => void }) {
+  if (plantilla === undefined) return <Cargando texto="Revisando el mensaje…" />
+  if (plantilla === 'sin-whatsapp') return <p>Conectá tu WhatsApp en <b>Mensajes</b> para que los avisos salgan solos. Mientras tanto, escribiles vos desde la lista.</p>
+  if (plantilla === null) return <><p>Todavía no está creado en tu WhatsApp.</p><div className="tua-acciones"><Boton variant="outline" onClick={onCrear}>Crear el mensaje</Boton></div></>
   const txt: Record<string, string> = {
     APPROVED: 'Aprobado: los avisos salen solos.',
     PENDING: 'Meta lo está revisando: tarda minutos, a veces un día. Después salen solos.',
@@ -129,26 +112,20 @@ function EstadoPlantilla({ plantilla, onCrear }: { plantilla: Plantilla | 'sin-w
     PAUSED: 'Meta lo pausó por un tiempo: puede ser que muchos lo marquen como no deseado.',
     DISABLED: 'Meta lo deshabilitó. Escribinos y lo revisamos.',
   }
-  return <p className="rv-ayuda" style={{ margin: 0 }} role="status">{txt[plantilla.estado] ?? `Estado en Meta: ${plantilla.estado}.`}</p>
+  return <p role="status">{txt[plantilla.estado] ?? `Estado en Meta: ${plantilla.estado}.`}</p>
 }
 
 function ListaVolver({ lista, rubro }: { lista: ParaVolver[] | null; rubro: PropsFuncion['rubro'] }) {
   if (!lista) return <Cargando texto="Buscando a quiénes les toca…" />
-  if (lista.length === 0) return <p className="rv-ayuda" style={{ margin: 0 }}>Por ahora nadie. Aparecen acá cuando se cumple su tiempo.</p>
+  if (lista.length === 0) return <p>Por ahora, nadie. Aparecen acá cuando se cumple su tiempo.</p>
   return (
-    <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }} aria-label={`A quiénes les toca volver en ${rubro.label}`}>
+    <ul className="tua-lista" aria-label={`A quiénes les toca volver en ${rubro.label}`}>
       {lista.map(x => {
-        const texto = `Hola ${x.clienteNombre.split(' ')[0]}, ya pasaron ${tiempo(x.dias)} desde tu último ${x.servicioNombre.toLowerCase()}. ¿Reservamos el próximo?`
-        const link = x.clienteTelefono ? enlaceWhatsApp(x.clienteTelefono, texto) : null
+        const link = x.clienteTelefono ? enlaceWhatsApp(x.clienteTelefono, textoVolver(x.clienteNombre.split(' ')[0], x.dias, x.servicioNombre)) : null
         return (
-          <li key={x.reservaId} className="tua-item" style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between', padding: '10px 12px' }}>
-            <span style={{ minWidth: 0 }}>
-              <b style={{ display: 'block', color: 'var(--color-text)' }}>{x.clienteNombre}</b>
-              <span style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>
-                {x.servicioNombre} · última vez {fechaCorta(x.fecha)}{x.avisadoEn ? ' · ya avisado' : ''}
-              </span>
-            </span>
-            {link && <a className="rv-btn rv-btn--sm" href={link} target="_blank" rel="noreferrer">Escribirle</a>}
+          <li key={x.reservaId} className="tua-item">
+            <span className="tua-crece"><b>{x.clienteNombre}</b>{x.servicioNombre}, el {fechaCorta(x.fecha)}{x.avisadoEn ? '. Ya le avisamos' : ''}</span>
+            {link && <a className="rv-btn" href={link} target="_blank" rel="noreferrer">Escribirle</a>}
           </li>
         )
       })}
@@ -163,23 +140,4 @@ function ejemplo(servicios: { id: string; nombre: string; dias: number }[]): Par
     reservaId: `ej-${s.id}`, clienteId: `c${i}`, clienteNombre: nombres[i], clienteTelefono: null,
     servicioId: s.id, servicioNombre: s.nombre, fecha: '2026-11-20', dias: s.dias, avisadoEn: i === 1 ? '2026-12-12' : null,
   }))
-}
-
-function Preview({ rubro, m }: PropsFuncion & { m: Mantenimiento }) {
-  const { demo } = useNegocioDemo()
-  const real = useAvanzadoReal()
-  const conTiempo = real.servicios.find(s => m.dias[s.id])
-  const servicio = conTiempo?.nombre ?? servicioBase(rubro).nombre
-  const dias = conTiempo ? m.dias[conTiempo.id] : 21
-  return (
-    <VistaCliente rubro={rubro} titulo="Así le llega" nota="Por tu WhatsApp. Si contesta, te llega a vos.">
-      <div style={{ background: 'var(--color-bg-subtle, var(--color-primary-bg))', borderRadius: 12, padding: '10px 12px', fontSize: 13.5, color: 'var(--color-text)', lineHeight: 1.45 }}>
-        Hola Ana, ya pasaron {tiempo(dias)} desde tu último {servicio.toLowerCase()} en {demo.identidad?.nombre ?? 'tu negocio'}. ¿Reservamos el próximo?
-        Elegí el día desde el botón o respondé este mensaje.
-      </div>
-      <div style={{ textAlign: 'center', fontSize: 13.5, fontWeight: 700, color: 'var(--color-primary)', padding: '8px 0', borderTop: '1px solid var(--color-border)' }}>
-        Reservar mi turno
-      </div>
-    </VistaCliente>
-  )
 }

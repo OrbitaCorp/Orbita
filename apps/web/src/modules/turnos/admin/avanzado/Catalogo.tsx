@@ -5,22 +5,26 @@
 // turno (datos/catalogo.ts; en el sitio, storefront/CatalogoSitio.tsx).
 //
 // Con la API se lee y se guarda en la config de Turnos (origen.catalogo →
-// datos.publico.catalogo): "Guardar cambios" guarda la lista y el interruptor
-// maestro guarda al toque si se ve o no (con la lista ya guardada, no con la que
-// se está editando). En la demo todo queda en la pantalla: arranca con los
+// datos.publico.catalogo). "Guardar cambios" guarda la lista; "Encender" también,
+// así lo que se ve en pantalla es lo que sale en la página. "Apagar" solo apaga,
+// con la lista ya guardada. En la demo todo queda en la pantalla: arranca con los
 // productos de ejemplo del rubro.
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ImagePlus, MessageCircle, PackageOpen, Plus, ShoppingBag, Store, Trash2, X } from 'lucide-react'
+import { ImagePlus, PackageOpen, Plus } from 'lucide-react'
 import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
 import {
-  LIMITES_CATALOGO, LINEA_RETIRO, ejemplosCatalogo, mensajePedido, precioCatalogo, type Catalogo as CatalogoGuardado, type ProductoCatalogo,
+  LIMITES_CATALOGO, LINEA_RETIRO, ejemplosCatalogo, precioCatalogo, type Catalogo as CatalogoGuardado, type ProductoCatalogo,
 } from '@/modules/turnos/datos/catalogo'
 import { achicarFoto } from '@/lib/achicarImagen'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { esSalud } from '@/modules/turnos/datos'
 import { Volver } from '../piezasPanel'
-import { Boton, BotonIcono, CampoLibre, FilaSwitch, SecCard, ShellFuncion, Vacio, VistaCliente, BotonVista } from './ui'
+import { pluralCliente } from '../Clientes'
+import { SiNo } from '../configuracion/opciones'
+import { Mas } from '../configuracion/ui'
+import { BotonDibujado, Estante, FotoProducto } from './dibujos'
+import { Bloque, Boton, CampoLibre, ShellFuncion, Vacio, VistaCliente } from './ui'
 import type { PropsFuncion } from './tipos'
 
 type Borrador = { nombre: string; precio: number | ''; descripcion: string; categoria: string; foto: string; disponible: boolean }
@@ -106,6 +110,7 @@ function Editor(p: PropsFuncion & { inicial: CatalogoGuardado; whatsapp: string 
   const [subiendo, setSubiendo] = useState(false)
   const [estado, setEstado] = useState('')
   const archivo = useRef<HTMLInputElement>(null)
+  const form = useRef<HTMLElement>(null)
 
   const editado = lista.find(x => x.id === sel)
   const b: Borrador = editado ? aBorrador(editado) : nuevo
@@ -116,7 +121,13 @@ function Editor(p: PropsFuncion & { inicial: CatalogoGuardado; whatsapp: string 
   const lleno = lista.length >= LIMITES_CATALOGO.productos
   const categorias = [...new Set(lista.map(x => x.categoria).filter((c): c is string => !!c))]
   const sinWhatsapp = p.whatsapp !== null && !p.whatsapp.trim()
-  const avisos = esSalud(rubro) || sinWhatsapp
+  const clientes = pluralCliente(rubro).toLowerCase()
+  const orden = editado ? lista.indexOf(editado) : -1
+  /** Tocar un producto lo abre en el formulario de abajo; tocarlo otra vez lo cierra. */
+  const elegir = (id: string) => {
+    setSel(id); setEstado('')
+    if (id !== 'nuevo') requestAnimationFrame(() => form.current?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
+  }
 
   const agregar = () => {
     const falta = problemaDe(nuevo)
@@ -164,19 +175,21 @@ function Editor(p: PropsFuncion & { inicial: CatalogoGuardado; whatsapp: string 
     p.alGuardar(c)
   }
 
-  const guardar = async () => {
+  const guardar = async (encender = false) => {
     const mal = lista.find(x => problemaDe({ nombre: x.nombre, precio: x.precio }))
     if (mal) {
       setSel(mal.id)
       return avisar?.('Revisá un producto', `${mal.nombre.trim() || 'Uno de tus productos'}: ${problemaDe(mal)}`)
     }
     const limpia = lista.map(x => aProducto(x.id, aBorrador(x)))
+    const queda = encender || activo
     setGuardando(true)
     try {
-      await persistir({ activo, productos: limpia })
+      await persistir({ activo: queda, productos: limpia })
       setLista(limpia)
-      avisar?.('Catálogo guardado', escritura
-        ? (activo ? 'Tus productos ya se ven en tu página de reservas.' : 'Quedó guardado. Prendelo arriba para que se vea en tu página.')
+      if (encender) { setActivo(true); p.onActivo(true) }
+      avisar?.(encender ? 'Catálogo encendido' : 'Catálogo guardado', escritura
+        ? (!queda ? 'Encendelo arriba para que se vea en tu página.' : limpia.some(x => x.disponible) ? 'Tus productos ya se ven en tu página de reservas.' : 'Cuando cargues productos, van a aparecer en tu página.')
         : 'Es una demo: queda solo en esta pantalla.')
     } catch (e) {
       avisar?.('No se pudo guardar', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.')
@@ -185,73 +198,42 @@ function Editor(p: PropsFuncion & { inicial: CatalogoGuardado; whatsapp: string 
     }
   }
 
-  // El interruptor: con la API se guarda al toque, con la lista ya guardada (lo que se está editando sigue sin guardar).
-  const cambiarActivo = (v: boolean) => {
-    if (!escritura) { setActivo(v); p.onActivo(v); return }
-    setActivo(v)
-    persistir({ ...inicial, activo: v }).then(
-      () => {
-        p.onActivo(v)
-        avisar?.(v ? 'Catálogo prendido' : 'Catálogo apagado', v
-          ? (inicial.productos.some(x => x.disponible) ? 'Tus productos ya se ven en tu página.' : 'Cuando guardes productos, van a aparecer en tu página.')
-          : 'Tus clientes ya no ven tus productos.')
-      },
-      (e: unknown) => { setActivo(!v); avisar?.('No se pudo guardar', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.') },
+  const apagar = () => {
+    setActivo(false)
+    if (!escritura) return p.onActivo(false)
+    persistir({ ...inicial, activo: false }).then(
+      () => { p.onActivo(false); avisar?.('Catálogo apagado', `Tus ${clientes} ya no ven tus productos.`) },
+      (e: unknown) => { setActivo(true); avisar?.('No se pudo guardar', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.') },
     )
   }
 
   const enPreview = editado ? lista : [...lista, ...(sel === 'nuevo' && nuevo.nombre.trim() ? [aProducto('borrador', nuevo)] : [])]
 
   return (
-    <ShellFuncion
-      {...p}
-      activo={activo}
-      onActivo={cambiarActivo}
-      bajada="Mostrá los productos que vendés en el local. Tus clientes te los piden por WhatsApp."
-      textoOn="Se ve en tu página de reservas."
-      onGuardar={guardar}
-      guardando={guardando}
-      preview={<Preview {...p} productos={enPreview} activo={activo} conWhatsapp={!sinWhatsapp} />}
-    >
-      <SecCard titulo="Tus productos">
-        {avisos && (
-          <div className="rv-ayuda" role="note" style={{ marginBottom: 14, display: 'grid', gap: 6 }}>
-            {esSalud(rubro) && <span>Solo productos de venta libre, como cremas o accesorios. Los medicamentos no van en el catálogo.</span>}
-            {sinWhatsapp && <span>Falta tu WhatsApp: sin él, tus clientes no ven el botón para pedir. Cargalo en Configuración → Negocio.</span>}
-          </div>
-        )}
-        {lista.length === 0 && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+    <ShellFuncion {...p} activo={activo} onActivo={v => (v ? void guardar(true) : apagar())} onGuardar={() => guardar()} guardando={guardando}
+      preview={<Preview rubro={rubro} productos={enPreview} activo={activo} conWhatsapp={!sinWhatsapp} />}>
+      <Bloque titulo="Tus productos">
+        {esSalud(rubro) && <p>Solo productos de venta libre, como cremas o accesorios. Los medicamentos no van.</p>}
+        {sinWhatsapp && <p role="note">Falta tu WhatsApp: sin él no aparece el botón para pedir. Cargalo en Configuración → Negocio.</p>}
+        {lista.length === 0 ? (
+          <div className="tua-acciones">
             <Boton variant="outline" onClick={cargarEjemplos}>Empezar con ejemplos</Boton>
             <Boton variant="ghost" onClick={() => document.getElementById(`${ids}-nombre`)?.focus()}>Empezar de cero</Boton>
           </div>
+        ) : (
+          <div className="tua-lista">
+            {lista.map(x => (
+              <button key={x.id} type="button" className="tua-item" aria-pressed={sel === x.id} onClick={() => elegir(sel === x.id ? 'nuevo' : x.id)}>
+                <FotoProducto p={x} />
+                <span className="tua-crece"><b>{x.nombre || 'Sin nombre'}</b>{!x.disponible && 'Se terminó: no se muestra'}</span>
+                <span className="rv-num">{x.precio > 0 ? precioCatalogo(x.precio) : 'Sin precio'}</span>
+              </button>
+            ))}
+          </div>
         )}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {lista.map((x, i) => {
-            const s = sel === x.id
-            return (
-              <div key={x.id} className="tua-item" data-sel={s}>
-                <span aria-hidden style={{ width: 40, height: 40, flexShrink: 0, borderRadius: 'var(--rv-r-sm)', overflow: 'hidden', display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)', color: 'var(--color-primary)' }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- foto subida por el negocio */}
-                  {x.foto ? <img src={x.foto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <ShoppingBag size={17} strokeWidth={1.7} />}
-                </span>
-                <button type="button" className="tua-item-txt" aria-pressed={s} onClick={() => setSel(s ? 'nuevo' : x.id)}>
-                  <b>{x.nombre || 'Sin nombre'}</b>
-                  <small>{[x.categoria, x.disponible ? '' : 'Sin stock: no se muestra'].filter(Boolean).join(' · ')}</small>
-                </button>
-                <span className="tua-item-num"><b className="rv-num">{precioCatalogo(x.precio)}</b></span>
-                <span style={{ display: 'flex', gap: 4 }}>
-                  <BotonIcono Icon={ArrowUp} label={`Subir ${x.nombre}`} disabled={i === 0} onClick={() => mover(i, -1)} />
-                  <BotonIcono Icon={ArrowDown} label={`Bajar ${x.nombre}`} disabled={i === lista.length - 1} onClick={() => mover(i, 1)} />
-                  <BotonIcono Icon={Trash2} peligro label={`Borrar ${x.nombre}`} onClick={() => borrar(x)} />
-                </span>
-              </div>
-            )
-          })}
-        </div>
-      </SecCard>
+      </Bloque>
 
-      <SecCard titulo={editado ? `Editar ${editado.nombre || 'producto'}` : 'Nuevo producto'}>
+      <Bloque ref={form} titulo={editado ? 'Cambiar producto' : 'Nuevo producto'} accion={editado && <Boton variant="ghost" size="sm" onClick={() => elegir('nuevo')}>Cargar otro</Boton>}>
         <div className="tua-2">
           <CampoLibre label="Nombre" htmlFor={`${ids}-nombre`}>
             <input id={`${ids}-nombre`} className="rv-input" value={b.nombre} maxLength={LIMITES_CATALOGO.nombre} placeholder={ejemplosCatalogo(rubro)[0].nombre} onChange={e => poner({ nombre: e.target.value })} />
@@ -261,69 +243,54 @@ function Editor(p: PropsFuncion & { inicial: CatalogoGuardado; whatsapp: string 
               value={b.precio} onChange={e => poner({ precio: e.target.value === '' ? '' : Math.round(Number(e.target.value)) })} /></span>
           </CampoLibre>
         </div>
-        <CampoLibre label="Descripción corta (opcional)" htmlFor={`${ids}-desc`}>
-          <input id={`${ids}-desc`} placeholder="Qué es, en una línea" className="rv-input" value={b.descripcion} maxLength={LIMITES_CATALOGO.descripcion} onChange={e => poner({ descripcion: e.target.value })} />
-        </CampoLibre>
-        <CampoLibre label="Categoría (opcional)" htmlFor={`${ids}-cat`}>
-          <input id={`${ids}-cat`} className="rv-input" list={`${ids}-cats`} value={b.categoria} maxLength={LIMITES_CATALOGO.categoria} placeholder={ejemplosCatalogo(rubro).find(x => x.categoria)?.categoria ?? 'Cuidado'} onChange={e => poner({ categoria: e.target.value })} />
-          <datalist id={`${ids}-cats`}>{categorias.map(c => <option key={c} value={c} />)}</datalist>
-        </CampoLibre>
-        <CampoLibre label="Foto (opcional)">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            {b.foto && (
-              // eslint-disable-next-line @next/next/no-img-element -- foto subida por el negocio
-              <img src={b.foto} alt={`Foto de ${b.nombre || 'el producto'}`} style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 'var(--rv-r-sm)', border: '1px solid var(--color-border)' }} />
-            )}
-            <Boton variant="outline" icon={<ImagePlus size={15} aria-hidden />} disabled={subiendo} onClick={() => archivo.current?.click()}>
-              {subiendo ? 'Subiendo…' : b.foto ? 'Cambiar foto' : 'Subir foto'}
-            </Boton>
-            <input ref={archivo} type="file" accept="image/png,image/jpeg,image/webp" className="rv-sr" tabIndex={-1} aria-label="Archivo de la foto"
-              onChange={e => { subirFoto(e.target.files?.[0]); e.target.value = '' }} />
-            {b.foto && <Boton variant="ghost" icon={<X size={15} aria-hidden />} onClick={() => poner({ foto: '' })}>Quitar foto</Boton>}
-          </div>
-        </CampoLibre>
-        <FilaSwitch titulo="Disponible" ayuda="Apagalo si se te terminó: deja de verse en tu página." on={b.disponible} onChange={v => poner({ disponible: v })} />
-        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-          {editado
-            ? <Boton variant="outline" icon={<Plus size={15} aria-hidden />} onClick={() => setSel('nuevo')}>Cargar otro producto</Boton>
-            : <Boton variant="outline" icon={<Plus size={15} aria-hidden />} disabled={lleno} onClick={agregar}>Agregar producto</Boton>}
-          {!editado && lista.length > 0 && !lleno && <Boton variant="ghost" icon={<Plus size={15} aria-hidden />} onClick={cargarEjemplos}>Sumar ejemplos</Boton>}
+        <div className="tua-acciones">
+          {b.foto && (
+            // eslint-disable-next-line @next/next/no-img-element -- foto subida por el negocio
+            <img src={b.foto} alt={`Foto de ${b.nombre || 'el producto'}`} style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 12 }} />
+          )}
+          <Boton variant="outline" icon={<ImagePlus size={15} aria-hidden />} disabled={subiendo} onClick={() => archivo.current?.click()}>
+            {subiendo ? 'Subiendo…' : b.foto ? 'Cambiar foto' : 'Subir foto'}
+          </Boton>
+          <input ref={archivo} type="file" accept="image/png,image/jpeg,image/webp" className="rv-sr" tabIndex={-1} aria-label="Archivo de la foto"
+            onChange={e => { subirFoto(e.target.files?.[0]); e.target.value = '' }} />
+          {b.foto && <Boton variant="ghost" onClick={() => poner({ foto: '' })}>Quitar foto</Boton>}
         </div>
-        <div role="status" className="tua-estado">{lleno && !editado ? `Llegaste al máximo de ${LIMITES_CATALOGO.productos} productos.` : estado}</div>
-      </SecCard>
+        <Mas titulo="Descripción y categoría">
+          <div style={{ display: 'grid', gap: 14, paddingTop: 8 }}>
+            <CampoLibre label="Descripción corta" htmlFor={`${ids}-desc`}>
+              <input id={`${ids}-desc`} placeholder="Qué es, en una línea" className="rv-input" value={b.descripcion} maxLength={LIMITES_CATALOGO.descripcion} onChange={e => poner({ descripcion: e.target.value })} />
+            </CampoLibre>
+            <CampoLibre label="Categoría" htmlFor={`${ids}-cat`}>
+              <input id={`${ids}-cat`} className="rv-input" list={`${ids}-cats`} value={b.categoria} maxLength={LIMITES_CATALOGO.categoria} placeholder={ejemplosCatalogo(rubro).find(x => x.categoria)?.categoria ?? 'Cuidado'} onChange={e => poner({ categoria: e.target.value })} />
+              <datalist id={`${ids}-cats`}>{categorias.map(c => <option key={c} value={c} />)}</datalist>
+            </CampoLibre>
+          </div>
+        </Mas>
+        {editado ? <>
+          <SiNo nombre="¿Te queda para vender?" si="Sí" no="Se terminó" on={b.disponible} onChange={v => poner({ disponible: v })} />
+          <div className="tua-acciones">
+            {lista.length > 1 && <>
+              <Boton variant="ghost" disabled={orden === 0} onClick={() => mover(orden, -1)}>Subirlo</Boton>
+              <Boton variant="ghost" disabled={orden === lista.length - 1} onClick={() => mover(orden, 1)}>Bajarlo</Boton>
+            </>}
+            <Boton variant="danger" onClick={() => borrar(editado)}>Borrarlo</Boton>
+          </div>
+        </> : (
+          <div className="tua-acciones"><Boton variant="outline" icon={<Plus size={15} aria-hidden />} disabled={lleno} onClick={agregar}>Agregar producto</Boton></div>
+        )}
+        <p role="status">{lleno && !editado ? `Llegaste al máximo de ${LIMITES_CATALOGO.productos} productos.` : estado}</p>
+      </Bloque>
     </ShellFuncion>
   )
 }
 
-function Preview({ rubro, productos, activo, conWhatsapp }: PropsFuncion & { productos: ProductoCatalogo[]; activo: boolean; conWhatsapp: boolean }) {
+function Preview({ rubro, productos, activo, conWhatsapp }: Pick<PropsFuncion, 'rubro'> & { productos: ProductoCatalogo[]; activo: boolean; conWhatsapp: boolean }) {
   const visibles = productos.filter(x => x.disponible)
+  const clientes = pluralCliente(rubro).toLowerCase()
   return (
-    <VistaCliente rubro={rubro} nota={activo ? undefined : 'Tus clientes todavía no lo ven.'}>
-      <div className="tua-eyebrow">También vendemos</div>
-      {visibles.length === 0 && <div className="tua-tarjeta" style={{ fontSize: 13, color: 'var(--color-muted)' }}>Sin productos a la vista, la sección no aparece en tu página.</div>}
-      {visibles.map(x => (
-        <div key={x.id} className="tua-tarjeta" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-          <span aria-hidden={!x.foto} style={{ width: 56, height: 56, flexShrink: 0, borderRadius: 'var(--tu-r)', overflow: 'hidden', display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)', color: 'var(--color-primary)' }}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- foto subida por el negocio */}
-            {x.foto ? <img src={x.foto} alt={x.nombre} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <ShoppingBag size={20} strokeWidth={1.6} />}
-          </span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text)', lineHeight: 1.3 }}>{x.nombre}</div>
-            {x.descripcion && <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2, lineHeight: 1.4 }}>{x.descripcion}</div>}
-            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text)', marginTop: 6 }}>{precioCatalogo(x.precio)}</div>
-            {conWhatsapp && (
-              <BotonVista variante="borde" style={{ marginTop: 8 }} aviso={`Demo: se abre WhatsApp con «${mensajePedido(x)}».`}>
-                <MessageCircle size={15} aria-hidden /> Pedirlo por WhatsApp
-              </BotonVista>
-            )}
-          </div>
-        </div>
-      ))}
-      {visibles.length > 0 && (
-        <div style={{ display: 'flex', gap: 6, fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.45 }}>
-          <Store size={14} aria-hidden style={{ flexShrink: 0, marginTop: 1, color: 'var(--color-primary)' }} />{LINEA_RETIRO}
-        </div>
-      )}
+    <VistaCliente rubro={rubro} titulo="También vendemos" bajada={conWhatsapp ? LINEA_RETIRO : undefined} nota={activo ? undefined : `Tus ${clientes} todavía no lo ven.`}>
+      {visibles.length > 0 ? <Estante productos={visibles} grande /> : <span className="tua-caja">Sin productos, esta parte no aparece en tu página.</span>}
+      {visibles.length > 0 && conWhatsapp && <span style={{ display: 'block', marginTop: 20 }}><BotonDibujado>Pedirlo por WhatsApp</BotonDibujado></span>}
     </VistaCliente>
   )
 }

@@ -29,6 +29,21 @@ const Ctx = createContext<AvanzadoReal>({
 
 export const useAvanzadoReal = () => useContext(Ctx)
 
+/** Guarda una parte y lo dice. Devuelve si se pudo. */
+export function useGuardarParte(avisar?: (titulo: string, descripcion?: string) => void) {
+  const { guardar, deVerdad } = useAvanzadoReal()
+  return async (parte: Partial<AvanzadoGuardado>, titulo: string, queda: string): Promise<boolean> => {
+    try {
+      await guardar(parte)
+      avisar?.(titulo, deVerdad ? queda : 'Es una demo: queda solo en esta pantalla.')
+      return true
+    } catch (e) {
+      avisar?.('No se pudo guardar', e instanceof Error ? e.message : 'Probá de nuevo en un rato.')
+      return false
+    }
+  }
+}
+
 export function AvanzadoRealProvider({ servicios, children }: { servicios: ServicioBase[]; children: ReactNode }) {
   const origen = useOrigenTurnos()
   const escritura = origen.tipo === 'api' ? origen.avanzado : undefined

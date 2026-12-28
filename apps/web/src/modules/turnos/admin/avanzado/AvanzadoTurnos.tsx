@@ -1,21 +1,15 @@
-// Avanzado del panel de Turnos. Tarjeta de fidelidad, regla para quien falta,
-// "te toca volver" y el catálogo funcionan de verdad con la API
-// (avanzadoReal.tsx); paquetes, membresías y precios por horario son demo y en
-// un negocio real no aparecen. El Avanzado se suma a cualquier plan (Centro y la
-// prueba gratis ya lo traen): sin él queda usable la regla para quien falta, que
-// va en todos, y las demás se ven con un botón a Suscripción. Lo configurado no
-// se borra. Un
-// encabezado con cuántas funciones están prendidas, un buscador con filtro y,
-// abajo, las funciones agrupadas por el objetivo que resuelven (llenar la
-// agenda, cobrar mejor), con las que le calzan al rubro primero. Tocar una abre
-// su pantalla de configuración con vista previa.
+// Avanzado del panel de Turnos. La entrada es una vidriera: cada función dibuja lo que le llega al cliente
+// (dibujos.tsx), con lo que está configurado, y dice si está encendida. Al tocarla se abre su pantalla.
 //
-// La función abierta viaja por ?funcion= (replace + shallow) para que un link
-// abra directo la pantalla y el botón "atrás" del navegador no la duplique;
-// se conservan rubro, vista y el resto de la query.
+// Tarjeta de fidelidad, regla para quien falta, "te toca volver" y el catálogo funcionan de verdad con la API
+// (avanzadoReal.tsx); paquetes, membresías y precios por horario son demo y en un negocio real no aparecen. El
+// Avanzado se suma a cualquier plan (Centro y la prueba gratis ya lo traen): sin él queda usable la regla para
+// quien falta, que va en todos, y las demás llevan a Suscripción. Lo configurado no se borra.
+//
+// La función abierta viaja por ?funcion= (replace + shallow) para que un link abra directo la pantalla y el botón
+// "atrás" del navegador no la duplique; se conservan rubro, vista y el resto de la query.
 import { useEffect, useState, type ComponentType } from 'react'
 import { useRouter } from 'next/router'
-import { ArrowRight, Sparkles, SearchX } from 'lucide-react'
 import { Encabezado } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import type { RubroTurnos } from '@/modules/turnos/datos'
@@ -23,12 +17,15 @@ import { useNegocioDemo } from '@/modules/turnos/datos/negocio'
 import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
 import { avisoDeAvanzado, type PlanDelPanel } from '@/modules/turnos/datos/planes'
 import AvisoPlan from '../AvisoPlan'
-import { pluralCliente } from '../Clientes'
-import { Buscador } from '../piezasPanel'
 import type { ServicioBase } from '@/modules/turnos/datos/agenda'
-import { GRUPOS, ACTIVAS_INICIALES, funcionesDe, grupoPorId, type Funcion, type FuncionId } from './datosAvanzado'
+import { CATALOGO_VACIO, type Catalogo as CatalogoGuardado } from '@/modules/turnos/datos/catalogo'
+import { temaDe } from '@/modules/turnos/storefront/tema'
+import { puntosTxt } from '@/modules/turnos/datos/puntos'
+import { ACTIVAS_INICIALES, funcionesDe, type Funcion, type FuncionId } from './datosAvanzado'
+import { AVANZADO_DE_FABRICA } from '@/modules/turnos/datos/avanzado'
 import { AvanzadoRealProvider, useAvanzadoReal } from './avanzadoReal'
-import { CSS_AVANZADO, BadgeEstado, Boton, Segmentado, Vacio } from './ui'
+import { CSS_AVANZADO, Estado } from './ui'
+import { Dibujo, type DatosDibujo } from './dibujos'
 import type { PropsFuncion } from './tipos'
 import Paquetes from './Paquetes'
 import Membresias from './Membresias'
@@ -41,8 +38,6 @@ import Catalogo from './Catalogo'
 const PANTALLAS: Record<FuncionId, ComponentType<PropsFuncion>> = {
   paquetes: Paquetes, membresias: Membresias, 'precios-horario': PreciosHorario, fidelidad: Fidelidad, faltas: Faltas, volver: Volver, catalogo: Catalogo,
 }
-
-type Filtro = 'todas' | 'recomendadas' | 'activas'
 
 type Props = { rubro: RubroTurnos; avisar?: PropsFuncion['avisar']; servicios?: ServicioBase[]
   /** El plan de un negocio real. Sin él (la demo, o no se pudo leer) no se cierra nada: lo que no aplica lo decide la API. */
@@ -67,20 +62,29 @@ function Hub({ rubro, avisar, plan, onVerPlanes }: Omit<Props, 'servicios'>) {
   // El catálogo vive en otra parte de la config (datos.publico.catalogo) y su pantalla lo guarda sola: acá solo se lee.
   const origen = useOrigenTurnos()
   const leerCatalogo = origen.tipo === 'api' ? origen.catalogo : undefined
-  const [catalogoActivo, setCatalogoActivo] = useState<boolean | null>(null)
+  const [catalogo, setCatalogo] = useState<CatalogoGuardado>(CATALOGO_VACIO)
+  // Se vuelve a leer al cerrar una función: los productos se cargan en su pantalla.
+  const enLaEntrada = typeof router.query.funcion !== 'string'
   useEffect(() => {
-    if (!leerCatalogo) return
+    if (!leerCatalogo || !enLaEntrada) return
     let vivo = true
-    leerCatalogo.leer().then(c => { if (vivo) setCatalogoActivo(c.activo) }, () => {})
+    leerCatalogo.leer().then(c => { if (vivo) setCatalogo(c) }, () => {})
     return () => { vivo = false }
-  }, [leerCatalogo])
-  if (leerCatalogo) activas.catalogo = catalogoActivo ?? false
+  }, [leerCatalogo, enLaEntrada])
+  const escritura = origen.tipo === 'api' ? origen.avanzado : undefined
+  const avisaVolver = !!real.config?.mantenimiento.activa && (!plan || plan.avanzado.vigente)
+  const [hoy, setHoy] = useState(0)
+  useEffect(() => {
+    if (!escritura || !avisaVolver || !enLaEntrada) return
+    let vivo = true
+    escritura.paraVolver().then(l => { if (vivo) setHoy(l.length) }, () => {})
+    return () => { vivo = false }
+  }, [escritura, avisaVolver, enLaEntrada])
+  if (leerCatalogo) activas.catalogo = catalogo.activo
   // Sin el Avanzado, lo que quedó prendido de la prueba no corre: no se muestra como activo.
   const cerrada = (f: Funcion) => !!plan && !plan.avanzado.vigente && !f.enTodos
   for (const f of FUNCIONES) if (cerrada(f)) activas[f.id] = false
   const aviso = avisoDeAvanzado(plan)
-  const [filtro, setFiltro] = useState<Filtro>('todas')
-  const [busca, setBusca] = useState('')
 
   const idQuery = typeof router.query.funcion === 'string' ? router.query.funcion : undefined
   const abierta = idQuery ? FUNCIONES.find(f => f.id === idQuery && !cerrada(f)) : undefined
@@ -91,12 +95,12 @@ function Hub({ rubro, avisar, plan, onVerPlanes }: Omit<Props, 'servicios'>) {
     void router.replace({ pathname: router.pathname, query: id ? { ...resto, funcion: id } : resto }, undefined, { shallow: true, scroll: true })
   }
   const setActiva = (id: FuncionId) => (v: boolean) => {
-    if (id === 'catalogo' && leerCatalogo) return setCatalogoActivo(v) // ya lo guardó la pantalla
+    if (id === 'catalogo' && leerCatalogo) return setCatalogo(c => ({ ...c, activo: v })) // ya lo guardó la pantalla
     const seccion = FUNCIONES.find(f => f.id === id)?.real
     if (!seccion) return guardar({ avanzado: { ...demo.avanzado, [id]: v } })
     if (!real.config) return
     real.guardar({ [seccion]: { ...real.config[seccion], activa: v } }).then(
-      () => { if (real.deVerdad) avisar?.(v ? 'Prendido' : 'Apagado', v ? 'Ya corre en tu página de reservas.' : 'Tus clientes ya no lo ven.') },
+      () => { if (real.deVerdad) avisar?.(v ? 'Encendida' : 'Apagada', v ? 'Ya corre en tu página de reservas.' : 'Lo que configuraste queda guardado.') },
       e => avisar?.('No se pudo guardar', e instanceof Error ? e.message : 'Probá de nuevo en un rato.'),
     )
   }
@@ -109,85 +113,42 @@ function Hub({ rubro, avisar, plan, onVerPlanes }: Omit<Props, 'servicios'>) {
     return <Pantalla key={`${abierta.id}-${rubro.key}`} rubro={rubro} funcion={abierta} activo={activas[abierta.id]} onActivo={setActiva(abierta.id)} onVolver={() => irA()} avisar={avisar} />
   }
 
-  const recomendadas = FUNCIONES.filter(f => f.recomendada(rubro))
-  const hayRecomendadas = recomendadas.length > 0
-  const q = busca.trim().toLowerCase()
-  const visibles = (f: Funcion) =>
-    (filtro === 'todas' || (filtro === 'recomendadas' ? f.recomendada(rubro) : activas[f.id]))
-    && (!q || `${f.label} ${f.desc} ${grupoPorId(f.grupo).label}`.toLowerCase().includes(q))
-  const hayAlguna = FUNCIONES.some(visibles)
-  const clientes = pluralCliente(rubro).toLowerCase()
-  const filtros: { id: Filtro; label: string }[] = [
-    { id: 'todas', label: 'Todas' },
-    ...(hayRecomendadas ? [{ id: 'recomendadas' as const, label: 'Recomendadas' }] : []),
-    { id: 'activas', label: 'Activas' },
-  ]
+  // Las que mejor le calzan al rubro, primero; el resto conserva su orden.
+  const lista = [...FUNCIONES].sort((a, b) => Number(b.recomendada(rubro)) - Number(a.recomendada(rubro)))
+  const datos: DatosDibujo = { rubro, negocio: temaDe(rubro).nombre, config: real.config ?? AVANZADO_DE_FABRICA, productos: catalogo.productos, servicios: real.servicios.filter(s => !s.pausado) }
 
   return (
     <div className="rv-pagina">
       <style>{CSS_AVANZADO}</style>
-      <Encabezado
-        titulo="Avanzado"
-        bajada={`Para que tus ${clientes} vuelvan y cobrar mejor.`}
-      />
-
+      <Encabezado titulo="Avanzado" />
       {aviso && onVerPlanes && <AvisoPlan aviso={aviso} onVerPlanes={onVerPlanes} />}
-
-      {/* Con pocas funciones entran todas a la vista: buscar y filtrar sobra. */}
-      {FUNCIONES.length > 6 && <div className="tua-barra">
-        <Buscador value={busca} onChange={setBusca} placeholder="Buscar una función" />
-        <Segmentado label="Filtrar funciones" valor={filtro} onChange={setFiltro} opciones={filtros} />
-      </div>}
-
-      <div aria-live="polite" className="rv-sr">{hayAlguna ? `${FUNCIONES.filter(visibles).length} funciones` : 'Ninguna función coincide'}</div>
-
-      <div className="tua-grupos">
-      {GRUPOS.map(g => {
-        // Recomendadas primero dentro de cada grupo; el resto conserva el orden del catálogo.
-        const lista = FUNCIONES.filter(f => f.grupo === g.id && visibles(f))
-          .sort((a, b) => Number(b.recomendada(rubro)) - Number(a.recomendada(rubro)))
-        if (lista.length === 0) return null
-        return (
-          <section key={g.id} aria-labelledby={`tua-g-${g.id}`} className="tua-grupo">
-            <div className="tua-grupo-cab">
-              <h2 id={`tua-g-${g.id}`} className="rv-h2">{g.label}</h2>
-            </div>
-            <div className="tua-hub">
-              {lista.map(f => <TarjetaFuncion key={f.id} f={f} rubro={rubro} activa={activas[f.id]} cerrada={cerrada(f)} onAbrir={() => (cerrada(f) ? onVerPlanes?.() : irA(f.id))} />)}
-            </div>
-          </section>
-        )
-      })}
+      <div className="tua-vidrieras">
+        {lista.map((f, i) => <Vidriera key={f.id} f={f} primera={i === 0} datos={datos} hoy={hoy} on={activas[f.id]} cerrada={cerrada(f)} onAbrir={() => (cerrada(f) ? onVerPlanes?.() : irA(f.id))} />)}
       </div>
-
-      {!hayAlguna && (
-        <Vacio Icon={q ? SearchX : Sparkles}
-          titulo={q ? `Nada coincide con “${busca.trim()}”` : filtro === 'activas' ? 'Todavía no prendiste ninguna función' : 'Sin recomendaciones especiales'}
-          accion={<Boton variant="outline" size="sm" onClick={() => { setBusca(''); setFiltro('todas') }}>Ver todas las funciones</Boton>}>
-          {q ? 'Probá con otra palabra, o mirá el catálogo completo.'
-            : filtro === 'activas' ? 'Entrá a cualquiera, dejala configurada y prendela cuando quieras.'
-              : `Para ${rubro.label.toLowerCase()} todas sirven por igual: elegí por el objetivo que más te importa hoy.`}
-        </Vacio>
-      )}
     </div>
   )
 }
 
-function TarjetaFuncion({ f, rubro, activa, cerrada, onAbrir }: { f: Funcion; rubro: RubroTurnos; activa: boolean; cerrada: boolean; onAbrir: () => void }) {
-  const rec = f.recomendada(rubro)
+/** Lo que vale hoy cada función encendida. */
+function loQueHace(id: FuncionId, { config, productos, servicios }: DatosDibujo, hoy: number): string | null {
+  const { fidelidad: f, ausencias: a, mantenimiento } = config
+  switch (id) {
+    case 'fidelidad': return f.modo === 'puntos' ? `Cada turno da ${puntosTxt(f.puntos.porTurno)}` : `El ${f.cada}.º turno, ${f.premio === 100 ? 'gratis' : `con ${f.premio}% menos`}`
+    case 'volver': { const n = servicios.filter(s => mantenimiento.dias[s.id]).length; return hoy > 0 ? `Hoy les toca a ${hoy}` : n ? `${n} ${n === 1 ? 'servicio' : 'servicios'} con aviso` : 'Falta elegir cada cuánto' }
+    case 'faltas': return a.senaPct === 100 ? 'Con una falta, paga antes' : `Con una falta, deja ${a.senaPct}% de seña`
+    case 'catalogo': { const n = productos.filter(p => p.disponible).length; return n ? `${n} ${n === 1 ? 'producto' : 'productos'} en tu página` : null }
+    default: return null
+  }
+}
+
+function Vidriera({ f, primera, datos, hoy, on, cerrada, onAbrir }: { f: Funcion; primera: boolean; datos: DatosDibujo; hoy: number; on: boolean; cerrada: boolean; onAbrir: () => void }) {
+  const dato = (on && loQueHace(f.id, datos, hoy)) || f.desc
   return (
-    <button type="button" onClick={onAbrir} className="rv-card rv-card--accion tua-funcion" aria-label={`${f.label}. ${cerrada ? 'Es del Avanzado' : activa ? 'Activo' : 'Inactivo'}${rec ? `. Recomendado para ${rubro.label}` : ''}. ${cerrada ? 'Ver planes' : 'Configurar'}`}>
-      <f.Icon size={18} strokeWidth={1.6} aria-hidden style={{ color: 'var(--color-muted)' }} />
-      <span className="tua-funcion-txt">
-        <span className="tua-funcion-tit">
-          <span className="rv-h3">{f.label}</span>
-          {rec && !activa && <span style={{ fontSize: 12.5, color: 'var(--chip-primary-fg)' }}>Recomendado</span>}
-        </span>
-        <span className="tua-funcion-desc" style={{ display: 'block' }}>{f.desc}</span>
-      </span>
-      <span className="tua-funcion-lado">
-        {!cerrada && activa && <BadgeEstado on />}
-        <span className="tua-funcion-ir"><span>{cerrada ? 'Ver planes' : 'Configurar'}</span><ArrowRight size={15} aria-hidden /></span>
+    <button type="button" className="tua-vidriera" onClick={onAbrir} {...(primera && { 'data-ayuda': 'avanzado-primera' })} aria-label={`${f.label}. ${cerrada ? 'Es del Avanzado' : on ? 'Encendida' : 'Apagada'}. ${dato}. ${cerrada ? 'Ver planes' : 'Abrir'}`}>
+      <span className="tua-escena"><Dibujo id={f.id} {...datos} /></span>
+      <span className="tua-pie">
+        <span><b>{f.label}</b>{cerrada ? <span className="tua-dato" data-on>Ver planes</span> : <Estado on={on} />}</span>
+        <span className="tua-dato" data-on={on}>{dato}</span>
       </span>
     </button>
   )

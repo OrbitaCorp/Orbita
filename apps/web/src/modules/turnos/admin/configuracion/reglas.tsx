@@ -74,15 +74,15 @@ export interface ServicioEjemplo { nombre: string; precio: number; duracion: num
 const FUERA: Opcion<PoliticaReserva['senaFueraDePlazo']>[] = [{ id: 'se-pierde', label: 'No se devuelve' }, { id: 'queda-a-favor', label: 'Queda a favor' }]
 const MINUTOS = [{ id: 1, label: 'minutos' }, { id: 60, label: 'horas' }, { id: 1440, label: 'días' }]
 const HORAS = [{ id: 1, label: 'horas' }, { id: 24, label: 'días' }]
-interface FichaDe { id: string; nombre: string; valor: string; panel: ReactNode }
+export interface FichaDe { id: string; nombre: string; valor: string; panel: ReactNode }
 
-/** Las reglas de un tema. Se abre una por vez. */
-function Fichas({ titulo, fichas, abierta, onAbrir }: { titulo: string; fichas: FichaDe[]; abierta: string | null; onAbrir: (id: string | null) => void }) {
+/** Las reglas de un tema (o los servicios de "Te toca volver", en el Avanzado). Se abre una por vez. */
+export function Fichas({ titulo, fichas, abierta, onAbrir, columnas }: { titulo?: string; fichas: FichaDe[]; abierta: string | null; onAbrir: (id: string | null) => void; columnas?: number }) {
   const base = useId()
   const n = fichas.length
   return <>
-    <h3>{titulo}</h3>
-    <div className="tur-fichas" style={{ '--col': n <= 5 ? n : n === 6 ? 3 : 4 } as React.CSSProperties}>
+    {titulo && <h3>{titulo}</h3>}
+    <div className="tur-fichas" style={{ '--col': columnas ?? (n <= 5 ? n : n === 6 ? 3 : 4) } as React.CSSProperties}>
       {fichas.flatMap(f => [
         <button key={f.id} type="button" className="tur-ficha" aria-expanded={abierta === f.id} aria-controls={`${base}${f.id}`} onClick={() => onAbrir(abierta === f.id ? null : f.id)}>
           <small>{f.nombre}</small><span>{f.valor}</span>

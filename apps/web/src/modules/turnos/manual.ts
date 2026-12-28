@@ -533,7 +533,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     id: 'tarjeta-de-fidelidad', titulo: 'La tarjeta de fidelidad',
                     pista: 'tarjeta de sellos, el séptimo corte gratis, premio por volver, fidelizar',
                     bloques: [
-                        { tipo: 'parrafo', texto: 'En Avanzado → **Tarjeta de fidelidad** con **Sellos**, elegís qué turno es el de premio (por ejemplo **El 7.º**), si sale gratis o con descuento y qué servicios suman. Tocá [[Guardar cambios]] y prendela con el interruptor de arriba.' },
+                        { tipo: 'parrafo', texto: 'En Avanzado → **Tarjeta de fidelidad** con **Con sellos**, elegís qué turno es el de regalo (por ejemplo **El 7.º**, o cualquier otro número), si sale gratis o con descuento y qué servicios suman. Al costado ves la tarjeta como la ve la persona. Cuando esté a tu gusto, tocá [[Encender]]: queda guardada y encendida. Lo que cambies después se guarda con [[Guardar cambios]].' },
                         { tipo: 'parrafo', texto: 'Cada turno que marcás como **Atendido** es un sello. Con la tarjeta llena, el próximo turno que reserve sale con el premio solo, sin que nadie tenga que acordarse; si pedís seña, baja en la misma proporción. La persona ve su tarjeta en el link de su turno.' },
                         { tipo: 'nota', variante: 'dato', texto: 'No está en los rubros de salud, salvo medicina alternativa. La tarjeta es de la persona, no del dispositivo: se reconoce por el teléfono o el email con que reserva, igual que su ficha en Clientes. Las faltas y los turnos cancelados no suman.' },
                     ],
@@ -544,11 +544,11 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     bloques: [
                         { tipo: 'parrafo', texto: 'Es el otro modo de la tarjeta de fidelidad: en lugar de sellos, cada turno da puntos y la persona los cambia por premios. Se usa uno o el otro. Está en barbería, peluquería, uñas, pestañas y cejas, depilación, estética, spa, estilistas, electroestética y medicina alternativa, con el Avanzado.' },
                         { tipo: 'pasos', items: [
-                            { titulo: 'Elegí Puntos y premios', texto: 'En Avanzado → **Tarjeta de fidelidad**, en **Cómo premiás**.' },
+                            { titulo: 'Elegí Con puntos', texto: 'En Avanzado → **Tarjeta de fidelidad**, en **¿Cómo premiás?**' },
                             { titulo: 'Decí cuántos puntos da un turno', texto: 'Uno solo para todos o, si querés, otra cantidad en cada servicio. Con 0, ese servicio no suma.' },
                             { titulo: 'Cargá los premios', texto: 'Con [[Agregar premio]], o con [[Traer del catálogo]] si ya tenés productos ahí. Al lado ves cuántos turnos hacen falta para cada uno.' },
                             { titulo: 'Elegí la bienvenida y el vencimiento', texto: 'Los puntos pueden vencer a los 6 meses, al año o nunca. Un mes antes de que venzan sale un correo a quien dejó su email.' },
-                            { titulo: 'Guardá y prendela', texto: 'Tocá [[Guardar cambios]] y prendé el interruptor de arriba.' },
+                            { titulo: 'Encendela', texto: 'Tocá [[Encender]], arriba. Queda guardada como la ves.' },
                         ] },
                         { tipo: 'parrafo', texto: 'Los puntos se suman solos cuando marcás el turno como **Atendido**. Para dar un premio, abrí la ficha de la persona en Clientes y tocá [[Canjear]]: ahí también están sus movimientos y, con [[Sumar o restar]], lo que corregís a mano, siempre con un motivo. La persona ve su saldo y los premios en el link de su turno.' },
                         { tipo: 'nota', variante: 'dato', texto: 'Canjea quien puede dar turnos; sumar o restar a mano, solo quien puede cambiar la configuración. Los turnos atendidos antes de prenderlo no dan puntos, y quien no dejó teléfono ni email no tiene ficha, así que no suma.' },
@@ -558,7 +558,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     id: 'regla-para-quien-falta', titulo: 'La regla para quien falta',
                     pista: 'clientes que faltan sin avisar, ausentes, pedir seña, bloquear reservas',
                     bloques: [
-                        { tipo: 'parrafo', texto: 'En Avanzado → **Regla para quien falta**: a quien faltó sin avisar (un turno marcado **Ausente**), el próximo turno que reserve por tu página le queda **Por confirmar** y con la seña que elijas. Con las faltas que pongas de tope, la página ya no le toma el turno y le pide que te escriba.' },
+                        { tipo: 'parrafo', texto: 'En Avanzado → **Regla para quien falta**: a quien faltó sin avisar (un turno marcado **Ausente**), el próximo turno que reserve por tu página le queda **Por confirmar** y con la seña que elijas (30%, 50%, todo u otro porcentaje). Con las faltas que pongas de tope, la página ya no le toma el turno y le pide que te escriba.' },
                         { tipo: 'nota', variante: 'dato', texto: 'Las faltas se cuentan desde la última vez que vino: si volvés a atenderlo, arranca de cero. Los turnos que das vos desde el panel no cambian.' },
                     ],
                 },
@@ -566,9 +566,9 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     id: 'te-toca-volver', titulo: 'Te toca volver: el aviso por WhatsApp',
                     pista: 'mantenimiento, service de pestañas, recordar que vuelva, cuándo debe venir de nuevo',
                     bloques: [
-                        { tipo: 'parrafo', texto: 'En Avanzado → **Te toca volver** le ponés a cada servicio cada cuánto conviene volver (por ejemplo, el service de pestañas cada 3 semanas). [[Usar sugeridos]] completa los tiempos típicos y después los ajustás.' },
-                        { tipo: 'parrafo', texto: 'Cuando se cumple ese tiempo y la persona no volvió ni tiene otro turno, le llega un WhatsApp con el botón para reservar. Sale solo, de 10 a 20 h y una vez por visita. Abajo está la lista de a quiénes les toca volver, con [[Escribirle]] para mandarle un mensaje vos.' },
-                        { tipo: 'nota', variante: 'aviso', texto: 'Con tu WhatsApp conectado, al prender la función se pide a Meta el mensaje (o con [[Crear el mensaje]]); Meta lo revisa una vez y hasta que lo aprueba no sale ningún aviso. Si no conectaste WhatsApp, le llega por correo a quien dejó su email.' },
+                        { tipo: 'parrafo', texto: 'En Avanzado → **Te toca volver** tocás cada servicio y elegís cada cuánto conviene volver (por ejemplo, el service de pestañas cada 3 semanas). [[Usar sugeridos]] completa los tiempos típicos y después los ajustás. Con [[Encender]] queda guardado y encendido.' },
+                        { tipo: 'parrafo', texto: 'Cuando se cumple ese tiempo y la persona no volvió ni tiene otro turno, le llega un WhatsApp con el botón para reservar. Sale solo, de 10 a 20 h y una vez por visita. En la misma pantalla está la lista de a quiénes les toca hoy, con [[Escribirle]] para mandarle un mensaje vos.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Con tu WhatsApp conectado, al encender la función se pide a Meta el mensaje (o con [[Crear el mensaje]]); Meta lo revisa una vez y hasta que lo aprueba no sale ningún aviso. Si no conectaste WhatsApp, le llega por correo a quien dejó su email.' },
                     ],
                 },
                 {
@@ -576,7 +576,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     pista: 'vender productos, mostrar productos en la página, pomadas, esmaltes, catálogo',
                     bloques: [
                         { tipo: 'parrafo', texto: 'En Avanzado → **Catálogo online** mostrás en tu página de reservas los productos que vendés en el local (por ejemplo, pomadas o aceite para barba). Podés [[Empezar con ejemplos]] de tu rubro y cambiarlos, o [[Empezar de cero]].' },
-                        { tipo: 'parrafo', texto: 'Para sumar uno completá nombre y precio (la descripción, la categoría y la foto son opcionales; la foto se carga con [[Subir foto]]) y tocá [[Agregar producto]]. Si se te terminó uno, apagá **Disponible** y deja de verse. Los cambios llegan a tu página al tocar [[Guardar cambios]], y la llave de arriba prende o apaga el catálogo.' },
+                        { tipo: 'parrafo', texto: 'Para sumar uno completá nombre y precio (la foto, la descripción y la categoría son opcionales; la foto se carga con [[Subir foto]]) y tocá [[Agregar producto]]. Tocá uno de la lista para cambiarlo, moverlo con [[Subirlo]] o [[Bajarlo]], o sacarlo con [[Borrarlo]]. Si se te acabó, elegí [[Se terminó]] y deja de verse. Con [[Encender]], arriba, el catálogo aparece en tu página; lo que cambies después llega al tocar [[Guardar cambios]].' },
                         { tipo: 'parrafo', texto: 'Tus clientes ven cada producto con el botón [[Pedirlo por WhatsApp]], que les arma el mensaje con el producto y el precio, y la aclaración de que lo retiran en el local o se lo llevan en su próximo turno. No hay carrito ni cobro online.' },
                         { tipo: 'parrafo', texto: 'Si Orbi contesta tu WhatsApp, también conoce esos productos: dice cuáles hay y cuánto salen, y cuando alguien quiere uno te pasa el chat para que lo separes.' },
                         { tipo: 'nota', variante: 'dato', texto: 'Si tu negocio no tiene WhatsApp cargado en los datos del negocio, el botón no aparece. No está en consulta médica, centro médico, clínica, psicología ni fonoaudiología; en los demás rubros de salud va solo con productos de venta libre, sin medicamentos.' },

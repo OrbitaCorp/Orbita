@@ -37,7 +37,7 @@ const minuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1)
 const si = (cond: boolean, ...pasos: PasoRecorrido[]) => (cond ? pasos : [])
 
 const PRENDER = (que: string): PasoRecorrido => ({
-  donde: { ayuda: 'turnos-prender' }, titulo: 'Guardá y prendela', texto: `Cuando esté a tu gusto, tocá "Guardar cambios" y prendé esta llave. ${que}`,
+  donde: { ayuda: 'turnos-prender' }, titulo: 'Encendela', texto: `Cuando esté a tu gusto, tocá "Encender". Queda guardada como la ves. ${que}`,
 })
 
 /** El tutorial de esa pantalla o formulario. `undefined`: no tiene. */
@@ -169,32 +169,31 @@ export function recorridoTurnosDe(clave: string, r: RubroTurnos, q: QuienMira = 
 
     // ── Avanzado ──
     case 'avanzado': return { titulo: 'Avanzado', pasos: [
-      { titulo: 'Herramientas para crecer', texto: `Para que tus ${clientes} vuelvan, no falten y te compren más. Usá solo las que te sirvan.` },
-      { donde: { texto: 'Recomendado' }, titulo: 'Empezá por estas', texto: `Son las que mejor andan para ${minuscula(r.label)}.`, opcional: true },
-      { donde: { texto: 'Configurar' }, titulo: 'Entrá y prendela', texto: 'Cada una tiene su propio tutorial adentro.', opcional: true },
+      { titulo: 'Herramientas para crecer', texto: `Para que tus ${clientes} vuelvan, no falten y te compren más. Cada dibujo es lo que les llega.` },
+      { donde: { ayuda: 'avanzado-primera' }, titulo: 'Empezá por esta', texto: `Es de las que mejor andan para ${minuscula(r.label)}. Tocala para elegir cómo la querés y encenderla.` },
     ] }
     case 'avanzado/fidelidad': return { titulo: 'la Tarjeta de fidelidad', pasos: [
-      { donde: { texto: 'Cómo premiás', tarjeta: true }, titulo: 'Sellos o puntos', texto: 'Con sellos, cada tantos turnos uno sale gratis. Con puntos, los cambian por premios.', opcional: true },
-      { donde: { texto: 'Cada cuántos turnos', tarjeta: true }, titulo: 'Cuándo llega el premio', texto: 'Solo cuentan los turnos que marcás como atendidos.', opcional: true },
-      { donde: { texto: 'El premio', tarjeta: true }, titulo: 'Qué se lleva', texto: 'El turno gratis, o con descuento. Se aplica solo al reservar.', opcional: true },
-      { donde: { texto: 'Cuántos puntos da un turno', tarjeta: true }, titulo: 'Cuánto suma', texto: 'Los puntos se suman solos cuando marcás el turno como atendido.', opcional: true },
-      { donde: { texto: 'Los premios', tarjeta: true }, titulo: 'Qué pueden canjear', texto: 'Cargá los premios y cuántos puntos sale cada uno.', opcional: true },
+      { donde: { texto: '¿Cómo premiás?', tarjeta: true }, titulo: 'Sellos o puntos', texto: 'Con sellos, cada tantos turnos uno sale gratis. Con puntos, los cambian por premios.', opcional: true },
+      { donde: { texto: '¿Qué turno es el de regalo?', tarjeta: true }, titulo: 'Cuándo llega el premio', texto: 'Solo cuentan los turnos que marcás como atendidos.', opcional: true },
+      { donde: { texto: '¿Cuál es el regalo?', tarjeta: true }, titulo: 'Qué se lleva', texto: 'El turno gratis, o con descuento. Se aplica solo al reservar.', opcional: true },
+      { donde: { texto: '¿Cuántos puntos da un turno?', tarjeta: true }, titulo: 'Cuánto suma', texto: 'Los puntos se suman solos cuando marcás el turno como atendido.', opcional: true },
+      { donde: { texto: '¿Por qué los cambian?', tarjeta: true }, titulo: 'Qué pueden canjear', texto: 'Cargá los premios y cuántos puntos sale cada uno.', opcional: true },
       PRENDER(`Tus ${clientes} la ven en el link de su turno.`),
     ] }
     case 'avanzado/faltas': return { titulo: 'la Regla para quien falta', pasos: [
-      { donde: { texto: 'Con una falta', tarjeta: true }, titulo: 'Si faltó una vez', texto: 'La próxima reserva con seña, y el turno queda hasta que lo confirmes vos.' },
-      { donde: { texto: 'Cuándo ya no reserva sola', tarjeta: true }, titulo: 'Si falta seguido', texto: 'Después de esas faltas, tu página le pide que te escriba.' },
+      { donde: { texto: 'Con una falta, ¿cuánta seña deja?', tarjeta: true }, titulo: 'Si faltó una vez', texto: 'La próxima reserva con seña, y el turno queda hasta que lo confirmes vos.' },
+      { donde: { texto: '¿Cuándo ya no reserva solo?', tarjeta: true }, titulo: 'Si falta seguido', texto: 'Después de esas faltas, tu página le pide que te escriba.' },
       PRENDER('Si vuelve y lo atendés, empieza de cero.'),
     ] }
     case 'avanzado/volver': return { titulo: 'Te toca volver', pasos: [
-      { donde: { texto: 'Cada cuánto vuelve', tarjeta: true }, titulo: 'Elegí el tiempo', texto: 'Para cada servicio, cada cuánto conviene volver. "Usar sugeridos" lo completa por vos.' },
-      { donde: { texto: 'El mensaje de WhatsApp', tarjeta: true }, titulo: 'El aviso sale solo', texto: 'Le llega por WhatsApp con el link para reservar. Antes, Meta revisa el mensaje una vez.' },
-      { donde: { texto: 'A quiénes les toca volver', tarjeta: true }, titulo: 'A quién escribirle', texto: 'También podés escribirles vos, desde esta lista.' },
+      { donde: { ayuda: 'volver-tiempos' }, titulo: 'Elegí el tiempo', texto: 'Tocá un servicio y elegí cada cuánto conviene volver. "Usar sugeridos" los completa por vos.', opcional: true },
+      { donde: { ayuda: 'avanzado-vista' }, titulo: 'El aviso sale solo', texto: 'Le llega por WhatsApp con el link para reservar. Antes, Meta revisa el mensaje una vez.' },
+      { donde: { ayuda: 'volver-quienes' }, titulo: 'A quién escribirle', texto: 'También podés escribirles vos, desde esta lista.' },
       PRENDER('A quien ya tiene turno no le llega nada.'),
     ] }
     case 'avanzado/catalogo': return { titulo: 'el Catálogo online', pasos: [
       { donde: { texto: 'Nuevo producto', tarjeta: true }, titulo: 'Cargá un producto', texto: 'Nombre, precio y una foto. Con foto se venden mejor.', opcional: true },
-      { donde: { texto: 'Tus productos', tarjeta: true }, titulo: 'Tu lista', texto: 'Tocá uno para cambiarlo. Aparecen en tu página en este orden.' },
+      { donde: { texto: 'Tus productos', tarjeta: true }, titulo: 'Tu lista', texto: 'Tocá uno para cambiarlo, moverlo o decir que se terminó.' },
       PRENDER('Te los piden por WhatsApp y los retiran en tu local.'),
     ] }
 
