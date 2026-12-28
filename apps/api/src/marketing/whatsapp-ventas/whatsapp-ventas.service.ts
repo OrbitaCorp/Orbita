@@ -36,7 +36,7 @@ import { citar } from '../../notificaciones-app/avisos-del-equipo';
 import { avisoAlPasarla, avisoDeQueEscribio, avisoDeQueVolvio, avisoSinCupo, enNuestrasManos, leerCharla } from './aviso-al-telefono';
 import { avisarInteresado } from './interesado';
 import {
-  DESPEDIDA_NO, DESPEDIDA_NO_PUEDE, esDespedida, esNuestraDespedida, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, esBotonDeCaptacion, QUIERO_PROBAR, QUIERO_MI_TIENDA, VER_DEMO, VER_TIENDA_REAL, OFRECE_ARMARLA, bloquesDeLaDemo, bloquesDeTiendaReal, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
+  DESPEDIDA_NO, DESPEDIDA_NO_PUEDE, esDespedida, esNuestraDespedida, seDespide, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, esBotonDeCaptacion, QUIERO_PROBAR, QUIERO_MI_TIENDA, VER_DEMO, VER_TIENDA_REAL, OFRECE_ARMARLA, bloquesDeLaDemo, bloquesDeTiendaReal, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
   SI_ARMALA, TENGO_UNA_DUDA, esBotonDelCierre,
 } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
@@ -1073,7 +1073,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       await this.muestras?.cancelar(m.businessId, m.waId);
       return this.enviarTexto(m, RESPUESTA_A_LA_BAJA, []);
     }
-    if (captada === 'automatica') return;
+    if (captada === 'automatica' || captada === 'despedida') return;
     // Los botones del aviso de "terminaron tus días gratis" se contestan siempre: aunque la charla la tenga el equipo o
     // se haya apagado el alta, quien toca "Quiero pagar" tiene que recibir el link.
     if (this.alta && m.texto && esBotonDePago(m.texto) && (await this.alta.atenderPago(m, this.canalDeAlta(cfg)))) return;
@@ -1143,6 +1143,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // La bienvenida y el "cómo funciona" hablan de tiendas: a alguien de turismo que todavía no armó su página se le
     // vuelve a presentar eso (a quien ya la tiene no se le insiste).
     if (turismo.armar && alta && canal && (esSaludo(m.texto) || esPedidoDeInfo(m.texto))) return alta.empezar(m, canal, { turismo: true });
+    // "Saludos" en plena charla cierra: no va la bienvenida (aunque nuestra despedida todavía no haya salido).
+    if (seDespide(m.texto) && ultimo && Date.now() - ultimo.createdAt.getTime() < DIA_MS) return;
     if (esSaludo(m.texto)) {
       const s = await this.saludoDe(alta, turismo.es, titulos);
       return this.enviarBloques(m, [SALUDO, s.texto], menu, { titulos: s.titulos });

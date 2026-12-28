@@ -549,3 +549,5 @@ export const esDespedida = (texto: string) => {
   if (texto.includes('?')) return false;
   return normalizar(texto).split(' ').filter(Boolean).every((p) => PALABRAS_DE_DESPEDIDA.has(p));
 };
+/** Se despide sin lugar a dudas ("Saludos", "chau, gracias"): en una charla en curso no es alguien que recién llega. */
+export const seDespide = (texto: string) => esDespedida(texto) && /\b(saludos|chau|chao|adios|nos vemos|hasta luego)\b/.test(normalizar(texto));

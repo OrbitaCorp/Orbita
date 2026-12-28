@@ -11,7 +11,7 @@ import { escaparHtml } from '../../common/utils/html';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina } from '../../common/utils/hora-argentina';
 import { LeadsService } from '../leads/leads.service';
 import {
-  CIERRE_DEMO, CIERRE_REAL, CIERRES, MUESTRAS, MUESTRA_SEGUNDO, MUESTRA_VENCE, NAVIDAD, NOMBRE_RECORDATORIO, laQueMenosSalio, PIE, PLAZO_RESPUESTA_AUTOMATICA_MS, SEGUNDOS, VARIANTES, YA_TIENEN_WEB, esTiempoDeNavidad, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esBotonDePlantilla, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
+  CIERRE_DEMO, CIERRE_REAL, CIERRES, MUESTRAS, MUESTRA_SEGUNDO, MUESTRA_VENCE, NAVIDAD, NOMBRE_RECORDATORIO, laQueMenosSalio, PIE, PLAZO_RESPUESTA_AUTOMATICA_MS, SEGUNDOS, VARIANTES, YA_TIENEN_WEB, esTiempoDeNavidad, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esDespedida, esBotonDePlantilla, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
 } from './mensajes';
 import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, presupuestoDe, puntajeDelLead, tieneWebPropia, tipoDeTienda, tocaSegundo } from './algoritmo';
 import { dominioDeTienda } from '../instagram-ventas/contenido';
@@ -510,9 +510,9 @@ export class CaptacionService {
   /**
    * Llegó un mensaje al número de la empresa. Si es de una tienda a la que se le escribió: queda como respondido (no hay
    * recordatorio), y si pide la baja no se le escribe nunca más. Devuelve 'baja' (confirmarla), 'automatica' (el saludo
-   * automático del comercio: no se contesta), 'primera' (presentarse), 'contactado' (sigue la charla) o null (no es de acá).
+   * automático del comercio: no se contesta), 'despedida' (ya pidió la baja y solo saluda: tampoco), 'primera' (presentarse), 'contactado' (sigue la charla) o null (no es de acá).
    */
-  async alResponder(waId: string, texto: string | null | undefined, ahora = new Date()): Promise<'baja' | 'automatica' | 'primera' | 'contactado' | null> {
+  async alResponder(waId: string, texto: string | null | undefined, ahora = new Date()): Promise<'baja' | 'automatica' | 'despedida' | 'primera' | 'contactado' | null> {
     const variantes = variantesWaId(waId);
     if (variantes.length === 0) return null;
     const lead = await this.prisma.marketingLead.findFirst({
@@ -527,6 +527,8 @@ export class CaptacionService {
       await this.prisma.marketingLead.updateMany({ where: { id: lead.id }, data: { bajaAt: lead.bajaAt ?? ahora, respondioAt: lead.respondioAt ?? ahora, estado: 'NO_CONTACTAR' } });
       return 'baja';
     }
+    // Por la baja guardada y no por nuestra despedida: un "Saludos" puede llegar segundos después, antes de que esa salga.
+    if (texto && lead.bajaAt && ahora.getTime() - lead.bajaAt.getTime() < 86_400_000 && esDespedida(texto)) return 'despedida';
     if (lead.respondioAt) return 'contactado';
     if (texto && esRespuestaAutomatica(texto)) return 'automatica';
     // Llegó a los segundos de la plantilla (o del recordatorio) y no es uno de sus botones: lo mandó el teléfono, no una persona.

@@ -573,6 +573,13 @@ describe('Captación: la tanda', () => {
 });
 
 describe('Captación: las respuestas', () => {
+  it('después de la baja, un saludo de cierre no se contesta; un hola o una pregunta sí', async () => {
+    const lead = (min: number) => ({ aRecordar: { id: 'l1', estado: 'NO_CONTACTAR', respondioAt: AHORA, bajaAt: new Date(AHORA.getTime() - min * 60_000) } });
+    for (const t of ['Saludos', 'gracias!', '👍']) expect(await armar(lead(0)).svc.alResponder('5493757400001', t, AHORA)).toBe('despedida');
+    for (const t of ['Hola', '¿cuánto sale?']) expect(await armar(lead(0)).svc.alResponder('5493757400001', t, AHORA)).toBe('contactado');
+    expect(await armar(lead(3 * 1440)).svc.alResponder('5493757400001', 'Buenas tardes', AHORA)).toBe('contactado');
+  });
+
   it('una baja deja el lead en "no contactar"', async () => {
     const { svc, prisma } = armar({ aRecordar: { id: 'l1', estado: 'CONTACTADO', respondioAt: null, bajaAt: null } });
     expect(await svc.alResponder('5493757400001', 'BAJA', AHORA)).toBe('baja');

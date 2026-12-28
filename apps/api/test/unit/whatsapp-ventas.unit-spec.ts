@@ -273,6 +273,15 @@ describe('Orbi en el WhatsApp de la empresa: clientes', () => {
       }
     });
 
+    it('un "Saludos" que llega antes de que salga nuestra despedida tampoco recibe la bienvenida', async () => {
+      const ofrecimos = '¿Les gustaría que les armemos esa vidriera de muestra?';
+      for (const o of [{ captada: 'despedida' }, { captada: 'contactado' }]) {
+        const t = tras('Saludos', ofrecimos, o);
+        await t.enviar();
+        expect(t.textos()).toEqual([]);
+      }
+    });
+
     it('si vuelve con un hola, una pregunta o días después, se le contesta', async () => {
       for (const [texto, hace] of [['Hola', 0], ['¿cuánto sale?', 0], ['Buenas tardes', 3 * 86_400_000]] as const) {
         const t = tras(texto, RESPUESTA_A_LA_BAJA, { hace });
