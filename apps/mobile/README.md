@@ -651,3 +651,8 @@ antes de publicar Google exige una prueba cerrada con 12 testers durante 14 día
 
 `node scripts/generar-iconos.cjs` regenera los íconos y la imagen de inicio desde
 `apps/web/public/icon-512.png`. Usa el `sharp` instalado en `apps/web`.
+
+Las pantallas propias de la app (arranque, bloqueo, avisos) llevan además el logo con el nombre y el horizonte.
+El mismo guion los dibuja: la marca está en `MARCA`, el nombre en `NOMBRE` (Geist 800, en curvas) y los colores
+son los de `apps/web/src/modules/superadmin/cielo.ts`. Si alguno cambia, cambia en los dos lados: la entrada
+(`apps/web/src/pages/app/index.tsx`) dibuja lo mismo con código.

@@ -7,7 +7,7 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#000000",
+    "backgroundColor": "#050A18",
     "locales": {
       "es": {
         "ios": {
@@ -74,7 +74,11 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 168,
           "resizeMode": "contain",
-          "backgroundColor": "#000000"
+          "backgroundColor": "#050A18",
+          "ios": {
+            "image": "./assets/arranque-ios.png",
+            "imageWidth": 440
+          }
         }
       ],
       "expo-web-browser",

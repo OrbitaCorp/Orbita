@@ -279,8 +279,8 @@ export function Armazon() {
   const abrirEnNavegador = useCallback(async (url: string) => {
     try {
       await WebBrowser.openBrowserAsync(url, {
-        toolbarColor: COLORES.superficie,
-        controlsColor: COLORES.primario,
+        toolbarColor: COLORES.fondo,
+        controlsColor: COLORES.sobreFondo,
         dismissButtonStyle: 'close',
         showTitle: true,
       })
