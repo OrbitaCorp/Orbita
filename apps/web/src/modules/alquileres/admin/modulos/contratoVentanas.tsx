@@ -4,10 +4,11 @@ import { useState } from 'react'
 import { Pencil, Printer, RotateCcw, Trash2 } from 'lucide-react'
 import { pesos } from '@/lib/reservas/precio'
 import type { ISO } from '@/lib/reservas/fechas'
-import { Area, Campo, Chip, Modal, Nota, Selector } from '@/design-system/reservas/piezas'
+import { Area, Campo, Modal, Nota, Selector } from '@/design-system/reservas/piezas'
 import { HOY, METODOS_DE_PAGO, capital, laUnidad, palabrasDe, type MetodoDePago, type NegocioAlquiler } from '../../datos'
 import { cuotasDe, expensasDelMes, precioDelMes, type Cuota } from '../../datos/registros'
 import { CampoNumero } from '../configuracion/comun'
+import { ElegirMetodo } from '../facil'
 import { BotonConfirmar } from '../piezas'
 import { idCorto, type PropsModulo } from './comunes'
 import { BotonWhatsApp, Dato, Ventana } from './contratoPiezas'
@@ -38,7 +39,7 @@ export function CobrarMes({ contrato: c, lugar, periodo, onCerrar, cambiar, onCo
   if (nada) return <Modal titulo="Cobrar" bajada={`${c.datos.inquilino} · ${lugar}`} ancho={440} onCerrar={onCerrar} pie={<button type="button" className="rv-btn" onClick={onCerrar}>Volver</button>}><p style={{ margin: 0 }}>No le queda nada por pagar.</p></Modal>
   const queda = q ? q.falta - monto : 0
   return (
-    <Ventana titulo="Cobrar" bajada={`${c.datos.inquilino} · ${lugar}`} boton={monto > 0 ? `Cobré ${pesos(monto)}` : 'Cobré'} bloqueado={problemaDePago(q, monto, fecha, HOY)} ancho={480} onCerrar={onCerrar}
+    <Ventana plata titulo="Cobrar" bajada={`${c.datos.inquilino}, ${lugar}`} boton={monto > 0 ? `Cobré ${pesos(monto)}` : 'Cobré'} bloqueado={problemaDePago(q, monto, fecha, HOY)} ancho={480} onCerrar={onCerrar}
       onListo={() => {}}
       onGuardar={async () => {
         const id = idCorto()
@@ -47,12 +48,11 @@ export function CobrarMes({ contrato: c, lugar, periodo, onCerrar, cambiar, onCo
         if (motivo === null) onCobrado(d, id)
         return motivo
       }}>
-      <Selector label="Qué mes" valor={mes} onChange={v => { setMes(v); setMonto(deben.find(x => x.periodo === v)?.falta ?? 0) }} opciones={deben.map(x => ({ id: x.periodo, label: `${capital(periodoTxt(x.periodo))} · ${x.pagado > 0 ? 'le faltan' : 'son'} ${pesos(x.falta)}${x.estado === 'vencida' ? ' · vencido' : ''}` }))} />
-      <CampoNumero key={mes} label="Cuánto te pagó" plata valor={monto} onValor={setMonto} ayuda={monto > 0 && queda > 0 ? `Va a quedar debiendo ${pesos(queda)} de ese mes.` : 'Si te pagó una parte, escribí esa parte.'} />
-      <div className="rv-dos">
-        <Selector label="¿Cómo pagó?" valor={metodo} onChange={setMetodo} opciones={METODOS_DE_PAGO} />
-        <Campo label="Qué día" type="date" value={fecha} max={HOY} onChange={setFecha} />
-      </div>
+      <h3>¿Qué mes?</h3>
+      <div className="aln-medios" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }} role="group" aria-label="Qué mes">{deben.map(x => <button key={x.periodo} type="button" className="aln-medio" aria-pressed={mes === x.periodo} onClick={() => { setMes(x.periodo); setMonto(x.falta) }}>{capital(periodoTxt(x.periodo))}<small>{x.pagado > 0 ? 'faltan ' : ''}{pesos(x.falta)}{x.estado === 'vencida' ? ', vencido' : ''}</small></button>)}</div>
+      <CampoNumero key={mes} label="¿Cuánto te pagó?" plata valor={monto} onValor={setMonto} ayuda={monto > 0 && queda > 0 ? `Va a quedar debiendo ${pesos(queda)} de ese mes.` : 'Si te pagó una parte, escribí esa parte.'} />
+      <ElegirMetodo valor={metodo} onChange={setMetodo} />
+      <Campo label="¿Qué día?" type="date" value={fecha} max={HOY} onChange={setFecha} />
     </Ventana>
   )
 }
@@ -205,8 +205,10 @@ export function Ficha({ contrato: c, contratos, lugar, onCerrar, cambiar, borrar
     if (motivo === null) alListo?.()
     else setError(motivo)
   }
+  const primeraQueDebe = cuotasDe(d, HOY).find(q => q.falta > 0)?.periodo ?? d.pagos.map(p => p.periodo).sort().at(-1) ?? null
+  const [viendo, setViendo] = useState<string | null>(primeraQueDebe)
   const ultimoPago = d.pagos.map(p => p.periodo).sort().at(-1) ?? ''
-  const cuotas = cuotasDe(d, HOY, ultimoPago > mesDe(HOY) ? ultimoPago : mesDe(HOY)).reverse()
+  const cuotas = cuotasDe(d, HOY, ultimoPago > mesDe(HOY) ? ultimoPago : mesDe(HOY))
   const toca = c.estado === 'vigente' ? leToca(c) : null
   const reabrir = () => {
     const resto = { ...d }
@@ -239,26 +241,22 @@ export function Ficha({ contrato: c, contratos, lugar, onCerrar, cambiar, borrar
         </dl>
         {c.estado === 'terminado' && d.deposito > 0 && !d.depositoDevueltoEl && <div><BotonConfirmar pregunta="¿Se lo devolviste hoy?" si="Sí, hoy" onConfirmar={() => void hacer(() => cambiar(c, { datos: { ...d, depositoDevueltoEl: HOY } }, 'Depósito devuelto'))}>Devolví el depósito</BotonConfirmar></div>}
         <div>
-          <h3 className="rv-h3">Mes por mes</h3>
-          <div className="rv-lista">
-            {cuotas.map(q => (
-              <div key={q.periodo} className="alct-fila">
-                <div className="alct-cuerpo">
-                  <span className="alct-titulo">{capital(periodoTxt(q.periodo))} <Chip tono={CUOTA[q.estado].tono}>{CUOTA[q.estado].label}</Chip></span>
-                  <p className="alct-sub">{pesos(precioDelMes(d, q.periodo))}{expensasDelMes(d, q.periodo) ? ` + ${pesos(expensasDelMes(d, q.periodo))} de expensas` : ''} · vence el {fechaTxt(q.vence)}{q.falta > 0 && q.pagado > 0 ? ` · faltan ${pesos(q.falta)}` : ''}</p>
-                  {d.pagos.filter(p => p.periodo === q.periodo).map(p => (
-                    <div key={p.id} className="rv-fila" style={{ marginTop: 6 }}>
-                      <span className="rv-ayuda">Pagó {pesos(p.monto)} el {fechaTxt(p.fecha)}, {(METODOS_DE_PAGO.find(m => m.id === p.metodo)?.label ?? 'otro').toLowerCase()}</span>
-                      <button type="button" className="rv-link" onClick={() => onRecibo(p.id)} aria-label={`Recibo de ${pesos(p.monto)} de ${periodoTxt(q.periodo)}`}>Recibo</button>
-                      <BotonConfirmar className="rv-link" pregunta={`¿Deshacer el pago de ${pesos(p.monto)}?`} si="Sí, deshacer" onConfirmar={() => void hacer(() => cambiar(c, { datos: sinPago(d, p.id) }, 'Pago deshecho'))}>Deshacer</BotonConfirmar>
-                    </div>
-                  ))}
+          <h3 className="rv-h3" style={{ marginBottom: 8 }}>Mes por mes</h3>
+          <div className="ctr-meses">{cuotas.map(q => <button key={q.periodo} type="button" data-estado={q.estado} aria-pressed={viendo === q.periodo} onClick={() => setViendo(viendo === q.periodo ? null : q.periodo)} aria-label={`${capital(periodoTxt(q.periodo))}: ${CUOTA[q.estado].label}`}><b>{periodoTxt(q.periodo).slice(0, 3)}</b>{q.periodo.slice(0, 4)}</button>)}</div>
+          {cuotas.filter(q => q.periodo === viendo).map(q => (
+            <div key={q.periodo} className="ctr-mes">
+              <p><b>{capital(periodoTxt(q.periodo))}: {CUOTA[q.estado].label.toLowerCase()}.</b> {pesos(precioDelMes(d, q.periodo))}{expensasDelMes(d, q.periodo) ? ` más ${pesos(expensasDelMes(d, q.periodo))} de expensas` : ''}. Vence el {fechaTxt(q.vence)}{q.falta > 0 && q.pagado > 0 ? `; faltan ${pesos(q.falta)}` : ''}.</p>
+              {d.pagos.filter(p => p.periodo === q.periodo).map(p => (
+                <div key={p.id} className="ctr-pago">
+                  <span>Pagó {pesos(p.monto)} el {fechaTxt(p.fecha)}, {(METODOS_DE_PAGO.find(m => m.id === p.metodo)?.label ?? 'otro').toLowerCase()}</span>
+                  <button type="button" className="rv-btn" onClick={() => onRecibo(p.id)} aria-label={`Recibo de ${pesos(p.monto)} de ${periodoTxt(q.periodo)}`}>Recibo</button>
+                  <BotonConfirmar className="rv-btn" pregunta={`¿Deshacer el pago de ${pesos(p.monto)}?`} si="Sí, deshacer" onConfirmar={() => void hacer(() => cambiar(c, { datos: sinPago(d, p.id) }, 'Pago deshecho'))}>Deshacer</BotonConfirmar>
                 </div>
-                {q.falta > 0 && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onCobrar(q.periodo)} aria-label={`Cobré ${periodoTxt(q.periodo)}`}>Cobré</button>}
-              </div>
-            ))}
-            {cuotas.length === 0 && <p className="rv-ayuda" style={{ margin: '8px 0 0' }}>Todavía no empezó: no hay meses para cobrar.</p>}
-          </div>
+              ))}
+              {q.falta > 0 && <button type="button" className="rv-btn aln-plata ctr-cobre" onClick={() => onCobrar(q.periodo)} aria-label={`Cobré ${periodoTxt(q.periodo)}`}>Cobrar {pesos(q.falta)}</button>}
+            </div>
+          ))}
+          {cuotas.length === 0 && <p style={{ margin: '8px 0 0', fontSize: 15 }}>Todavía no empezó: no hay meses para cobrar.</p>}
         </div>
         {d.pagos.length === 0 && <div><BotonConfirmar className="rv-btn rv-btn--sm rv-btn--peligro" pregunta="¿Borrar este contrato? No se puede recuperar." si="Sí, borrar" onConfirmar={() => void hacer(() => borrar(c, 'Contrato borrado'), onCerrar)}><Trash2 size={15} aria-hidden /> Lo cargué por error: borrarlo</BotonConfirmar></div>}
       </div>

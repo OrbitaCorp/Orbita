@@ -2,16 +2,20 @@
 // negocio. "Queda" es lo cobrado del mes menos esos gastos, y la pantalla dice
 // con qué se hace la cuenta: no es un balance.
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, HandCoins, Pencil, PiggyBank, Plus, TrendingDown } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { fechaCorta, mesTxt, moverMes, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { Campo, Encabezado, Kpi, Modal, Nota, Selector, Vacio } from '@/design-system/reservas/piezas'
+import { Campo, Modal } from '@/design-system/reservas/piezas'
 import { HOY, capital, cuenta, fechaDeReserva, pagadoDe, palabrasDe, unidadesDe, type NegocioAlquiler, type Reserva } from '../../datos'
 import { seEsconde } from '../../datos/modulos'
 import { deTipo, type DatosDe, type Registro } from '../../datos/registros'
 import { CampoNumero } from '../configuracion/comun'
+import { BotonFinal, Facil } from '../facil'
+import { Llavero } from '../LlaveDibujo'
+import { siglaDeUnidad } from '../llaves'
 import { BotonConfirmar } from '../piezas'
-import type { PropsModulo } from './comunes'
+import { CSS_RESUMEN, Opciones, Parte, Titular } from '../resumen'
+import { Botones, type PropsModulo } from './comunes'
 
 type Gasto = Registro<'gasto'>
 export const CATEGORIAS = ['Limpieza', 'Mantenimiento', 'Servicios', 'Expensas', 'Impuestos', 'Insumos', 'Sueldos', 'Comisiones']
@@ -41,9 +45,9 @@ export function resumenDelMes(n: NegocioAlquiler, reservas: Reserva[], registros
   const delMes = (f: ISO | undefined) => !!f && f.slice(0, 7) === mes
   const cobrado: { unidadId: string; monto: number }[] = []
   const monedas = new Map<string, number>()
-  if (cobraPorContrato(n)) {
-    for (const c of deTipo(registros, 'contrato')) for (const p of c.datos.pagos) if (delMes(p.fecha)) cobrado.push({ unidadId: c.recursoId ?? '', monto: p.monto })
-  } else {
+  // También en lo que se alquila por noche: una cabaña puede estar alquilada por mes.
+  for (const c of deTipo(registros, 'contrato')) for (const p of c.datos.pagos) if (delMes(p.fecha)) cobrado.push({ unidadId: c.recursoId ?? '', monto: p.monto })
+  if (!cobraPorContrato(n)) {
     for (const r of reservas) if (r.estado !== 'cancelada' && delMes(fechaDeReserva(r))) cobrado.push({ unidadId: r.unidadId, monto: pagadoDe(r) })
     for (const x of n.ingresosExternos ?? []) {
       // Cero o menos es una devolución: no se cuenta, igual que en Estadísticas.
@@ -79,18 +83,23 @@ export const categoriasDe = (registros: Registro[]) =>
 const plata = (n: number) => (n < 0 ? `−${pesos(-n)}` : pesos(n))
 
 const CSS = `
-  .alga-mes { display: inline-flex; align-items: center; gap: 6px; }
-  .alga-mes b { min-width: 132px; text-align: center; font-size: 14px; font-weight: 600; color: var(--color-text); }
-  .alga-fila { display: flex; align-items: center; gap: 8px 14px; padding: 12px 0; flex-wrap: wrap; }
-  .alga-fila > .rv-item-cuerpo { flex: 1 1 180px; }
-  .alga-fila .rv-item-titulo { white-space: normal; overflow-wrap: anywhere; }
-  .alga-monto { font-size: 14px; font-weight: 600; color: var(--color-text); }
-  .alga-monto[data-menos='true'] { color: var(--chip-error-fg); }
-  .alga-cat { padding: 10px 0; }
-  .alga-cat > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--color-text); overflow-wrap: anywhere; }
-  .alga-cat i { display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: var(--color-surface-alt); overflow: hidden; }
-  .alga-cat i > i { height: 100%; margin: 0; background: var(--color-primary); }
+  /* El frasco: lo que entró es el frasco lleno; lo que gastaste ya no está. */
+  .gas { max-width: 900px; }
+  .gas-frasco { display: grid; grid-template-columns: 128px minmax(0, 1fr); align-items: center; gap: 20px; margin-bottom: 18px; }
+  .gas-frasco svg { width: 100%; display: block; }
+  .gas-vidrio { fill: color-mix(in srgb, #9FD0FF 26%, var(--color-bg)); stroke: #12275A; stroke-width: 4; } .dark .gas-vidrio, .dark .gas-tapa { stroke: #9FD0FF; }
+  .gas-tapa { fill: #12275A; } .dark .gas-tapa { fill: #1D3570; }
+  .gas-plata { fill: #35B07D; transition: y 500ms cubic-bezier(0.22, 1, 0.36, 1); } @media (prefers-reduced-motion: reduce) { .gas-plata { transition: none; } }
+  .gas-frasco dl { margin: 0; display: grid; gap: 12px; } .gas-frasco dt { font-size: 15px; color: var(--color-body); } .gas-frasco dd { margin: 0; font-size: 25px; line-height: 1.1; font-weight: 700; letter-spacing: -0.03em; color: var(--color-text); font-variant-numeric: tabular-nums; }
+  .gas-mes { display: flex; align-items: center; justify-content: space-between; gap: 8px; max-width: 420px; margin: 12px 0 16px; } .gas-mes b { font-size: 17px; color: var(--color-text); } .gas-mes .rv-btn { width: 48px; min-height: 48px; padding: 0; border-radius: 14px; }
+  .gas-cuenta { margin-top: 24px; font-size: 14.5px; line-height: 1.45; } .gas-cuenta summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--color-text); font-size: 15px; }
 `
+/** Cuánto queda del frasco, de 0 a 1. Con más gastos que cobros, vacío. */
+export const nivel = (ingresos: number, queda: number) => (ingresos <= 0 ? 0 : Math.max(0, Math.min(1, queda / ingresos)))
+function Frasco({ lleno }: { lleno: number }) {
+  const alto = 116, y = 40 + alto * (1 - lleno)
+  return <svg viewBox="0 0 128 170" aria-hidden><defs><clipPath id="gas-forma"><path d="M30 36H98C108 44 116 52 116 66V144C116 154 110 160 100 160H28C18 160 12 154 12 144V66C12 52 20 44 30 36Z" /></clipPath></defs><path d="M30 36H98C108 44 116 52 116 66V144C116 154 110 160 100 160H28C18 160 12 154 12 144V66C12 52 20 44 30 36Z" className="gas-vidrio" /><rect x="10" y={y} width="108" height="130" className="gas-plata" clipPath="url(#gas-forma)" /><rect x="24" y="10" width="80" height="24" rx="7" className="gas-tapa" /></svg>
+}
 
 export default function Gastos({ negocio, reservas, registros, modulo, crear, cambiar, borrar }: PropsModulo) {
   const palabras = palabrasDe(negocio)
@@ -106,60 +115,41 @@ export default function Gastos({ negocio, reservas, registros, modulo, crear, ca
   const nombreDe = (g: Gasto) => (!g.recursoId ? 'General' : unidades.find(u => u.id === g.recursoId)?.nombre ?? `${capital(palabras.unidad)} que ya no está`)
   const lista = r.lista.filter(g => ver === 'todos' || (ver === 'generales' ? !g.recursoId : g.recursoId === ver))
   const deAirbnb = (negocio.ingresosExternos ?? []).length > 0
+  const conPorMes = !contratos && deTipo(registros, 'contrato').length > 0
   const cuentaTxt = contratos
     ? 'Lo cobrado son los pagos de contratos con fecha de este mes. No incluye los depósitos.'
-    : `Lo cobrado es lo que ya pagaron las reservas de este mes, según ${negocio.tipo === 'estadia' ? 'el día de entrada' : 'el día de la reserva'}, aunque hayan pagado antes${deAirbnb ? ', más lo importado de Airbnb en pesos, ya sin su comisión' : ''}. No cuenta las canceladas, los depósitos ni lo que se cobra aparte del alquiler.`
+    : `Lo cobrado es lo que ya pagaron las reservas de este mes, según ${negocio.tipo === 'estadia' ? 'el día de entrada' : 'el día de la reserva'}, aunque hayan pagado antes${conPorMes ? ', más los pagos de lo alquilado por mes con fecha de este mes' : ''}${deAirbnb ? ', más lo importado de Airbnb en pesos, ya sin su comisión' : ''}. No cuenta las canceladas, los depósitos ni lo que se cobra aparte del alquiler.`
+  const filtros = [{ id: 'todos', label: 'Todos' }, { id: 'generales', label: 'Generales' }, ...unidades.map(u => ({ id: u.id, label: u.nombre }))].filter(f => f.id === 'todos' || f.id === ver || r.lista.some(g => (f.id === 'generales' ? !g.recursoId : g.recursoId === f.id)))
+  const mayorFila = Math.max(1, ...r.filas.map(f => Math.abs(f.queda)))
 
   return (
-    <div className="rv-pagina">
-      <style>{CSS}</style>
-      <Encabezado titulo={modulo.label} bajada={modulo.para}
-        acciones={<>
-          <div className="alga-mes" role="group" aria-label="Mes">
-            <button type="button" className="rv-btn rv-btn--icono" onClick={() => setPrimero(moverMes(primero, -1))} disabled={primero <= minimo} aria-label="Mes anterior"><ChevronLeft size={16} aria-hidden /></button>
-            <b aria-live="polite">{capital(mesTxt(primero))}</b>
-            <button type="button" className="rv-btn rv-btn--icono" onClick={() => setPrimero(moverMes(primero, 1))} disabled={primero >= maximo} aria-label="Mes siguiente"><ChevronRight size={16} aria-hidden /></button>
-          </div>
-          <button type="button" className="rv-btn rv-btn--primario" onClick={() => setEditando('nuevo')}><Plus size={16} aria-hidden /> Agregar gasto</button>
-        </>} />
-      <div className="rv-pila">
-        <div className="rv-kpis rv-kpis--3">
-          <Kpi i={0} label="Cobrado" Icon={HandCoins} tono="ok" valor={pesos(r.ingresos)} nota={mes === HOY.slice(0, 7) ? 'hasta ahora' : undefined} />
-          <Kpi i={1} label="Gastos" Icon={TrendingDown} tono="aviso" valor={pesos(r.gastos)} nota={cuenta(r.lista.length, 'gasto anotado', 'gastos anotados')} />
-          <Kpi i={2} label="Queda" Icon={PiggyBank} tono={r.queda < 0 ? 'error' : 'primario'} valor={plata(r.queda)} nota="cobrado menos gastos" />
-        </div>
-        <Nota tono="info"><b>Cómo se hace la cuenta.</b> {cuentaTxt} Un gasto cuenta en el mes de su fecha.{r.otrasMonedas.length > 0 && ` Aparte, sin sumar: ${r.otrasMonedas.map(o => `${o.moneda} ${o.monto.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`).join(' y ')} de Airbnb.`}{primero <= minimo && ' Acá se ven los últimos seis meses.'}</Nota>
-        <div className="rv-grid rv-grid--2" style={{ alignItems: 'start' }}>
-          <section className="rv-card rv-card--pad" aria-label={`Cuánto deja cada ${palabras.unidad}`}>
-            <h2 className="rv-h2" style={{ marginBottom: 4 }}>Cuánto deja cada {palabras.unidad}</h2>
-            <div className="rv-lista">{r.filas.map(f => (
-              <div key={f.id} className="alga-fila">
-                <div className="rv-item-cuerpo"><span className="rv-item-titulo">{f.nombre}</span><span className="rv-item-sub">{f.id === '' ? 'Gastos de todo el negocio' : `Cobrado ${pesos(f.ingresos)} · gastos ${pesos(f.gastos)}`}</span></div>
-                <span className="rv-num alga-monto" data-menos={f.queda < 0}>{plata(f.queda)}</span>
-              </div>
-            ))}</div>
-          </section>
-          <section className="rv-card rv-card--pad" aria-label="En qué se fue">
-            <h2 className="rv-h2" style={{ marginBottom: 4 }}>En qué se fue</h2>
-            {r.categorias.length ? <div className="rv-lista">{r.categorias.map(c => (
-              <div key={c.nombre} className="alga-cat"><div><span>{c.nombre}</span><span className="rv-num">{pesos(c.monto)}</span></div><i aria-hidden><i style={{ width: `${Math.max(2, Math.round((c.monto / Math.max(1, r.gastos)) * 100))}%` }} /></i></div>
-            ))}</div> : <p className="rv-ayuda" style={{ margin: 0 }}>Sin gastos este mes.</p>}
-          </section>
-        </div>
-        <section className="rv-card rv-card--pad" aria-label="Gastos del mes">
-          <div className="ala-cab-lista"><h2 className="rv-h2">Gastos de {mesTxt(primero)}</h2>
-            {r.lista.length > 0 && <Selector label="Ver" valor={ver} onChange={setVer} opciones={[{ id: 'todos', label: 'Todos' }, { id: 'generales', label: 'Generales' }, ...unidades.map(u => ({ id: u.id, label: u.nombre }))]} />}
-          </div>
-          {lista.length ? <div className="rv-lista">{lista.map(g => (
-            <div key={g.id} className="alga-fila">
-              <div className="rv-item-cuerpo"><span className="rv-item-titulo">{g.datos.concepto}</span><span className="rv-item-sub">{fechaCorta(g.fecha!)} · {g.datos.categoria || 'Sin categoría'} · {nombreDe(g)}</span></div>
-              <span className="rv-num alga-monto">{pesos(g.datos.monto)}</span>
-              <button type="button" className="rv-btn rv-btn--sm" onClick={() => setEditando(g)} aria-label={`Editar ${g.datos.concepto}`}><Pencil size={14} aria-hidden /> Editar</button>
-              <BotonConfirmar pregunta="¿Borrarlo?" si="Sí, borrar" onConfirmar={() => void borrar(g, 'Gasto borrado')}>Borrar</BotonConfirmar>
-            </div>
-          ))}</div> : <Vacio titulo={r.lista.length ? 'Nada con ese filtro' : 'Todavía no anotaste gastos este mes'} texto={r.lista.length ? undefined : 'Anotá la luz, la limpieza o un arreglo para ver cuánto te queda.'} />}
-        </section>
+    <div className="rv-pagina res gas"><style>{CSS_RESUMEN + CSS}</style>
+      <Titular><span className="rv-sr">{modulo.label}: </span>{r.ingresos === 0 && r.gastos === 0 ? 'Todavía no hay movimiento' : r.queda < 0 ? `Gastaste ${pesos(-r.queda)} más de lo que entró` : `Te ${mes === HOY.slice(0, 7) ? 'quedan' : 'quedaron'} ${pesos(r.queda)}`}</Titular>
+      <div className="gas-mes" role="group" aria-label="Mes">
+        <button type="button" className="rv-btn" onClick={() => setPrimero(moverMes(primero, -1))} disabled={primero <= minimo} aria-label="Mes anterior"><ChevronLeft size={20} aria-hidden /></button>
+        <b aria-live="polite">{capital(mesTxt(primero))}</b>
+        <button type="button" className="rv-btn" onClick={() => setPrimero(moverMes(primero, 1))} disabled={primero >= maximo} aria-label="Mes siguiente"><ChevronRight size={20} aria-hidden /></button>
       </div>
+      <div className="gas-frasco"><Frasco lleno={nivel(r.ingresos, r.queda)} /><dl><div><dt>Entraron</dt><dd>{pesos(r.ingresos)}</dd></div><div><dt>Gastaste</dt><dd>{pesos(r.gastos)}</dd></div></dl></div>
+      <button type="button" className="rv-btn rv-btn--primario res-grande" onClick={() => setEditando('nuevo')}><Plus size={20} aria-hidden /> Anotar un gasto</button>
+
+      <div className="res-dos">
+        <section>
+          <h2>Cuánto deja cada {palabras.unidad}</h2>
+          <ul className="res-lista">{r.filas.map(f => { const i = unidades.findIndex(u => u.id === f.id); return <Parte key={f.id} dibujo={i >= 0 ? <Llavero i={i} sigla={siglaDeUnidad(f.nombre)} size={38} /> : <span style={{ width: 38 }} />} nombre={f.nombre} valor={plata(f.queda)} parte={Math.abs(f.queda) / mayorFila} tinta={f.queda < 0 ? '#D92D20' : '#35B07D'} detalle={f.id === '' ? 'De todo el negocio' : f.gastos > 0 ? `Entraron ${pesos(f.ingresos)}, gastaste ${pesos(f.gastos)}` : undefined} /> })}</ul>
+        </section>
+        {r.categorias.length > 0 && <section>
+          <h2>En qué se fue</h2>
+          <ul className="res-lista">{r.categorias.map(c => <Parte key={c.nombre} nombre={c.nombre} valor={pesos(c.monto)} parte={c.monto / Math.max(1, r.categorias[0].monto)} />)}</ul>
+        </section>}
+      </div>
+
+      {r.lista.length > 0 && <>
+        <h2>{cuenta(r.lista.length, 'gasto', 'gastos')} en {mesTxt(primero)}</h2>
+        {filtros.length > 2 && <Opciones label="Ver" valor={ver} onChange={setVer} opciones={filtros} />}
+        <ul className="res-lista">{lista.map(g => <li key={g.id}><button type="button" className="ing-debe" onClick={() => setEditando(g)} aria-label={`Editar ${g.datos.concepto}, ${pesos(g.datos.monto)}`}><span><b>{g.datos.concepto}</b><small>{fechaCorta(g.fecha!)}, {nombreDe(g).toLowerCase() === 'general' ? 'general' : nombreDe(g)}. {g.datos.categoria || 'Sin categoría'}</small></span><strong>{pesos(g.datos.monto)}</strong></button></li>)}</ul>
+      </>}
+      <details className="gas-cuenta"><summary>Cómo se hace la cuenta</summary>{cuentaTxt} Un gasto cuenta en el mes de su fecha.{r.otrasMonedas.length > 0 && ` Aparte, sin sumar: ${r.otrasMonedas.map(o => `${o.moneda} ${o.monto.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`).join(' y ')} de Airbnb.`} Se pueden ver los últimos seis meses.</details>
       {editando && <FormGasto gasto={editando === 'nuevo' ? null : editando} negocio={negocio} categorias={categoriasDe(registros)} fechaInicial={mes === HOY.slice(0, 7) ? HOY : primero} desde={minimo} hasta={sumarDias(moverMes(maximo, 1), -1)}
         crear={crear} cambiar={cambiar} borrar={borrar} onCerrar={() => setEditando(null)} onGuardado={f => { setPrimero(`${f.slice(0, 7)}-01`); setVer('todos'); setEditando(null) }} />}
     </div>
@@ -209,17 +199,18 @@ function FormGasto({ gasto, negocio, categorias, fechaInicial, desde, hasta, cre
   const opciones = [...(gasto && gasto.datos.categoria && !categorias.includes(gasto.datos.categoria) ? [gasto.datos.categoria] : []), ...categorias].map(c => ({ id: c, label: c }))
   const perdida = recursoId && !unidades.some(u => u.id === recursoId) ? [{ id: recursoId, label: `${capital(palabras.unidad)} que ya no está` }] : []
   return (
-    <Modal titulo={gasto ? 'Editar gasto' : 'Agregar gasto'} ancho={480} onCerrar={onCerrar} onEnviar={() => void guardar()}
-      pie={<><button type="button" className="rv-btn" onClick={onCerrar}>Volver</button><button type="submit" className="rv-btn rv-btn--primario" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button></>}>
+    <Modal titulo={gasto ? 'Cambiar el gasto' : 'Anotar un gasto'} ancho={500} onCerrar={onCerrar} onEnviar={() => void guardar()} pie={<BotonFinal disabled={guardando} onClick={() => void guardar()}>{guardando ? 'Guardando…' : monto > 0 && !gasto ? `Anotar ${pesos(monto)}` : 'Guardar'}</BotonFinal>}>
       {/* Con el nuevo ya anotado, lo único que falta es borrar el viejo: cambiar algo acá no se guardaría. */}
-      <fieldset disabled={copiado} className="rv-pila" style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
-        <Campo label="En qué" value={concepto} onChange={setConcepto} maxLength={120} placeholder="Luz de octubre, arreglo de la bomba…" />
-        <div className="rv-dos"><CampoNumero label="Cuánto" plata valor={monto} onValor={setMonto} /><Campo label="Fecha" type="date" value={fecha} onChange={setFecha} min={desde} max={hasta} /></div>
-        <div className="rv-dos">
-          <Selector label="Categoría" valor={categoria} onChange={setCategoria} opciones={[...opciones, { id: OTRA, label: 'Otra…' }]} />
-          <Selector label="De qué es" valor={recursoId} onChange={setRecursoId} opciones={[{ id: '', label: 'General del negocio' }, ...unidades.map(u => ({ id: u.id, label: u.nombre })), ...perdida]} />
-        </div>
-        {categoria === OTRA && <Campo label="Nombre de la categoría" value={otra} onChange={setOtra} maxLength={40} />}
+      <fieldset disabled={copiado} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+        <Facil>
+          <CampoNumero label="¿Cuánto fue?" plata valor={monto} onValor={setMonto} />
+          <Campo label="¿En qué?" value={concepto} onChange={setConcepto} maxLength={120} placeholder="Luz de octubre, arreglo de la bomba…" />
+          <Botones titulo="¿De qué tipo?" valor={categoria} onChange={setCategoria} opciones={[...opciones, { id: OTRA, label: 'Otro' }]} />
+          {categoria === OTRA && <Campo label="¿Cómo se llama?" value={otra} onChange={setOtra} maxLength={40} />}
+          <Botones titulo={`¿Es de una ${palabras.unidad} o de todo?`.replace('una', palabras.genero === 'm' ? 'un' : 'una')} valor={recursoId} onChange={setRecursoId} opciones={[{ id: '', label: 'De todo' }, ...unidades.map(u => ({ id: u.id, label: u.nombre })), ...perdida]} />
+          <Campo label="¿Qué día?" type="date" value={fecha} onChange={setFecha} min={desde} max={hasta} />
+          {gasto && <div><BotonConfirmar pregunta="¿Borrarlo?" si="Sí, borrar" onConfirmar={() => { void borrar(gasto, 'Gasto borrado'); onCerrar() }}><Trash2 size={16} aria-hidden /> Borrar este gasto</BotonConfirmar></div>}
+        </Facil>
       </fieldset>
       {error && <p role="alert" className="rv-error" style={{ margin: '12px 0 0' }}>{error}</p>}
     </Modal>

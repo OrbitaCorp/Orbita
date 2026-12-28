@@ -4,7 +4,7 @@ import { CLIENTES, NEGOCIOS_DEMO, type IngresoExterno, type NegocioAlquiler, typ
 import { negocioDeEjemplo, registrosDeEjemplo } from '../../../datos/ejemplos'
 import { infoDeModulo } from '../../../datos/modulos'
 import type { Registro } from '../../../datos/registros'
-import Gastos, { CATEGORIAS, categoriasDe, resumenDelMes } from '../Gastos'
+import Gastos, { CATEGORIAS, categoriasDe, nivel, resumenDelMes } from '../Gastos'
 
 const r = (id: string, unidadId: string, entrada: string, pagado: number, c: Partial<Reserva> = {}): Reserva => ({ id, unidadId, clienteId: 'k1', estado: 'confirmada', creada: '2026-10-01', entrada, salida: '2026-12-30', extras: [], total: 100000, sena: 0, senaPagada: false, saldoPagado: false, pagado, ...c })
 const g = (id: string, fecha: string, monto: number, categoria: string, recursoId?: string) => ({ id, tipo: 'gasto', estado: 'activo', recursoId, fecha, datos: { concepto: id, categoria, monto }, version: 1, creado: '' }) as unknown as Registro
@@ -18,6 +18,11 @@ describe('resumenDelMes', () => {
   it('suma lo cobrado de las reservas del mes y lo de Airbnb en pesos, sin canceladas ni devoluciones', () => {
     expect(m.ingresos).toBe(40000 + 5000 + 1000)
     expect(m.otrasMonedas).toEqual([{ moneda: 'USD', monto: 90 }])
+  })
+  it('una cabaña alquilada por mes también suma lo que pagó ese mes; el frasco no baja de vacío', () => {
+    const c = { id: 'c', tipo: 'contrato', estado: 'vigente', recursoId: 'c3', version: 1, creado: '', datos: { pagos: [{ id: 'a', periodo: '2026-11', monto: 520000, metodo: 'EFECTIVO', fecha: '2026-11-10' }, { id: 'b', periodo: '2026-10', monto: 1, metodo: 'EFECTIVO', fecha: '2026-10-10' }] } } as unknown as Registro
+    expect(resumenDelMes(negocio, [], [c], '2026-11').filas.find(x => x.id === 'c3')?.ingresos).toBe(520000)
+    expect([nivel(100, 80), nivel(100, -5), nivel(0, 0)]).toEqual([0.8, 0, 0])
   })
   it('resta los gastos de cada unidad, y las filas suman el total', () => {
     const f = Object.fromEntries(m.filas.map(x => [x.id, [x.ingresos, x.gastos, x.queda]]))

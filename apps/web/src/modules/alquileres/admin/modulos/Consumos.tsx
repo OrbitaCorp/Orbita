@@ -105,11 +105,10 @@ export function Formulario({ titulo, bajada, boton, falta, onGuardar, onCerrar, 
   }
   return (
     <Modal titulo={titulo} bajada={bajada} ancho={ancho} onCerrar={onCerrar} onEnviar={() => { void guardar() }} pie={<>
-      {error && <span className="rv-modal-izq rv-error" role="alert">{error}</span>}
-      <button type="button" className="rv-btn" onClick={onCerrar}>Volver</button>
-      <button type="submit" className="rv-btn rv-btn--primario" disabled={guardando}><Check size={15} aria-hidden /> {guardando ? 'Guardando…' : boton}</button>
+      {error && <span className="rv-modal-izq rv-error" role="alert" style={{ fontSize: 14 }}>{error}</span>}
+      <BotonFinal disabled={guardando} onClick={() => void guardar()}><Check size={19} aria-hidden /> {guardando ? 'Guardando…' : boton}</BotonFinal>
     </>}>
-      <div className="rv-pila">{children}</div>
+      <Facil>{children}</Facil>
     </Modal>
   )
 }

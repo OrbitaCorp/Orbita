@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { Check, MessageCircle } from 'lucide-react'
 import { Modal } from '@/design-system/reservas/piezas'
 import { linkWhatsApp } from '../../datos/textos'
+import { BotonFinal, Facil } from '../facil'
 
 export const CSS_CONTRATOS = `
   .alct-fila { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 14px 0; min-width: 0; }
@@ -17,13 +18,22 @@ export const CSS_CONTRATOS = `
   .alct-datos dd { margin: 3px 0 0; font-size: 14px; color: var(--color-text); overflow-wrap: anywhere; }
   .alct-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; color: var(--color-text); cursor: pointer; }
   .alct-check input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--color-primary); }
+  /* Los meses de un contrato: verde pagó, amarillo una parte, rojo venció. */
+  .ctr-meses { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
+  .ctr-meses button { appearance: none; min-height: 58px; border: 2px solid transparent; border-radius: 11px; font: inherit; font-size: 13px; line-height: 1.2; cursor: pointer; background: var(--color-surface-alt); color: var(--color-text); }
+  .ctr-meses b { display: block; font-size: 16px; text-transform: capitalize; }
+  .ctr-meses button[data-estado='pagada'] { background: #15935D; color: #FFFFFF; } .ctr-meses button[data-estado='parcial'] { background: #FFE3A3; color: #4A3300; } .ctr-meses button[data-estado='vencida'] { background: #C8372D; color: #FFFFFF; }
+  .ctr-meses button[aria-pressed='true'] { border-color: var(--color-text); } .ctr-meses button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .ctr-mes { margin-top: 12px; padding: 14px; border-radius: 14px; background: var(--color-surface-alt); font-size: 15px; line-height: 1.45; } .ctr-mes p { margin: 0; } .ctr-mes b { color: var(--color-text); }
+  .ctr-pago { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; } .ctr-pago > span { flex: 1 1 200px; } .ctr-pago .rv-btn { min-height: 44px; }
+  .ctr-cobre.rv-btn, .ctr-cobre.rv-btn:not(:disabled):hover { width: 100%; min-height: 50px; margin-top: 12px; border-radius: 13px; font-size: 16px; background: #FFC83D; color: #2E1D00; border-color: transparent; }
   @media (max-width: 640px) { .alct-acciones { flex: 1 1 100%; } .alct-acciones > .rv-btn { flex: 1 1 auto; } }
   @media (max-width: 420px) { .alct-datos { grid-template-columns: minmax(0, 1fr); } }
 `
 
 /** `onListo` es a dónde ir cuando quedó guardado; sin eso, se cierra. */
-export function Ventana({ titulo, bajada, boton, bloqueado, ancho = 560, onCerrar, onListo, onGuardar, children }: {
-  titulo: string; bajada?: ReactNode; boton: string; bloqueado?: string | null; ancho?: number
+export function Ventana({ titulo, bajada, boton, plata, bloqueado, ancho = 560, onCerrar, onListo, onGuardar, children }: {
+  titulo: string; bajada?: ReactNode; boton: string; /** Si es para cobrar: el botón va en amarillo. */ plata?: boolean; bloqueado?: string | null; ancho?: number
   onCerrar: () => void; onListo?: () => void; onGuardar: () => Promise<string | null>; children: ReactNode
 }) {
   const [error, setError] = useState('')
@@ -38,11 +48,10 @@ export function Ventana({ titulo, bajada, boton, bloqueado, ancho = 560, onCerra
   }
   return (
     <Modal titulo={titulo} bajada={bajada} ancho={ancho} onCerrar={onCerrar} onEnviar={() => void guardar()} pie={<>
-      {error && <span className="rv-modal-izq rv-error" role="alert">{error}</span>}
-      <button type="button" className="rv-btn" onClick={onCerrar} disabled={guardando}>Volver</button>
-      <button type="submit" className="rv-btn rv-btn--primario" disabled={guardando} aria-busy={guardando}><Check size={15} aria-hidden /> {guardando ? 'Guardando…' : boton}</button>
+      {error && <span className="rv-modal-izq rv-error" role="alert" style={{ fontSize: 14 }}>{error}</span>}
+      <BotonFinal plata={plata} disabled={guardando} aria-busy={guardando} onClick={() => void guardar()}><Check size={19} aria-hidden /> {guardando ? 'Guardando…' : boton}</BotonFinal>
     </>}>
-      <div className="rv-pila">{children}</div>
+      <Facil>{children}</Facil>
     </Modal>
   )
 }

@@ -2,14 +2,15 @@
 // salidas (las reservas de acá y las estadías de Airbnb): el registro recién
 // se crea al asignar a alguien o al marcarla lista. Lo que se agrega a mano y
 // lo que quedó asignado de una reserva cancelada salen del registro.
-import { useState, type ReactNode } from 'react'
-import { Check, MessageCircle, Plus, UserPlus } from 'lucide-react'
-import { aMinutos, fechaCorta, fechaLarga, fechaRelativa, hhmm, sumarDias, type ISO } from '@/lib/reservas/fechas'
-import { Area, Campo, Chip, Encabezado, Modal, Nota, Selector, Vacio } from '@/design-system/reservas/piezas'
+import { useState } from 'react'
+import { Check, MessageCircle, Plus, Trash2, UserPlus } from 'lucide-react'
+import { aMinutos, fechaCorta, fechaLarga, hhmm, sumarDias, type ISO } from '@/lib/reservas/fechas'
+import { Area, Campo, Modal, Nota, Vacio } from '@/design-system/reservas/piezas'
 import { HOY, capital, cuenta, palabrasDe, type Bloqueo, type NegocioAlquiler, type Reserva } from '../../datos'
 import { deTipo, type DatosDe, type Registro } from '../../datos/registros'
 import { linkWhatsApp } from '../../datos/textos'
-import { BotonConfirmar } from '../piezas'
+import { BotonFinal, ElegirLlaves, Facil, Pregunta } from '../facil'
+import { CSS_RESUMEN, Opciones, Titular } from '../resumen'
 import type { PropsModulo } from './comunes'
 
 export interface Tarea {
@@ -102,21 +103,25 @@ export function personasConocidas(registros: Registro[]): { quien: string; telef
 }
 
 const CSS = `
-  .all-dia { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
-  .all-dia span { font-size: 13px; color: var(--color-muted); }
-  .all-tarea { display: flex; align-items: center; gap: 10px 14px; padding: 12px 0; flex-wrap: wrap; }
-  .all-tarea .rv-item-cuerpo { flex: 1 1 220px; }
-  .all-tarea .rv-item-titulo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; white-space: normal; }
-  .all-tarea .rv-item-sub { overflow-wrap: anywhere; }
-  .all-tarea[data-lista='true'] .rv-item-titulo { color: var(--color-muted); }
-  .all-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
-  .all-avisar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-border); }
+  /* El cartel del picaporte: rojo, por limpiar; verde, lista. Lo grande es para qué hora tiene que estar. */
+  .lim { max-width: 860px; }
+  .lim-puertas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 12px; }
+  .lim-cartel { position: relative; display: flex; flex-direction: column; min-height: 268px; padding: 74px 12px 12px; border-radius: 80px 80px 16px 16px; background: #C8372D; color: #FFFFFF; text-align: center; }
+  .lim-cartel::before { content: ''; position: absolute; top: 14px; left: 50%; width: 50px; height: 50px; margin-left: -25px; border-radius: 50%; background: var(--color-surface); box-shadow: inset 0 3px 0 rgba(0,0,0,0.18); }
+  .lim-cartel[data-estado='sinapuro'] { background: #12275A; } .lim-cartel[data-estado='lista'] { background: #0F6E46; } .lim-cartel[data-estado='sobra'] { background: #6B6250; }
+  .lim-ver { appearance: none; flex: 1; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0 0 10px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .lim-ver:focus-visible, .lim-cartel .rv-btn:focus-visible { outline: 3px solid #FFFFFF; outline-offset: 1px; }
+  .lim-ver b { font-size: 16.5px; line-height: 1.15; overflow-wrap: anywhere; } .lim-ver strong { font-size: 25px; line-height: 1.05; letter-spacing: -0.03em; margin: 4px 0 2px; font-variant-numeric: tabular-nums; } .lim-ver span { font-size: 14px; line-height: 1.3; }
+  .lim-cartel .rv-btn { width: 100%; min-height: 46px; border: 0; border-radius: 11px; background: #FFFFFF; color: #12275A; font-size: 15px; } .lim-cartel[data-estado='lista'] .rv-btn { background: rgba(255,255,255,0.18); color: #FFFFFF; }
+  .lim-gente { display: grid; gap: 8px; margin-top: 16px; }
 `
 
 type Abierta = { tarea: Tarea } | { nueva: true }
 
 export default function Limpieza({ negocio, reservas, registros, modulo, crear, cambiar, borrar }: PropsModulo) {
   const [abierta, setAbierta] = useState<Abierta | null>(null)
+  const [viendo, setViendo] = useState<string | null>(null)
+  const [elegido, setElegido] = useState<ISO>(HOY)
   const [ocupada, setOcupada] = useState<string | null>(null)
   const palabras = palabrasDe(negocio)
   const fin = sumarDias(HOY, 7)
@@ -127,8 +132,11 @@ export default function Limpieza({ negocio, reservas, registros, modulo, crear, 
   const adelante = conRegistro(sumarDias(HOY, 8), sumarDias(HOY, 365))
   const sinSalida = [...tareas, ...adelante].filter(t => (t.origen === 'cancelada' || t.origen === 'movida') && t.registro?.estado === 'pendiente')
   const delDia = (f: ISO) => tareas.filter(t => t.fecha === f)
-  const hoy = delDia(HOY)
-  const pendientes = hoy.filter(t => t.registro?.estado !== 'lista').length
+  const pendientesDe = (f: ISO) => delDia(f).filter(t => t.registro?.estado !== 'lista').length
+  const faltan = pendientesDe(HOY)
+  const dias = Array.from({ length: 8 }, (_, i) => sumarDias(HOY, i)).filter(f => f === HOY || f === elegido || delDia(f).length > 0)
+  const suyas = delDia(elegido)
+  const tarea = [...tareas, ...atrasadas, ...adelante].find(t => t.clave === viendo)
 
   const marcar = async (t: Tarea) => {
     setOcupada(t.clave)
@@ -136,90 +144,56 @@ export default function Limpieza({ negocio, reservas, registros, modulo, crear, 
     else await crear({ tipo: 'limpieza', estado: 'lista', recursoId: t.unidadId, fecha: t.fecha, datos: {}, ...(t.reservaId ? { reservaId: t.reservaId } : {}) }, `${t.unidad} está lista`)
     setOcupada(null)
   }
+  const esSobra = (t: Tarea) => t.origen === 'cancelada' || t.origen === 'movida'
+  const quienDeTarea = (t: Tarea) => { const d = t.registro?.datos ?? {}; return [d.quien || d.telefono, d.hora !== undefined && `a las ${hhmm(d.hora)}`].filter(Boolean).join(' ') }
+  const cuandoTxt = (t: Tarea) => esSobra(t) ? (t.origen === 'cancelada' ? 'La reserva se canceló: ese día no se va nadie' : 'La reserva cambió: ese día no se va nadie')
+    : t.origen === 'mano' ? (negocio.calendariosExternos.some(c => c.unidadId === t.unidadId) ? 'Ese día no figura ninguna salida' : 'La agregaste vos')
+      : `${t.origen === 'airbnb' ? 'Sale una estadía de Airbnb' : 'Se desocupa'} a las ${hhmm(t.desde ?? 0)}`
 
-  const fila = (t: Tarea, conFecha = false) => {
-    const d = t.registro?.datos ?? {}
-    const lista = t.registro?.estado === 'lista'
-    const sobra = t.origen === 'cancelada' || t.origen === 'movida'
-    const conAirbnb = negocio.calendariosExternos.some(c => c.unidadId === t.unidadId)
-    const cuando = sobra ? (t.origen === 'cancelada' ? 'La reserva se canceló: ese día no se va nadie' : 'La reserva cambió: ese día no se va nadie')
-      : t.origen === 'mano' ? (conAirbnb ? 'Ese día no figura ninguna salida' : 'Agregada a mano')
-        : `${t.origen === 'airbnb' ? 'Sale una estadía de Airbnb' : 'Se desocupa'} a las ${hhmm(t.desde ?? 0)}`
-    const entra = t.para !== undefined ? `tiene que estar para las ${hhmm(t.para)}` : t.proxima ? `el próximo entra el ${fechaCorta(t.proxima)}` : 'nadie entra después, por ahora'
-    const quien = [d.quien || d.telefono, d.hora !== undefined && `a las ${hhmm(d.hora)}`].filter(Boolean).join(' ')
+  const cartel = (t: Tarea, conFecha = false) => {
+    const lista = t.registro?.estado === 'lista', sobra = esSobra(t) && !lista
     return (
-      <div key={t.clave} className="all-tarea" data-lista={lista}>
-        <div className="rv-item-cuerpo">
-          <span className="rv-item-titulo">{t.unidad}
-            {lista ? <Chip tono="ok">Lista</Chip> : sobra ? <Chip tono="error">{t.origen === 'cancelada' ? 'Se canceló' : 'Cambió la fecha'}</Chip> : t.para !== undefined ? <Chip tono="aviso">Entra alguien ese día</Chip> : null}
-          </span>
-          <span className="rv-item-sub">{conFecha && `${capital(fechaRelativa(t.fecha, HOY))} · `}{cuando} · {entra}</span>
-          {!lista && <span className="rv-item-sub">{quien ? `La limpia ${quien}` : 'Sin asignar'}{d.nota ? ` · ${d.nota}` : ''}</span>}
-          {lista && quien && <span className="rv-item-sub">La limpió {d.quien || d.telefono}</span>}
-        </div>
-        <div className="all-acciones">
-          {!lista && <button type="button" className="rv-btn rv-btn--sm" onClick={() => setAbierta({ tarea: t })} aria-label={`${quien ? 'Cambiar quién limpia' : 'Asignar'} ${t.unidad}`}><UserPlus size={15} aria-hidden /> {quien ? 'Cambiar' : 'Asignar'}</button>}
-          {(sobra || t.origen === 'mano') && t.registro && !lista && <BotonConfirmar pregunta="¿Quitarla?" onConfirmar={() => void borrar(t.registro!, 'Limpieza quitada')}>Quitar</BotonConfirmar>}
-          <button type="button" className={`rv-btn rv-btn--sm${lista || sobra ? '' : ' rv-btn--primario'}`} disabled={ocupada !== null} onClick={() => void marcar(t)} aria-label={lista ? `${t.unidad}: volver a pendiente` : `${t.unidad}: ya está lista`}>
-            {lista ? 'No está lista' : <><Check size={15} aria-hidden /> Ya está lista</>}
-          </button>
-        </div>
-      </div>
+      <li key={t.clave} className="lim-cartel" data-estado={lista ? 'lista' : sobra ? 'sobra' : t.para !== undefined ? 'apuro' : 'sinapuro'}>
+        <button type="button" className="lim-ver" onClick={() => setViendo(t.clave)} aria-label={`${t.unidad}: ver qué hacer`}>
+          <b>{t.unidad}</b>
+          <strong>{lista ? 'Lista' : sobra ? 'Ya no hace falta' : t.para !== undefined ? `Para las ${hhmm(t.para)}` : 'Sin apuro'}</strong>
+          <span>{conFecha ? `${capital(fechaCorta(t.fecha))}. ` : ''}{lista ? '' : t.desde !== undefined ? `Se vacía a las ${hhmm(t.desde)}` : sobra ? (t.origen === 'cancelada' ? 'Se canceló' : 'Cambió la fecha') : ''}</span>
+          <span>{quienDeTarea(t) || (lista ? '' : 'Nadie asignado')}</span>
+        </button>
+        {sobra ? <button type="button" className="rv-btn" onClick={() => void borrar(t.registro!, 'Limpieza quitada')}>Quitar</button>
+          : <button type="button" className="rv-btn" disabled={ocupada !== null} onClick={() => void marcar(t)} aria-label={lista ? `${t.unidad}: volver a pendiente` : `${t.unidad}: ya está lista`}>{lista ? 'No está lista' : <><Check size={17} aria-hidden /> Ya está</>}</button>}
+      </li>
     )
   }
-  const avisar = (f: ISO, suyas: Tarea[]) => {
-    const gente = porPersona(suyas)
-    return gente.length > 0 && (
-      <div className="all-avisar">
-        {gente.map(g => {
-          const wa = linkWhatsApp(g.telefono, mensajeDeLimpieza(g.quien, f, g.tareas, negocio.nombre))
-          const nombre = g.quien || g.telefono
-          return wa ? <a key={nombre} className="rv-btn rv-btn--sm" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} aria-hidden /> Escribirle a {nombre} ({g.tareas.length})</a>
-            : <span key={nombre} className="rv-ayuda">{nombre} no tiene un teléfono válido: cargalo para escribirle.</span>
-        })}
-      </div>
-    )
-  }
-  const dia = (titulo: string, f: ISO, vacio?: string): ReactNode => {
-    const suyas = delDia(f)
-    if (!suyas.length && !vacio) return null
-    return (
-      <section key={f} className="rv-card rv-card--pad" aria-label={titulo}>
-        <div className="all-dia"><h2 className="rv-h2">{titulo}</h2><span>{f === HOY ? fechaLarga(f) : fechaCorta(f)}{suyas.length > 0 && ` · ${suyas.filter(t => t.registro?.estado === 'lista').length} de ${suyas.length} listas`}</span></div>
-        {suyas.length ? <><div className="rv-lista">{suyas.map(t => fila(t))}</div>{avisar(f, suyas)}</> : <p className="rv-ayuda" style={{ margin: 0 }}>{vacio}</p>}
-      </section>
-    )
-  }
-  const siguientes = Array.from({ length: 6 }, (_, i) => sumarDias(HOY, i + 2))
+  const agregar = <button type="button" className="rv-btn" style={{ minHeight: 50, borderRadius: 14, fontSize: 15.5 }} onClick={() => setAbierta({ nueva: true })}><Plus size={18} aria-hidden /> Agregar una limpieza</button>
 
-  if (!negocio.propiedades.length) return <div className="rv-pagina"><Encabezado titulo={modulo.label} bajada={modulo.para} /><Vacio titulo={`Todavía no cargaste ${palabras.genero === 'm' ? 'ningún' : 'ninguna'} ${palabras.unidad}`} texto={`Cargá ${palabras.genero === 'm' ? 'el primero' : 'la primera'} en «${capital(palabras.unidades)}» y volvé.`} /></div>
+  if (!negocio.propiedades.length) return <div className="rv-pagina res"><style>{CSS_RESUMEN}</style><h1 className="res-titular">{modulo.label}</h1><Vacio titulo={`Todavía no cargaste ${palabras.genero === 'm' ? 'ningún' : 'ninguna'} ${palabras.unidad}`} texto={`Cargá ${palabras.genero === 'm' ? 'el primero' : 'la primera'} en «${capital(palabras.unidades)}» y volvé.`} /></div>
   return (
-    <div className="rv-pagina">
-      <style>{CSS}</style>
-      <Encabezado titulo={modulo.label}
-        bajada={`${pendientes ? `Hoy ${pendientes === 1 ? 'falta' : 'faltan'} ${cuenta(pendientes, palabras.unidad, palabras.unidades)}.` : hoy.length ? 'Hoy está todo listo.' : 'Hoy no hay nada para limpiar.'} La lista sale sola de las salidas${negocio.calendariosExternos.length ? ', también las de Airbnb' : ''}.`}
-        acciones={<button type="button" className="rv-btn rv-btn--primario" onClick={() => setAbierta({ nueva: true })}><Plus size={16} aria-hidden /> Agregar una limpieza</button>} />
-      <div className="rv-pila">
-        {sinSalida.length > 0 && (
-          <Nota tono="aviso"><b>Hay {cuenta(sinSalida.length, 'limpieza asignada', 'limpiezas asignadas')} para una reserva que se canceló o cambió.</b> {sinSalida.map(t => `${t.unidad}, ${fechaCorta(t.fecha)}${t.registro?.datos.quien ? ` (${t.registro.datos.quien})` : ''}`).join(' · ')}. Avisale a quien iba a limpiar y quitala, o dejala si igual hace falta.</Nota>
-        )}
-        {atrasadas.length > 0 && (
-          <section className="rv-card rv-card--pad" aria-label="Sin marcar">
-            <div className="all-dia"><h2 className="rv-h2">Quedaron sin marcar</h2><span>{atrasadas.length}</span></div>
-            <div className="rv-lista">{atrasadas.map(t => fila(t, true))}</div>
-          </section>
-        )}
-        {dia('Hoy', HOY, 'Hoy no se va nadie.')}
-        {dia('Mañana', sumarDias(HOY, 1), 'Mañana no se va nadie.')}
-        {siguientes.some(f => delDia(f).length) ? siguientes.map(f => dia(capital(fechaLarga(f)), f)) : <p className="rv-ayuda" style={{ margin: 0 }}>Nada para limpiar en los seis días siguientes.</p>}
-        {adelante.length > 0 && (
-          <section className="rv-card rv-card--pad" aria-label="Más adelante">
-            <div className="all-dia"><h2 className="rv-h2">Más adelante</h2><span>Lo que ya anotaste</span></div>
-            <div className="rv-lista">{adelante.map(t => fila(t, true))}</div>
-          </section>
-        )}
-        <p className="rv-ayuda" style={{ margin: 0 }}>Los mensajes no se mandan solos: se abre WhatsApp con la lista escrita y lo enviás vos. No lleva datos de quien se aloja.</p>
+    <div className="rv-pagina res lim"><style>{CSS_RESUMEN + CSS}</style>
+      <Titular bajada={`Sale sola de las salidas${negocio.calendariosExternos.length ? ', también las de Airbnb' : ''}. En rojo, donde entra gente ese mismo día.`}><span className="rv-sr">{modulo.label}: </span>{faltan ? `Hoy ${faltan === 1 ? 'falta' : 'faltan'} ${cuenta(faltan, palabras.unidad, palabras.unidades)}` : delDia(HOY).length ? 'Hoy está todo listo' : 'Hoy no hay que limpiar'}</Titular>
+      {sinSalida.length > 0 && (
+        <div style={{ marginBottom: 16 }}><Nota tono="aviso"><b>Hay {cuenta(sinSalida.length, 'limpieza asignada', 'limpiezas asignadas')} para una reserva que se canceló o cambió.</b> {sinSalida.map(t => `${t.unidad}, ${fechaCorta(t.fecha)}${t.registro?.datos.quien ? ` (${t.registro.datos.quien})` : ''}`).join(' · ')}. Avisale a quien iba a limpiar.</Nota></div>
+      )}
+      <Opciones label="Qué día" valor={elegido} onChange={setElegido} opciones={dias.map(f => ({ id: f, label: f === HOY ? 'Hoy' : f === sumarDias(HOY, 1) ? 'Mañana' : capital(fechaCorta(f)), cuantos: pendientesDe(f) || undefined }))} />
+      {suyas.length > 0 ? <ul className="lim-puertas">{suyas.map(t => cartel(t))}</ul> : <p className="res-sub">{elegido === HOY ? 'Hoy no se va nadie.' : 'Ese día no se va nadie.'}</p>}
+      <div className="lim-gente">
+        {porPersona(suyas).map(g => {
+          const wa = linkWhatsApp(g.telefono, mensajeDeLimpieza(g.quien, elegido, g.tareas, negocio.nombre))
+          const nombre = g.quien || g.telefono
+          return wa ? <a key={nombre} className="rv-btn rv-btn--primario res-grande" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={20} aria-hidden /> Mandarle la lista a {nombre} ({g.tareas.length})</a>
+            : <p key={nombre} style={{ margin: 0, fontSize: 15 }}>{nombre} no tiene un teléfono válido: cargalo para escribirle.</p>
+        })}
+        {agregar}
       </div>
+      {atrasadas.length > 0 && <><h2>Quedaron sin marcar</h2><ul className="lim-puertas">{atrasadas.map(t => cartel(t, true))}</ul></>}
+      {adelante.length > 0 && <><h2>Más adelante</h2><ul className="lim-puertas">{adelante.map(t => cartel(t, true))}</ul></>}
+      {tarea && !abierta && <Pregunta titulo={tarea.unidad} volver="Cerrar" onVolver={() => setViendo(null)}
+        texto={<>{capital(fechaLarga(tarea.fecha))}. {cuandoTxt(tarea)}. {tarea.para !== undefined ? `Tiene que estar para las ${hhmm(tarea.para)}, que entra gente.` : tarea.proxima ? `Los próximos entran el ${fechaCorta(tarea.proxima)}.` : 'Por ahora no entra nadie después.'}{quienDeTarea(tarea) ? <><br />La limpia <b>{quienDeTarea(tarea)}</b>.</> : null}{tarea.registro?.datos.nota ? <><br />{tarea.registro.datos.nota}</> : null}</>}
+        respuestas={[
+          { label: tarea.registro?.estado === 'lista' ? 'Todavía no está lista' : 'Ya está lista', Icon: Check, onElegir: () => { setViendo(null); void marcar(tarea) } },
+          ...(tarea.registro?.estado !== 'lista' ? [{ label: quienDeTarea(tarea) ? 'Cambiar quién la limpia' : 'Elegir quién la limpia', detalle: 'También la hora y una nota.', Icon: UserPlus, onElegir: () => { setViendo(null); setAbierta({ tarea }) } }] : []),
+          ...((esSobra(tarea) || tarea.origen === 'mano') && tarea.registro ? [{ label: 'Quitar esta limpieza', peligro: true, Icon: Trash2, onElegir: () => { setViendo(null); void borrar(tarea.registro!, 'Limpieza quitada') } }] : []),
+        ]} />}
       {abierta && <Asignar negocio={negocio} registros={registros} abierta={abierta} crear={crear} cambiar={cambiar} onCerrar={() => setAbierta(null)} />}
     </div>
   )
@@ -255,18 +229,20 @@ function Asignar({ negocio, registros, abierta, crear, cambiar, onCerrar }: Pick
     setGuardando(false); setError(motivo)
   }
 
+  const otra = !conocidas.some(p => p.quien === quien && p.telefono === telefono)
   return (
-    <Modal titulo={tarea ? `Limpieza de ${tarea.unidad}` : 'Agregar una limpieza'} ancho={480} onCerrar={onCerrar} onEnviar={() => void guardar()}
-      bajada={tarea ? `${fechaLarga(tarea.fecha)}${tarea.desde !== undefined ? ` · se desocupa a las ${hhmm(tarea.desde)}` : ''}${tarea.para !== undefined ? ` · para las ${hhmm(tarea.para)}` : ''}` : 'Un repaso, vidrios, o algo que no sale de una salida.'}
-      pie={<><button type="button" className="rv-btn" onClick={onCerrar}>Volver</button><button type="submit" className="rv-btn rv-btn--primario" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button></>}>
-      <div className="rv-pila">
-        {!tarea && <div className="rv-dos"><Selector label={capital(palabras.unidad)} valor={unidadId} onChange={setUnidadId} opciones={negocio.propiedades.map(p => ({ id: p.id, label: p.nombre }))} /><Campo label="Día" type="date" value={fecha} onChange={setFecha} min={HOY} /></div>}
-        {conocidas.length > 0 && <div className="rv-fila" role="group" aria-label="Personas que ya limpiaron">{conocidas.map(p => <button key={`${p.quien}${p.telefono}`} type="button" className="rv-btn rv-btn--sm" onClick={() => { setQuien(p.quien); setTelefono(p.telefono) }}>{p.quien}</button>)}</div>}
-        <div className="rv-dos"><Campo label="Quién limpia" value={quien} onChange={setQuien} maxLength={80} /><Campo label="Teléfono" value={telefono} onChange={setTelefono} type="tel" inputMode="tel" maxLength={40} /></div>
-        <Campo label="A qué hora va (opcional)" type="time" value={hora} onChange={setHora} />
-        <Area label="Nota (opcional)" value={nota} onChange={setNota} maxLength={300} placeholder="Cambiar toallas, revisar la heladera…" ayuda="Va en el mensaje a quien limpia: no pongas datos de los huéspedes." />
+    <Modal titulo={tarea ? tarea.unidad : 'Agregar una limpieza'} ancho={480} onCerrar={onCerrar} onEnviar={() => void guardar()}
+      bajada={tarea ? `${fechaLarga(tarea.fecha)}${tarea.para !== undefined ? `, para las ${hhmm(tarea.para)}` : ''}` : 'Un repaso, vidrios, o algo que no sale de una salida.'}
+      pie={<BotonFinal disabled={guardando} onClick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar'}</BotonFinal>}>
+      <Facil>
+        {!tarea && <><ElegirLlaves titulo={`¿Qué ${palabras.unidad}?`} propiedades={negocio.propiedades.map((p, i) => ({ p, i }))} elegidas={unidadId ? [unidadId] : []} onTocar={setUnidadId} /><Campo label="¿Qué día?" type="date" value={fecha} onChange={setFecha} min={HOY} /></>}
+        <h3>¿Quién la limpia?</h3>
+        {conocidas.length > 0 && <div className="aln-medios">{conocidas.map(p => <button key={`${p.quien}${p.telefono}`} type="button" className="aln-medio" aria-pressed={p.quien === quien && p.telefono === telefono} onClick={() => { setQuien(p.quien); setTelefono(p.telefono) }}>{p.quien}</button>)}<button type="button" className="aln-medio" aria-pressed={otra} onClick={() => { setQuien(''); setTelefono('') }}>Otra persona</button></div>}
+        {otra && <div className="rv-dos"><Campo label="Nombre" value={quien} onChange={setQuien} maxLength={80} /><Campo label="Teléfono" value={telefono} onChange={setTelefono} type="tel" inputMode="tel" maxLength={40} /></div>}
+        <Campo label="A qué hora va (si querés)" type="time" value={hora} onChange={setHora} />
+        <Area label="Nota (si querés)" value={nota} onChange={setNota} maxLength={300} placeholder="Cambiar toallas, revisar la heladera…" ayuda="Va en el mensaje a quien limpia: no pongas datos de los huéspedes." />
         {error && <p role="alert" className="rv-error" style={{ margin: 0 }}>{error}</p>}
-      </div>
+      </Facil>
     </Modal>
   )
 }

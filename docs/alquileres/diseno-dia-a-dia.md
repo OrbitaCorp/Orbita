@@ -16,6 +16,10 @@ Pedido de Alan (27/12/2026): nada ordinario, un diseño propio, toda la informac
 | Consumos | ¿Cuánto me debe? | La barra (un botón por producto) y el ticket | Hecha (`diseno-modulos-2.jpg`) |
 | Fidelidad | ¿Quién ganó su premio? | La tarjeta de sellos | Hecha (`diseno-modulos-3.jpg`) |
 | Faltas | ¿Quién me deja plantado? | Las tarjetas del árbitro: amarilla avisa, roja no reserva | Hecha (`diseno-modulos-3.jpg`) |
+| Limpieza | ¿Qué hay que limpiar y para qué hora? | El cartel del picaporte: rojo si entra gente ese día, verde cuando está lista | Hecha (`diseno-modulos-4.jpg`) |
+| Guía del huésped | ¿Qué me falta contestar? | Una charla: quien reservó pregunta, el dueño contesta una vez | Hecha (`diseno-modulos-4.jpg`) |
+| Gastos | ¿Cuánto me queda? | El frasco | Hecha (`diseno-modulos-5.jpg`) |
+| Alquileres por mes | ¿Quién me debe? | Las puertas: cada unidad con quién vive adentro | Hecha (`diseno-modulos-5.jpg`) |
 
 ## Reglas comunes
 
@@ -46,7 +50,7 @@ Piezas en `admin/resumen.tsx`: `Titular` (la conclusión en una frase), `Opcione
 
 La regla de un módulo se cambia en una ventana (`VentanaRegla` y `Botones`, en `modulos/comunes.tsx`), con la frase de cómo queda arriba. Para elegir una reserva, `TiraDeReservas`; el desplegable queda para «Es otra reserva».
 
-Orden de lo que falta: Limpieza, Guía, Gastos, Alquileres por mes · Entrega, Registro de huéspedes, Arreglos, Aumentos · Equipos, Packs, Cuentas, Hoja · Presupuestos, Plan de pagos, Entradas. Después, Configuración.
+Orden de lo que falta: Entrega, Registro de huéspedes, Arreglos, Aumentos · Equipos, Packs, Cuentas, Hoja · Presupuestos, Plan de pagos, Entradas. Después, Configuración.
 
 ## Los modales
 

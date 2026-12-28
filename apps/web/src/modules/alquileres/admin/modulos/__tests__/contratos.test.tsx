@@ -187,7 +187,11 @@ describe('las pantallas se dibujan', () => {
     const c = regs.find(r => r.tipo === 'contrato') as unknown as Registro<'contrato'>
     const base = { negocio: n, lugar: 'X', onCerrar: () => {}, cambiar: nada, contrato: c }
     expect(renderToStaticMarkup(<CobrarMes {...base} onCobrado={() => {}} />)).toContain('Qué mes')
-    expect(renderToStaticMarkup(<Ficha {...base} contratos={[c]} borrar={nada} onCobrar={() => {}} onRecibo={() => {}} onEditar={() => {}} onExpensas={() => {}} onTerminar={() => {}} />)).toContain('Deshacer')
+    const ficha = (x: typeof c) => renderToStaticMarkup(<Ficha {...base} contrato={x} contratos={[x]} borrar={nada} onCobrar={() => {}} onRecibo={() => {}} onEditar={() => {}} onExpensas={() => {}} onTerminar={() => {}} />)
+    expect(ficha(c)).toContain(': Pagada')
+    // Al día, se abre en el último mes que pagó: ahí están el recibo y deshacer.
+    const alDia = { ...c, datos: cuotasDe(c.datos, HOY).filter(q => q.falta > 0).reduce((d, q) => conPago(d, { id: q.periodo, periodo: q.periodo, monto: q.falta, metodo: 'EFECTIVO', fecha: HOY }), c.datos) }
+    expect(ficha(alDia)).toContain('Deshacer')
     expect(renderToStaticMarkup(<Recibo negocio={n} lugar="X" onCerrar={() => {}} datos={c.datos} pagoId={c.datos.pagos[0].id} />)).toContain('No es una factura')
     expect(renderToStaticMarkup(<CambiarExpensas {...base} />)).toContain('Expensas por mes')
     const form = renderToStaticMarkup(<FormularioContrato negocio={n} contratos={[]} onCerrar={() => {}} crear={nada} cambiar={nada} />)
