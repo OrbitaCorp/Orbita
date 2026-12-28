@@ -1,3 +1,4 @@
+import { SERVICIO_RESERVADO } from './reservas-avisos.service';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { Prisma, ReservaEstado } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -242,8 +243,8 @@ export class ReservasAvanzadoService {
   }
 
   /** Nombre y subdominio del negocio: el mensaje dice dónde se atendió y el botón lleva a su página de reservas. */
-  async negocio(businessId: string): Promise<{ nombre: string; subdominio: string } | null> {
-    const b = await this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true } });
-    return b ? { nombre: b.name, subdominio: b.subdomain } : null;
+  async negocio(businessId: string): Promise<{ nombre: string; subdominio: string; /** Lo que se le manda a la persona no nombra el servicio (psicología). */ servicioReservado: boolean } | null> {
+    const b = await this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true, subrubros: true } });
+    return b ? { nombre: b.name, subdominio: b.subdomain, servicioReservado: b.subrubros.some((s) => SERVICIO_RESERVADO.has(s)) } : null;
   }
 }

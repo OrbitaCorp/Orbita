@@ -103,7 +103,7 @@ function armar(datos: unknown = config(), filas: Record<string, unknown>[] = [])
   const tx = (): unknown => prisma;
   const prisma = {
     reservaConfig: { findUnique: jest.fn(async () => ({ datos })) },
-    business: { findUnique: jest.fn(async () => ({ name: 'Barbería <Sur>', subdomain: 'sur' })) },
+    business: { findUnique: jest.fn(async () => ({ name: 'Barbería <Sur>', subdomain: 'sur', subrubros: [] })) },
     customer: { findMany: jest.fn(async () => [{ id: 'c1', firstName: 'Ana', email: 'ana@test.com' }]) },
     reserva: { updateMany: jest.fn(async () => ({ count: 1 })) },
     reservaPuntos: {

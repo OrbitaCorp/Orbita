@@ -79,8 +79,9 @@ export function Sellos({ cada, Icon, grande }: { cada: number; Icon: LucideIcon;
 
 export const Mensaje = ({ children, boton }: { children: ReactNode; boton: string }) => <span className="tua-mensaje"><span>{children}</span><span>{boton}</span></span>
 
-export const textoVolver = (nombre: string, dias: number, servicio: string, negocio?: string) =>
-  `Hola ${nombre}, ya hace ${tiempoTxt(dias)} de tu última visita (${servicio.toLowerCase()})${negocio ? ` a ${negocio}` : ''}. ¿Reservamos la próxima?`
+/** En psicología no se nombra el servicio, igual que en lo que manda la API (SERVICIO_RESERVADO). */
+export const textoVolver = (rubro: RubroTurnos, nombre: string, dias: number, servicio: string, negocio?: string) =>
+  `Hola ${nombre}, ya hace ${tiempoTxt(dias)} de tu última visita (${rubro.key === 'psico' ? 'sesión' : servicio.toLowerCase()})${negocio ? ` a ${negocio}` : ''}. ¿Reservamos la próxima?`
 
 export function Sena({ servicio, precio, pct }: { servicio: string; precio: number; pct: number }) {
   return (
@@ -146,7 +147,7 @@ export function Dibujo({ id, ...d }: DatosDibujo & { id: FuncionId }) {
     }
     case 'volver': {
       const e = ejemploVolver(d)
-      return <Dib ancho={350}><Mensaje boton="Reservar mi turno">{textoVolver('Ana', e.dias, e.servicio, d.negocio)}</Mensaje></Dib>
+      return <Dib ancho={350}><Mensaje boton="Reservar mi turno">{textoVolver(rubro, 'Ana', e.dias, e.servicio, d.negocio)}</Mensaje></Dib>
     }
     case 'faltas': return <Dib ancho={330}><Sena servicio={base.nombre} precio={base.precio} pct={config.ausencias.senaPct} /></Dib>
     case 'catalogo': {

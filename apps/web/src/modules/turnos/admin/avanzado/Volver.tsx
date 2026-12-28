@@ -75,7 +75,7 @@ export default function Volver(p: PropsFuncion) {
     <ShellFuncion {...p} onActivo={v => (v ? void guardar(true) : p.onActivo(false))} onGuardar={() => guardar()} guardando={real.guardando}
       preview={
         <VistaCliente rubro={p.rubro} nota={`Sale solo por tu WhatsApp, de 10 a 20 h. A tus ${clientes} con turno no les llega.`}>
-          <Mensaje boton="Reservar mi turno">{textoVolver('Ana', e.dias, e.servicio, temaDe(p.rubro).nombre)} Elegí el día desde el botón o respondé este mensaje.</Mensaje>
+          <Mensaje boton="Reservar mi turno">{textoVolver(p.rubro, 'Ana', e.dias, e.servicio, temaDe(p.rubro).nombre)} Elegí el día desde el botón o respondé este mensaje.</Mensaje>
         </VistaCliente>
       }>
       {servicios.length === 0 ? <Bloque titulo="¿Cada cuánto vuelven?"><p>Todavía no cargaste servicios.</p></Bloque> : (
@@ -121,7 +121,7 @@ function ListaVolver({ lista, rubro }: { lista: ParaVolver[] | null; rubro: Prop
   return (
     <ul className="tua-lista" aria-label={`A quiénes les toca volver en ${rubro.label}`}>
       {lista.map(x => {
-        const link = x.clienteTelefono ? enlaceWhatsApp(x.clienteTelefono, textoVolver(x.clienteNombre.split(' ')[0], x.dias, x.servicioNombre)) : null
+        const link = x.clienteTelefono ? enlaceWhatsApp(x.clienteTelefono, textoVolver(rubro, x.clienteNombre.split(' ')[0], x.dias, x.servicioNombre)) : null
         return (
           <li key={x.reservaId} className="tua-item">
             <span className="tua-crece"><b>{x.clienteNombre}</b>{x.servicioNombre}, el {fechaCorta(x.fecha)}{x.avisadoEn ? '. Ya le avisamos' : ''}</span>

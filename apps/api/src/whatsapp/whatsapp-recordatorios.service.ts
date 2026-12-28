@@ -99,7 +99,8 @@ export class WhatsappRecordatoriosService {
         }
       }
       if (!conWhatsapp && (await this.whatsapp.estado(businessId)).connected) continue;
-      const negocio = (await this.avanzado.negocio(businessId))?.nombre ?? 'el negocio';
+      const datos = await this.avanzado.negocio(businessId);
+      const negocio = datos?.nombre ?? 'el negocio';
       const lista = (await this.avanzado.paraVolver(businessId, ahora, false)).slice(0, MAX_VOLVER_POR_CORRIDA);
       for (const p of lista) {
         const numero = conWhatsapp ? numeroWhatsApp(p.clienteTelefono) : null;
@@ -107,7 +108,7 @@ export class WhatsappRecordatoriosService {
         if (numero) {
           try {
             await this.whatsapp.enviarPlantilla(businessId, numero, plantilla!.nombre,
-              componentesVolver({ nombre: p.clienteNombre.split(' ')[0] || p.clienteNombre, tiempo: tiempoDicho(p.dias), servicio: p.servicioNombre.toLowerCase(), negocio }));
+              componentesVolver({ nombre: p.clienteNombre.split(' ')[0] || p.clienteNombre, tiempo: tiempoDicho(p.dias), servicio: datos?.servicioReservado ? 'sesión' : p.servicioNombre.toLowerCase(), negocio }));
             ok = true;
           } catch (e) {
             this.logger.warn(`"Te toca volver" de la reserva ${p.reservaId}: no salió — ${describeError(e)}`);

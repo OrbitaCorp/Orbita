@@ -48,9 +48,10 @@ const concordar = (modulo: ReservaModulo, masculino: string) => (FEMENINO[modulo
 /**
  * Subrubros de Turnos en los que el email no dice qué servicio es: tener turno
  * ya dice algo de la persona (alcance de Turnos en salud, decisión del 15/11:
- * en psicología, ni el nombre del servicio). Va el profesional, el día y el lugar.
+ * en psicología, ni el nombre del servicio). Va el profesional, el día y el lugar. El
+ * WhatsApp de "te toca volver" tampoco lo dice (ReservasAvanzadoService.negocio).
  */
-const SERVICIO_RESERVADO: ReadonlySet<string> = new Set(['psico']);
+export const SERVICIO_RESERVADO: ReadonlySet<string> = new Set(['psico']);
 
 /**
  * Lo que escribió quien reservó (su nombre) va en el email con el nombre del negocio como remitente: que no se pueda
