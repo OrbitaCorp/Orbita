@@ -746,6 +746,23 @@ describe('NotificacionesEquipoService: nada se avisa de más', () => {
     await svc.avisar({ evento: 'pago_recibido', titulo: 'Pago recibido: Tienda Uno', cuerpo: 'x' });
     expect(envios().at(-1)?.[0].title).toBe('Pago recibido: Tienda Uno');
   });
+
+  it('los intentos que Expo rechaza no gastan ese tope: si falla un rato largo, el resumen queda pendiente y sale cuando vuelve', async () => {
+    const { svc, expo, envios, enviados, historial } = armar({ dispositivos: [iphone()] });
+    const resumen: AvisoAlEquipo = { evento: 'resumen_pendientes', titulo: 'Para hoy: 3 cosas pendientes', cuerpo: 'x', asunto: 'resumen-pendientes', unaVez: 'resumen-pendientes:2026-12-28' };
+    const andando = expo.enviar.getMockImplementation() as (m: unknown[]) => Promise<never>;
+    // Pasó el 28/12/2026: sin la clave de Apple, un intento cada 5 minutos. Al trece quedaba como mandado sin haber salido.
+    expo.enviar.mockImplementation(async (mensajes) => mensajes.map(() => ({ status: 'error', details: { error: 'InvalidCredentials' } })) as never);
+    for (let i = 0; i < TOPE_POR_HORA * 2; i++) {
+      await svc.avisar(resumen);
+      expect(enviados.has('resumen-pendientes:2026-12-28')).toBe(false);
+    }
+    expo.enviar.mockImplementation(andando);
+    await svc.avisar(resumen);
+    expect(envios().at(-1)?.[0].title).toBe('Para hoy: 3 cosas pendientes');
+    expect(enviados.has('resumen-pendientes:2026-12-28')).toBe(true);
+    expect(historial).toHaveLength(1);
+  });
 });
 
 describe('NotificacionesEquipoService: el historial', () => {
