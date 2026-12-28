@@ -123,16 +123,16 @@ App del gobierno: no. Funciones financieras: ninguna. Salud: ninguna. Noticias: 
 | Ícono de Play | 512 × 512, PNG | sale de `assets/icon.png` |
 | Gráfico de funciones de Play | 1024 × 500 | falta |
 | Capturas de teléfono (Play) | de 2 a 8, vertical | faltan |
-| Capturas de iPhone de 6,9" (App Store) | 1320 × 2868 | faltan |
-| Capturas de iPad de 13" (App Store) | 2064 × 2752 (la app admite iPad: `supportsTablet`) | faltan |
+| Capturas de iPhone de 6,9" (App Store) | 1320 × 2868 | App Store Connect |
+| Capturas de iPad de 13" (App Store) | 2064 × 2752 (la app admite iPad: `supportsTablet`) | App Store Connect |
 
 Las capturas se sacan de la cuenta de demostración: datos de ejemplo, nunca de clientes.
 
-## Estado al 23/12/2026
+## Estado al 28/12/2026
 
-- **Google Play:** la app está creada en la consola (paquete `site.orbita.app`). La prueba
-  cerrada «Alpha» tiene los testers (la lista «pase») y los países. Falta subir el `.aab`, la
-  ficha, las declaraciones y la cuenta de demostración. Por ser una cuenta personal, Google exige
-  la prueba cerrada con 12 testers durante 14 días seguidos antes de dejar publicar.
-- **App Store:** la compilación y la subida las hace Codemagic (`codemagic.yaml`). Falta la ficha,
-  las capturas y mandar a revisión.
+- **App Store:** la 1.0.0 (compilación 3) se envió el 24/12 y Apple la aprobó: está publicada como
+  «Órbita Equipo». La 1.0.1 lleva el diseño nuevo de las pantallas propias de la app (arranque, bloqueo,
+  avisos) y capturas nuevas. Las versiones siguientes: subir el número en `app.json` y `package.json`,
+  correr `orbita-ios` en Codemagic sobre `main` y elegir esa compilación en App Store Connect.
+- **Google Play:** la 1.0.0 (2) está en la prueba cerrada «Alpha». Google exige 12 testers durante 14 días
+  seguidos antes de dejar publicar; sin notificaciones en Android por decisión de Ale.
