@@ -360,6 +360,21 @@ function TabResumen({ sinFacturacion = false, abiertas = 0, puedeVer, onIr }: {
         </Card>
       </div>
 
+      {sinFacturacion ? <Row2>{porRubro}{porModo}</Row2> : (
+        <div className="sa-ancho-y-lado">
+          {/* El estado de una suscripción SÍ significa bien/mal, así que acá el
+              color es de estado. En los otros repartos la categoría es solo
+              identidad, y todas las barras van del mismo color: el largo ya
+              codifica la magnitud. */}
+          <Card title="Suscripciones por estado">
+            <BarDistribution partes items={repartoConEstado(data.subscriptions.byStatus, SUB_STATUS_LABELS)} />
+          </Card>
+          <Card title="Suscripciones por origen">
+            <BarDistribution partes items={reparto(data.subscriptions.byOrigin, SUB_ORIGIN_LABELS)} />
+          </Card>
+        </div>
+      )}
+
       {!sinFacturacion && (
         <div className="sa-ancho-y-lado sa-parejo">
           <Card title="Los que más facturan" subtitle="Suscripción paga activa, de mayor a menor" noPad>
@@ -384,21 +399,6 @@ function TabResumen({ sinFacturacion = false, abiertas = 0, puedeVer, onIr }: {
           </Card>
           <div className="sa-columna">{porRubro}{porModo}</div>
         </div>
-      )}
-
-      {sinFacturacion ? <Row2>{porRubro}{porModo}</Row2> : (
-        <Row2>
-          {/* El estado de una suscripción SÍ significa bien/mal, así que acá el
-              color es de estado. En los otros repartos la categoría es solo
-              identidad, y todas las barras van del mismo color: el largo ya
-              codifica la magnitud. */}
-          <Card title="Suscripciones por estado">
-            <BarDistribution partes items={repartoConEstado(data.subscriptions.byStatus, SUB_STATUS_LABELS)} />
-          </Card>
-          <Card title="Suscripciones por origen">
-            <BarDistribution partes items={reparto(data.subscriptions.byOrigin, SUB_ORIGIN_LABELS)} />
-          </Card>
-        </Row2>
       )}
     </div>
   )

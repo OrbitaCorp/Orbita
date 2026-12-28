@@ -112,10 +112,13 @@ describe('Resumen con los datos de la demostración', () => {
     // Los que más facturan: de mayor a menor, con el plan traducido y la plata en pesos.
     expect(t).toMatch(/Los que más facturan.*Barbería Don Aurelio Inicial \$\s?31\.900.*Kinesiología Ribera Inicial \$\s?29\.900.*Lapacho Deco Inicial \$\s?21\.700/)
     // Ni las cortesías ni la que tiene el pago vencido entran en esa tabla.
-    const tabla = t.slice(t.indexOf('Los que más facturan'), t.indexOf('Suscripciones por estado'))
+    const tabla = t.slice(t.indexOf('Los que más facturan'), t.indexOf('Negocios por rubro'))
+    expect(tabla).toContain('Lapacho Deco')
     expect(tabla).not.toMatch(/Mburucuyá|Tres Bulones|Pedal Rojo/)
     expect(t).toMatch(/Suscripciones por estado Al día 12 \d+% Pago vencido 1 \d+% Suspendida 1 \d+%/)
     expect(t).toMatch(/Suscripciones por origen Paga 10 \d+% Cortesía 4 \d+%/)
+    // Cómo están las suscripciones va antes que la tabla de quién paga más.
+    expect(t).toMatch(/Suscripciones por estado.*Suscripciones por origen.*Los que más facturan/)
     expect(t).toMatch(/Modo checkout 14 \d+% Modo vidriera 2 \d+%/)
     expect(t).toMatch(/Negocios por rubro.*Turnos 3 \d+%.*y 2 más/)
   })
