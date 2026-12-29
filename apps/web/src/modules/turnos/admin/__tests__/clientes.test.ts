@@ -24,7 +24,7 @@ const historial = [turno('t1', -7, 'completado'), turno('t2', -120, 'ausente'), 
 const ficha = (deSiempre: boolean, verNumeros = true, extra: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(Clientes, {
   rubro, clientes: [ana], selId: ana.id, onSel: () => {}, proximo: () => null, proximos: new Map(), historial: () => historial,
   deSiempre: () => deSiempre, abrible: (t: TurnoAgenda) => (t.dia ?? 0) >= -62,
-  onAbrirTurno: () => {}, onAgregar: () => {}, onAgendar: () => {}, onWhatsApp: () => {},
+  onAbrirTurno: () => {}, onAgregar: async () => null, onAgendar: () => {}, onWhatsApp: () => {},
   verContacto: true, verNumeros, puedeAgendar: true, soloLosSuyos: false, ...extra,
 }))
 

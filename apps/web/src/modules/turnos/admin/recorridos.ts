@@ -78,6 +78,7 @@ export function recorridoTurnosDe(clave: string, r: RubroTurnos, q: QuienMira = 
     case 'servicios': return { titulo: 'Servicios', pasos: [
       { donde: { boton: 'Nuevo servicio' }, alTocar: 'servicios/form', titulo: 'Creá un servicio', texto: `Cada cosa que ofrecés va acá, por ejemplo «${ejemplo}». Es lo que tus ${clientes} eligen al reservar.` },
       { donde: { boton: 'Editar' }, alTocar: 'servicios/form', titulo: 'Cambiá el precio o la duración', texto: `La duración es lo que ocupa en tu agenda.${conSena ? ' La seña se calcula sobre el precio.' : ''}`, opcional: true },
+      { donde: { boton: 'Cambiar precios' }, titulo: 'Subí varios juntos', texto: 'Ponés un porcentaje y ves cómo queda cada precio antes de guardar.', opcional: true },
       { donde: { texto: 'Reserva online' }, titulo: 'Quién lo puede reservar', texto: 'Prendido, aparece en tu página. Apagado, solo lo agendás vos.', opcional: true },
       { donde: { boton: 'Pausar' }, titulo: 'Dejá de ofrecerlo un tiempo', texto: 'Pausarlo no lo borra: lo volvés a activar cuando quieras.', opcional: true },
     ] }
@@ -221,14 +222,14 @@ export function recorridoTurnosDe(clave: string, r: RubroTurnos, q: QuienMira = 
       { donde: { ayuda: 'turnos-nt-cliente' }, titulo: 'Para quién es', texto: 'Escribí el nombre y elegilo. Si viene por primera vez, lo agregás ahí mismo.', opcional: true },
       { donde: { texto: 'Servicio', campo: true }, titulo: 'Qué se va a hacer', texto: 'Elegí el servicio. La duración y el precio se completan solos.' },
       { donde: { ayuda: 'turnos-nt-quien' }, titulo: porPersona ? 'Con quién' : 'En qué lugar', texto: 'Los horarios libres cambian según lo que elijas.', opcional: true },
-      { donde: { ayuda: 'turnos-nt-cuando' }, titulo: 'Día y hora', texto: 'Solo ves lo que está libre. Elegí una hora y tocá "Agendar turno".' },
+      { donde: { ayuda: 'turnos-nt-cuando' }, titulo: 'Día y hora', texto: 'Solo ves lo que está libre. Si ya vino, tocá "Ya vino, sin turno" y elegí a qué hora fue.' },
     ] }
 
     case 'agenda/turno': return { titulo: 'un turno', pregunta: '¿Querés ver qué podés hacer con un turno?', pasos: [
       { titulo: 'Todo sobre este turno', texto: `Qué se va a hacer, cuánto sale y los datos del ${cliente}.` },
       { donde: { boton: 'Confirmar turno' }, titulo: 'Confirmalo', texto: 'Queda firme en tu agenda.', opcional: true },
       { donde: { boton: 'Marcar atendido' }, titulo: 'Cuando ya vino', texto: 'Marcalo y se suma a tus ganancias y a su historial. Si no vino, tocá "Ausente".', opcional: true },
-      ...si(conSena, { donde: { boton: 'Registrar la seña', parcial: true }, titulo: 'Si te pagó la seña', texto: 'Tocá acá cuando te la dé en mano o por transferencia.', opcional: true }),
+      { donde: { boton: 'Cobrar', parcial: true }, titulo: 'Cuando te paga', texto: 'Anotá cuánto y cómo pagó. Si te equivocás, lo deshacés.', opcional: true },
       { donde: { boton: 'Cambiar el servicio' }, titulo: 'Si quiere hacerse otra cosa', texto: 'Elegís otro servicio, y cambian solos el precio y la duración.', opcional: true },
       { donde: { boton: 'Mover' }, titulo: 'Cambialo de día u hora', texto: 'Elegís otro lugar libre. Con "Cancelar turno", el horario vuelve a quedar disponible.', opcional: true },
     ] }

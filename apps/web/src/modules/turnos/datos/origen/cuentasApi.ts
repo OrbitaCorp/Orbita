@@ -15,6 +15,7 @@ import {
   type ApiRole,
 } from '@/lib/api'
 import type { Rol } from '@/modules/turnos/datos/equipo'
+import { ApiError } from '@/lib/api'
 
 export type EstadoCuenta = 'PENDING' | 'ACTIVE'
 
@@ -98,7 +99,8 @@ export const cuentasApi: EscrituraCuentas = {
     return cuentaRolId
   },
   async quitar(memberId) {
-    await removeMember(memberId)
+    // Una cuenta que ya no está (se sacó antes, o desde otra computadora) es lo que se buscaba.
+    try { await removeMember(memberId) } catch (e) { if (!(e instanceof ApiError && e.status === 404)) throw e }
   },
   async sincronizarRol(rol) {
     if (esDueno(rol) || !rol.cuentaRolId) return null

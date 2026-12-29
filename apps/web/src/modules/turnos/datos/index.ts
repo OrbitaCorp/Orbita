@@ -307,7 +307,7 @@ export interface Recurso {
   /** Los mismos días, en texto: "Lun a sáb". */
   dias: string
 }
-export interface Cliente { id: string; nombre: string; telefono: string; visitas: number; ultima: string; gastado: number; nota?: string; obraSocial?: string }
+export interface Cliente { id: string; nombre: string; telefono: string; /** Con la API, a quien ve los datos de contacto. */ email?: string; visitas: number; ultima: string; gastado: number; nota?: string; obraSocial?: string }
 export interface Turno {
   id: string
   recursoId: string

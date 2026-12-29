@@ -109,14 +109,16 @@ export const ocupacion = (i: Indicadores) => (i.abiertos > 0 ? Math.min(1, i.min
  * otra computadora), el panel vuelve a traer la agenda. El tiempo abierto no
  * se compara: no depende de los turnos.
  */
-export function mismosTurnos(api: Resumenes, agenda: AgendaLocal): boolean {
-  return (['hoy', 'semana'] as const).every(p => {
-    const local = indicadoresDeAgenda(agenda, diasDe(p))
-    return agenda.agendas.every(id => {
-      const a = api[p][id] ?? EN_CERO
-      const b = local[id]
-      return a.turnos === b.turnos && a.ausentes === b.ausentes && a.minutos === b.minutos && a.ingresos === b.ingresos
-    })
+export const mismosTurnos = (api: Resumenes, agenda: AgendaLocal): boolean =>
+  (['hoy', 'semana'] as const).every(p => mismosEntre(api[p], agenda, diasDe(p)))
+
+/** Lo mismo, para los días que se le pidan (la Agenda abierta mira todo lo que viene). */
+export function mismosEntre(api: PorAgenda, agenda: AgendaLocal, dias: [number, number]): boolean {
+  const local = indicadoresDeAgenda(agenda, dias)
+  return agenda.agendas.every(id => {
+    const a = api[id] ?? EN_CERO
+    const b = local[id]
+    return a.turnos === b.turnos && a.ausentes === b.ausentes && a.minutos === b.minutos && a.ingresos === b.ingresos
   })
 }
 

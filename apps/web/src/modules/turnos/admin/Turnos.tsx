@@ -1,5 +1,6 @@
 // Detalle de un turno, en un modal. Acciones: confirmar, marcar atendido o
-// ausente, mover (a otro horario o a otro día), cambiar el servicio y cancelar. En la demo solo
+// ausente (y deshacerlo), mover (a otro horario, a otro día o con otra persona), cambiar el servicio,
+// el precio o la nota, cobrar y cancelar. En la demo solo
 // cambian el estado en memoria. Escribirle por WhatsApp y agendar otro turno
 // abren sus propios modales (los maneja PanelTurnos).
 // Un turno que todavía no empezó no se puede marcar atendido ni ausente: en su
@@ -18,8 +19,10 @@ import { DIAS, horaTxt, duracionTxt, pesos, esSalud, pideSena, senaDe, senaRotul
 import type { PasoTurno } from '../datos/origen/mapear'
 import { ChipEstado } from '@/modules/turnos/_shared/components/ChipEstado'
 import { AHORA } from '@/modules/turnos/horario'
-import { TiraDias, HorasLibres } from './piezasPanel'
+import { ErrorCampo, TiraDias, HorasLibres } from './piezasPanel'
 import FacturaTurno from './FacturaTurno'
+import CobrosTurno, { faltaCobrar, leerMonto, type AccionesDeCobro } from './CobrosTurno'
+import { Campo } from './configuracion/ui'
 import { Modal } from '@/design-system/reservas/piezas'
 import { VerTutorial } from './TutorialTurnos'
 import { fechaDe, fechaLarga, indiceDia, type GrupoLibres, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
@@ -37,7 +40,13 @@ const CSS = `
   .tu-det-abre[aria-expanded='true'] > svg { transform: rotate(180deg); }
   .tu-det-abre:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
   @media (max-width: 768px) { .tu-det-abre { min-height: 44px; } }
-  .tu-det-cambiar { align-self: flex-start; min-height: 44px; margin: -10px 0; padding: 0; border: none; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--color-primary); cursor: pointer; }
+  .tu-det-arreglos { display: flex; flex-wrap: wrap; gap: 0 20px; margin: -10px 0; }
+  .tu-det-descuentos { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 16px; }
+  .tu-det-descuentos > .rv-chip, .tu-det-quien > .rv-chip { min-height: 40px; }
+  .tu-det-quien { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .tu-det-quien > button > i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  @media (max-width: 768px) { .tu-det-descuentos > .rv-chip, .tu-det-quien > .rv-chip { min-height: 44px; } }
+  .tu-det-cambiar { align-self: flex-start; min-height: 44px; padding: 0; border: none; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--color-primary); cursor: pointer; }
   .tu-det-cambiar:hover { text-decoration: underline; }
   .tu-det-cambiar:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
   .tu-det-servs { margin: 8px 0 0; max-height: 320px; overflow-y: auto; }
@@ -53,15 +62,20 @@ const CSS = `
   .tu-det-cancelar { font-size: 13.5px; color: var(--color-text); font-weight: 500; }
 `
 
+/** Cuántos días de la tira se ven sin pedir más. */
+const DIAS_A_LA_VISTA = 14
+
 interface Props {
   turno: TurnoAgenda
   rubro: RubroTurnos
   cliente?: Cliente
   recurso?: Recurso
+  /** Las agendas a las que se lo puede pasar: la suya y las de quienes hacen ese servicio. */
+  recursosMover: Recurso[]
   /** Los días a los que se puede mover el turno: de hoy en adelante, con los que esa agenda no atiende apagados. */
-  diasMover: { dia: number; cerrado?: boolean }[]
+  diasMover: (recursoId: string) => { dia: number; cerrado?: boolean }[]
   /** Los horarios libres de un día para este turno, por la mañana y por la tarde. */
-  libresMover: (dia: number) => GrupoLibres[]
+  libresMover: (dia: number, recursoId: string) => GrupoLibres[]
   /** Quien mira puede confirmar, mover y cancelar este turno. */
   puedeEditar: boolean
   /** Puede registrar la seña como cobrada. */
@@ -71,25 +85,47 @@ interface Props {
   /** Puede ver el teléfono y escribirle. */
   verContacto: boolean
   onCerrar: () => void
-  onEstado: (id: string, estado: EstadoTurno) => void
-  onMover: (dia: number, inicio: number) => void
+  /** `quedaSena`: al cancelar uno con algo pagado, el negocio no lo devuelve. */
+  onEstado: (id: string, estado: EstadoTurno, opciones?: { quedaSena?: boolean }) => void
+  /** Vuelve a estar confirmado uno marcado atendido o ausente por error. */
+  onReabrir: () => void
+  onMover: (dia: number, inicio: number, recursoId: string) => void
   /** Los otros servicios activos, y si cada uno entra a esa hora sin mover el turno. */
   servicios: (ServicioPanel & { entra: 'si' | 'ocupado' | 'cierra' })[]
   /** Cambia el servicio; dice si se pudo. */
   onServicio: (s: ServicioPanel) => Promise<boolean>
   onSena: () => void
+  /** Con la API: cobrar y deshacer cobros. Sin él (la demo) solo se registra la seña. */
+  cobro?: AccionesDeCobro
+  /** Un precio distinto solo para este turno; dice si se pudo. Sin él, quien mira no puede. */
+  onPrecio?: (precio: number) => Promise<boolean>
+  onNota?: (nota: string) => Promise<boolean>
   onAgendarOtro: () => void
   onWhatsApp: () => void
   /** Con la API: trae cada cambio del turno. Sin él (la demo) no hay historial, y se ve la ficha de ejemplo. */
   historial?: (id: string) => Promise<PasoTurno[]>
 }
 
-export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover, libresMover, puedeEditar, puedeCobrar, conFactura = false, verContacto, onCerrar, onEstado, onMover, servicios, onServicio, onSena, onAgendarOtro, onWhatsApp, historial }: Props) {
+export default function DetalleTurno({ turno, rubro, cliente, recurso, recursosMover, diasMover, libresMover, puedeEditar, puedeCobrar, conFactura = false, verContacto, onCerrar, onEstado, onReabrir, onMover, servicios, onServicio, onSena, cobro, onPrecio, onNota, onAgendarOtro, onWhatsApp, historial }: Props) {
   const dia = turno.dia ?? 0
   const [moviendo, setMoviendo] = useState(false)
   const [aDia, setADia] = useState(Math.max(0, dia))
   const [aHora, setAHora] = useState<number | null>(null)
+  const [aRecurso, setARecurso] = useState(turno.recursoId)
+  const [masDias, setMasDias] = useState(false)
   const [confirmarCancelar, setConfirmarCancelar] = useState(false)
+  // Lo que se corrige con un campo: el precio o la nota.
+  const [corrige, setCorrige] = useState<{ que: 'precio' | 'nota'; valor: string; error?: string } | null>(null)
+  const guardarCorreccion = async () => {
+    if (!corrige) return
+    const precio = corrige.valor.trim() === '0' ? 0 : leerMonto(corrige.valor)
+    if (corrige.que === 'precio' && precio === null) { setCorrige({ ...corrige, error: 'Escribí el precio.' }); return }
+    if (corrige.que === 'precio' && precio! < (turno.pagado ?? 0)) { setCorrige({ ...corrige, error: `Ya pagó ${pesos(turno.pagado ?? 0)}: el precio no puede ser menos.` }); return }
+    setGuardando(true)
+    const pudo = corrige.que === 'precio' ? await onPrecio?.(precio!) : await onNota?.(corrige.valor.trim())
+    setGuardando(false)
+    if (pudo) setCorrige(null)
+  }
   // Cambiar el servicio: la lista abierta y el elegido.
   const [cambiando, setCambiando] = useState(false)
   const [otroId, setOtroId] = useState<string | null>(null)
@@ -109,21 +145,39 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
   const porVenir = dia > 0 || (dia === 0 && turno.inicio > AHORA)
   const recordatorioAbajo = puedeEditar && !cerrado && porVenir && turno.estado !== 'pendiente'
   const senaMonto = turno.sena ?? senaDe(turno.precio, rubro)
-  const grupos = moviendo ? libresMover(aDia) : []
+  const senaFalta = turno.senaPagada || cerrado ? 0 : Math.min(Math.max(0, senaMonto - (turno.pagado ?? 0)), faltaCobrar(turno))
+  const pagado = turno.pagado ?? 0
+  const quieto = !moviendo && !cambiando && !confirmarCancelar && !corrige
+  const agendaNueva = recursosMover.find(r => r.id === aRecurso)
+  const dias = moviendo ? diasMover(aRecurso) : []
+  const grupos = moviendo ? libresMover(aDia, aRecurso) : []
   const elegida = aHora !== null && grupos.some(g => g.libres.includes(aHora)) ? aHora : null
   // "a las", "a mañana, a las", "al lunes 28, a las": adónde va el turno, para el botón.
   const destino = (d: number) => (d === dia ? 'a las' : d === 0 ? 'a hoy, a las' : d === 1 ? 'a mañana, a las' : `al ${DIAS[indiceDia(d)].toLowerCase()} ${fechaDe(d).getDate()}, a las`)
 
   const pie = confirmarCancelar ? (
     <>
-      <span className="rv-modal-izq tu-det-cancelar">¿Cancelar el turno? {!cliente ? '' : turno.conEmail === false ? `${nombrePila} no dejó email: avisale vos.` : turno.conEmail ? `Le avisamos a ${nombrePila} por email.` : `Le avisamos a ${nombrePila}.`}</span>
+      <span className="rv-modal-izq tu-det-cancelar">¿Cancelar el turno? {pagado > 0 && <>Ya pagó <span className="rv-num">{pesos(pagado)}</span>. </>}{!cliente ? '' : turno.conEmail === false ? `${nombrePila} no dejó email: avisale vos.` : turno.conEmail ? `Le avisamos a ${nombrePila} por email.` : `Le avisamos a ${nombrePila}.`}</span>
       <button type="button" onClick={() => setConfirmarCancelar(false)} className="rv-btn">Volver</button>
-      <button type="button" onClick={() => { onEstado(turno.id, 'cancelado'); setConfirmarCancelar(false) }} className="rv-btn tu-borrar-si">Sí, cancelar</button>
+      {pagado > 0 ? (
+        <>
+          <button type="button" onClick={() => { onEstado(turno.id, 'cancelado', { quedaSena: true }); setConfirmarCancelar(false) }} className="rv-btn">Cancelar sin devolver</button>
+          <button type="button" onClick={() => { onEstado(turno.id, 'cancelado'); setConfirmarCancelar(false) }} className="rv-btn tu-borrar-si">Cancelar y devolver</button>
+        </>
+      ) : <button type="button" onClick={() => { onEstado(turno.id, 'cancelado'); setConfirmarCancelar(false) }} className="rv-btn tu-borrar-si">Sí, cancelar</button>}
     </>
   ) : !puedeEditar ? (
     <button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario">Listo</button>
   ) : cerrado ? (
-    <button type="button" onClick={onAgendarOtro} className="rv-btn rv-btn--primario">Agendar otro turno{nombrePila ? ` para ${nombrePila}` : ''}</button>
+    <>
+      {turno.estado !== 'cancelado' && <button type="button" onClick={onReabrir} className="rv-btn rv-btn--fantasma rv-modal-izq">{turno.estado === 'ausente' ? 'Deshacer «Ausente»' : 'Deshacer «Atendido»'}</button>}
+      <button type="button" onClick={onAgendarOtro} className="rv-btn rv-btn--primario">Agendar otro turno{nombrePila ? ` para ${nombrePila}` : ''}</button>
+    </>
+  ) : corrige ? (
+    <>
+      <button type="button" disabled={guardando} onClick={() => setCorrige(null)} className="rv-btn">Dejarlo como está</button>
+      <button type="button" disabled={guardando} onClick={() => void guardarCorreccion()} className="rv-btn rv-btn--primario">{guardando ? 'Guardando…' : corrige.que === 'precio' ? 'Guardar el precio' : 'Guardar la nota'}</button>
+    </>
   ) : cambiando ? (
     <>
       <button type="button" disabled={guardando} onClick={() => { setCambiando(false); setOtroId(null) }} className="rv-btn">Dejarlo como está</button>
@@ -131,8 +185,8 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
     </>
   ) : moviendo ? (
     <>
-      <button type="button" onClick={() => { setMoviendo(false); setAHora(null) }} className="rv-btn">Dejarlo como está</button>
-      <button type="button" disabled={elegida === null} onClick={() => { if (elegida !== null) { onMover(aDia, elegida); setMoviendo(false); setAHora(null) } }} className="rv-btn rv-btn--primario">
+      <button type="button" onClick={() => { setMoviendo(false); setAHora(null); setARecurso(turno.recursoId) }} className="rv-btn">Dejarlo como está</button>
+      <button type="button" disabled={elegida === null} onClick={() => { if (elegida !== null) { onMover(aDia, elegida, aRecurso); setMoviendo(false); setAHora(null) } }} className="rv-btn rv-btn--primario">
         {elegida === null ? 'Elegí un horario' : `Mover ${destino(aDia)} ${horaTxt(elegida)}`}
       </button>
     </>
@@ -141,7 +195,7 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
       <button type="button" onClick={() => setConfirmarCancelar(true)} className="rv-btn rv-btn--fantasma rv-btn--peligro rv-modal-izq">Cancelar turno</button>
       <button type="button" onClick={() => setMoviendo(true)} className="rv-btn">Mover</button>
       {!porVenir && <button type="button" onClick={() => onEstado(turno.id, 'ausente')} className="rv-btn">Ausente</button>}
-      {turno.estado === 'pendiente'
+      {turno.estado === 'pendiente' && porVenir
         ? <button type="button" onClick={() => onEstado(turno.id, 'confirmado')} className="rv-btn rv-btn--primario">Confirmar turno</button>
         : !porVenir
           ? <button type="button" onClick={() => onEstado(turno.id, 'completado')} className="rv-btn rv-btn--primario">Marcar atendido</button>
@@ -161,9 +215,23 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
     >
       <style>{CSS}</style>
       <div className="tu-det">
-        {puedeEditar && !cerrado && !moviendo && !cambiando && !confirmarCancelar && servicios.length > 0 && (
-          <button type="button" className="tu-det-cambiar" onClick={() => setCambiando(true)}>Cambiar el servicio</button>
+        {puedeEditar && quieto && (
+          <div className="tu-det-arreglos">
+            {!cerrado && servicios.length > 0 && <button type="button" className="tu-det-cambiar" onClick={() => setCambiando(true)}>Cambiar el servicio</button>}
+            {onPrecio && (!cerrado || turno.estado === 'completado') && turno.membresia !== 'incluido' && <button type="button" className="tu-det-cambiar" onClick={() => setCorrige({ que: 'precio', valor: String(turno.precio) })}>Cambiar el precio</button>}
+            {onNota && turno.estado !== 'cancelado' && <button type="button" className="tu-det-cambiar" onClick={() => setCorrige({ que: 'nota', valor: turno.notaInterna ?? '' })}>{turno.notaInterna ? 'Editar la nota' : 'Agregar una nota'}</button>}
+          </div>
         )}
+        {corrige?.que === 'precio' && (
+          <section aria-label="Cambiar el precio">
+            <Campo label="Precio de este turno" ayuda="El del servicio no cambia." mono prefijo="$" value={corrige.valor} onChange={valor => setCorrige({ que: 'precio', valor })} />
+            {corrige.error && <ErrorCampo>{corrige.error}</ErrorCampo>}
+            <div className="tu-det-descuentos" role="group" aria-label="Descuentos">
+              {[10, 20, 50].map(d => <button key={d} type="button" className="rv-chip rv-chip--borde" onClick={() => setCorrige({ que: 'precio', valor: String(Math.round(turno.precio * (100 - d) / 100)) })}>{d}% menos</button>)}
+            </div>
+          </section>
+        )}
+        {corrige?.que === 'nota' && <Campo label="Nota para tu equipo" value={corrige.valor} onChange={valor => setCorrige({ que: 'nota', valor })} area maxLength={500} placeholder="Ej.: viene con su hijo" />}
         {cambiando && (
           <section aria-label="Cambiar el servicio">
             <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>¿Qué se va a hacer?</div>
@@ -178,7 +246,8 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
             </div>
           </section>
         )}
-        {pideSena(rubro) && (turno.senaPagada ? <p className="tu-det-linea">{senaRotulo(rubro)} pagada</p>
+        {cobro && !cambiando && !moviendo && !corrige && !confirmarCancelar && <CobrosTurno turno={turno} senaMonto={senaFalta} puedeCobrar={puedeCobrar} acciones={cobro} />}
+        {!cobro && pideSena(rubro) && (turno.senaPagada ? <p className="tu-det-linea">{senaRotulo(rubro)} pagada</p>
           : senaMonto > 0 && !cerrado && (puedeCobrar
             ? <button type="button" onClick={onSena} className="rv-btn" style={{ alignSelf: 'flex-start' }}>Registrar la seña de <span className="rv-num">{pesos(senaMonto)}</span></button>
             : <p className="tu-det-linea">{senaRotulo(rubro)} sin pagar</p>))}
@@ -187,11 +256,16 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
         {/* Mover: el día y el horario, entre lo que esa agenda tiene libre */}
         {moviendo && (
           <section className="tu-det-sec" aria-label="Mover el turno">
-            <TiraDias dias={diasMover} valor={aDia} onElegir={d => { setADia(d); setAHora(null) }} etiqueta="Día al que se mueve"
+            {recursosMover.length > 1 && (
+              <div className="tu-det-quien" role="group" aria-label={rubro.modo === 'profesional' ? 'Con quién' : 'Dónde'}>
+                {recursosMover.map(r => <button key={r.id} type="button" className="rv-chip rv-chip--borde" aria-pressed={r.id === aRecurso} onClick={() => { setARecurso(r.id); setAHora(null) }}><i aria-hidden style={{ background: r.color }} />{r.nombre}</button>)}
+              </div>
+            )}
+            <TiraDias dias={masDias ? dias : dias.slice(0, Math.max(DIAS_A_LA_VISTA, aDia + 1))} valor={aDia} onElegir={d => { setADia(d); setAHora(null) }} etiqueta="Día al que se mueve" onMas={!masDias && dias.length > DIAS_A_LA_VISTA ? () => setMasDias(true) : undefined}
               titulo={<span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>Mover al {fechaLarga(aDia).toLowerCase()}</span>} />
             <div style={{ height: 12 }} />
             <HorasLibres grupos={grupos} valor={elegida} onElegir={setAHora}
-              vacio={<>{recurso ? `${recurso.nombre} no tiene` : 'No hay'} lugar ese día para un turno de {duracionTxt(turno.duracion)}. Probá con otro día.</>} />
+              vacio={<>{agendaNueva ?? recurso ? `${(agendaNueva ?? recurso)?.nombre} no tiene` : 'No hay'} lugar ese día para un turno de {duracionTxt(turno.duracion)}. Probá con otro día.</>} />
           </section>
         )}
 

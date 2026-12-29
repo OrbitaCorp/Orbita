@@ -39,8 +39,8 @@ import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
 import { rolesDe, sumarPago, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
 import { cobrosDeApi, indicadoresDeApi } from '@/modules/turnos/datos/resumen'
 import {
-  ahoraArgentina, bloqueoDeVacaciones, bloqueosDeDia, cerradosPorDia, claveDeDia, claveDeVacaciones, clientesDeApi, clientesDeReservas, principalDe, type Unidos, configDeReglas, diasCerradosDeBloqueos, horarioDeSemana,
-  enEsperaDeApi, historialDeApi, pasosDeHistorial, porDia, recortarHorario, recursoDeApi, turnoDeApi, recursoParaApi, reglasDeConfig, rolIdDeApi, semanaDeHorario, servicioDeApi, servicioParaApi, tipoDeAgenda,
+  ahoraArgentina, bloqueoDeVacaciones, bloqueosDeDia, cerradosPorDia, claveDeDia, claveDeVacaciones, clientesDeApi, clientesDeReservas, type Unidos, configDeReglas, diasCerradosDeBloqueos, horarioDeSemana,
+  bloqueosDeCierre, cierresDeBloqueos, cobrosDeHistorial, enEsperaDeApi, historialDeApi, pasosDeHistorial, porDia, recortarHorario, recursoDeApi, turnoDeApi, recursoParaApi, reglasDeConfig, rolIdDeApi, semanaDeHorario, servicioDeApi, servicioParaApi, tipoDeAgenda,
 } from './mapear'
 import type { DatosPanel, FuenteAgenda, OrigenTurnos } from './index'
 import { aparienciaApi, negocioApi } from './negocioApi'
@@ -124,11 +124,8 @@ export function clientesApi(reservas: Reserva[], deApi: ClienteReservas[] | null
   return deApi ? clientesDeApi(deApi, deVentana, hoy, unidos) : deVentana
 }
 
-/** Guarda las uniones y trae la lista de clientes como queda. */
-async function guardarUnidos(cambiar: (antes: Unidos) => Unidos): Promise<{ clientes: Cliente[]; unidos: Unidos }> {
-  const config = await configApi()
-  const unidos = cambiar(leerDatos(config.datos).turnos.unidos ?? {})
-  await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { unidos } }) })
+/** La lista de clientes como queda con esas uniones. */
+async function conUnidos(unidos: Unidos): Promise<{ clientes: Cliente[]; unidos: Unidos }> {
   return { clientes: clientesDeApi(await panel.clientes('TURNOS'), [], ahoraArgentina().hoy, unidos), unidos }
 }
 
@@ -203,16 +200,13 @@ export const origenApi: OrigenTurnos = {
     return historialDeApi(listas.flat(), hoy, minutos)
   },
   clientes: {
-    unir: (clave, a, { nombre, telefono }) => guardarUnidos(antes => {
-      // Unir A con B cuando B ya estaba dentro de A daría una vuelta: no se puede.
-      if (principalDe(antes, a) === clave) throw new Error('Esas fichas ya están unidas.')
-      return { ...antes, [clave]: { a, nombre, telefono } }
-    }),
-    separar: clave => guardarUnidos(antes => {
-      const resto = { ...antes }
-      delete resto[clave]
-      return resto
-    }),
+    crear: async c => clientesDeApi([await panel.crearCliente(c)], [], ahoraArgentina().hoy)[0],
+    async editar(clave, c) {
+      const { clave: nueva } = await panel.editarCliente({ clave, ...c })
+      return { clave: nueva, ...(await conUnidos(leerDatos((await configApi()).datos).turnos.unidos ?? {})) }
+    },
+    unir: async (clave, a, { nombre, telefono }) => conUnidos((await panel.unirClientes({ clave, a, nombre, ...(telefono ? { telefono } : {}) })).unidos),
+    separar: async clave => conUnidos((await panel.unirClientes({ clave })).unidos),
   },
   // /reservas/movimientos: la API devuelve solo lo que esa cuenta puede ver.
   movimientos: {
@@ -311,10 +305,10 @@ export const origenApi: OrigenTurnos = {
       })
       return aTurno(r)
     },
-    async estado(id, estado) {
+    async estado(id, estado, { quedaSena } = {}) {
       if (estado === 'cancelado') {
         // Cancelar devuelve qué pasó con la seña y a quién se le dio el lugar, no la reserva: se vuelve a leer.
-        const { promovida } = await panel.cancelar(id)
+        const { promovida } = await panel.cancelar(id, quedaSena ? { mantenerSena: true } : {})
         return { turno: aTurno(await panel.detalle(id)), ...(promovida ? { promovido: aTurno(promovida) } : {}) }
       }
       const r = estado === 'confirmado' ? await panel.confirmar(id)
@@ -337,6 +331,13 @@ export const origenApi: OrigenTurnos = {
       const falta = Math.max(0, r.sena - r.pagado)
       return aTurno(falta > 0 ? await panel.pago(id, { monto: falta, metodo: 'OTRO', referencia: 'Seña registrada desde el panel' }) : r)
     },
+    cobrar: async (id, monto, metodo) => aTurno(await panel.pago(id, { monto, metodo })),
+    cobros: async id => cobrosDeHistorial((await panel.detalle(id)).historial),
+    anularCobro: async (id, cobroId) => aTurno(await panel.anularPago(id, cobroId)),
+    precio: async (id, precio) => aTurno(await panel.precio(id, precio)),
+    reabrir: async id => aTurno(await panel.reabrir(id)),
+    nota: async (id, nota) => aTurno(await panel.nota(id, nota.trim() || null)),
+    enlace: async id => `${window.location.origin}${(await panel.enlace(id)).ruta}`,
     historial: async id => pasosDeHistorial((await panel.detalle(id)).historial),
     async espera() {
       const { hoy } = ahoraArgentina()
@@ -344,6 +345,19 @@ export const origenApi: OrigenTurnos = {
     },
     darLugar: async id => aTurno(await panel.darLugar(id)),
     quitarDeEspera: async id => { await panel.quitarDeEspera(id) },
+  },
+  cierres: {
+    async listar() {
+      const { hoy, minutos } = ahoraArgentina()
+      return cierresDeBloqueos(await panel.bloqueos('TURNOS', hoy), hoy, minutos)
+    },
+    async crear(c) {
+      const { hoy } = ahoraArgentina()
+      let afectados = 0
+      for (const b of bloqueosDeCierre(c, hoy)) afectados += (await panel.crearBloqueo(b)).afectadas
+      return { afectados }
+    },
+    borrar: async id => { await panel.borrarBloqueo(id) },
   },
   // Solo la ven el dueño y los administradores: a alguien del equipo la API le dice que no, y el panel no avisa nada.
   async plan() {

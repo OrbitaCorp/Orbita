@@ -20,7 +20,7 @@ import { useState } from 'react'
 import { UserPlus } from 'lucide-react'
 import { Encabezado, Modal, Sigla } from '@/design-system/reservas/piezas'
 import { VerTutorial } from './TutorialTurnos'
-import { type Recurso, type RubroTurnos, type Turno } from '@/modules/turnos/datos'
+import { pesos, type Recurso, type RubroTurnos, type Turno } from '@/modules/turnos/datos'
 import type { Semana, Tramo } from '@/modules/turnos/horario'
 import { Campo, Dos, Selector } from './configuracion/ui'
 import type { ResultadoCuenta } from '../datos/origen/cuentasApi'
@@ -31,7 +31,7 @@ import { CamposPago } from './PagoPersona'
 import InvitarPersona from './InvitarPersona'
 import AvisoPlan from './AvisoPlan'
 import { useForma } from './VerComo'
-import { COLORES_EQUIPO, pagoInicialDe, pagoTxt, sinPagoDefinido, type Persona, type Rol, type VerComo } from '../datos/equipo'
+import { COLORES_EQUIPO, hoyISO, pagoInicialDe, pagoTxt, sinPagoDefinido, type Persona, type Rol, type VerComo } from '../datos/equipo'
 import { avisoDeEquipo, type PlanDelPanel } from '../datos/planes'
 
 const CSS = `
@@ -65,6 +65,12 @@ interface Props {
   /** Con la API devuelve la contraseña temporal de la invitación (o el error de la cuenta). */
   onGuardar: (p: Persona, agenda: Agenda | null) => void | Promise<ResultadoCuenta | undefined>
   onBorrar: (id: string) => void
+  /** Cuántos turnos tiene por delante una agenda: con alguno no se puede sacar a esa persona. */
+  porDelante: (recursoId: string) => number
+  /** Le pasa a otra agenda los que tiene por delante, a la misma hora. */
+  onPasarTurnos: (de: string, a: string) => Promise<void>
+  /** Lo que se le debe a alguien, si quien mira lo puede ver. */
+  debeA?: (p: Persona) => number
   onGuardarRol: (r: Rol) => void
   onBorrarRol: (id: string) => void
   onVerComo: (c: VerComo) => void
@@ -79,7 +85,7 @@ interface Props {
   alta?: boolean
 }
 
-export default function Equipo({ rubro, semana, personas, roles, recursos, turnos, jornada, onGuardar, onBorrar, onGuardarRol, onBorrarRol, onVerComo, real = false, verPago: conPago = true, plan, onVerPlanes, alta = false }: Props) {
+export default function Equipo({ rubro, semana, personas, roles, recursos, turnos, jornada, onGuardar, onBorrar, porDelante, onPasarTurnos, debeA, onGuardarRol, onBorrarRol, onVerComo, real = false, verPago: conPago = true, plan, onVerPlanes, alta = false }: Props) {
   const { forma, verComo } = useForma('equipo')
   const aviso = avisoDeEquipo(plan)
   // Sin equipo no hay a quién invitar, ni roles, ni a quién pagarle.
@@ -95,7 +101,7 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
   const invitar = async ({ nombre, email, rolId }: { nombre: string; email: string; rolId: string }) => {
     const id = `p${Date.now()}`
     const persona: Persona = {
-      id, nombre, email, telefono: '', rolId, pago: pagoInicialDe(), pendiente: true,
+      id, nombre, email, telefono: '', rolId, pago: pagoInicialDe(), pendiente: true, desde: hoyISO(),
       color: COLORES_EQUIPO.find(c => !personas.some(p => p.color === c)) ?? COLORES_EQUIPO[personas.length % COLORES_EQUIPO.length],
     }
     // Si su rol atiende, entra con la agenda del negocio: todos los días que abre, en su horario.
@@ -188,7 +194,9 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
           roles={roles}
           recursos={recursos}
           personas={personas}
-          turnosHoy={turnos.filter(t => t.recursoId === editando.recursoId && t.estado !== 'cancelado').length}
+          turnosPorDelante={porPersona && editando.recursoId ? porDelante(editando.recursoId) : 0}
+          onPasarTurnos={a => onPasarTurnos(editando.recursoId ?? '', a)}
+          debe={debeA && editando.id ? debeA(editando) : 0}
           onCerrar={() => setEditando(null)}
           onGuardar={(p, agenda) => { onGuardar(p, agenda); setEditando(null) }}
           onBorrar={id => { onBorrar(id); setEditando(null) }}
@@ -199,8 +207,8 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
 }
 
 /** Alta y edición de una persona: sus datos, el rol, cuándo atiende y cómo cobra. Sin `id` es alguien nuevo. */
-function FormPersona({ inicial, verPago, solo, rubro, semana, roles, recursos, personas, turnosHoy, onCerrar, onGuardar, onBorrar }: {
-  inicial: Persona; verPago: boolean; /** Atiende solo (plan Independiente): sin rol que elegir ni invitación que mandar. */ solo: boolean; rubro: RubroTurnos; semana: Semana; roles: Rol[]; recursos: Recurso[]; personas: Persona[]; turnosHoy: number
+function FormPersona({ inicial, verPago, solo, rubro, semana, roles, recursos, personas, turnosPorDelante, onPasarTurnos, debe, onCerrar, onGuardar, onBorrar }: {
+  inicial: Persona; verPago: boolean; /** Atiende solo (plan Independiente): sin rol que elegir ni invitación que mandar. */ solo: boolean; rubro: RubroTurnos; semana: Semana; roles: Rol[]; recursos: Recurso[]; personas: Persona[]; turnosPorDelante: number; onPasarTurnos: (a: string) => Promise<void>; debe: number
   onCerrar: () => void; onGuardar: (p: Persona, agenda: Agenda | null) => void; onBorrar: (id: string) => void
 }) {
   const esNueva = !inicial.id
@@ -238,6 +246,7 @@ function FormPersona({ inicial, verPago, solo, rubro, semana, roles, recursos, p
       ...(porPersona ? (inicial.recursoId ? { recursoId: inicial.recursoId } : {}) : atiende && cabina ? { recursoId: cabina } : {}),
       ...(esNueva && mail ? { pendiente: true } : inicial.pendiente ? { pendiente: true } : {}),
       ...(inicial.memberId ? { memberId: inicial.memberId } : {}),
+      ...(esNueva ? { desde: hoyISO() } : inicial.desde ? { desde: inicial.desde } : {}),
     }
     onGuardar(persona, porPersona && atiende ? agendaDeForm(agenda) : null)
   }
@@ -292,15 +301,35 @@ function FormPersona({ inicial, verPago, solo, rubro, semana, roles, recursos, p
         <div style={{ marginTop: 16 }}>
           {esLaUnicaAgenda ? (
             <p className="rv-ayuda" style={{ margin: 0 }}>No se puede sacar del equipo: es la única persona que atiende turnos.</p>
+          ) : turnosPorDelante > 0 ? (
+            <SacarConTurnos nombre={inicial.nombre.split(' ')[0]} cuantos={turnosPorDelante} otros={recursos.filter(r => r.id !== suRecurso?.id)} onPasar={onPasarTurnos} />
           ) : (
             <Borrar
               etiqueta="Sacar del equipo"
-              pregunta={<>¿Sacar a <b>{inicial.nombre}</b> del equipo? Deja de poder entrar al panel. {porPersona && suRecurso ? (turnosHoy > 0 ? `Sus ${turnosHoy} turno${turnosHoy === 1 ? '' : 's'} de hoy dejan de verse: reprogramalos antes.` : 'No tiene turnos para hoy.') : ''}</>}
+              pregunta={<>¿Sacar a <b>{inicial.nombre}</b> del equipo? Deja de poder entrar al panel.{debe > 0 && <> Le debés <span className="rv-num">{pesos(debe)}</span>: registrá el pago en Ganancias antes de sacarlo de la lista.</>}</>}
               onBorrar={() => onBorrar(inicial.id)}
             />
           )}
         </div>
       )}
     </Modal>
+  )
+}
+
+/** Con turnos por delante no se puede sacar a alguien: se los pasa a otra persona, de una vez. */
+function SacarConTurnos({ nombre, cuantos, otros, onPasar }: { nombre: string; cuantos: number; otros: Recurso[]; onPasar: (a: string) => Promise<void> }) {
+  const [pasando, setPasando] = useState(false)
+  const pasar = async (id: string) => {
+    setPasando(true)
+    await onPasar(id)
+    setPasando(false)
+  }
+  return (
+    <div role="group" aria-label={`Pasar los turnos de ${nombre}`}>
+      <p className="rv-ayuda" style={{ margin: '0 0 10px' }}>Para sacar a {nombre} del equipo, primero pasá {cuantos === 1 ? 'el turno que tiene' : `los ${cuantos} turnos que tiene`} por delante.</p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {otros.map(r => <button key={r.id} type="button" className="rv-btn" disabled={pasando} onClick={() => void pasar(r.id)}>{pasando ? 'Pasando…' : `Pasar a ${r.nombre.split(' ')[0]}`}</button>)}
+      </div>
+    </div>
   )
 }

@@ -19,7 +19,7 @@
 import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 import {
-  ApiError, panelActivatePlan, panelCambiarPlanDeTurnos, panelGetResultadosDelAvanzado, panelGetSubscription, panelGetSubscriptionPayments,
+  ApiError, panelActivatePlan, panelCambiarPlanDeTurnos, panelCancelBusiness, panelGetBusiness, panelReactivateFromCancellation, panelGetResultadosDelAvanzado, panelGetSubscription, panelGetSubscriptionPayments,
   type ApiSubscription, type ApiSubscriptionPayment,
 } from '@/lib/api'
 import { CORTESIA_VENTANA_PAGO_DIAS } from '@/lib/cortesia'
@@ -105,11 +105,17 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
   const [activando, setActivando] = useState(false)
   const [resultados, setResultados] = useState<ResultadosAvanzado | null>(null)
   const [avisoAvanzado, setAvisoAvanzado] = useState<string | null>(null)
+  const [seBorra, setSeBorra] = useState<string | null>(null)
+  const [pideBaja, setPideBaja] = useState(false)
+  const [avisoBaja, setAvisoBaja] = useState<string | null>(null)
 
   useEffect(() => {
     // Si no se pueden contar, la tarjeta se ve igual, sin esa línea.
     panelGetResultadosDelAvanzado().then(setResultados).catch(() => undefined)
-    panelGetSubscription().then(setSub).catch(e => setError(e instanceof ApiError ? e.message : 'No se pudo cargar tu suscripción'))
+    panelGetSubscription().then(s => {
+      setSub(s)
+      if (s.status === 'CANCELLED') panelGetBusiness().then(b => setSeBorra(b.scheduledDeletionAt)).catch(() => undefined)
+    }).catch(e => setError(e instanceof ApiError ? e.message : 'No se pudo cargar tu suscripción'))
     panelGetSubscriptionPayments(6).then(r => setPagos(r.data)).catch(() => undefined)
     // Volver con "atrás" desde Mercado Pago deja la página en caché con el botón trabado.
     const alVolver = (e: PageTransitionEvent) => { if (e.persisted) setActivando(false) }
@@ -181,6 +187,22 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
     }
   }
 
+  async function cambiarBaja(baja: boolean) {
+    if (guardando) return
+    setGuardando(true); setAvisoBaja(null)
+    try {
+      if (baja) setSeBorra((await panelCancelBusiness()).scheduledDeletionAt)
+      else { await panelReactivateFromCancellation(); setSeBorra(null) }
+      setPideBaja(false)
+      setSub(await panelGetSubscription())
+      onPlanCambiado?.()
+    } catch (e) {
+      setAvisoBaja(e instanceof ApiError ? e.message : 'No se pudo guardar. Probá de nuevo en un rato.')
+    } finally {
+      setGuardando(false)
+    }
+  }
+
   async function activar() {
     setActivando(true); setAviso(null)
     try {
@@ -196,7 +218,7 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
     prueba: `Gratis hasta el ${fecha(sub.currentPeriodEnd)}. Después, ${fmt(turnos.amount)} por mes con débito automático.`,
     activo: `Se renueva el ${fecha(sub.currentPeriodEnd)} con débito automático.`,
     vencido: `Tu plan venció el ${fecha(sub.currentPeriodEnd)}. Activalo para que tus clientes puedan seguir reservando.`,
-    cancelado: 'Diste de baja tu negocio.',
+    cancelado: `Diste de baja tu negocio.${seBorra ? ` Lo podés recuperar, con todo, hasta el ${fecha(seBorra)}.` : ''}`,
   }[estado]
   const chip = { prueba: <Chip tono="primario">Prueba gratis</Chip>, activo: <Chip tono="ok">Activo</Chip>, vencido: <Chip tono="aviso">Vencido</Chip>, cancelado: <Chip>Dado de baja</Chip> }[estado]
 
@@ -218,6 +240,7 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
           {puedeActivar && (
             <Boton variant="primary" disabled={activando} onClick={activar}>{activando ? 'Abriendo Mercado Pago…' : 'Activar mi plan'}</Boton>
           )}
+          {estado === 'cancelado' && <Boton variant="primary" disabled={guardando} onClick={() => void cambiarBaja(false)}>{guardando ? 'Guardando…' : 'Recuperar mi negocio'}</Boton>}
         </div>
         {uso && (
           <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', marginTop: 16, fontSize: 13, color: 'var(--color-body)' }}>
@@ -274,6 +297,15 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
           </div>
         )}
       </SecCard>
+      {estado !== 'cancelado' && (pideBaja ? (
+        <SecCard titulo="¿Dar de baja tu negocio?" bajada="Se corta el débito y tu página deja de verse en el momento. Los turnos ya dados no se cancelan solos: avisales vos. Tenés 60 días para recuperarlo; después se borra todo.">
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Boton variant="outline" disabled={guardando} onClick={() => setPideBaja(false)}>Volver</Boton>
+            <Boton variant="danger" disabled={guardando} onClick={() => void cambiarBaja(true)}>{guardando ? 'Guardando…' : 'Sí, dar de baja'}</Boton>
+          </div>
+        </SecCard>
+      ) : <button type="button" className="tuc-link" style={{ alignSelf: 'flex-start', color: 'var(--color-muted)' }} onClick={() => setPideBaja(true)}>Dar de baja</button>)}
+      {avisoBaja && <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--color-error)' }}>{avisoBaja}</p>}
       </div>
     </div>
   )

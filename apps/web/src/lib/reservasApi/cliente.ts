@@ -65,6 +65,9 @@ export async function leer<T>(res: Response): Promise<T> {
   return body as T
 }
 
+/** Los datos de alguien de Clientes. */
+export interface DatosDeFicha { nombre: string; telefono?: string; email?: string }
+
 /** Lo que devuelve cancelar: la reserva, con `sena` diciendo qué pasó con la seña (pisa el monto). */
 export type Cancelada = Omit<Reserva, 'sena'> & { sena: SenaAlCancelar }
 
@@ -136,6 +139,13 @@ export const panel = {
   resumen: (modulo: Modulo, desde: string, hasta: string) => delPanel<Resumen>(`/resumen${query({ modulo, desde, hasta })}`),
   /** Quienes reservaron, con todo su historial; y lo que reservó una de esas personas, de lo más nuevo a lo más viejo. */
   clientes: (modulo: Modulo) => delPanel<ClienteReservas[]>(`/clientes${query({ modulo })}`),
+  /** Turnos: alguien nuevo en la lista, sin turno. Si ya estaba, 409 con su nombre. */
+  crearCliente: (datos: DatosDeFicha) => delPanel<ClienteReservas>('/clientes', json(datos)),
+  /** Turnos: corrige sus datos, también en sus turnos. La clave que vuelve puede ser otra: quien no tenía ficha la estrena. */
+  editarCliente: (datos: DatosDeFicha & { clave: string }) => delPanel<{ clave: string }>('/clientes', { method: 'PUT', body: JSON.stringify(datos) }),
+  /** Turnos: une la ficha `clave` a `a`; sin `a`, la separa. */
+  unirClientes: (datos: { clave: string; a?: string; nombre?: string; telefono?: string }) =>
+    delPanel<{ unidos: Record<string, { a: string; nombre: string; telefono: string | null }> }>('/clientes/unidos', { method: 'PUT', body: JSON.stringify(datos) }),
   /** Avanzado de Turnos: la tarjeta de fidelidad de cada cliente (por su ficha) y a quiénes les toca volver. */
   tarjetas: () => delPanel<Record<string, Tarjeta>>('/avanzado/tarjetas'),
   paraVolver: () => delPanel<ParaVolver[]>('/avanzado/volver'),
@@ -155,6 +165,14 @@ export const panel = {
   /** Turnos: el mismo turno con otro servicio. El precio y la duración los pone la API. */
   cambiarServicio: (id: string, servicioId: string) => delPanel<Reserva>(`/${id}/servicio`, json({ servicioId })),
   pago: (id: string, datos: Pago) => delPanel<Reserva>(`/${id}/pago`, json(datos)),
+  /** Turnos: saca un cobro que cargó el negocio (`pagoId`: su renglón del historial). */
+  anularPago: (id: string, pagoId: string) => delPanel<Reserva>(`/${id}/pago/anular`, json({ pagoId })),
+  /** Turnos: un descuento o un recargo para ese turno. Exige reservas.config. */
+  precio: (id: string, precio: number) => delPanel<Reserva>(`/${id}/precio`, json({ precio })),
+  /** Turnos: un «Atendido» o un «Ausente» marcado por error vuelve a estar confirmado. */
+  reabrir: (id: string) => delPanel<Reserva>(`/${id}/reabrir`, json({})),
+  /** Turnos: la dirección del enlace personal de ese turno, en el sitio del negocio. */
+  enlace: (id: string) => delPanel<{ ruta: string }>(`/${id}/enlace`),
   nota: (id: string, notaInterna: string | null) => delPanel<Reserva>(`/${id}/nota`, { method: 'PATCH', body: JSON.stringify({ notaInterna }) }),
 
   /** Quiénes esperan. Con `fecha`, los de ese día; sin fecha, los de hoy en adelante (quien esperó un horario que ya pasó no vuelve). */

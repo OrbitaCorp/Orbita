@@ -30,7 +30,7 @@
 // otra hora y a otro día en la semana, a otro día en el mes. Al soltarlo se
 // confirma (ConfirmarMover.tsx): mover le avisa al cliente.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Lock, Plus } from 'lucide-react'
 import { Sigla } from '@/design-system/reservas/piezas'
 import { ESTADO_TURNO, DIAS, DIAS_CORTOS, horaTxt, type Cliente, type EstadoTurno, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
 import { AgendaLibreta, AgendaPorEstado, AgendaTablero, CSS_AGENDA_FORMAS, type OnVarios, type Tomar } from './AgendaFormas'
@@ -38,7 +38,7 @@ import { CSS_AGENDA_PERIODO, LibretaMes, LibretaSemana, TableroMes, TableroSeman
 import { useForma } from './VerComo'
 import { AHORA, diasAbiertos, extremos, tramosDelDia, type Semana, type Tramo } from '@/modules/turnos/horario'
 import { IconoRecurso } from './piezasPanel'
-import { fechaCorta, fechaDe, fechaLarga, grillaDelMes, indiceDia, lunesDe, mesTxt, mismoMes, moverMes, rangoSemana, type NuevoTurnoPre, type TurnoAgenda } from '../datos/agenda'
+import { fechaCorta, fechaDe, fechaLarga, grillaDelMes, indiceDia, lunesDe, mesTxt, mismoMes, moverMes, rangoSemana, sinTapados, type NuevoTurnoPre, type TurnoAgenda } from '../datos/agenda'
 import { dondeCae, dondeCaeEnElDia, huecoEn, mismoLugar, sePuedeMover, type Destino } from '../datos/arrastre'
 import { useArrastre } from './useArrastre'
 import { ConfirmarMover } from './ConfirmarMover'
@@ -251,6 +251,8 @@ interface Props {
   /** Lo que va entre el título y la grilla (la lista de espera). */
   arriba?: ReactNode
   onNuevo: (pre?: NuevoTurnoPre) => void
+  /** Cerrar un rato la agenda que se mira. Sin él, no se ofrece. */
+  onCerrarRato?: (pre: { dia: number; recursoId?: string }) => void
   /** Qué día y qué agenda se están mirando: el "+" del celular da el turno ahí. */
   onMirar?: (pre: NuevoTurnoPre) => void
 }
@@ -268,7 +270,7 @@ function bandasCerradas(tramos: Tramo[], desde: number, hasta: number): { a: num
   return out
 }
 
-export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada, clientes, puedeAgendar, editables, onMover, onAbrir, onNuevo, onMirar, onEstado, onVarios, arriba }: Props) {
+export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada, clientes, puedeAgendar, editables, onMover, onAbrir, onNuevo, onMirar, onEstado, onVarios, onCerrarRato, arriba }: Props) {
   const [vista, setVista] = useState<Vista>('dia')
   // Lo que en el día y en la semana son columnas, en el mes es el calendario.
   const { forma, verComo } = useForma('agenda', vista === 'mes' ? { rotulos: { columnas: { nombre: 'Calendario', Icono: CalendarDays } } } : undefined)
@@ -441,6 +443,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
           <b>{vista === 'dia' ? fechaLarga(dia) : vista === 'semana' ? rangoSemana(lunes, diasSemana[diasSemana.length - 1]) : mesTxt(dia)}</b>
           <span className="rv-num">{cerradoHoy ? 'Cerrado' : `${activos.length} turno${activos.length === 1 ? '' : 's'}`}</span>
         </span>
+        {onCerrarRato && <button type="button" className="rv-btn" onClick={() => onCerrarRato({ dia: Math.max(0, dia), recursoId: vista === 'semana' && !conTodos ? recursoMovil : undefined })}><Lock size={15} aria-hidden /> Cerrar un rato</button>}
         {puedeAgendar && <button type="button" onClick={() => onNuevo({ dia: Math.max(0, dia), recursoId: conTodos && enForma ? (filtroMes !== 'todos' ? filtroMes : undefined) : recursoMovil })} data-ayuda="turnos-nuevo" className="rv-btn rv-btn--primario rv-solo-compu"><Plus size={16} /> Nuevo turno</button>}
       </div>
 
@@ -567,7 +570,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
                       : 'No hay lugar'}
                   </div>
                 )}
-                {c.lista.map(t => {
+                {sinTapados(c.lista).map(t => {
                   const est = ESTADO_TURNO[t.estado]
                   // El estado se dice con palabras y solo cuando no es el normal: así no hace falta una leyenda de colores.
                   const avisa = t.estado !== 'confirmado' && t.estado !== 'completado'

@@ -80,6 +80,7 @@ export const CSS_PIEZAS_PANEL = `
   .tu-tira-dias::-webkit-scrollbar { display: none; }
   @media (prefers-reduced-motion: no-preference) { .tu-tira-dias { scroll-behavior: smooth; } }
   .tu-dia-btn { flex: 0 0 auto; width: 58px; min-height: 62px; padding: 7px 4px; border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-bg); font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  .tu-dia-mas { justify-content: center; font-size: 12.5px; font-weight: 600; line-height: 1.25; color: var(--chip-primary-fg); }
   .tu-dia-btn > small { font-size: 11px; font-weight: 500; color: var(--color-muted); }
   .tu-dia-btn > b { font-family: var(--rv-mono); font-size: 16px; font-weight: 600; color: var(--color-text); font-variant-numeric: tabular-nums; }
   .tu-dia-btn[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary-bg); }
@@ -284,7 +285,7 @@ export function CamposAgenda({ valor, onChange, semana, id }: { valor: AgendaFor
  * atiende ese día. Arriba, el día elegido completo (`titulo`) y las flechas para
  * correr la tira con el mouse.
  */
-export function TiraDias({ dias, valor, onElegir, titulo, etiqueta = 'Día' }: { dias: { dia: number; cerrado?: boolean }[]; valor: number; onElegir: (dia: number) => void; titulo: ReactNode; etiqueta?: string }) {
+export function TiraDias({ dias, valor, onElegir, titulo, etiqueta = 'Día', onMas }: { dias: { dia: number; cerrado?: boolean }[]; valor: number; onElegir: (dia: number) => void; titulo: ReactNode; etiqueta?: string; /** Al final de la tira, un botón para ver más días. */ onMas?: () => void }) {
   const tira = useRef<HTMLDivElement>(null)
   // El día elegido siempre a la vista. Se mueve solo la tira, no el formulario.
   useEffect(() => {
@@ -314,6 +315,7 @@ export function TiraDias({ dias, valor, onElegir, titulo, etiqueta = 'Día' }: {
           </button>
         )
       })}
+      {onMas && <button type="button" className="tu-dia-btn tu-dia-mas" onClick={onMas}>Más días</button>}
     </div>
   </>)
 }

@@ -10,11 +10,15 @@ const cancelar = vi.fn()
 const reprogramar = vi.fn()
 const detalle = vi.fn()
 const pago = vi.fn()
+const anularPago = vi.fn()
+const precio = vi.fn()
+const reabrir = vi.fn()
 vi.mock('@/lib/reservasApi/cliente', () => ({
   claveDeIntento: () => 'clave-1',
   panel: {
     crear: (d: unknown) => crear(d), confirmar: (id: string) => confirmar(id), completar: (id: string) => completar(id), ausente: (id: string) => ausente(id),
-    cancelar: (id: string) => cancelar(id), reprogramar: (id: string, d: unknown) => reprogramar(id, d), detalle: (id: string) => detalle(id), pago: (id: string, d: unknown) => pago(id, d),
+    cancelar: (...a: unknown[]) => cancelar(...a), anularPago: (...a: unknown[]) => anularPago(...a), precio: (...a: unknown[]) => precio(...a), reabrir: (id: string) => reabrir(id),
+    reprogramar: (id: string, d: unknown) => reprogramar(id, d), detalle: (id: string) => detalle(id), pago: (id: string, d: unknown) => pago(id, d),
   },
 }))
 const { origenApi } = await import('../api')
@@ -70,6 +74,26 @@ describe('cambiar un turno', () => {
     expect(r.turno.estado).toBe('cancelado')
     expect(r.promovido).toMatchObject({ id: 'r9', estado: 'confirmado' })
     expect(detalle).toHaveBeenCalledWith('r1')
+  })
+  it('cancelar sin devolver lo dice; si no, se devuelve', async () => {
+    cancelar.mockResolvedValue({ sena: 'PERDIDA' })
+    detalle.mockResolvedValue(reserva({ estado: 'CANCELADA' }))
+    await turnos.estado('r1', 'cancelado', { quedaSena: true })
+    expect(cancelar).toHaveBeenLastCalledWith('r1', { mantenerSena: true })
+    await turnos.estado('r1', 'cancelado')
+    expect(cancelar).toHaveBeenLastCalledWith('r1', {})
+  })
+  it('cobrar, deshacer un cobro, cambiar el precio y reabrir devuelven el turno como quedó', async () => {
+    pago.mockResolvedValue(reserva({ pagado: 12000 }))
+    expect((await turnos.cobrar('r1', 12000, 'EFECTIVO')).pagado).toBe(12000)
+    expect(pago).toHaveBeenCalledWith('r1', expect.objectContaining({ monto: 12000, metodo: 'EFECTIVO' }))
+    anularPago.mockResolvedValue(reserva({ pagado: 0 }))
+    expect((await turnos.anularCobro('r1', 'pg1')).pagado).toBe(0)
+    expect(anularPago).toHaveBeenCalledWith('r1', 'pg1')
+    precio.mockResolvedValue(reserva({ precio: 9000 }))
+    expect((await turnos.precio('r1', 9000)).precio).toBe(9000)
+    reabrir.mockResolvedValue(reserva())
+    expect((await turnos.reabrir('r1')).estado).toBe('confirmado')
   })
   it('mover reprograma con la fecha del día pedido', async () => {
     reprogramar.mockResolvedValue(reserva({ fecha: sumarDias(hoy, 3), inicioMinutos: 960, finMinutos: 990 }))

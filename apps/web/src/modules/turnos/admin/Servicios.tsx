@@ -12,7 +12,8 @@ import { useId, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
 import { VerTutorial } from './TutorialTurnos'
-import { pesos, duracionTxt, pideSena, senaDe, senaRotulo, type RubroTurnos } from '@/modules/turnos/datos'
+import { pesos, duracionTxt, pideSena, senaDe, senaRotulo, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
+import CambiarPrecios from './CambiarPrecios'
 import { Campo, Selector, Segmentado } from './configuracion/ui'
 import { ErrorCampo, Borrar, Buscador, Llave } from './piezasPanel'
 import { sinAcentos, type ServicioPanel } from '../datos/agenda'
@@ -40,11 +41,14 @@ const CSS = `
   .tu-sv-carta > .tu-sv-acciones { margin-top: 12px; }
   .tu-sv-carta > .tu-sv-acciones > .rv-btn { flex: 1; }
   .tu-sv-acciones { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+  .tu-sv-quien { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .tu-sv-quien > .rv-chip > i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   .tu-sv-estado { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 12px 0; border-top: 1px solid var(--color-border); }
   .tu-sv-estado > div { flex: 1; min-width: 0; }
   .tu-sv-estado b { display: block; font-size: 13.5px; font-weight: 600; color: var(--color-text); }
   .tu-sv-estado small { display: block; font-size: 12.5px; color: var(--color-muted); margin-top: 2px; line-height: 1.45; }
   @media (max-width: 768px) {
+    .tu-sv-quien > .rv-chip { min-height: 44px; }
     .tu-sv-filtros > .rv-seg { width: 100%; display: flex; }
     .tu-sv-filtros > .rv-seg > button { flex: 1; }
     .tu-sv-acciones { width: 100%; }
@@ -55,6 +59,10 @@ const CSS = `
 interface Props {
   rubro: RubroTurnos
   servicios: ServicioPanel[]
+  /** Las agendas del negocio: qué servicio hace cada una. */
+  recursos: Recurso[]
+  /** Cambia varios precios juntos. */
+  onPrecios: (precios: { id: string; precio: number }[]) => Promise<void>
   /** `silencio`: guarda sin mostrar el aviso (la llave ya se ve cambiar). */
   onGuardar: (s: ServicioPanel, silencio?: boolean) => void
   onBorrar: (id: string) => void
@@ -66,11 +74,12 @@ interface Props {
 
 const servicioNuevo = (nombre = ''): ServicioPanel => ({ id: '', nombre, duracion: 30, precio: 0, online: true, estado: 'activo' })
 
-export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPausar, alta = false }: Props) {
+export default function Servicios({ rubro, servicios, recursos, onPrecios, onGuardar, onBorrar, onPausar, alta = false }: Props) {
   const { forma, verComo } = useForma('servicios')
   const [q, setQ] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const [editando, setEditando] = useState<ServicioPanel | null>(alta ? servicioNuevo() : null)
+  const [precios, setPrecios] = useState(false)
   const texto = sinAcentos(q.trim())
   const pausados = servicios.filter(s => s.estado === 'pausado')
   const lista = servicios
@@ -95,7 +104,10 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
       <style>{CSS}</style>
       <Encabezado
         titulo="Servicios"
-        acciones={<button type="button" onClick={() => nuevo()} className="rv-btn rv-btn--primario"><Plus size={16} /> Nuevo servicio</button>}
+        acciones={<>
+          {servicios.filter(s => s.precio > 0).length > 1 && <button type="button" onClick={() => setPrecios(true)} className="rv-btn">Cambiar precios</button>}
+          <button type="button" onClick={() => nuevo()} className="rv-btn rv-btn--primario"><Plus size={16} /> Nuevo servicio</button>
+        </>}
       />
 
       {servicios.length > 0 && verComo}
@@ -174,11 +186,13 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
         </div>
       )}
 
+      {precios && <CambiarPrecios servicios={servicios} onCerrar={() => setPrecios(false)} onGuardar={onPrecios} />}
       {editando && (
         <FormServicio
           key={editando.id || 'nuevo'}
           inicial={editando}
           rubro={rubro}
+          recursos={recursos}
           onCerrar={() => setEditando(null)}
           onGuardar={s => { onGuardar(s); setEditando(null) }}
           onPausar={pausado => { onPausar(editando.id, pausado); setEditando(null) }}
@@ -190,13 +204,21 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
 }
 
 /** Alta y edición de un servicio. Sin `id` es uno nuevo. */
-function FormServicio({ inicial, rubro, onCerrar, onGuardar, onPausar, onBorrar }: {
-  inicial: ServicioPanel; rubro: RubroTurnos; onCerrar: () => void; onGuardar: (s: ServicioPanel) => void; onPausar: (pausado: boolean) => void; onBorrar: (id: string) => void
+function FormServicio({ inicial, rubro, recursos, onCerrar, onGuardar, onPausar, onBorrar }: {
+  inicial: ServicioPanel; rubro: RubroTurnos; recursos: Recurso[]; onCerrar: () => void; onGuardar: (s: ServicioPanel) => void; onPausar: (pausado: boolean) => void; onBorrar: (id: string) => void
 }) {
   const [nombre, setNombre] = useState(inicial.nombre)
   const [duracion, setDuracion] = useState(inicial.duracion)
   const [precio, setPrecio] = useState(inicial.precio ? String(inicial.precio) : '')
   const [online, setOnline] = useState(inicial.online)
+  // Quién lo hace: vacío es todos. Una agenda que ya no está no cuenta.
+  const [quienes, setQuienes] = useState<string[]>((inicial.recursoIds ?? []).filter(id => recursos.some(r => r.id === id)))
+  const elegirQuien = (id: string) => {
+    const antes = quienes.length ? quienes : recursos.map(r => r.id)
+    const sigue = antes.includes(id) ? antes.filter(x => x !== id) : [...antes, id]
+    // Alguien lo tiene que hacer; y con todos marcados se guarda «todos», así entra también quien se sume después.
+    if (sigue.length) setQuienes(sigue.length === recursos.length ? [] : sigue)
+  }
   const [error, setError] = useState('')
   const idOnline = useId()
   const esNuevo = !inicial.id
@@ -208,7 +230,7 @@ function FormServicio({ inicial, rubro, onCerrar, onGuardar, onPausar, onBorrar 
 
   const guardar = () => {
     if (!nombre.trim()) { setError('Ponele un nombre al servicio.'); return }
-    onGuardar({ id: inicial.id || `s${Date.now()}`, nombre: nombre.trim(), duracion, precio: monto, online, estado: inicial.estado })
+    onGuardar({ id: inicial.id || `s${Date.now()}`, nombre: nombre.trim(), duracion, precio: monto, online, estado: inicial.estado, recursoIds: quienes })
   }
 
   return (
@@ -229,6 +251,14 @@ function FormServicio({ inicial, rubro, onCerrar, onGuardar, onPausar, onBorrar 
         label="Precio" type="number" mono prefijo="$" value={precio} onChange={setPrecio} placeholder="0"
         ayuda={sena > 0 ? `La seña es de ${pesos(sena)}.` : undefined}
       />
+      {recursos.length > 1 && (
+        <>
+          <div className="tuc-rotulo" style={{ marginBottom: 8 }}>{rubro.modo === 'profesional' ? 'Quién lo hace' : 'Dónde se hace'}</div>
+          <div className="tu-sv-quien" role="group" aria-label={rubro.modo === 'profesional' ? 'Quién lo hace' : 'Dónde se hace'}>
+            {recursos.map(r => <button key={r.id} type="button" className="rv-chip rv-chip--borde" aria-pressed={!quienes.length || quienes.includes(r.id)} onClick={() => elegirQuien(r.id)}><i aria-hidden style={{ background: r.color }} />{r.nombre}</button>)}
+          </div>
+        </>
+      )}
       <div className="tu-sv-estado" data-ayuda="turnos-servicio-online">
         <div>
           <b id={idOnline}>Se reserva online</b>

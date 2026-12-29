@@ -279,6 +279,8 @@ export interface Persona {
   pendiente?: boolean
   /** En un negocio real: su cuenta (el miembro del negocio con el que entra al panel). */
   memberId?: string
+  /** El día en que se la sumó (AAAA-MM-DD): desde ahí se le debe, hasta el primer pago. */
+  desde?: ISO
 }
 
 export const COLORES_EQUIPO = ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#EF4444']
@@ -417,6 +419,20 @@ export function pagadoHastaInicial(p: Persona): number {
     case 'quincena': return dia > 15 ? 15 - dia : -dia
     default: return -dia
   }
+}
+
+/**
+ * Hasta qué día está pago alguien de un negocio real de quien no se registró ningún pago: hasta el
+ * anterior al que empezó. Es el día en que se lo sumó o, si atendió desde antes, el de su primer turno
+ * (mira los dos meses que trae la agenda). Sin ninguno de los dos, el último cierre.
+ */
+export function sinPagosHasta(p: Persona, turnosDelDia: (dia: number) => TurnoAgenda[]): number {
+  const alta = p.desde ? diasEntre(hoyISO(), p.desde) : null
+  for (let d = -62; d <= 0 && p.recursoId; d++) {
+    if (alta !== null && d >= alta) break
+    if (turnosDelDia(d).some(t => t.recursoId === p.recursoId && t.estado === 'completado')) return d - 1
+  }
+  return alta !== null ? Math.min(0, alta) - 1 : pagadoHastaInicial(p)
 }
 
 /** Un pago (o un cobro de alquiler) registrado desde Ganancias: deja a la persona al día hasta `hasta`. */

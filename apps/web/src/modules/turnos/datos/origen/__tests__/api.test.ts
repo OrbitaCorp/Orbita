@@ -61,7 +61,7 @@ describe('servicios guardados en la API', () => {
   it('crear manda todo lo que maneja el panel y devuelve el servicio con el id de la API', async () => {
     crearServicio.mockImplementation(async (d: Record<string, unknown>) => deApi(d))
     const s = await origenApi.servicios.crear({ id: 's123', nombre: 'Corte', duracion: 30, precio: 12000, online: false }, 5)
-    expect(crearServicio).toHaveBeenCalledWith({ modulo: 'TURNOS', nombre: 'Corte', duracionMinutos: 30, precio: 12000, reservableOnline: false, activo: true, orden: 5 })
+    expect(crearServicio).toHaveBeenCalledWith({ modulo: 'TURNOS', nombre: 'Corte', duracionMinutos: 30, precio: 12000, reservableOnline: false, recursoIds: [], activo: true, orden: 5 })
     expect(s).toEqual({ id: 'srv-1', nombre: 'Corte', duracion: 30, precio: 12000, online: false })
   })
 

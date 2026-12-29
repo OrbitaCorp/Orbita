@@ -407,6 +407,8 @@ export interface ClienteReservas {
   clave: string
   nombre: string
   telefono: string | null
+  /** Solo en Turnos, y solo a quien ve los datos de contacto. */
+  email?: string | null
   visitas: number
   ausencias: number
   /** AAAA-MM-DD de la última atendida. */

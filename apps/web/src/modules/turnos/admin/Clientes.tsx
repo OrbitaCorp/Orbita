@@ -108,6 +108,8 @@ const CSS = `
     .tu-cli-filtros > .rv-seg { width: 100%; display: flex; }
     .tu-cli-filtros > .rv-seg > button { flex: 1; }
   }
+  .tu-cli-datos { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; overflow-wrap: anywhere; }
+  .tu-cli-datos > .tuc-link { margin-left: -4px; }
   .tu-cli-unida { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 8px 0; border: none; border-top: 1px solid var(--color-border); background: none; font: inherit; color: inherit; text-align: left; }
   .tu-cli-unida:first-of-type, .rv-rotulo + .tu-cli-unida { border-top: none; }
   .tu-cli-unida > span:first-child { min-width: 0; }
@@ -141,7 +143,12 @@ interface Props {
   onUnir?: (otraId: string, aId: string) => void
   onSeparar?: (clave: string) => void
   onAbrirTurno: (t: TurnoAgenda) => void
-  onAgregar: (c: Cliente) => void
+  /** Vuelve la ficha como quedó guardada, o null si no se pudo (y el formulario sigue abierto). */
+  onAgregar: (c: Cliente) => Promise<Cliente | null>
+  /** Corrige sus datos. Sin él, no se ofrece. */
+  onEditar?: (c: Cliente) => Promise<Cliente | null>
+  /** Un negocio real: la nota y la cobertura no se guardan, así que no se piden. */
+  real?: boolean
   onAgendar: (c: Cliente) => void
   onWhatsApp: (c: Cliente) => void
   /** Quien mira puede ver los teléfonos y escribirles. */
@@ -163,7 +170,7 @@ interface Props {
 /** Una ficha unida a otra, como se llamaba. */
 export interface FichaUnida { clave: string; nombre: string; telefono: string | null }
 
-export default function Clientes({ rubro, clientes, selId, onSel, proximo, proximos, historial, deSiempre, abrible, unidas, onUnir, onSeparar, onAbrirTurno, onAgregar, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos, alta = false, servicios = [], principal = id => id }: Props) {
+export default function Clientes({ rubro, clientes, selId, onSel, proximo, proximos, historial, deSiempre, abrible, unidas, onUnir, onSeparar, onAbrirTurno, onAgregar, onEditar, real = false, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos, alta = false, servicios = [], principal = id => id }: Props) {
   const router = useRouter()
   const [q, setQ] = useState('')
   // Desde Avanzado → Membresías se llega con ?ver=membresias.
@@ -181,6 +188,7 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, proxi
   const verMembresias = filtro === 'membresias'
   // null: formulario cerrado; si no, el nombre con el que arranca.
   const [agregando, setAgregando] = useState<string | null>(alta ? '' : null)
+  const [editando, setEditando] = useState<Cliente | null>(null)
   const { forma, verComo } = useForma('clientes', { alCambiar: () => onSel(null) })
   // Al lado de la lista entra solo con los renglones.
   const alLado = useAnchoDesde(1440) && forma === 'renglones'
@@ -225,11 +233,12 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, proxi
     )
   }
 
-  const agregar = (c: Cliente) => {
-    onAgregar(c)
+  const agregar = async (c: Cliente) => {
+    const nuevo = await onAgregar(c)
+    if (!nuevo) return
     setAgregando(null)
     // Se abre su ficha: desde ahí se le da el primer turno.
-    onSel(c.id)
+    onSel(nuevo.id)
   }
 
   return (
@@ -325,6 +334,7 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, proxi
           otras={clientes.filter(c => c.id !== sel.id)}
           onUnir={onUnir ? otraId => onUnir(otraId, sel.id) : undefined}
           onSeparar={onSeparar}
+          onEditar={onEditar ? () => setEditando(sel) : undefined}
           verContacto={verContacto} verNumeros={verNumeros} puedeAgendar={puedeAgendar}
           onCerrar={() => onSel(null)}
           onAbrirTurno={onAbrirTurno}
@@ -335,7 +345,10 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, proxi
       </div>
 
       {agregando !== null && (
-        <FormCliente inicial={agregando} rubro={rubro} clientes={clientes} onCerrar={() => setAgregando(null)} onAgregar={agregar} />
+        <FormCliente inicial={agregando} rubro={rubro} clientes={clientes} real={real} onCerrar={() => setAgregando(null)} onGuardar={agregar} />
+      )}
+      {editando && onEditar && (
+        <FormCliente inicial={editando.nombre} cliente={editando} rubro={rubro} clientes={clientes} real={real} onCerrar={() => setEditando(null)} onGuardar={async c => { if (await onEditar(c)) setEditando(null) }} />
       )}
     </div>
   )
@@ -368,11 +381,11 @@ function AlLado({ titulo, bajada, icono, accion, onCerrar, children, pie }: Comp
 }
 
 /** Ficha de una persona: números, próximo turno, historial y acciones. */
-function FichaCliente({ alLado, cliente: c, rubro, proximo, historial, deSiempre, abrible, unidas, otras, onUnir, onSeparar, servicios, onMembresia, verContacto, verNumeros, puedeAgendar, onCerrar, onAbrirTurno, onAgendar, onWhatsApp }: {
+function FichaCliente({ alLado, cliente: c, rubro, proximo, historial, deSiempre, abrible, unidas, otras, onUnir, onSeparar, onEditar, servicios, onMembresia, verContacto, verNumeros, puedeAgendar, onCerrar, onAbrirTurno, onAgendar, onWhatsApp }: {
   /** Va al lado de la lista y no en un modal. */
   alLado: boolean
   cliente: Cliente; rubro: RubroTurnos; proximo: TurnoAgenda | null; historial: TurnoAgenda[]; deSiempre: boolean; abrible: (t: TurnoAgenda) => boolean
-  unidas: FichaUnida[]; otras: Cliente[]; onUnir?: (otraId: string) => void; onSeparar?: (clave: string) => void
+  unidas: FichaUnida[]; otras: Cliente[]; onUnir?: (otraId: string) => void; onSeparar?: (clave: string) => void; onEditar?: () => void
   servicios: { id: string; nombre: string }[]; onMembresia: () => void
   verContacto: boolean; verNumeros: boolean; puedeAgendar: boolean
   onCerrar: () => void; onAbrirTurno: (t: TurnoAgenda) => void; onAgendar: () => void; onWhatsApp: () => void
@@ -397,7 +410,10 @@ function FichaCliente({ alLado, cliente: c, rubro, proximo, historial, deSiempre
     <Marco
       ancho={560}
       titulo={c.nombre}
-      bajada={<span className="rv-num">{verContacto ? c.telefono : taparTelefono(c.telefono)}</span>}
+      bajada={<span className="tu-cli-datos">
+        <span className="rv-num">{verContacto ? c.telefono : taparTelefono(c.telefono)}</span>{verContacto && c.email && <span>{c.email}</span>}
+        {onEditar && <button type="button" className="tuc-link" onClick={onEditar}>Editar sus datos</button>}
+      </span>}
       icono={<Avatar name={c.nombre} size={44} />}
       accion={<VerTutorial clave="clientes/ficha" />}
       onCerrar={onCerrar}
@@ -519,47 +535,59 @@ function UnirFicha({ cliente: c, otras, verContacto, onCerrar, onUnir }: {
   )
 }
 
-/** Alta de un cliente. `inicial` es el nombre con el que arranca (lo que se buscó). */
-function FormCliente({ inicial, rubro, clientes, onCerrar, onAgregar }: {
-  inicial: string; rubro: RubroTurnos; clientes: Cliente[]; onCerrar: () => void; onAgregar: (c: Cliente) => void
+/** Alta de un cliente, o la corrección de los datos de uno (`cliente`). `inicial` es el nombre con el que arranca (lo que se buscó). */
+function FormCliente({ inicial, cliente, rubro, clientes, real, onCerrar, onGuardar }: {
+  inicial: string; cliente?: Cliente; rubro: RubroTurnos; clientes: Cliente[]; real: boolean; onCerrar: () => void; onGuardar: (c: Cliente) => Promise<void>
 }) {
   const [nombre, setNombre] = useState(inicial)
-  const [telefono, setTelefono] = useState('')
-  const [cobertura, setCobertura] = useState('Particular')
-  const [nota, setNota] = useState('')
-  const [error, setError] = useState<{ campo: 'nombre' | 'telefono'; texto: string } | null>(null)
+  const [telefono, setTelefono] = useState(cliente && tieneTelefono(cliente.telefono) ? cliente.telefono : '')
+  const [email, setEmail] = useState(cliente?.email ?? '')
+  const [cobertura, setCobertura] = useState(cliente?.obraSocial ?? 'Particular')
+  const [nota, setNota] = useState(cliente?.nota ?? '')
+  const [error, setError] = useState<{ campo: 'nombre' | 'telefono' | 'email'; texto: string } | null>(null)
+  const [guardando, setGuardando] = useState(false)
   const salud = esSalud(rubro)
 
-  const guardar = () => {
+  const guardar = async () => {
+    if (guardando) return
     const limpio = nombre.trim().replace(/\s+/g, ' ')
+    const correo = email.trim().toLowerCase()
     if (!limpio) { setError({ campo: 'nombre', texto: 'Escribí el nombre y el apellido.' }); return }
-    const repetido = clientes.find(c => sinAcentos(c.nombre) === sinAcentos(limpio))
-    if (repetido) { setError({ campo: 'nombre', texto: `Ya tenés a ${repetido.nombre} en tu lista.` }); return }
+    // Dos personas con el mismo nombre se distinguen por su teléfono o su email.
+    const repetido = clientes.find(c => c.id !== cliente?.id && sinAcentos(c.nombre) === sinAcentos(limpio))
+    if (repetido && !telefono.trim() && !correo) { setError({ campo: 'nombre', texto: `Ya tenés a ${repetido.nombre} en tu lista. Si es otra persona, ponele su teléfono.` }); return }
     if (telefono.trim() && !tieneTelefono(telefono)) { setError({ campo: 'telefono', texto: 'Revisá el teléfono: tiene que tener al menos 8 números.' }); return }
-    onAgregar({
-      id: `c${Date.now()}`, nombre: limpio, telefono: telefono.trim() || 'Sin teléfono', visitas: 0, ultima: '—', gastado: 0,
-      ...(nota.trim() ? { nota: nota.trim() } : {}),
-      ...(salud ? { obraSocial: cobertura.trim() || 'Particular' } : {}),
+    if (correo && !/^\S+@\S+\.\S+$/.test(correo)) { setError({ campo: 'email', texto: 'Revisá el email: le falta algo.' }); return }
+    setGuardando(true)
+    await onGuardar({
+      id: `c${Date.now()}`, visitas: 0, ultima: '—', gastado: 0, ...cliente,
+      nombre: limpio, telefono: telefono.trim() || 'Sin teléfono', email: correo || undefined,
+      ...(real ? {} : { nota: nota.trim() || undefined }),
+      ...(salud && !real ? { obraSocial: cobertura.trim() || 'Particular' } : {}),
     })
+    setGuardando(false)
   }
 
   return (
     <Modal
-      titulo={`Agregar ${rubro.cliente.toLowerCase()}`}
-      accion={<VerTutorial clave="clientes/nuevo" />}
+      titulo={cliente ? `Los datos de ${cliente.nombre.split(' ')[0]}` : `Agregar ${rubro.cliente.toLowerCase()}`}
+      accion={cliente ? undefined : <VerTutorial clave="clientes/nuevo" />}
+      encima={!!cliente}
       onCerrar={onCerrar}
-      onEnviar={guardar}
+      onEnviar={() => void guardar()}
       pie={<>
         <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>
-        <button type="submit" className="rv-btn rv-btn--primario">Agregar</button>
+        <button type="submit" disabled={guardando} className="rv-btn rv-btn--primario">{guardando ? 'Guardando…' : cliente ? 'Guardar cambios' : 'Agregar'}</button>
       </>}
     >
       <Campo label="Nombre y apellido" value={nombre} onChange={v => { setNombre(v); setError(null) }} placeholder="Ej.: Paula Herrera" maxLength={60} />
       {error?.campo === 'nombre' && <ErrorCampo>{error.texto}</ErrorCampo>}
       <Campo label="Teléfono" value={telefono} onChange={v => { setTelefono(v); setError(null) }} placeholder="Opcional" type="tel" mono />
       {error?.campo === 'telefono' && <ErrorCampo>{error.texto}</ErrorCampo>}
-      {salud && <Campo label="Cobertura" value={cobertura} onChange={setCobertura} maxLength={40} placeholder="Obra social o prepaga" />}
-      <Campo label="Nota" value={nota} onChange={setNota} area maxLength={140} placeholder="Opcional. Solo la ve tu equipo." />
+      <Campo label="Email" value={email} onChange={v => { setEmail(v); setError(null) }} placeholder="Opcional, para que le lleguen los avisos" type="email" maxLength={120} />
+      {error?.campo === 'email' && <ErrorCampo>{error.texto}</ErrorCampo>}
+      {salud && !real && <Campo label="Cobertura" value={cobertura} onChange={setCobertura} maxLength={40} placeholder="Obra social o prepaga" />}
+      {!real && <Campo label="Nota" value={nota} onChange={setNota} area maxLength={140} placeholder="Opcional. Solo la ve tu equipo." />}
     </Modal>
   )
 }
