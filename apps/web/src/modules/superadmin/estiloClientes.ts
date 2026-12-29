@@ -1,4 +1,4 @@
-// Lo propio de Negocios, la ficha, Dueños, Dominios, Admins, Actividad y Testeo. Lo compartido está en ./estilo.ts; esto va después y puede ajustarlo.
+// Lo propio de Negocios, CRM, la ficha, Dueños, Dominios, Admins, Actividad y Testeo. Lo compartido está en ./estilo.ts; esto va después y puede ajustarlo.
 export const ESTILO_CLIENTES = `
 /* ─── Lo que comparten estas secciones ─────────────────────────────────────── */
 .cl { --cl-pasar: var(--color-surface); }
@@ -68,28 +68,126 @@ html.dark .cl { --cl-pasar: color-mix(in srgb, var(--color-surface-alt) 55%, var
   .cl-negocios .sa-solapas { grid-column: 1 / -1; }
 }
 
-/* Cómo contactar a cada negocio (lo que ve marketing): todo ahí es un enlace, así que el azul queda para WhatsApp. */
+/* ─── CRM ──────────────────────────────────────────────────────────────────── */
+/* Los negocios reales con su plan, su pago, su armado y su contacto (lo que ve marketing, y también el resto del
+   equipo). Todo va en palabras: el color aparece solo donde hay algo para mirar. */
+.ca-web { color: var(--color-primary); text-decoration: none; overflow-wrap: break-word; }
+/* La flecha va pegada al final de la dirección, también cuando sigue en otro renglón. */
+.ca-web > span:first-of-type { white-space: nowrap; }
+.ca-web svg { display: inline; margin-left: 2px; vertical-align: -1.5px; opacity: 0.75; }
+.ca-web:focus-visible { border-radius: 4px; }
+@media (hover: hover) { .ca-web:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.ca-pago > i, .ca-armado > i { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; }
+.ca-pago[data-tono] > span { font-weight: 550; }
+.ca-pago[data-tono="amber"] > span, .ca-armado[data-ojo] { color: var(--chip-warning-fg); }
+.ca-pago[data-tono="amber"] > i, .ca-armado[data-ojo] > i { background: var(--color-warning); }
+.ca-pago[data-tono="red"] > span { color: var(--chip-error-fg); }
+.ca-pago[data-tono="red"] > i { background: var(--color-error); }
+/* Por dónde escribirle, en un renglón: el azul queda para WhatsApp, que es por donde contestan. */
+.ca-canales { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; font-size: 13.5px; line-height: 1.5; }
+.ca-canales > i { font-style: normal; color: var(--color-border-strong); }
+.ca-canales > a { color: var(--color-body); text-decoration: underline; text-decoration-color: var(--color-border-strong); text-underline-offset: 3px; }
+.ca-canales > a[data-principal] { font-weight: 500; color: var(--color-primary); text-decoration: none; }
+.ca-canales > a:focus-visible { border-radius: 4px; }
+@media (hover: hover) { .ca-canales > a:hover { color: var(--color-primary); text-decoration: underline; text-decoration-color: currentColor; } }
+.cl-cartera .sa-total b { font-weight: 600; color: var(--color-text); }
+.cl-cartera .ca-ir { font-size: inherit; color: var(--color-primary); }
+@media (min-width: 769px) {
+  .cl-cartera .sa-tabla td { padding-top: 14px; padding-bottom: 14px; vertical-align: top; }
+  .cl-cartera .sa-tabla .sa-quien { align-items: flex-start; }
+  .cl-cartera .sa-tabla .sa-quien small { max-width: 272px; }
+  .cl-cartera .sa-tabla .sa-dos b { white-space: nowrap; }
+  .cl-cartera .sa-tabla .sa-dos[data-entera] small { max-width: 204px; white-space: normal; overflow-wrap: break-word; }
+  .cl-cartera .sa-tabla .ca-canales { white-space: nowrap; flex-wrap: nowrap; }
+  /* La pausa se dice con la marca del logo, como en Negocios. */
+  .cl-cartera .sa-tabla .sa-avatar[data-estado]::after { display: block; }
+}
+/* En la lista del teléfono nada se corta: el plan con su pago y lo que haya para mirar siguen abajo si no entran. */
+.cl-cartera .sa-fila-detalle { white-space: normal; }
+.cl-cartera .sa-fila-detalle > .ca-armado { font-weight: 500; }
+
+/* El detalle de un negocio de la cartera. */
+.ca-detalle { display: flex; flex-direction: column; gap: 14px; }
+.ca-detalle > .sa-nota:first-child { margin-top: -6px; }
+.ca-detalle .sa-datos { margin: 0; }
+.ca-detalle .sa-datos > div { align-items: flex-start; }
+.ca-detalle .sa-datos dt { flex: none; color: var(--color-muted); }
+.ca-detalle .sa-datos dd { min-width: 0; font-weight: 550; }
+.ca-detalle .sa-datos dd small { display: block; margin-top: 1px; font-size: 13px; font-weight: 400; line-height: 1.45; color: var(--color-muted); }
+.ca-detalle .sa-datos dd small .ca-pago[data-tono] > i { margin-right: 5px; }
+.ca-detalle h4 { margin: 8px 0 -8px; font-size: 14px; font-weight: 650; line-height: 1.4; color: var(--color-text); }
+.ca-detalle .cl-canal { align-items: baseline; padding: 7px 0; border-top: 1px solid var(--color-border); }
+.ca-detalle .cl-canal:first-child { border-top: 0; }
+.ca-detalle .cl-canal > span { width: 78px; }
+.ca-detalle .sa-acciones { margin-top: 4px; }
+
+/* Un canal de contacto: el nombre y el enlace, alineados. Todo ahí es un enlace, así que el azul queda para WhatsApp. */
 .cl-canal { display: flex; gap: 10px; padding: 3px 0; font-size: 14px; line-height: 1.4; color: var(--color-body); text-decoration: none; }
 .cl-canal > span { flex: none; width: 68px; color: var(--color-muted); }
 .cl-canal > b { min-width: 0; font-weight: 400; overflow-wrap: break-word; text-decoration: underline; text-decoration-color: var(--color-border-strong); text-underline-offset: 3px; }
 .cl-canal[data-principal] > b { font-weight: 500; color: var(--color-primary); text-decoration: none; }
+span.cl-canal > b { text-decoration: none; color: var(--color-subtle); }
 .cl-canal em { display: inline-block; width: 100%; font-style: normal; font-weight: 500; color: var(--color-text); }
 :is(.cl-canal, .cl-texto):focus-visible { border-radius: 5px; }
-@media (hover: hover) { a.cl-canal:hover > b { color: var(--color-primary); text-decoration: underline; text-decoration-color: currentColor; } }
-@media (min-width: 769px) {
-  .cl-contacto .sa-tabla td { padding-top: 15px; padding-bottom: 15px; vertical-align: top; }
-  .cl-contacto .sa-tabla .sa-quien { align-items: flex-start; }
-  .cl-contacto .cl-canales { margin: -3px 0; }
-  .cl-contacto .cl-canales > .cl-suyo { display: block; padding: 3px 0 1px; }
-  .cl-contacto .sa-fila-pie > .cl-canales { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
-}
-@media (min-width: 901px) {
-  .cl-contacto { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px 20px; align-items: center; }
-  .cl-contacto > * { grid-column: 1 / -1; min-width: 0; }
-  .cl-contacto > :is(.sa-encabezado, .sa-filtros), .cl-contacto .sa-herramientas { display: contents; }
-  .cl-contacto .sa-encabezado > div:first-child { grid-area: 1 / 1; }
-  .cl-contacto .sa-buscador { grid-area: 1 / 2; justify-self: end; width: 100%; max-width: 340px; }
-}
+@media (hover: hover) { :is(a, button).cl-canal:hover > b { color: var(--color-primary); text-decoration: underline; text-decoration-color: currentColor; } }
+/* El renglón que, en vez de salir del panel, abre el cuadro para escribirle. */
+button.cl-canal { width: 100%; border: 0; background: transparent; font-family: inherit; text-align: left; }
+
+/* ─── CRM · escribirles ──────────────────────────────────────────────────────
+   El cuadro es el de Seguimiento (.me-escribir: a la izquierda el correo, a la derecha cómo le llega) y suma lo suyo:
+   a quiénes, lo que se completa solo, el avance y lo que no salió. */
+.ca-para > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 44px; padding: 0 4px 0 0; border: 0; background: transparent; color: var(--color-text); font-family: inherit; font-size: 14px; text-align: left; }
+.ca-para > button > b { font-weight: 500; }
+.ca-para > button > span { display: inline-flex; align-items: center; gap: 3px; font-size: 13.5px; font-weight: 500; color: var(--color-primary); }
+.ca-para > button svg { transition: transform 140ms ease; }
+.ca-para > button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ca-para > button:focus-visible { border-radius: 6px; }
+.ca-para > button:disabled { opacity: 0.6; }
+.ca-lista { margin: 12px 0 4px; border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden; }
+.ca-lista-cab { display: flex; gap: 18px; padding: 9px 14px; border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
+.ca-lista-cab .cl-texto { color: var(--color-primary); }
+.ca-lista ul { margin: 0; padding: 2px 14px; list-style: none; max-height: 232px; overflow-y: auto; overscroll-behavior: contain; }
+.ca-lista li + li { border-top: 1px solid var(--color-border); }
+.ca-lista .sa-tilde { padding: 8px 0; }
+.ca-lista .sa-tilde > span { flex: 1; min-width: 0; }
+.ca-lista .sa-tilde b { display: block; font-weight: 550; }
+.ca-lista .sa-tilde small { display: block; font-size: 13px; line-height: 1.45; color: var(--color-muted); overflow-wrap: anywhere; }
+.ca-lista .sa-tilde small[data-antes] { color: var(--chip-warning-fg); }
+/* Con la lista abierta el mensaje cede lugar: enviar sigue a la vista sin tener que bajar. */
+.me-escribir > .sa-redactar:has(> .ca-lista) textarea { flex: 1 1 128px; min-height: 128px; }
+.sa-redactar .ca-lista .sa-tilde input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.ca-variables { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--color-border); font-size: 13px; color: var(--color-muted); }
+.ca-variables > button { height: 28px; padding: 0 11px; border: 1px solid var(--color-border-strong); border-radius: 14px; background: var(--color-bg); color: var(--color-text); font-family: inherit; font-size: 13px; font-weight: 500; }
+.ca-variables > button:disabled { opacity: 0.5; }
+@media (hover: hover) { .ca-variables > button:hover:not(:disabled) { border-color: var(--color-primary); color: var(--color-primary); } }
+/* La raya de arriba ya la pone lo que se completa solo, y es la que se pone azul mientras se escribe el mensaje. */
+.me-escribir > .sa-redactar > .ca-variables + .sa-nota { padding-top: 10px; border-top: 0; }
+.sa-redactar:has(textarea:focus) > .ca-variables { border-color: var(--color-primary); box-shadow: 0 -1px 0 0 var(--color-primary); }
+.sa-redactar:has(textarea:focus) > .ca-variables + .sa-nota:last-child { box-shadow: none; }
+.ca-confirmar { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--color-primary-bg); font-size: 14px; line-height: 1.45; color: var(--color-body); text-wrap: pretty; }
+.ca-confirmar b { font-weight: 600; color: var(--color-text); }
+.ca-avance { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; min-height: 36px; }
+.ca-avance p { margin: 0; font-size: 14px; color: var(--color-body); font-variant-numeric: tabular-nums; }
+.ca-avance p b { font-weight: 600; color: var(--color-text); }
+.ca-avance progress { grid-column: 1 / -1; grid-row: 2; display: block; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; -webkit-appearance: none; background: var(--color-surface-alt); color: var(--color-primary); }
+.ca-avance progress::-webkit-progress-bar { background: var(--color-surface-alt); }
+.ca-avance progress::-webkit-progress-value { border-radius: 3px; background: var(--color-primary); transition: width 220ms ease; }
+.ca-avance progress::-moz-progress-bar { border-radius: 3px; background: var(--color-primary); }
+.ca-muestra { display: flex; align-items: center; gap: 6px; min-width: 0; height: 45px; margin: 0 0 -12px; font-size: 14px; color: var(--color-muted); }
+.ca-muestra label { flex: none; }
+.ca-muestra select { min-width: 0; height: 32px; padding-left: 0; border: 0; background-color: transparent; color: var(--color-text); font-family: inherit; font-size: 14px; font-weight: 550; text-overflow: ellipsis; background-position: right 8px center !important; padding-right: 28px !important; }
+.ca-muestra select:focus-visible { border-radius: 6px; }
+.ca-sin-nadie { padding: 24px 20px; }
+.ca-salio { display: flex; flex-direction: column; gap: 12px; }
+.ca-salio-titulo { margin: 0; font-size: 16px; font-weight: 650; line-height: 1.4; color: var(--color-text); }
+.ca-salio h4 { margin: 8px 0 -6px; font-size: 14px; font-weight: 650; line-height: 1.4; color: var(--color-text); }
+.ca-no-salieron { margin: 0; padding: 0; list-style: none; max-height: 264px; overflow-y: auto; overscroll-behavior: contain; }
+.ca-no-salieron li { display: flex; flex-direction: column; gap: 1px; padding: 8px 0; border-top: 1px solid var(--color-border); font-size: 14px; line-height: 1.45; }
+.ca-no-salieron li:first-child { border-top: 0; }
+.ca-no-salieron b { font-weight: 550; color: var(--color-text); }
+.ca-no-salieron span { font-size: 13px; color: var(--color-muted); }
+.ca-salio .sa-acciones { margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .ca-para > button svg, .ca-avance progress::-webkit-progress-value { transition: none; } }
 
 /* ─── Dominios ─────────────────────────────────────────────────────────────── */
 .cl-cola { font-weight: 400; color: var(--color-muted); }
@@ -321,16 +419,21 @@ html.dark .cl { --cl-pasar: color-mix(in srgb, var(--color-surface-alt) 55%, var
   .cl-duenos .sa-fila:has(+ .sa-fila-pie) { padding-bottom: 3px; }
   .cl-escribirle { display: flex; flex-wrap: wrap; gap: 0 12px; width: 100%; font-size: 13.5px; line-height: 1.45; color: var(--color-muted); }
   .cl-escribirle > span:first-child { flex: 1 0 100%; overflow-wrap: anywhere; }
-  .cl-contacto .sa-fila[data-imagen] + .sa-fila-pie { padding: 0 16px 8px; }
-  .cl-contacto .cl-canales { flex: 1; min-width: 0; }
-  .cl-contacto .cl-canal { align-items: center; min-height: 44px; padding: 5px 0; border-top: 1px solid var(--color-border); font-size: 15px; }
-  .cl-contacto .cl-canal > span { width: 74px; font-size: 14px; }
-  .cl-contacto .cl-canal > b { overflow-wrap: anywhere; text-decoration: none; }
-  /* Cada negocio, en su hoja: adentro ya hay renglones. */
-  .cl-contacto .sa-bloque-cuerpo { background: transparent; border-radius: 0; }
-  .cl-contacto .sa-lista { display: grid; gap: 12px; }
-  .cl-contacto .sa-lista li { border-radius: var(--sa-radio); background: var(--color-bg); overflow: hidden; }
-  .cl-contacto .sa-lista li + li .sa-fila[data-imagen]::before { content: none; }
+  /* Escribirles, con el dedo: la lista y lo que se completa solo se tocan cómodos. */
+  .ca-para > button { height: 50px; font-size: 16px; }
+  .ca-para > button > span { font-size: 14.5px; }
+  .ca-lista .sa-tilde { padding: 11px 0; }
+  .ca-lista ul { max-height: 46vh; }
+  .ca-variables > span { flex: 1 0 100%; font-size: 14px; }
+  .ca-variables > button { height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; }
+  .ca-muestra { height: auto; margin: 8px 0 -4px; flex-wrap: wrap; }
+  .ca-muestra select { height: 40px; font-size: 16px; }
+  /* En el detalle de la cartera cada canal se toca con el dedo. */
+  .ca-detalle .cl-canal { align-items: center; min-height: 44px; padding: 5px 0; font-size: 15px; }
+  .ca-detalle .cl-canal > span { width: 78px; font-size: 14px; }
+  .ca-detalle .cl-canal > b { overflow-wrap: anywhere; text-decoration: none; }
+  .ca-detalle .sa-datos > div { font-size: 15px; }
+  .cl-cartera .sa-total { border: 0; padding: 14px 4px 0; }
   .cl-admins .sa-fila-pie[data-botones] > button:not(:first-child) { color: var(--color-muted) !important; }
 
   .cl-dias { gap: 24px; }

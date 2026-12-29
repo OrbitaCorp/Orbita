@@ -56,11 +56,15 @@ describe('Super admin — qué puede cada rol', () => {
     }
   });
 
-  it('las lecturas y el soporte NO están restringidas (salvo el Resumen, que se abre a propósito también a marketing)', () => {
-    for (const metodo of CUALQUIER_ADMIN.filter((m) => m !== 'overview')) {
+  it('las lecturas y el soporte NO están restringidas (salvo el Resumen y el Wizard, que se abren a propósito también a marketing)', () => {
+    // Marketing solo entra a lo que lo nombra: estas dos lecturas llevan a todo el equipo escrito a mano.
+    const TAMBIEN_MARKETING = ['overview', 'wizardFunnel'];
+    for (const metodo of CUALQUIER_ADMIN.filter((m) => !TAMBIEN_MARKETING.includes(m))) {
       expect(Reflect.getMetadata(PLATFORM_ROLE_KEY, handlerDe(metodo))).toBeUndefined();
     }
-    expect(Reflect.getMetadata(PLATFORM_ROLE_KEY, handlerDe('overview'))).toEqual(['SUPERADMIN', 'OPERATOR', 'MARKETING']);
+    for (const metodo of TAMBIEN_MARKETING) {
+      expect(Reflect.getMetadata(PLATFORM_ROLE_KEY, handlerDe(metodo))).toEqual(['SUPERADMIN', 'OPERATOR', 'MARKETING']);
+    }
   });
 
   it('un OPERATOR no pasa por una acción sensible', () => {

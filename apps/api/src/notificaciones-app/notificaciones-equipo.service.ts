@@ -7,7 +7,9 @@ import {
   armarMensajeAlEquipo,
   datosDelEvento,
   EVENTOS_DEL_EQUIPO,
+  rolesDelAviso,
   rutaDelAviso,
+  sigueALaVista,
   textoDelAviso,
   TIPOS_DE_AVISO,
   tiposDelRol,
@@ -193,15 +195,21 @@ export class NotificacionesEquipoService {
     return { tipo, recibe };
   }
 
-  /** Los últimos avisos de esa persona, del más nuevo al más viejo. */
-  async recibidos(adminId: string): Promise<AvisoRecibido[]> {
+  /**
+   * Los últimos avisos de esa persona, del más nuevo al más viejo. Lo que ya no le corresponde a su rol deja de verse
+   * también acá: si a alguien se le cierra una parte del panel (marketing y el WhatsApp de Órbita, 29/12/2026), lo que
+   * le había llegado de esa parte no queda a la vista en su historial.
+   */
+  async recibidos(adminId: string, rol: string): Promise<AvisoRecibido[]> {
     const filas = await this.prisma.avisoEquipoRecibido.findMany({
       where: { platformAdminId: adminId, enviadoEn: { gte: new Date(Date.now() - VIDA_DEL_HISTORIAL_MS) } },
       orderBy: { enviadoEn: 'desc' },
       take: RECIBIDOS_A_LA_VISTA,
       select: { id: true, evento: true, titulo: true, cuerpo: true, ir: true, enviadoEn: true },
     });
-    return filas.map((f) => ({ ...f, tipo: f.evento in EVENTOS_DEL_EQUIPO ? datosDelEvento(f.evento as EventoDelEquipo).tipo : null }));
+    return filas
+      .filter((f) => sigueALaVista(rol, f.evento, f.ir))
+      .map((f) => ({ ...f, tipo: f.evento in EVENTOS_DEL_EQUIPO ? datosDelEvento(f.evento as EventoDelEquipo).tipo : null }));
   }
 
   // ── La sesión del teléfono (la llama AuthService) ─────────────────────────
@@ -268,8 +276,11 @@ export class NotificacionesEquipoService {
   }
 
   /** Quiénes lo reciben (activos, con el rol, que no hayan apagado ese tipo ni lo hayan hecho), con sus teléfonos de sesiones vivas. */
-  private aQuienes({ evento, salvo }: AvisoAlEquipo, ahora: Date) {
-    const { roles, tipo } = datosDelEvento(evento);
+  private aQuienes(aviso: AvisoAlEquipo, ahora: Date) {
+    const { salvo } = aviso;
+    const { tipo } = datosDelEvento(aviso.evento);
+    // Los del evento, menos quien no ve el canal de esa charla (marketing y el WhatsApp de Órbita).
+    const roles = rolesDelAviso(aviso);
     const desde = new Date(ahora.getTime() - GRACIA_DE_ROTACION_MS);
     return this.prisma.platformAdmin.findMany({
       where: { isActive: true, role: { in: [...roles] }, ...(tipo ? { avisosApagados: { none: { tipo } } } : {}), ...(salvo ? { id: { not: salvo } } : {}) },

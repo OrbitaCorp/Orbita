@@ -17,7 +17,9 @@ import { esDestinatarioUnico, MailService } from '../../mail/mail.service';
 import { extraerDestinatarios, MAX_DESTINATARIOS_DIRECTO, normalizarWhatsapp, type BotonWhatsapp } from '../../mail/correo-directo';
 import { SupabaseService } from '../../supabase/supabase.service';
 import { ENTRADA_IMAGEN } from '../../common/utils/subida-imagen';
-import { EnviarCorreoDto, UpsertCasillaDto, VistaPreviaCorreoDto } from './correo.dto';
+import { FILTRO_CARTERA } from '../cartera';
+import { claveDeCorreo, completar, destinatarioDe, MINUTOS_SIN_REPETIR, salio, SELECT_PARA_ESCRIBIR, variablesDeNegocio, type NegocioParaEscribir, type ResultadoDeNegocio } from './a-negocios';
+import { EnviarANegociosDto, EnviarCorreoDto, UpsertCasillaDto, VistaPreviaANegocioDto, VistaPreviaCorreoDto } from './correo.dto';
 import { esEmailDeCeo, listarRecibidosZoho, obtenerContenidoRecibidoZoho } from './zoho-ceo';
 
 // Mismo bucket público que los logos de los negocios, con prefijo propio.
@@ -30,12 +32,16 @@ const TOPE_DIARIO = 100;
 // de peso lo pone esto: es lo que descarga quien abre el correo.
 const MAX_GIF_BYTES = 2 * 1024 * 1024;
 const ACCION_LOG = 'send_direct_mail';
+// Entre un correo y el siguiente de un envío a varios negocios: el proveedor acepta dos pedidos por segundo.
+const PAUSA_ENTRE_ENVIOS_MS = 550;
 
 // Correo del super panel: casillas desde las que escribe el equipo (cada una
 // con su firma), vista previa con la plantilla de Órbita, envío y enviados.
 @Injectable()
 export class CorreoPlataformaService {
   private readonly logger = new Logger(CorreoPlataformaService.name);
+  /** Las pruebas la ponen en 0: no hay proveedor que cuidar. */
+  pausaEntreEnviosMs = PAUSA_ENTRE_ENVIOS_MS;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -130,10 +136,7 @@ export class CorreoPlataformaService {
     casilla: PlatformMailSender,
     e: { to: string; subject: string; body: string; whatsapp?: BotonWhatsapp; businessId?: string; followUpStage?: string },
   ) {
-    const desde = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const enviadosHoy = await this.prisma.platformOutboundMail.count({
-      where: { createdAt: { gte: desde }, status: { not: EmailSendStatus.FAILED } },
-    });
+    const enviadosHoy = await this.enviadosEnElDia();
     if (enviadosHoy >= TOPE_DIARIO) {
       throw new HttpException(`Ya salieron ${TOPE_DIARIO} correos en las últimas 24 horas. Probá más tarde.`, HttpStatus.TOO_MANY_REQUESTS);
     }
@@ -169,6 +172,95 @@ export class CorreoPlataformaService {
       .catch((err) => this.logger.warn(`No se pudo registrar el correo ${fila.id} en platform_admin_logs: ${err}`));
 
     return { sent: status !== EmailSendStatus.FAILED, simulated: status === EmailSendStatus.SIMULATED, error: error ?? null };
+  }
+
+  /** Cuántos correos salieron en las últimas 24 horas, entre todos: lo que se compara con el tope. */
+  private enviadosEnElDia(): Promise<number> {
+    return this.prisma.platformOutboundMail.count({
+      where: { createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }, status: { not: EmailSendStatus.FAILED } },
+    });
+  }
+
+  // ── Escribirle a los negocios de la cartera (las reglas están en a-negocios.ts) ──
+
+  /** Cuántos correos se pueden mandar todavía hoy. El panel lo muestra antes de escribirle a un grupo. */
+  async cupo() {
+    return { tope: TOPE_DIARIO, quedan: Math.max(0, TOPE_DIARIO - (await this.enviadosEnElDia())) };
+  }
+
+  /** De los negocios pedidos, los que son de la cartera (reales y sin borrar). */
+  private async negociosParaEscribir(ids: string[]): Promise<Map<string, NegocioParaEscribir>> {
+    const filas = await this.prisma.business.findMany({ where: { ...FILTRO_CARTERA, id: { in: ids } }, select: SELECT_PARA_ESCRIBIR });
+    return new Map(filas.map((f) => [f.id, f]));
+  }
+
+  /** Lo que ya les salió a esos negocios en los últimos minutos, para no repetirlo. */
+  private async reciente(ids: string[]): Promise<Set<string>> {
+    const filas = await this.prisma.platformOutboundMail.findMany({
+      where: { businessId: { in: ids }, createdAt: { gte: new Date(Date.now() - MINUTOS_SIN_REPETIR * 60 * 1000) }, status: { not: EmailSendStatus.FAILED } },
+      select: { businessId: true, subject: true, body: true },
+    });
+    return new Set(filas.map((f) => claveDeCorreo(f.businessId ?? '', f.subject, f.body)));
+  }
+
+  /** Cómo le llega a ese negocio: su dirección, y el asunto y el mensaje con sus datos ya completados. */
+  async vistaPreviaANegocio(dto: VistaPreviaANegocioDto) {
+    const casilla = await this.casilla(dto.senderId);
+    const negocio = (await this.negociosParaEscribir([dto.businessId])).get(dto.businessId);
+    if (!negocio) throw new NotFoundException('Ese negocio ya no está en la lista');
+    const v = variablesDeNegocio(negocio, casilla);
+    return { to: destinatarioDe(negocio), subject: completar(dto.subject, v), html: this.mail.directoHtml(completar(dto.body, v), this.firma(casilla)) };
+  }
+
+  /**
+   * Un correo para cada negocio, uno por uno, con sus datos completados. Devuelve cómo le fue a cada uno, en el orden
+   * en que se pidieron: lo que le pase a uno no frena a los demás (ver ResultadoDeNegocio). Si se llega al tope del
+   * día, los que faltan vuelven como `tope` y no sale ninguno más.
+   */
+  async enviarANegocios(adminId: string, dto: EnviarANegociosDto) {
+    const casilla = await this.casilla(dto.senderId);
+    const [negocios, yaSalio, enviadosHoy] = await Promise.all([this.negociosParaEscribir(dto.businessIds), this.reciente(dto.businessIds), this.enviadosEnElDia()]);
+    const sinLugar = `Se llegó al tope de ${TOPE_DIARIO} correos en 24 horas`;
+    let quedan = Math.max(0, TOPE_DIARIO - enviadosHoy);
+    let mandados = 0;
+
+    const resultados: ResultadoDeNegocio[] = [];
+    for (const id of dto.businessIds) {
+      const n = negocios.get(id);
+      if (!n) {
+        resultados.push({ businessId: id, negocio: null, to: null, estado: 'no_esta', error: 'Ya no está en la lista' });
+        continue;
+      }
+      const fila = { businessId: n.id, negocio: n.name, to: destinatarioDe(n) };
+      if (!fila.to) {
+        resultados.push({ ...fila, estado: 'sin_email', error: 'No tiene un email cargado' });
+        continue;
+      }
+      const v = variablesDeNegocio(n, casilla);
+      const subject = completar(dto.subject, v);
+      const body = completar(dto.body, v);
+      if (yaSalio.has(claveDeCorreo(n.id, subject, body))) {
+        resultados.push({ ...fila, estado: 'repetido', error: 'Ese mismo correo ya le salió hace unos minutos' });
+        continue;
+      }
+      if (quedan <= 0) {
+        resultados.push({ ...fila, estado: 'tope', error: sinLugar });
+        continue;
+      }
+      if (mandados++ > 0 && this.pausaEntreEnviosMs > 0) await new Promise((r) => setTimeout(r, this.pausaEntreEnviosMs));
+      try {
+        const r = await this.enviarDesde(adminId, casilla, { to: fila.to, subject, body, businessId: n.id });
+        if (r.sent) quedan--;
+        resultados.push({ ...fila, estado: !r.sent ? 'fallo' : r.simulated ? 'simulado' : 'enviado', error: r.sent ? null : (r.error ?? 'El proveedor de correo lo rechazó') });
+      } catch (e) {
+        // Otra persona puede haber gastado el lugar que quedaba mientras salían estos.
+        const tope = e instanceof HttpException && e.getStatus() === HttpStatus.TOO_MANY_REQUESTS;
+        if (tope) quedan = 0;
+        else this.logger.error(`No se pudo enviar el correo al negocio ${n.id}: ${e}`);
+        resultados.push({ ...fila, estado: tope ? 'tope' : 'fallo', error: tope ? sinLugar : 'No se pudo enviar' });
+      }
+    }
+    return { resultados, enviados: resultados.filter(salio).length, simulated: resultados.some((r) => r.estado === 'simulado') };
   }
 
   async enviados() {

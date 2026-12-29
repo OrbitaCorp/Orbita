@@ -696,16 +696,69 @@ export interface UpdateDiscountCodeInput {
 
 export type BusinessStatus = 'draft' | 'active' | 'paused'
 
-// Lo único de los negocios que ve el rol MARKETING (GET /platform/business-contacts): contacto y dirección de la tienda.
-export interface BusinessContactRow {
+// «CRM» (GET /platform/cartera): los negocios reales con su plan, si pagan y renovaron, cómo vienen armando, cómo
+// venden, su tamaño y su contacto. Es lo único de los negocios que ve el rol MARKETING, y no trae plata: ni lo que
+// paga cada uno ni lo que vende (apps/api/src/platform/cartera.ts).
+export type ArmadoDeNegocio = 'bienvenida' | 'sin_productos' | 'sin_publicar' | 'se_enfrio' | 'sin_ventas' | 'vendiendo'
+export interface PagoDeCartera {
+  /** De dónde sale la suscripción: la paga el negocio, es la prueba gratis o una cortesía del equipo. */
+  tipo: 'paga' | 'prueba' | 'cortesia'
+  /** Cómo está hoy: al día, con el pago vencido (los días de gracia), suspendida por no pagar o dada de baja. */
+  estado: 'al_dia' | 'vencido' | 'suspendida' | 'baja'
+  /** Cuántos cobros se le aprobaron. Con dos o más, renovó. */
+  pagos: number
+  /** Empezó con la prueba gratis y después pagó. */
+  vinoDePrueba: boolean
+  /** Hasta cuándo llega el período actual. */
+  hasta: string
+  /** Débito automático: se renueva sin que nadie haga nada. */
+  renuevaSolo: boolean
+}
+export interface FilaDeCartera {
   id: string
   name: string
   industry: string
+  subrubros: string[]
+  modulo: ModuloNegocio
+  createdAt: string
+  /** FULL: tienda online, vende y cobra. SHOWCASE: vidriera, solo catálogo. */
+  mode: 'FULL' | 'SHOWCASE'
+  /** Si atiende en un local. null: no lo dijo en el alta. */
+  localFisico: boolean | null
+  /** Productos en una tienda; en Turnos, Alquileres y Gimnasio, lo que se reserva. */
+  cargado: number
+  /** Personas que entran al panel, contando a la dueña o al dueño. */
+  equipo: number
+  plan: { clave: string; turnos: string | null; turnosAvanzado: boolean } | null
+  /** null: no tiene suscripción. */
+  pago: PagoDeCartera | null
+  armado: ArmadoDeNegocio
+  pausada: boolean
+  ultimoAcceso: string | null
+  /** La última vez que el equipo le escribió un correo desde el panel (CRM o Seguimiento). null: nunca. */
+  ultimoCorreo: string | null
   owner: { name: string; email: string } | null
   contact: { email: string | null; whatsapp: string | null; instagram: string | null; tiktok: string | null; facebook: string | null }
   store: { subdomain: string; customDomains: string[] }
 }
-export interface BusinessContactList { data: BusinessContactRow[]; total: number; page: number; limit: number }
+export interface Cartera { data: FilaDeCartera[]; total: number }
+
+// Escribirle a los negocios de la cartera, a uno o a varios (apps/api/src/platform/correo/a-negocios.ts). Viajan ids
+// de negocios, nunca direcciones: a quién se le escribe lo resuelve la API, y cada negocio recibe su propio correo
+// con su nombre, su negocio y la dirección de su tienda completados.
+export type CorreoANegociosInput = { senderId: string; businessIds: string[]; subject: string; body: string }
+/** Cómo le fue a cada negocio. `repetido`: ese mismo correo ya le había salido hace unos minutos, y no se le mandó otra vez. */
+export interface ResultadoDeNegocio {
+  businessId: string
+  negocio: string | null
+  /** A qué dirección fue, o iba. */
+  to: string | null
+  estado: 'enviado' | 'simulado' | 'sin_email' | 'repetido' | 'no_esta' | 'tope' | 'fallo'
+  error: string | null
+}
+export interface EnvioANegocios { resultados: ResultadoDeNegocio[]; enviados: number; simulated: boolean }
+/** Cuántos correos se pueden mandar todavía hoy desde el panel, entre todo el equipo. */
+export interface CupoDeCorreo { tope: number; quedan: number }
 
 export interface Overview {
   businesses: {
@@ -1506,8 +1559,7 @@ export const platformApi = {
     return getJSON<BusinessList>(`/platform/businesses${q ? `?${q}` : ''}`)
   },
   business: (id: string) => getJSON<BusinessDetail>(`/platform/businesses/${id}`),
-  businessContacts: (params: { search?: string; page?: number; limit?: number } = {}) =>
-    getJSON<BusinessContactList>(`/platform/business-contacts${toQuery(params)}`),
+  cartera: () => getJSON<Cartera>('/platform/cartera'),
   suspendBusiness: (id: string, reason?: string) => sendJSON<{ ok: true }>(`/platform/businesses/${id}/suspend`, 'POST', { reason }),
   reactivateBusiness: (id: string) => sendJSON<{ ok: true }>(`/platform/businesses/${id}/reactivate`, 'POST'),
   markBusinessTest: (id: string) => sendJSON<{ ok: true }>(`/platform/businesses/${id}/mark-test`, 'POST'),
@@ -1788,6 +1840,12 @@ export const platformApi = {
   correoVistaPrevia: (input: { senderId: string; body: string }) => sendJSON<{ html: string }>('/platform/correo/vista-previa', 'POST', input),
   enviarCorreo: (input: CorreoInput) => sendJSON<{ sent: boolean; simulated: boolean; error: string | null }>('/platform/correo/enviar', 'POST', input),
   correosEnviados: () => getJSON<CorreoEnviado[]>('/platform/correo/enviados'),
+  correoCupo: () => getJSON<CupoDeCorreo>('/platform/correo/cupo'),
+  /** Cómo le llega a ese negocio: su dirección, y el asunto y el mensaje con sus datos completados. */
+  correoANegocioVistaPrevia: (input: { senderId: string; businessId: string; subject: string; body: string }) =>
+    sendJSON<{ to: string | null; subject: string; html: string }>('/platform/correo/negocios/vista-previa', 'POST', input),
+  /** Hasta 10 negocios por pedido: para un grupo más grande se hacen varios seguidos (modules/superadmin/correoANegocios.ts). */
+  enviarCorreoANegocios: (input: CorreoANegociosInput) => sendJSON<EnvioANegocios>('/platform/correo/negocios/enviar', 'POST', input),
 
   seguimiento: () => getJSON<FilaSeguimiento[]>('/platform/seguimiento'),
   seguimientoPlantillas: () => getJSON<PlantillaSeguimiento[]>('/platform/seguimiento/plantillas'),

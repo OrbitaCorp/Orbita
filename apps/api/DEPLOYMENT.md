@@ -539,11 +539,27 @@ charla y 800 por día; pasados, contesta con los botones.
 Tercer rol de `platform_admins.role` (`MARKETING`, migración `20261021010000_platform_admin_rol_marketing`: agrega el valor al enum, no toca datos).
 Es para quien lleva las redes y los videos (por ejemplo, Milagros). A diferencia del OPERATOR, que **lee todo** y no escribe lo sensible, un MARKETING
 solo entra a lo que lo nombra a propósito (`PlatformAdminGuard`: sin `@SuperadminYMarketing()` / `@TodoElEquipo()` lo rechaza, también en lectura).
-Hoy puede: Resumen (sin facturación: `overview` le saca el MRR y las suscripciones), Marketing completo (TikTok, Instagram con mensajes directos y
-contenido, videos, tutoriales, prospección y el conector de Claude), y Correo (ver, vista previa y enviar; las casillas siguen siendo de SUPERADMIN).
-De Negocios ve solo el contacto (dueño/a, email, WhatsApp y redes de la tienda) y la dirección de la tienda (subdominio y dominios
-propios activos), por un endpoint aparte (`GET /platform/business-contacts`, `contactos-negocios.ts`) cuyo `select` no lee nada más: sin ventas,
-pedidos, suscripción, estado ni ficha (desde el 12/11). No ve Soporte, Costos, Admins, Actividad, Auditoría ni campañas. La lista exacta está fijada en `test/unit/platform.rol-marketing.unit-spec.ts`.
+Hoy puede: Resumen (sin facturación: `overview` le saca el MRR y las suscripciones), Marketing (TikTok, Instagram con mensajes directos y
+contenido, videos, tutoriales, prospección, el conector de Claude y la lista de Leads, que solo lee), Plantillas (el recorrido de las plantillas
+de WhatsApp: `captacion/flujo`), Wizard (la analítica del alta; abrir o cerrar un módulo sigue siendo de SUPERADMIN) y Correo (ver, vista previa y
+enviar; las casillas siguen siendo de SUPERADMIN).
+De los negocios ve el **CRM** (en el código, la cartera: `GET /platform/cartera`, `src/platform/cartera.ts`, desde el 29/12; antes, desde el 12/11, solo el contacto):
+los reales, sin los de prueba ni la demo, con su rubro, su plan, si pagan y si renovaron, cómo vienen armando, cómo venden, de qué tamaño son y
+su contacto (dueño/a, email, WhatsApp, redes y la dirección de la tienda). Es una lectura aparte cuyo `select` no lee plata: ni lo que paga cada
+negocio ni lo que vende (de los cobros, cuántos se aprobaron; de los pedidos, solo si ya vendió). La lista de Negocios y la ficha le siguen cerradas.
+El CRM lo ven también SUPERADMIN y OPERATOR.
+Desde el CRM se les escribe a los negocios por correo (desde el 29/12; SUPERADMIN y MARKETING, los mismos que mandan un correo suelto;
+`POST /platform/correo/negocios/enviar` y `.../vista-previa`, `GET /platform/correo/cupo`, reglas en `src/platform/correo/a-negocios.ts`):
+a uno o a los que se están viendo. Cada negocio recibe su propio correo, con su nombre, su negocio y su tienda completados; el panel manda
+ids y la dirección la resuelve la API (la cuenta de su dueño/a y, si no tiene, el email de contacto de la tienda), así que no sirve para
+escribirle a una lista cualquiera; el mismo correo no se le repite al mismo negocio en 10 minutos, y cada uno cuenta para el tope de Correo
+(`TOPE_DIARIO` en `correo.service.ts`: 100 correos en 24 horas entre todo el equipo). Van hasta 10 negocios por pedido porque salen de a uno
+con una pausa y el proxy corta a los 60 segundos: el panel manda de a tandas de 5 y muestra el avance. Cada correo queda en Enviados y en Actividad.
+**El WhatsApp de la empresa no lo ve** (desde el 29/12): `WhatsappVentasController` es solo de SUPERADMIN, también para leer, porque el
+estado ya trae quién le escribe al número. Tampoco le llegan al teléfono los avisos de charlas de WhatsApp ni los de la captación (`rolesDelAviso`
+y `sigueALaVista` en `notificaciones-app/avisos-del-equipo.ts`; los de Instagram y los de negocios nuevos, sí), y los leads los lee sin el rastro
+de la captación (`leadParaLeer` en `marketing/leads/leads.service.ts`).
+No ve Soporte, Costos, Admins, Actividad, Auditoría ni campañas. La lista exacta está fijada en `test/unit/platform.rol-marketing.unit-spec.ts`.
 Dar el rol: Super panel → Admins → editar → Rol «Marketing». Ahí mismo se le saca el acceso total a quien lo tenga como SUPERADMIN.
 Sus videos los aprueba la dirección (`politica-aprobacion.ts` sigue mandando por quién subió); los avisos por correo de videos también le llegan.
 

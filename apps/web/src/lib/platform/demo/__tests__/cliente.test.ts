@@ -173,7 +173,7 @@ describe('con el modo demostración activo, el resto del superadmin tampoco sale
       () => platformApi.logs({ limit: 50 }),
       () => platformApi.domains(),
       () => platformApi.owners(),
-      () => platformApi.businessContacts({ search: 'x' }),
+      () => platformApi.cartera(),
       () => platformApi.seguimiento(),
       () => platformApi.costsOverview(),
       () => platformApi.audit(),

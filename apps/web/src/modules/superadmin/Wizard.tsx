@@ -60,7 +60,10 @@ const num = (n: number) => n.toLocaleString('es-AR')
 const nombrePaso = (k: string) => PASOS[k] ?? k
 const nombreCampo = (k: string) => CAMPOS[k] ?? k
 
-export function TabWizard() {
+export function TabWizard({ puedeAbrirModulos = false }: {
+  /** Abrir o cerrar el alta de un módulo es de superadmin (la API lo exige): el resto mira cómo está. */
+  puedeAbrirModulos?: boolean
+}) {
   const [rango, setRango] = useRange(30)
 
   const { data: funnel, error: errorFunnel, loading: cargandoFunnel } = useFetch(
@@ -92,7 +95,7 @@ export function TabWizard() {
 
       <div className="sa-ancho-y-lado sa-parejo">
         <Embudo pasos={funnel?.pasos ?? []} cargando={cargandoFunnel} />
-        <AltaModulos />
+        <AltaModulos puedeCambiar={puedeAbrirModulos} />
       </div>
 
       <Origenes datos={origenes} cargando={cargandoOrigenes} />

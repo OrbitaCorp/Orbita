@@ -10,7 +10,9 @@ import {
 
 // Correo: escribirle a alguien de afuera (un proveedor, un hotel, un posible
 // cliente) con la plantilla de Órbita, desde una de las casillas del equipo y
-// con su firma. No es para campañas: un destinatario por correo.
+// con su firma. No es para campañas: un destinatario por correo. A los
+// negocios de Órbita se les escribe desde el CRM, sin copiar direcciones y a
+// cada uno por separado (EscribirANegocios.tsx); acá queda dicho, con el atajo.
 //
 // El cuerpo se escribe como texto. Una línea en blanco separa párrafos, las
 // líneas que arrancan con "- " arman una lista y **así** va en negrita (ver
@@ -86,7 +88,13 @@ export function VentanaDeCorreo({ asunto, nombre, email, para, children }: { asu
 
 const CORREOS_CEO = new Set(['ceo@orbita-corp.com', 'ceo@orbita.site', 'mateo@orbita.site', 'mateo@orbita-corp.com'])
 
-export function TabCorreo({ puedeEnviar, puedeEditarCasillas, adminEmail }: { puedeEnviar: boolean; puedeEditarCasillas: boolean; adminEmail?: string }) {
+export function TabCorreo({ puedeEnviar, puedeEditarCasillas, adminEmail, onIrACartera }: {
+  puedeEnviar: boolean
+  puedeEditarCasillas: boolean
+  adminEmail?: string
+  /** Si esa persona ve el CRM, cómo ir: desde ahí se les escribe a los negocios. */
+  onIrACartera?: () => void
+}) {
   const esCeo = !!adminEmail && CORREOS_CEO.has(adminEmail.trim().toLowerCase())
   const [tickRecibidos, setTickRecibidos] = useState(0)
   const { data: recibidos, error: errorRecibidos, loading: cargandoRecibidos } = useFetch(
@@ -276,6 +284,11 @@ export function TabCorreo({ puedeEnviar, puedeEditarCasillas, adminEmail }: { pu
                 <span>Para</span>
                 <input type="text" inputMode="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="nombre@empresa.com, otro@empresa.com" autoComplete="off" />
               </label>
+              {puedeEnviar && onIrACartera && (
+                <p className="sa-nota me-a-cartera">
+                  ¿Es para negocios de Órbita? No hace falta copiar sus direcciones: <button type="button" className="cl-texto" onClick={onIrACartera}>elegilos en el CRM</button> y le llega a cada uno por separado.
+                </p>
+              )}
               <label className="sa-redactar-fila">
                 <span>Asunto</span>
                 <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} />

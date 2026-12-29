@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { misAvisosDeEjemplo } from '@/lib/platform/demo/avisos'
-import { navDelRol } from '../SuperAdminDashboard'
+import { navDelRol, seccionDelRol } from '../SuperAdminDashboard'
 
 // Qué avisos hay, quién los recibe y qué pantalla abre cada uno lo decide la API; el menú y las pantallas son de acá.
 // Si una sección cambia de nombre o deja de verla un rol, su aviso llevaría a cualquier lado: esto lo dice antes.
@@ -17,8 +17,22 @@ describe('adónde lleva cada aviso del equipo', () => {
     for (const { evento, roles: losQueLoReciben, ruta } of avisos) {
       expect(ruta.pathname, evento).toBe('/superadmin')
       const seccion = ruta.searchParams.get('seccion') ?? 'resumen'
-      for (const rol of losQueLoReciben) expect(navDelRol(rol).map((n) => n.id), `${evento} para ${rol}`).toContain(seccion)
+      // Lo que cada persona termina viendo: a marketing «negocios» le abre el «CRM».
+      for (const rol of losQueLoReciben) expect(navDelRol(rol).map((n) => n.id), `${evento} para ${rol}`).toContain(seccionDelRol(rol, seccion))
     }
+  })
+
+  it('lo que lleva al WhatsApp de Órbita no le llega a marketing por su rol: no lo ve', () => {
+    const deWhatsapp = avisos.filter((a) => a.ruta.searchParams.get('canal') === 'whatsapp')
+    expect(deWhatsapp.length).toBeGreaterThan(8)
+    // Las conversaciones salen por WhatsApp y por Instagram: esas sí son de su rol, y la API le manda solo las de
+    // Instagram (rolesDelAviso). El resto de lo que lleva a WhatsApp es de quien lo ve.
+    const charlas = ['consulta_humana', 'orbi_no_supo', 'volvio_a_escribir', 'espera_respuesta', 'whatsapp_por_vencer']
+    for (const { evento, roles: losQueLoReciben } of deWhatsapp) {
+      if (!charlas.includes(evento)) expect(losQueLoReciben, evento).not.toContain('MARKETING')
+    }
+    expect(API).toMatch(/const SIN_WHATSAPP: readonly string\[\] = \['MARKETING'\]/)
+    expect(API).toMatch(/esDeWhatsapp\(aviso\.en\) \? roles\.filter\(\(r\) => !SIN_WHATSAPP\.includes\(r\)\)/)
   })
 
   it('con las claves que las pantallas saben leer', () => {

@@ -7,7 +7,7 @@ import { SoloSuperadmin, SuperadminYMarketing, TodoElEquipo } from '../../common
 import { PlatformAdminContext } from '../../common/types/auth-context.type';
 import { SUBIDA_IMAGEN } from '../../common/utils/subida-imagen';
 import { CorreoPlataformaService } from './correo.service';
-import { EnviarCorreoDto, UpsertCasillaDto, VistaPreviaCorreoDto } from './correo.dto';
+import { EnviarANegociosDto, EnviarCorreoDto, UpsertCasillaDto, VistaPreviaANegocioDto, VistaPreviaCorreoDto } from './correo.dto';
 
 interface RequestWithAdmin {
   user: PlatformAdminContext;
@@ -63,6 +63,27 @@ export class CorreoPlataformaController {
   @SuperadminYMarketing()
   enviar(@Req() req: RequestWithAdmin, @Body() dto: EnviarCorreoDto) {
     return this.correo.enviar(req.user.adminId, dto);
+  }
+
+  // Escribirle a los negocios de la cartera, desde el CRM: a uno, a varios o a un grupo. Cada uno recibe su propio
+  // correo con sus datos completados, y a quién se le escribe sale del negocio (viajan ids, no direcciones): ver
+  // a-negocios.ts. Los mismos roles que mandar un correo suelto.
+  @Get('cupo')
+  @SuperadminYMarketing()
+  cupo() {
+    return this.correo.cupo();
+  }
+
+  @Post('negocios/vista-previa')
+  @SuperadminYMarketing()
+  vistaPreviaANegocio(@Body() dto: VistaPreviaANegocioDto) {
+    return this.correo.vistaPreviaANegocio(dto);
+  }
+
+  @Post('negocios/enviar')
+  @SuperadminYMarketing()
+  enviarANegocios(@Req() req: RequestWithAdmin, @Body() dto: EnviarANegociosDto) {
+    return this.correo.enviarANegocios(req.user.adminId, dto);
   }
 
   @Get('enviados')

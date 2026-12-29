@@ -13,8 +13,7 @@ import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { ListBusinessesQueryDto } from './dto/list-businesses-query.dto';
-import { ListBusinessContactsQueryDto } from './dto/list-business-contacts-query.dto';
-import { SELECT_CONTACTO_DE_NEGOCIO, aContactoDeNegocio, filtroContactos } from './contactos-negocios';
+import { FILTRO_CARTERA, SELECT_CARTERA, aFilaDeCartera } from './cartera';
 import { SuspendBusinessDto } from './dto/suspend-business.dto';
 import { GrantCompDto, UpdateCompDto } from './dto/grant-comp.dto';
 import { UpsertPlatformAdminDto } from './dto/upsert-platform-admin.dto';
@@ -253,23 +252,27 @@ export class PlatformService {
     };
   }
 
-  // ── Contactos de negocios (rol MARKETING) ──────────────────────────────────
-  // Solo contacto y dirección de la tienda: ver contactos-negocios.ts.
-  async listBusinessContacts(q: ListBusinessContactsQueryDto) {
-    const page = q.page ?? 1;
-    const limit = q.limit ?? 50;
-    const where = filtroContactos(q.search);
-    const [rows, total] = await this.prisma.$transaction([
+  // ── La cartera, «CRM» en el panel (lo que ve de los negocios el rol MARKETING, y también el resto del equipo) ──
+  // Los negocios reales con su plan, si pagan y renovaron, cómo vienen armando, cómo venden, su tamaño y su contacto,
+  // sin plata: ver cartera.ts. Van todos juntos, sin paginar, como Seguimiento: la pantalla filtra y cuenta sobre el total.
+  async cartera() {
+    const ahora = new Date();
+    const [rows, correos] = await Promise.all([
       this.prisma.business.findMany({
-        where,
-        orderBy: { name: 'asc' },
-        skip: (page - 1) * limit,
-        take: limit,
-        select: SELECT_CONTACTO_DE_NEGOCIO,
+        where: FILTRO_CARTERA,
+        orderBy: { createdAt: 'desc' },
+        select: SELECT_CARTERA,
       }),
-      this.prisma.business.count({ where }),
+      // La última vez que el equipo le escribió a cada negocio. Los correos no tienen relación con el negocio (el
+      // historial no se rompe si se borra), así que se agrupan aparte.
+      this.prisma.platformOutboundMail.groupBy({
+        by: ['businessId'],
+        where: { businessId: { not: null }, status: { not: 'FAILED' } },
+        _max: { createdAt: true },
+      }),
     ]);
-    return { data: rows.map(aContactoDeNegocio), total, page, limit };
+    const ultimoCorreo = new Map(correos.map((c) => [c.businessId, c._max.createdAt]));
+    return { data: rows.map((b) => aFilaDeCartera(b, ahora, ultimoCorreo.get(b.id) ?? null)), total: rows.length };
   }
 
   // ── Detalle de un negocio ───────────────────────────────────────────────────

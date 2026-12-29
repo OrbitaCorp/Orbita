@@ -60,13 +60,13 @@ describe('navDelRol', () => {
     expect(ids(navDelRol('OPERATOR'))).toEqual(ids(NAV).filter((id) => id !== 'plantillas'))
     expect(navDelRol('SUPERADMIN', ['sitio'])).toBe(NAV)
     // Y el menú entero sigue teniendo lo que la cuenta de demostración no ve.
-    for (const seccion of ['wizard', 'sitio', 'seguimiento', 'dominios', 'duenos', 'descuentos', 'campanias', 'costos', 'orbi', 'modulos', 'auditoria', 'admins', 'logs', 'correo', 'testeo', 'marketing']) {
+    for (const seccion of ['wizard', 'sitio', 'crm', 'seguimiento', 'dominios', 'duenos', 'descuentos', 'campanias', 'costos', 'orbi', 'modulos', 'auditoria', 'admins', 'logs', 'correo', 'testeo', 'marketing']) {
       expect(ids(NAV), seccion).toContain(seccion)
     }
-    // Marketing: sus cuatro, y «Sitio web» solo si se lo habilitaron.
-    expect(ids(navDelRol('MARKETING'))).toEqual(['resumen', 'negocios', 'marketing', 'correo'])
-    expect(ids(navDelRol('MARKETING', ['sitio']))).toEqual(['resumen', 'negocios', 'marketing', 'correo', 'sitio'])
-    expect(ids(navDelRol('MARKETING', ['otro']))).toEqual(['resumen', 'negocios', 'marketing', 'correo'])
+    // Marketing: las suyas (de los negocios, el «CRM» y no la lista de siempre), y «Sitio web» solo si se lo habilitaron.
+    expect(ids(navDelRol('MARKETING'))).toEqual(['resumen', 'crm', 'marketing', 'plantillas', 'correo', 'wizard'])
+    expect(ids(navDelRol('MARKETING', ['sitio']))).toEqual(['resumen', 'crm', 'marketing', 'plantillas', 'correo', 'sitio', 'wizard'])
+    expect(ids(navDelRol('MARKETING', ['otro']))).toEqual(['resumen', 'crm', 'marketing', 'plantillas', 'correo', 'wizard'])
   })
 })
 
@@ -121,7 +121,7 @@ describe('el tablero con la cuenta de demostración', () => {
     // La lista completa de negocios, no la de contactos que ve marketing.
     expect(negocios).toContain('Los negocios de clientes. Hacé clic en una fila para ver su detalle.')
 
-    for (const seccion of ['wizard', 'sitio', 'seguimiento', 'dominios', 'duenos', 'descuentos', 'campanias', 'costos', 'orbi', 'modulos', 'auditoria', 'admins', 'logs', 'correo', 'testeo', 'marketing', 'cualquiera']) {
+    for (const seccion of ['wizard', 'sitio', 'crm', 'seguimiento', 'dominios', 'duenos', 'descuentos', 'campanias', 'costos', 'orbi', 'modulos', 'auditoria', 'admins', 'logs', 'correo', 'testeo', 'marketing', 'cualquiera']) {
       estado.query = { seccion }
       const html = renderToStaticMarkup(createElement(SuperAdminDashboard))
       expect(abiertaEn(html), seccion).toBe('Resumen')
@@ -148,7 +148,7 @@ describe('el tablero con la cuenta de demostración', () => {
     estado.user = admin('MARKETING')
     estado.query = {}
     const marketing = renderToStaticMarkup(createElement(SuperAdminDashboard))
-    expect(menuDe(marketing)).toEqual(['Resumen', 'Negocios', 'Marketing', 'Correo', 'Cerrar sesión'])
+    expect(menuDe(marketing)).toEqual(['Resumen', 'CRM', 'Marketing', 'Plantillas', 'Correo', 'Wizard', 'Cerrar sesión'])
     expect(marketing).not.toContain('class="sa-demo"')
   })
 
@@ -189,7 +189,7 @@ describe('Admins: crear la cuenta de demostración', () => {
     const html = cuadro(null)
     expect([...html.matchAll(/<option value="([A-Z]+)"[^>]*>([^<]+)<\/option>/g)].map((m) => [m[1], m[2]])).toEqual([
       ['OPERATOR', 'Operador'],
-      ['MARKETING', 'Marketing (Marketing, Correo, Resumen y el contacto de los negocios)'],
+      ['MARKETING', 'Marketing (Resumen, CRM, Wizard, Marketing, Plantillas y Correo)'],
       ['SUPERADMIN', 'Super administrador'],
       ['REVISOR', 'Revisor de las tiendas (demostración)'],
     ])

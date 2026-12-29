@@ -283,6 +283,9 @@ ${SEGUIMIENTO} .sa-solapas button em[data-aviso] { opacity: 1; color: var(--colo
 /* ─── Correo ───────────────────────────────────────────────────────────────── */
 ${CORREO} .sa-pantalla > .sa-correo { gap: 28px 56px; }
 ${CORREO} .sa-redactar { margin-top: -8px; }
+/* El atajo al CRM, que es desde donde se les escribe a los negocios. */
+.me-a-cartera { padding: 10px 0 11px; border-bottom: 1px solid var(--color-border); }
+.me-a-cartera .cl-texto { font-size: inherit; color: var(--color-primary); }
 @media (max-width: 768px) {
   /* La hoja blanca ya es la ventana del correo: sin otro marco adentro. */
   ${CORREO} .sa-bloque-cuerpo:has(> .me-mail) { padding: 0; }

@@ -15,6 +15,9 @@
 //   - Cada aviso le llega a quien puede abrir la pantalla a la que lleva: los
 //     mismos roles que el menú del superadmin (apps/web, SuperAdminDashboard.tsx,
 //     navDelRol). Lo de plata, solo a los socios (SUPERADMIN).
+//   - Marketing no ve el WhatsApp de Órbita (29/12/2026): lo que pasa en una
+//     charla de ese canal no le llega, aunque el evento sí sea de su rol cuando
+//     la charla es de Instagram (rolesDelAviso).
 //   - Cada persona apaga los tipos que no quiere, y puede ocultar los montos y
 //     los mensajes («Notificaciones», al pie del menú del superadmin).
 //   - Los repetidos se juntan: «5 mensajes nuevos» en lugar de cinco avisos.
@@ -61,8 +64,12 @@ const TODOS: readonly RolDePlataforma[] = ['SUPERADMIN', 'OPERATOR', 'MARKETING'
 const SOCIOS: readonly RolDePlataforma[] = ['SUPERADMIN'];
 // Los que ven Soporte y Orbi en el menú.
 const OPERACIONES: readonly RolDePlataforma[] = ['SUPERADMIN', 'OPERATOR'];
-// Los que ven el WhatsApp y la captación de Órbita (WhatsappVentasController).
-const COMERCIAL: readonly RolDePlataforma[] = ['SUPERADMIN', 'MARKETING'];
+// Los que ven el WhatsApp y la captación de Órbita (WhatsappVentasController). Desde el 29/12/2026, solo los socios:
+// marketing ve cómo es el recorrido (Plantillas) y la lista de Leads, no quién escribe ni cómo le va a cada envío.
+const COMERCIAL: readonly RolDePlataforma[] = ['SUPERADMIN'];
+// Los que no ven el WhatsApp de Órbita aunque les lleguen las conversaciones por responder: las de Instagram sí, las
+// de WhatsApp no (rolesDelAviso).
+const SIN_WHATSAPP: readonly string[] = ['MARKETING'];
 
 interface DatosDelEvento {
   /** Con qué se apaga. null: no se apaga (la prueba la pide quien toca el botón). */
@@ -173,6 +180,31 @@ export const datosDelEvento = (evento: EventoDelEquipo): DatosDelEvento => EVENT
 /** Si a alguien con ese rol le corresponde el aviso. Un rol desconocido no recibe nada. */
 export function leCorrespondeAlRol(rol: string | null | undefined, evento: EventoDelEquipo): boolean {
   return !!rol && (datosDelEvento(evento).roles as readonly string[]).includes(rol);
+}
+
+/** De qué canal es la charla de un aviso, si es de una: lo dice `en.canal` (deLaCharla, en whatsapp-ventas/aviso-al-telefono.ts). */
+const esDeWhatsapp = (en: AvisoAlEquipo['en']) => String(en?.canal ?? '').toLowerCase() === 'whatsapp';
+
+/**
+ * Los roles que reciben ESTE aviso: los del evento y, si es de una charla de WhatsApp, sin los que no ven ese canal.
+ * Es lo que usa el envío; el evento solo no alcanza, porque «piden hablar con una persona» sale por WhatsApp y por
+ * Instagram.
+ */
+export function rolesDelAviso(aviso: Pick<AvisoAlEquipo, 'evento' | 'en'>): RolDePlataforma[] {
+  const { roles } = datosDelEvento(aviso.evento);
+  return esDeWhatsapp(aviso.en) ? roles.filter((r) => !SIN_WHATSAPP.includes(r)) : [...roles];
+}
+
+/**
+ * Si un aviso que ya está en el historial de alguien se le sigue mostrando: el evento le corresponde a su rol y no
+ * lleva a una charla de WhatsApp que ya no puede abrir. `ir` es la pantalla que guardó el aviso. Un evento que ya no
+ * existe se muestra como siempre: no hay con qué decidir.
+ */
+export function sigueALaVista(rol: string | null | undefined, evento: string, ir: string): boolean {
+  if (!(evento in EVENTOS_DEL_EQUIPO)) return true;
+  if (!leCorrespondeAlRol(rol, evento as EventoDelEquipo)) return false;
+  const canal = new URLSearchParams(ir.split('?')[1] ?? '').get('canal');
+  return !(canal?.toLowerCase() === 'whatsapp' && SIN_WHATSAPP.includes(rol ?? ''));
 }
 
 /** Los tipos de aviso que puede recibir alguien con ese rol, en el orden en que se muestran. */

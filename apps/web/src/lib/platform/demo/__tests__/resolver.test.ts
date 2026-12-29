@@ -63,7 +63,7 @@ describe('qué contesta la demostración', () => {
   })
 
   it('un GET que no conoce da 404: no inventa una respuesta con la forma equivocada', () => {
-    for (const ruta of ['/platform/admins', '/platform/logs?limit=50', '/platform/orbi/estado', '/platform/domains', '/platform/business-contacts', '/platform/costs/overview?months=3', '/platform/businesses/demo-yerbal/otra-cosa', '/auth/me', '/platform']) {
+    for (const ruta of ['/platform/admins', '/platform/logs?limit=50', '/platform/orbi/estado', '/platform/domains', '/platform/cartera', '/platform/costs/overview?months=3', '/platform/businesses/demo-yerbal/otra-cosa', '/auth/me', '/platform']) {
       expect(falla(ruta)).toEqual({ status: 404, mensaje: NO_ESTA_EN_LA_DEMO })
     }
   })
