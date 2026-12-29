@@ -1,4 +1,5 @@
-import type { ConfigPos, Metodo, Negocio, PorMedio, RenglonVendido } from './tipos'
+import type { ConfigPos, Devuelto, Metodo, Negocio, PorMedio, RenglonVendido } from './tipos'
+import { enTexto } from './medida'
 import { nombreMedio, pesos, sumar } from './plata'
 import type { PromoHecha } from './promos'
 import { totalRenglon } from './ticket'
@@ -18,6 +19,12 @@ export interface DatosDelPapel {
   /** Lo que debe el cliente después de esta venta, si se llevó algo fiado. */
   saldo?: number | null
   anulada?: boolean
+  sena?: number
+  cambio?: number
+  devueltos?: Devuelto[]
+  /** Si no es una venta: "Presupuesto" o "Encargo", con sus datos al pie. */
+  titulo?: string
+  pie?: [string, string][]
 }
 
 export const vueltoDe = (d: Pick<DatosDelPapel, 'pagos' | 'recibido'>): number => {
@@ -38,8 +45,9 @@ export function htmlDelPapel(d: DatosDelPapel, negocio: Negocio, config: ConfigP
   const cuando = new Date(d.fecha).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
   const vuelto = vueltoDe(d)
   const promos = d.promos ?? []
+  const devueltos = d.devueltos ?? []
   const datos = [negocio.direccion, negocio.telefono, negocio.cuit && `CUIT ${negocio.cuit}`].filter((x): x is string => !!x)
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Ticket${d.numero ? ` ${d.numero}` : ''}</title><style>
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${d.titulo ?? 'Ticket'}${d.numero ? ` ${d.numero}` : ''}</title><style>
 @page{size:${angosto ? 58 : 80}mm auto;margin:0}
 *{box-sizing:border-box}
 html{background:#fff}
@@ -53,17 +61,18 @@ hr{border:0;border-top:1px dashed #000;margin:7px 0}
 </style></head><body>
 <h1>${e(negocio.nombre)}</h1>${datos.map(x => `<p>${e(x)}</p>`).join('')}
 <hr>
-${fila(cuando, d.numero ? `Nº ${d.numero}` : 'Sin número')}
+${d.titulo ? `<p><b>${e(d.titulo.toUpperCase())}</b></p>` : ''}${fila(cuando, d.titulo ? '' : d.numero ? `Nº ${d.numero}` : 'Sin número')}
 ${d.vendedor ? fila('Atendió', d.vendedor) : ''}${d.cliente ? fila('Cliente', d.cliente) : ''}
 ${d.anulada ? '<p><b>VENTA ANULADA</b></p>' : ''}
 <hr>
-${d.renglones.map(r => fila(`${r.nombre}${r.detalle ? ` ${r.detalle}` : ''}`, pesos(totalRenglon(r))) + (r.cantidad > 1 ? `<div class="s">${r.cantidad} x ${e(pesos(r.precio))}</div>` : '')).join('')}
+${d.renglones.map(r => fila(`${r.nombre}${r.detalle ? ` ${r.detalle}` : ''}`, pesos(totalRenglon(r))) + (r.medida ? `<div class="s">${e(`${enTexto(r.medida)} x ${pesos(r.medida.precio)}`)}</div>` : r.cantidad > 1 ? `<div class="s">${r.cantidad} x ${e(pesos(r.precio))}</div>` : '') + (r.serie ? `<div class="s">Serie ${e(r.serie)}</div>` : '')).join('')}
+${devueltos.length ? `${d.renglones.length ? '<hr>' : ''}<p>Devolvió</p>${devueltos.map(x => fila(`${x.cantidad > 1 ? `${x.cantidad} ` : ''}${x.nombre}${x.detalle ? ` ${x.detalle}` : ''}`, pesos(-totalRenglon(x)))).join('')}` : ''}
 <hr>
 ${d.descuento > 0 || promos.length ? fila('Subtotal', pesos(sumar(d.total, d.descuento, ...promos.map(p => p.monto)))) : ''}
 ${promos.map(p => fila(p.nombre, pesos(-p.monto))).join('')}${d.descuento > 0 ? fila('Descuento', pesos(-d.descuento)) : ''}
 ${fila('TOTAL', pesos(d.total), 't')}
 <hr>
-${d.pagos.map(p => fila(nombreMedio(p.metodo), pesos(p.metodo === 'CASH' && vuelto > 0 && d.recibido !== null ? d.recibido : p.monto))).join('')}
+${d.cambio ? fila('Con lo que devolvió', pesos(d.cambio)) : ''}${d.sena ? fila('Seña que ya pagó', pesos(d.sena)) : ''}${(d.pie ?? []).map(([a, b]) => fila(a, b)).join('')}${d.pagos.map(p => fila(nombreMedio(p.metodo), pesos(p.metodo === 'CASH' && vuelto > 0 && d.recibido !== null ? d.recibido : p.monto))).join('')}
 ${vuelto > 0 ? fila('Vuelto', pesos(vuelto)) : ''}
 ${d.fiado > 0 ? fila('Queda fiado', pesos(d.fiado)) : ''}${d.saldo != null ? fila('Debe en total', pesos(d.saldo)) : ''}
 <hr>

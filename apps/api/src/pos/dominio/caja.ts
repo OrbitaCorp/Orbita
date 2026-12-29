@@ -9,6 +9,8 @@ export interface MovimientosDeCaja {
   pagos: { metodo: string; monto: number }[];
   /** Lo que la gente pagó de su fiado. */
   cobrosFiado: { metodo: string; monto: number }[];
+  /** Las señas de encargos que se tomaron con esta caja. */
+  senas?: { metodo: string; monto: number }[];
   /** Los pagos de las ventas que se anularon con esta caja abierta (aunque la venta fuera de otra). */
   devoluciones: { metodo: string; monto: number }[];
   ingresos: number[];
@@ -19,6 +21,7 @@ export interface ResumenCaja {
   porMedio: { metodo: string; monto: number }[];
   efectivoVentas: number;
   efectivoFiado: number;
+  efectivoSenas: number;
   devueltoEfectivo: number;
   ingresos: number;
   retiros: number;
@@ -37,10 +40,12 @@ export function resumirCaja(m: MovimientosDeCaja): ResumenCaja {
   };
   anotar(m.pagos, 1);
   anotar(m.cobrosFiado, 1);
+  anotar(m.senas ?? [], 1);
   anotar(m.devoluciones, -1);
 
   const efectivoVentas = enEfectivo(m.pagos);
   const efectivoFiado = enEfectivo(m.cobrosFiado);
+  const efectivoSenas = enEfectivo(m.senas ?? []);
   const devuelto = enEfectivo(m.devoluciones);
   const ingresos = total(m.ingresos);
   const retiros = total(m.retiros);
@@ -48,9 +53,10 @@ export function resumirCaja(m: MovimientosDeCaja): ResumenCaja {
     porMedio: [...medios].filter(([, c]) => c !== 0).map(([metodo, c]) => ({ metodo, monto: aPesos(c) })).sort((a, b) => b.monto - a.monto),
     efectivoVentas: aPesos(efectivoVentas),
     efectivoFiado: aPesos(efectivoFiado),
+    efectivoSenas: aPesos(efectivoSenas),
     devueltoEfectivo: aPesos(devuelto),
     ingresos: aPesos(ingresos),
     retiros: aPesos(retiros),
-    esperado: aPesos(aCentavos(m.montoInicial) + efectivoVentas + efectivoFiado - devuelto + ingresos - retiros),
+    esperado: aPesos(aCentavos(m.montoInicial) + efectivoVentas + efectivoFiado + efectivoSenas - devuelto + ingresos - retiros),
   };
 }

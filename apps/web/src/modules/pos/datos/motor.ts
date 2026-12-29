@@ -21,7 +21,11 @@ export interface Estado {
   numeros: Record<string, number>
   /** Por qué no se pudo traer nada la primera vez. */
   falla: string | null
+  /** Cuál de las cajas del local es este dispositivo. '' es la principal. */
+  puesto: string
 }
+/** Dónde se acuerda este dispositivo de qué caja es. */
+export interface Puesto { leer: () => string; guardar: (p: string) => void }
 
 const LOTE = 25
 const INTENTOS = 8
@@ -30,7 +34,7 @@ export const pendientes = (cola: EnCola[]): EnCola[] => cola.filter(x => !x.prob
 export const conProblema = (cola: EnCola[]): EnCola[] => cola.filter(x => x.problema)
 
 export class Motor {
-  private estado: Estado = { base: null, cola: [], conexion: 'conectada', enviando: false, numeros: {}, falla: null }
+  private estado: Estado = { base: null, cola: [], conexion: 'conectada', enviando: false, numeros: {}, falla: null, puesto: '' }
   private oyentes = new Set<() => void>()
   /** Lo último de la API, sin lo pendiente. */
   private cruda: Base | null = null
@@ -42,7 +46,7 @@ export class Motor {
   private apagado = false
   private ultimoRefresco = 0
 
-  constructor(private readonly local: Local, private readonly api: Pick<PosApi, 'arranque' | 'sincronizar'>, private readonly quien: Quien, private readonly clave = '') {}
+  constructor(private readonly local: Local, private readonly api: Pick<PosApi, 'arranque' | 'sincronizar'>, private readonly quien: Quien, private readonly clave = '', private readonly puesto: Puesto = enLaMemoria()) { this.estado.puesto = puesto.leer() }
 
   leer = (): Estado => this.estado
   escuchar = (f: () => void): (() => void) => { this.oyentes.add(f); return () => { this.oyentes.delete(f) } }
@@ -72,6 +76,7 @@ export class Motor {
     const g = await this.local.leer()
     if (this.apagado) return
     this.cruda = g.base
+    if (this.estado.puesto !== this.puesto.leer()) this.poner({ puesto: this.puesto.leer() })
     // Lo que se hizo mientras se leía no está en lo leído: se conserva.
     const tope = g.cola.at(-1)?.seq ?? 0
     this.mostrar([...g.cola.filter(x => x.negocioId === this.quien.negocioId), ...this.estado.cola.filter(x => x.seq > tope)])
@@ -84,7 +89,7 @@ export class Motor {
 
   /** Algo que se hizo en el mostrador. Vuelve cuando ya está guardado en este dispositivo. */
   async hacer(nueva: OperacionNueva): Promise<Operacion> {
-    const op = { ...nueva, fecha: new Date().toISOString(), miembroId: this.quien.miembroId, sinConexion: this.estado.conexion !== 'conectada' } as Operacion
+    const op = { ...nueva, fecha: new Date().toISOString(), miembroId: this.quien.miembroId, sinConexion: this.estado.conexion !== 'conectada', puesto: this.estado.puesto } as Operacion
     const fila = await this.local.encolar(this.quien.negocioId, op)
     this.poner({ cola: [...this.estado.cola, fila], base: this.estado.base && aplicar(this.estado.base, op, this.quien.nombre) })
     this.avisarPestanas()
@@ -162,7 +167,9 @@ export class Motor {
     await this.enTurno(async () => {
       if (this.apagado) return
       try {
-        const base = await this.api.arranque()
+        let base = await this.api.arranque(this.estado.puesto)
+        // Le sacaron o le cambiaron el nombre a esta caja: vuelve a ser la principal.
+        if (this.estado.puesto && !base.config.puestos?.includes(this.estado.puesto)) { this.ponerPuesto(''); base = await this.api.arranque() }
         if (this.apagado) return
         this.cruda = base
         this.ultimoRefresco = Date.now()
@@ -173,6 +180,18 @@ export class Motor {
       } catch (e) { this.sinRespuesta(e) }
     })
   }
+  /** Pasar este dispositivo a otra de las cajas del local. Con todo mandado: lo pendiente es de la caja en la que se hizo. */
+  async cambiarPuesto(puesto: string): Promise<boolean> {
+    if (this.estado.cola.length || this.estado.conexion !== 'conectada') return false
+    const antes = this.estado.puesto
+    this.ponerPuesto(puesto)
+    await this.refrescar()
+    if (this.leer().conexion === 'conectada') return true
+    this.ponerPuesto(antes)
+    return false
+  }
+  private ponerPuesto(puesto: string) { this.puesto.guardar(puesto); this.poner({ puesto }) }
+
   /** Al volver a la pestaña o cada tanto: solo si hace falta. */
   refrescarSiHaceRato(ms: number) { if (Date.now() - this.ultimoRefresco > ms) void this.refrescar() }
 
@@ -215,3 +234,14 @@ export class Motor {
 }
 
 export const nuevoId = claveDeIntento
+
+function enLaMemoria(): Puesto { let p = ''; return { leer: () => p, guardar: x => { p = x } } }
+/** Se guarda aparte de la base: al cerrar sesión se borra la base, y esta computadora sigue siendo la misma caja. */
+export function puestoDe(negocioId: string): Puesto {
+  const clave = `orbita-pos-puesto:${negocioId}`
+  const memoria = enLaMemoria()
+  return {
+    leer: () => { try { return localStorage.getItem(clave) ?? '' } catch { return memoria.leer() } },
+    guardar: p => { memoria.guardar(p); try { localStorage.setItem(clave, p) } catch { /* sin lugar o en incógnito: vale para esta pestaña */ } },
+  }
+}

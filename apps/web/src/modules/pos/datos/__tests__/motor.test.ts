@@ -60,6 +60,23 @@ describe('la caja con y sin internet', () => {
     expect(op).toMatchObject({ miembroId: 'm-1', sinConexion: false })
   })
 
+  it('con varias cajas, cada dispositivo pide y manda lo de la suya, y no cambia con algo sin mandar', async () => {
+    const pedidos: string[] = []
+    const arranque = s.api.arranque
+    Object.assign(s.api, { arranque: async (puesto = '') => { pedidos.push(puesto); return arranque() } })
+    s.base = { ...s.base, config: { ...s.base.config, puestos: ['Caja 2'] } }
+    await abrir()
+    expect(await motor.cambiarPuesto('Caja 2')).toBe(true)
+    expect(pedidos.at(-1)).toBe('Caja 2')
+    expect(await motor.hacer(venta())).toMatchObject({ puesto: 'Caja 2' })
+    await quieto()
+    s.internet = false
+    await motor.hacer(venta())
+    await quieto()
+    expect(await motor.cambiarPuesto('')).toBe(false)
+    expect(motor.leer().puesto).toBe('Caja 2')
+  })
+
   it('sin internet se sigue vendiendo: baja el stock, entra la plata y queda en la cola', async () => {
     await abrir()
     s.internet = false

@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { aplicarPromos, estaVigente, type Promo } from './promos';
 
-type Renglon = [string | null, number, number, string?];
-interface Caso { nombre: string; renglones: Renglon[]; promos: Partial<Promo>[]; porRenglon: number[]; aplicadas?: number[] }
+type Renglon = [string | null, number, number, string?, boolean?];
+interface Caso { nombre: string; renglones: Renglon[]; promos: Partial<Promo>[]; escalas?: [string, number, number][]; porRenglon: number[]; aplicadas?: number[] }
 const { casos, dias } = JSON.parse(readFileSync(join(__dirname, 'promos.casos.json'), 'utf8')) as {
   casos: Caso[]; dias: { nombre: string; promo: Partial<Promo>; fecha: string; semana: number; vale: boolean }[];
 };
@@ -12,7 +12,7 @@ const promo = (p: Partial<Promo>, i = 0): Promo => ({ id: `p${i}`, nombre: `Prom
 describe('promociones por cantidad (los mismos casos que la caja)', () => {
   it.each(casos.map((c) => [c.nombre, c] as const))('%s', (_n, c) => {
     const categoria = new Map(c.renglones.map(([id, , , cat]) => [id, cat ?? 'k']));
-    const r = aplicarPromos(c.renglones.map(([varianteId, cantidad, precio]) => ({ varianteId, cantidad, precio })), c.promos.map(promo), (id) => categoria.get(id) ?? null);
+    const r = aplicarPromos(c.renglones.map(([varianteId, cantidad, precio, , medida]) => ({ varianteId, cantidad, precio, medida })), c.promos.map(promo), (id) => categoria.get(id) ?? null, (c.escalas ?? []).map(([varianteId, unidades, precio]) => ({ varianteId, unidades, precio, nombre: `x${unidades}` })));
     expect(r.porRenglon).toEqual(c.porRenglon);
     if (c.aplicadas) expect(r.promos.map((p) => p.id)).toEqual(c.aplicadas.map((i) => `p${i}`));
     // Lo que dice cada promoción y lo que se descontó en cada renglón es la misma plata.

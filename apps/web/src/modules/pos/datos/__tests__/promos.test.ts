@@ -8,14 +8,14 @@ import { VACIO, agregar, totales, totalVendido } from '../ticket'
 import type { Caja, OpVenta } from '../tipos'
 import { base, producto } from './base'
 
-interface Caso { nombre: string; renglones: [string | null, number, number, string?][]; promos: Partial<Promo>[]; porRenglon: number[]; aplicadas?: number[] }
+interface Caso { nombre: string; renglones: [string | null, number, number, string?, boolean?][]; promos: Partial<Promo>[]; escalas?: [string, number, number][]; porRenglon: number[]; aplicadas?: number[] }
 const { casos, dias } = JSON.parse(readFileSync('../api/src/pos/dominio/promos.casos.json', 'utf8')) as { casos: Caso[]; dias: { nombre: string; promo: Partial<Promo>; fecha: string; semana: number; vale: boolean }[] }
 const promo = (p: Partial<Promo> = {}, i = 0): Promo => ({ id: `p${i}`, nombre: `Promo ${i}`, lleva: 2, paga: 1, descuento: 100, combina: false, variantes: [], categorias: [], desde: null, hasta: null, dias: [], activa: true, ...p })
 
 describe('los mismos casos que la API', () => {
   it.each(casos.map(c => [c.nombre, c] as const))('%s', (_n, c) => {
     const categoria = new Map(c.renglones.map(([id, , , cat]) => [id, cat ?? 'k']))
-    const r = aplicarPromos(c.renglones.map(([varianteId, cantidad, precio]) => ({ varianteId, cantidad, precio })), c.promos.map(promo), id => categoria.get(id) ?? null)
+    const r = aplicarPromos(c.renglones.map(([varianteId, cantidad, precio, , medida]) => ({ varianteId, cantidad, precio, medida })), c.promos.map(promo), id => categoria.get(id) ?? null, (c.escalas ?? []).map(([varianteId, unidades, precio]) => ({ varianteId, unidades, precio, nombre: `x${unidades}` })))
     expect(r.porRenglon).toEqual(c.porRenglon)
     if (c.aplicadas) expect(r.promos.map(p => p.id)).toEqual(c.aplicadas.map(i => `p${i}`))
   })

@@ -12,19 +12,24 @@ const secciones = (b: Base, rol = 'owner', gestiona = true) => seccionesDe({ bas
 const sinDeuda = { clientes: [] }
 
 describe('según el subrubro', () => {
-  it('los 13 tienen un panel completo, con Promociones y Fiado solo donde se usan', () => {
+  it('los 13 tienen un panel completo, y cada sección aparece solo donde se usa', () => {
     expect(CLAVES_SUBRUBROS).toHaveLength(13)
     for (const s of CLAVES_SUBRUBROS) {
       const b = de([s], sinDeuda)
       const usa = (m: string) => ((SUBRUBROS[s].modulos as readonly string[]).includes(m) ? [m] : [])
-      const esperadas = ['inicio', 'vender', 'ventas', 'caja', 'productos', ...usa('promos'), ...usa('fiado'), 'equipo', 'configuracion']
+      const mercaderia = ['prov', 'venc', 'merma', 'desposte'].some(m => usa(m).length) ? ['mercaderia'] : []
+      const esperadas = ['inicio', 'vender', 'ventas', 'caja', ...usa('encargos').map(() => 'encargos'), ...usa('presup').map(() => 'presupuestos'), 'productos', ...mercaderia, ...usa('promos'), ...usa('fiado'), 'reportes', 'facturas', 'equipo', 'configuracion']
       expect(secciones(b), s).toEqual(esperadas)
       expect(funcionesDe(b).vista, s).toBe(SUBRUBROS[s].vista)
     }
   })
-  it('lo que elige el dueño manda sobre lo típico del rubro, y lo que no está hecho no se prende', () => {
-    const f = funcionesDe(de(['kiosco'], { config: { anchoTicket: 80, leyendaTicket: null, modulos: ['peso'], vista: 'botones' } }))
-    expect([f.vista, f.tiene('fiado'), f.tiene('peso'), f.modulos]).toEqual(['botones', false, false, ['peso']])
+  it('lo que elige el dueño manda sobre lo típico del rubro, y se puede prender lo que no es de su rubro', () => {
+    const f = funcionesDe(de(['kiosco'], { config: { anchoTicket: 80, leyendaTicket: null, modulos: ['venc'], vista: 'botones' } }))
+    expect([f.vista, f.tiene('fiado'), f.tiene('venc'), f.modulos]).toEqual(['botones', false, true, ['venc']])
+  })
+  it('mercadería se llama como lo único que tiene', () => {
+    const nombre = (s: string) => { const b = de([s]); return seccionesDe({ base: b, gestiona: true, tiene: funcionesDe(b).tiene, rol: 'owner' }).find(i => i.id === 'mercaderia')?.label }
+    expect([nombre('kiosco'), nombre('panaderia'), nombre('super'), nombre('ropa')]).toEqual(['Vencimientos', 'Merma', 'Mercadería', undefined])
   })
   it('con el fiado apagado, la sección sigue mientras alguien deba', () => {
     const config = { anchoTicket: 80, leyendaTicket: null, modulos: [] }

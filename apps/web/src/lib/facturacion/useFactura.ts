@@ -1,4 +1,4 @@
-// La factura de una venta (un pedido o un turno): traerla, emitirla, reintentar y anular. Sin nada visual: lo dibujan
+// La factura de una venta (un pedido, un turno o una de la caja): traerla, emitirla, reintentar y anular. Sin nada visual: lo dibujan
 // FacturaPedido (Tienda) y FacturaTurno (Turnos), cada una con las piezas de su panel.
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, type ArcaApi, type ArcaComprobante, type ArcaDeVenta, type ArcaReceptorInput } from '@/lib/api'

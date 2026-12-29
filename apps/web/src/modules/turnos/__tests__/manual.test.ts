@@ -12,8 +12,8 @@ const PANEL = fileURLToPath(new URL('../admin', import.meta.url))
 const SITIO = fileURLToPath(new URL('../storefront', import.meta.url))
 // La barra de guardar ("Guardar cambios", "Descartar") es del kit compartido: sus botones también se ven en el panel.
 const KIT = fileURLToPath(new URL('../../../design-system/reservas', import.meta.url))
-// Facturas (ARCA) es la misma pantalla en Tienda y en Turnos.
-const FACTURAS = fileURLToPath(new URL('../../ventas/panel/facturacion', import.meta.url))
+// Facturas (ARCA) es la misma pantalla en Tienda, Turnos y el punto de venta.
+const FACTURAS = fileURLToPath(new URL('../../../components/facturacion', import.meta.url))
 
 describe('manual de Turnos', () => {
   it('cada botón que nombra existe en el panel o en el sitio de Turnos', () => {

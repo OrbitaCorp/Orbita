@@ -177,6 +177,47 @@ describe('Punto de venta (e2e)', () => {
     expect((await arranque()).promos.some((p: { id: string }) => p.id === id)).toBe(false);
   }, LARGO);
 
+  it('por kilo: el stock se lleva en kilos, la venta guarda el peso y anularla lo devuelve', async () => {
+    const guardar = (over: object = {}) => ({ nombre: '[e2e] POS Asado', precio: 9876, costo: null, codigo: null, categoria: null, unidad: 'KG', stockMin: 1.5, ...over });
+    const { id } = (await http().post(`${POS}/productos`).set(con(ownerToken)).send(guardar({ stock: 10.5 })).expect(201)).body;
+    productos.Asado = id;
+    const mio = async () => (await arranque()).productos.find((p: { id: string }) => p.id === id);
+    expect(await mio()).toMatchObject({ unidad: 'KG', stock: 10.5, stockMin: 1.5 });
+    const pesada = (importe: number, milesimas: number) => {
+      const v = venta([['Asado', 1, importe]]);
+      Object.assign(v.renglones[0], { medida: { unidad: 'KG', milesimas, precio: 9876 } });
+      return v;
+    };
+    const a = pesada(12345, 1250);
+    expect((await mandar([a, pesada(5000, 506)])).map((r) => [r.estado, r.avisos])).toEqual([['ok', []], ['ok', []]]);
+    expect(await mio()).toMatchObject({ stock: 8.744 });
+    expect(await stock('Asado')).toBe(8744);
+    const { body } = await http().get(`${POS}/ventas`).set(con(ownerToken)).expect(200);
+    expect(body.ventas.find((x: { id: string }) => x.id === a.id)).toMatchObject({ total: 12345, renglones: [{ cantidad: 1, precio: 12345, medida: { unidad: 'KG', milesimas: 1250, precio: 9876 } }] });
+    await http().post(`${POS}/ventas/${a.id}/anular`).set(con(ownerToken)).expect((r) => expect(r.status).toBeLessThan(300));
+    expect(await mio()).toMatchObject({ stock: 9.994 });
+    // El número de la balanza es el mismo con ceros adelante.
+    await http().put(`${POS}/productos/${id}`).set(con(ownerToken)).send(guardar({ codigo: '98071' })).expect(200);
+    await http().post(`${POS}/productos`).set(con(ownerToken)).send(guardar({ codigo: '098071' })).expect(400);
+    // Contar en kilos, y pasar a unidades: 7 siguen siendo 7.
+    await http().post(`${POS}/productos/${id}/stock`).set(con(ownerToken)).send({ accion: 'contar', cantidad: 7 }).expect((r) => expect(r.body.stock).toBe(7));
+    await http().put(`${POS}/productos/${id}`).set(con(ownerToken)).send(guardar({ unidad: null, stockMin: 2 })).expect(200);
+    expect(await mio()).toMatchObject({ unidad: null, stock: 7, stockMin: 2 });
+    await http().post(`${POS}/productos/${id}/stock`).set(con(ownerToken)).send({ accion: 'sumar', cantidad: 1.5 }).expect(400);
+  }, LARGO);
+
+  it('las etiquetas de la balanza se guardan con la configuración y viajan a la caja', async () => {
+    const balanza = [{ prefijo: '20', codigo: 4, dato: 'peso', decimales: 3 }];
+    const poner = (b: unknown) => http().put(`${POS}/config`).set(con(ownerToken)).send({ anchoTicket: 80, balanza: b });
+    await poner([{ ...balanza[0], codigo: 9 }]).expect(400);
+    await poner([balanza[0], balanza[0]]).expect(400);
+    await poner(balanza).expect(200);
+    expect((await arranque(employeeToken)).config.balanza).toEqual(balanza);
+    await poner(undefined).expect(200);
+    expect((await arranque()).config.balanza).toEqual(balanza);
+    await poner([]).expect(200);
+  }, LARGO);
+
   it('un importe libre y un producto que ya no existe entran igual, sin tocar stock', async () => {
     const v = venta([['Libre', 1, 700]]);
     const fantasma = venta([['Libre', 1, 300]]);
@@ -252,7 +293,7 @@ describe('Punto de venta (e2e)', () => {
   it('las ventas del día suman lo que se vendió, sin las anuladas', async () => {
     const { body } = await http().get(`${POS}/ventas`).set(con(employeeToken)).expect(200);
     const mias = body.ventas.filter((v: { id: string }) => ventas.includes(v.id));
-    expect(mias.filter((v: { anulada: unknown }) => v.anulada)).toHaveLength(1);
+    expect(mias.filter((v: { anulada: unknown }) => v.anulada)).toHaveLength(2);
     expect(body.resumen.total).toBe(body.ventas.filter((v: { anulada: unknown }) => !v.anulada).reduce((t: number, v: { total: number }) => t + v.total, 0));
   }, LARGO);
 
@@ -292,7 +333,7 @@ describe('Punto de venta (e2e)', () => {
       await poner('config', { anchoTicket: 58, leyendaTicket: null, subrubros: ['verduleria', 'kiosco'], modulos: ['peso', 'fiado'], vista: 'lista' }).expect(200);
       const b = await arranque();
       expect(b.negocio.subrubros).toEqual(['verduleria', 'kiosco']);
-      expect(b.config).toEqual({ anchoTicket: 58, leyendaTicket: null, modulos: ['peso', 'fiado'], vista: 'lista' });
+      expect(b.config).toEqual({ anchoTicket: 58, leyendaTicket: null, balanza: [], puestos: [], modulos: ['peso', 'fiado'], vista: 'lista' });
       // Lo que no viene queda igual.
       await poner('config', { anchoTicket: 80 }).expect(200);
       expect((await arranque()).config.modulos).toEqual(['peso', 'fiado']);

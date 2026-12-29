@@ -1,12 +1,20 @@
-import type { Producto, RenglonVendido } from './tipos'
+import type { ClaseDocumento, Devuelto, Documento, Producto, RenglonVendido } from './tipos'
+import { importeDe, type Medida } from './medida'
 import { aCentavos, aPesos, sumar } from './plata'
-import { aplicarPromos, type Promo, type PromoHecha } from './promos'
+import { aplicarPromos, type Escala, type Promo, type PromoHecha } from './promos'
 
 // La venta que se está armando y el buscador. Todo puro: la pantalla solo lo dibuja.
 
-export interface Renglon extends RenglonVendido { clave: string }
+export interface Renglon extends RenglonVendido { clave: string; /** Lo que se cobra por cada envase que no trajo. */ envase?: number | null }
 export interface Descuento { tipo: 'monto' | 'porciento'; valor: number }
-export interface Ticket { renglones: Renglon[]; clienteId: string | null; descuento: Descuento | null }
+export interface Ticket { renglones: Renglon[]; clienteId: string | null; descuento: Descuento | null
+  /** Toda la venta a precio mayorista. */
+  mayor?: boolean
+  /** Lo que trajo para cambiar. */
+  devueltos?: (Devuelto & { clave: string })[]
+  /** El encargo o presupuesto que se está cobrando: sus precios son los que se le dijeron. */
+  documento?: { id: string; clase: ClaseDocumento; nombre: string; sena: number } | null
+}
 export interface EnEspera { id: string; nombre: string; desde: string; ticket: Ticket }
 
 export const VACIO: Ticket = { renglones: [], clienteId: null, descuento: null }
@@ -22,18 +30,35 @@ export interface Totales {
   /** Lo que queda después de las promociones: sobre esto va el descuento a mano. */
   conPromos: number
   descuento: number
+  /** Los envases que no trajo. Van aparte: no llevan descuento. */
+  envases: number
+  /** Lo que se lleva. */
   total: number
+  /** Lo que ya está pago: con la seña y con lo que devolvió. */
+  sena: number
+  cambio: number
+  /** Lo que hay que cobrarle ahora. */
+  aCobrar: number
+  /** Lo que hay que darle: devolvió más de lo que se lleva. */
+  aFavor: number
   unidades: number
 }
-/** `promos`: las que valen hoy. Las pantallas usan `cuentaDe` de usePos, que ya las trae. */
-export function totales(t: Pick<Ticket, 'renglones' | 'descuento'>, promos: Promo[] = [], categoriaDe: (varianteId: string) => string | null = () => null): Totales {
+/** `promos` y `escalas`: las que valen hoy. Las pantallas usan `cuentaDe` de usePos, que ya las trae. */
+export function totales(t: Omit<Ticket, 'clienteId'>, promos: Promo[] = [], categoriaDe: (varianteId: string) => string | null = () => null, escalas: Escala[] = []): Totales {
   const subtotal = t.renglones.reduce((s, r) => s + aCentavos(r.precio) * r.cantidad, 0)
-  const enPromo = aplicarPromos(t.renglones, promos, categoriaDe)
+  const enPromo = aplicarPromos(t.renglones, promos, categoriaDe, escalas)
   const conPromos = subtotal - enPromo.promos.reduce((s, p) => s + aCentavos(p.monto), 0)
   const pedido = !t.descuento ? 0 : t.descuento.tipo === 'monto' ? aCentavos(t.descuento.valor) : Math.round((conPromos * t.descuento.valor) / 100)
   const descuento = Math.min(Math.max(0, pedido), conPromos)
+  const envases = t.renglones.reduce((s, r) => s + aCentavos(r.envase ?? 0) * r.cantidad, 0)
+  const total = conPromos - descuento + envases
+  const pagado = aCentavos(t.documento?.sena ?? 0)
+  const sena = Math.min(pagado, total)
+  const devuelto = (t.devueltos ?? []).reduce((s, d) => s + aCentavos(d.precio) * d.cantidad, 0)
+  const cambio = Math.min(devuelto, total - sena)
   return {
-    subtotal: aPesos(subtotal), ...enPromo, conPromos: aPesos(conPromos), descuento: aPesos(descuento), total: aPesos(conPromos - descuento),
+    subtotal: aPesos(subtotal), ...enPromo, conPromos: aPesos(conPromos), descuento: aPesos(descuento), envases: aPesos(envases), total: aPesos(total),
+    sena: aPesos(sena), cambio: aPesos(cambio), aCobrar: aPesos(total - sena - cambio), aFavor: aPesos(pagado - sena + devuelto - cambio),
     unidades: t.renglones.reduce((s, r) => s + r.cantidad, 0),
   }
 }
@@ -41,16 +66,60 @@ export function totales(t: Pick<Ticket, 'renglones' | 'descuento'>, promos: Prom
 export const totalVendido = (v: { renglones: { cantidad: number; precio: number }[]; promos?: PromoHecha[]; descuento: number }): number =>
   sumar(...v.renglones.map(totalRenglon), ...(v.promos ?? []).map(p => -p.monto), -v.descuento)
 
+/** Los renglones como se guardan: cada envase que no trajo es un renglón más, al lado del suyo. */
+export function paraGuardar(renglones: Renglon[], porRenglon: number[]): RenglonVendido[] {
+  return renglones.flatMap(({ varianteId, nombre, detalle, cantidad, precio, medida, serie, envase }, i) => [
+    { varianteId, nombre, detalle, cantidad, precio, promo: porRenglon[i] ?? 0, ...(medida && { medida }), ...(serie && { serie }) },
+    ...(envase ? [{ varianteId: null, nombre: `Envase de ${nombre}`.slice(0, 160), detalle: null, cantidad, precio: envase, promo: 0 }] : []),
+  ])
+}
+
 const acotar = (n: number) => Math.min(CANTIDAD_MAXIMA, Math.max(1, Math.trunc(n)))
 
 /** Suma un producto. Si ya estaba, le suma la cantidad y lo deja donde estaba. */
 export function agregar(t: Ticket, p: Producto, cantidad = 1): Ticket {
-  const i = t.renglones.findIndex(r => r.varianteId === p.id && r.precio === p.precio)
+  const i = t.renglones.findIndex(r => r.varianteId === p.id && r.precio === p.precio && !r.medida && r.serie === undefined)
   if (i >= 0) return cambiarCantidad(t, t.renglones[i].clave, t.renglones[i].cantidad + cantidad)
-  return { ...t, renglones: [...t.renglones, { clave: `${p.id}:${p.precio}`, varianteId: p.id, nombre: p.nombre, detalle: p.detalle, precio: p.precio, cantidad: acotar(cantidad) }] }
+  return { ...t, renglones: [...t.renglones, { clave: `${p.id}:${p.precio}`, varianteId: p.id, nombre: p.nombre, detalle: p.detalle, precio: p.precio, cantidad: acotar(cantidad), ...(p.envase && { envase: p.envase }) }] }
+}
+/** Con número de serie, cada unidad es un renglón. */
+export function agregarSerie(t: Ticket, clave: string, p: Producto, serie: string | null): Ticket {
+  const r: Renglon = { clave, varianteId: p.id, nombre: p.nombre, detalle: p.detalle, precio: p.precio, cantidad: 1, serie, ...(p.envase && { envase: p.envase }) }
+  return { ...t, renglones: t.renglones.some(x => x.clave === clave) ? t.renglones.map(x => (x.clave === clave ? { ...x, serie } : x)) : [...t.renglones, r] }
+}
+/** Trajo el envase (no se cobra) o no. */
+export const ponerEnvase = (t: Ticket, clave: string, envase: number | null): Ticket => ({ ...t, renglones: t.renglones.map(r => (r.clave === clave ? { ...r, envase } : r)) })
+
+/**
+ * Pasa la venta a la otra lista de precios. Lo que no tiene precio mayorista queda como está. Un renglón que se cobró con
+ * otro precio (un importe redondeado a mano, uno que cambió recién) también pasa: es lo que se pidió.
+ */
+export function cambiarLista(t: Ticket, mayor: boolean, productos: Producto[]): Ticket {
+  const porId = new Map(productos.map(p => [p.id, p]))
+  const renglones = t.renglones.map(r => {
+    const p = r.varianteId ? porId.get(r.varianteId) : undefined
+    if (!p?.mayor) return r
+    const precio = mayor ? p.mayor : p.precio
+    return r.medida ? { ...r, medida: { ...r.medida, precio }, precio: importeDe(precio, r.medida.milesimas) } : { ...r, precio, clave: r.clave === `${p.id}:${r.precio}` ? `${p.id}:${precio}` : r.clave }
+  })
+  return { ...t, mayor, renglones }
+}
+
+/** Para cobrar un encargo o un presupuesto: con sus precios, aunque hayan cambiado. Lo que lleva serie, la pide ahora. */
+export function ticketDe(d: Documento, productos: Producto[]): Ticket {
+  const conSerie = new Set(productos.filter(p => p.pideSerie).map(p => p.id))
+  return {
+    renglones: d.renglones.map(({ serie, ...r }, i) => ({ ...r, promo: 0, clave: `${d.id}:${i}`, ...(serie || (r.varianteId && r.cantidad === 1 && conSerie.has(r.varianteId)) ? { serie: serie ?? null } : {}) })), clienteId: d.clienteId,
+    descuento: d.descuento > 0 ? { tipo: 'monto', valor: d.descuento } : null, documento: { id: d.id, clase: d.clase, nombre: d.nombre, sena: d.sena?.monto ?? 0 },
+  }
 }
 export function agregarLibre(t: Ticket, clave: string, nombre: string, precio: number, cantidad = 1): Ticket {
   return { ...t, renglones: [...t.renglones, { clave, varianteId: null, nombre: nombre.trim() || 'Varios', detalle: null, precio, cantidad: acotar(cantidad) }] }
+}
+/** Lo que va por kilo o por metro: cada pesada es un renglón. `importe` va cuando lo que se pidió fue un importe. */
+export function agregarMedida(t: Ticket, clave: string, p: Producto, medida: Medida, importe = importeDe(medida.precio, medida.milesimas)): Ticket {
+  const r: Renglon = { clave, varianteId: p.id, nombre: p.nombre, detalle: p.detalle, precio: importe, cantidad: 1, medida }
+  return { ...t, renglones: t.renglones.some(x => x.clave === clave) ? t.renglones.map(x => (x.clave === clave ? r : x)) : [...t.renglones, r] }
 }
 export const quitar = (t: Ticket, clave: string): Ticket => ({ ...t, renglones: t.renglones.filter(r => r.clave !== clave) })
 export const cambiarCantidad = (t: Ticket, clave: string, cantidad: number): Ticket =>
@@ -67,8 +136,8 @@ export function leerEntrada(texto: string): { cantidad: number; texto: string } 
 }
 
 const normal = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-/** Un mismo código puede venir con ceros adelante o sin ellos (UPC de 12 cifras leído como EAN de 13). */
-const claveDeCodigo = (c: string) => { const s = c.replace(/\s+/g, '').toLowerCase(); return /^\d{8,}$/.test(s) ? s.replace(/^0+/, '') : s }
+/** Un mismo código puede venir con ceros adelante o sin ellos: un UPC de 12 cifras leído como EAN de 13, o el 0012 de la balanza. */
+const claveDeCodigo = (c: string) => { const s = c.replace(/\s+/g, '').toLowerCase(); return /^\d+$/.test(s) ? s.replace(/^0+(?=\d)/, '') : s }
 
 export interface Indice { porCodigo: Map<string, Producto>; fichas: { p: Producto; texto: string }[] }
 export function indexar(productos: Producto[], categorias: Map<string, string> = new Map()): Indice {

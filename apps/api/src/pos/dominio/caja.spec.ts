@@ -11,6 +11,11 @@ describe('resumirCaja', () => {
     expect(r.esperado).toBe(16000);
     expect(r.porMedio).toEqual([{ metodo: 'QR', monto: 8000 }, { metodo: 'CASH', monto: 6000 }, { metodo: 'TRANSFER', monto: 2000 }]);
   });
+  it('la seña de un encargo entra el día que se toma', () => {
+    const r = resumirCaja({ ...base, senas: [{ metodo: 'CASH', monto: 2000 }, { metodo: 'QR', monto: 500 }] });
+    expect(r).toMatchObject({ efectivoSenas: 2000, esperado: 12000 });
+    expect(r.porMedio).toEqual([{ metodo: 'CASH', monto: 2000 }, { metodo: 'QR', monto: 500 }]);
+  });
   it('ingresos y retiros mueven el cajón', () => {
     expect(resumirCaja({ ...base, ingresos: [2000], retiros: [500.5, 499.5] }).esperado).toBe(11000);
   });

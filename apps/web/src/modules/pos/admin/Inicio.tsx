@@ -5,7 +5,9 @@ import { Encabezado, Seccion } from '@/design-system/reservas/piezas'
 import { posApi } from '../datos/api'
 import { nombreMedio, pesos, sumar } from '../datos/plata'
 import type { Base } from '../datos/tipos'
+import { porVencer } from '../datos/mercaderia'
 import { AbrirCaja } from './Caja'
+import { paraHoy } from './Documentos'
 import { leFalta } from './Productos'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
@@ -28,11 +30,17 @@ export default function Inicio({ ir }: { ir: (vista: string) => void }) {
   const { base, tiene } = usePos()
   const dia = hoy()
   const { datos, error } = useTraer(() => posApi.ventas(dia, 1), `${dia}:${base.servidor}`)
+  const conVencimientos = tiene('venc')
+  const vencen = useTraer(() => (conVencimientos ? posApi.vencimientos() : Promise.resolve([])), `${conVencimientos}:${base.servidor}`).datos
+  const pronto = porVencer(vencen ?? []).length
+  const encargos = paraHoy(base.documentos)
   const [abrir, setAbrir] = useState(false)
   const pasos = primerosPasos(base)
   const faltan = base.productos.filter(leFalta).length
   const deben = base.clientes.filter(c => c.saldo > 0)
   const filas = [
+    ...(encargos ? [{ a: 'encargos', titulo: 'Encargos para hoy', texto: encargos === 1 ? 'Hay uno para entregar' : `Hay ${encargos} para entregar`, dato: null }] : []),
+    ...(pronto ? [{ a: 'mercaderia', titulo: 'Vence pronto', texto: pronto === 1 ? 'Un producto está por vencer' : `${pronto} productos están por vencer`, dato: null }] : []),
     ...(faltan ? [{ a: 'productos', titulo: 'Para reponer', texto: faltan === 1 ? 'Un producto llegó al mínimo' : `${faltan} productos llegaron al mínimo`, dato: null }] : []),
     ...(deben.length && tiene('fiado') ? [{ a: 'fiado', titulo: 'Te deben', texto: deben.length === 1 ? deben[0].nombre : `${deben.length} clientes`, dato: pesos(sumar(...deben.map(c => c.saldo))) }] : []),
   ]

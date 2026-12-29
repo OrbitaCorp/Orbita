@@ -1,18 +1,18 @@
 // Abrir la caja, anotar lo que entra y sale, y cerrarla. Al cerrar primero se cuenta y recién después se ve cuánto tenía
 // que haber: si se muestra antes, uno termina escribiendo ese número en lugar de contar.
 import { useEffect, useRef, useState } from 'react'
-import { Area, Encabezado, Modal, Seccion, Vacio } from '@/design-system/reservas/piezas'
+import { Area, Campo, Encabezado, Modal, Seccion, Selector, Vacio } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { posApi } from '../datos/api'
 import { nuevoId } from '../datos/motor'
 import { leerImporte, nombreMedio, pesos, sumar } from '../datos/plata'
 import type { Caja as TipoCaja } from '../datos/tipos'
-import { Campo } from '@/design-system/reservas/piezas'
 import { Importe } from './Importe'
 import { usePos } from './usePos'
 
 const cuando = (iso: string) => new Date(iso).toLocaleString('es-AR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
+export const nombreCaja = (puesto?: string) => puesto || 'Caja principal'
 export const textoDiferencia = (d: number) => (d === 0 ? 'Cierra justo' : d > 0 ? `Sobran ${pesos(d)}` : `Faltan ${pesos(-d)}`)
 
 export function AbrirCaja({ onCerrar, onAbierta }: { onCerrar: () => void; onAbierta: () => void }) {
@@ -67,7 +67,7 @@ function Movimiento({ clase, onCerrar }: { clase: 'INGRESO' | 'RETIRO'; onCerrar
 
 /** De dónde sale lo que tiene que haber en el cajón. */
 function Cuenta({ c }: { c: TipoCaja }) {
-  const lineas: [string, number][] = [['Con lo que abrió', c.montoInicial], ['Ventas en efectivo', c.efectivoVentas], ['Pagos de fiado en efectivo', c.efectivoFiado], ['Entró', c.ingresos], ['Salió', -c.retiros], ['Devuelto por ventas anuladas', -c.devueltoEfectivo]]
+  const lineas: [string, number][] = [['Con lo que abrió', c.montoInicial], ['Ventas en efectivo', c.efectivoVentas], ['Pagos de fiado en efectivo', c.efectivoFiado], ['Señas en efectivo', c.efectivoSenas ?? 0], ['Entró', c.ingresos], ['Salió', -c.retiros], ['Devuelto por ventas anuladas', -c.devueltoEfectivo]]
   return (
     <dl className="pos-cuenta">
       {lineas.filter(([, n], i) => i < 2 || n !== 0).map(([t, n]) => <div key={t}><dt>{t}</dt><dd className="pos-n">{pesos(n)}</dd></div>)}
@@ -131,18 +131,20 @@ function CerrarCaja({ caja, onCerrar }: { caja: TipoCaja; onCerrar: () => void }
 }
 
 export default function Caja() {
-  const { base, gestiona } = usePos()
+  const { base, gestiona, estado } = usePos()
   const { caja } = base
+  const varias = (base.config.puestos?.length ?? 0) > 0
   const [ventana, setVentana] = useState<'abrir' | 'cerrar' | 'INGRESO' | 'RETIRO' | null>(null)
   const cerrar = () => setVentana(null)
   return (
     <div className="rv-pagina rv-pagina--form">
-      <Encabezado titulo="Caja" bajada={caja ? `Abierta desde ${cuando(caja.abiertaEn)}${caja.abiertaPor ? `, por ${caja.abiertaPor}` : ''}.` : 'Está cerrada.'} acciones={caja ? <>
+      <Encabezado titulo={varias ? nombreCaja(estado.puesto) : 'Caja'} bajada={caja ? `Abierta desde ${cuando(caja.abiertaEn)}${caja.abiertaPor ? `, por ${caja.abiertaPor}` : ''}.` : 'Está cerrada.'} acciones={caja ? <>
         <button type="button" className="rv-btn" onClick={() => setVentana('INGRESO')}>Poner plata</button>
         <button type="button" className="rv-btn" onClick={() => setVentana('RETIRO')}>Sacar plata</button>
         <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana('cerrar')}>Cerrar caja</button>
       </> : undefined} />
       <div className="rv-pila">
+        {varias && <CualEs />}
         {!caja && <Vacio titulo="La caja está cerrada" texto="Abrila con el cambio que tenés en el cajón y empezá a vender." accion={<button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana('abrir')}>Abrir caja</button>} />}
         {caja && (
           <section className="rv-card rv-card--pad">
@@ -158,6 +160,12 @@ export default function Caja() {
             <div className="rv-lista">{caja.movimientos.map(m => <div key={m.id} className="pos-fila"><b>{m.concepto}</b><small>{[hora(m.fecha), m.quien].filter(Boolean).join(' · ')}</small><span className="pos-der pos-n">{pesos(m.clase === 'INGRESO' ? m.monto : -m.monto)}</span></div>)}</div>
           </Seccion>
         )}
+        {gestiona && (base.otrasCajas?.length ?? 0) > 0 && (
+          <Seccion titulo="Las otras cajas abiertas">
+            <div className="rv-lista">{base.otrasCajas!.map(c => <div key={c.id} className="pos-fila"><b>{nombreCaja(c.puesto)}</b><small>{[c.abiertaPor, `${c.ventas.cantidad} ${c.ventas.cantidad === 1 ? 'venta' : 'ventas'}`].filter(Boolean).join(' · ')}</small><span className="pos-der"><span className="pos-n">{pesos(c.ventas.total)}</span><small className="pos-n">En el cajón {pesos(c.esperado)}</small></span></div>)}</div>
+            <dl className="pos-cuenta" style={{ marginTop: 10 }}><div data-total><dt>Vendido en todo el local</dt><dd className="pos-n">{pesos(sumar(caja?.ventas.total ?? 0, ...base.otrasCajas!.map(c => c.ventas.total)))}</dd></div></dl>
+          </Seccion>
+        )}
         {gestiona && <Cierres key={caja?.id ?? 'cerrada'} />}
       </div>
       {ventana === 'abrir' && <AbrirCaja onCerrar={cerrar} onAbierta={cerrar} />}
@@ -167,8 +175,28 @@ export default function Caja() {
   )
 }
 
+/** Con varias cajas en el local, cuál es esta computadora. Queda guardado en este dispositivo. */
+function CualEs() {
+  const { base, estado, motor, avisar } = usePos()
+  const [cambiando, setCambiando] = useState(false)
+  const cambiar = async (puesto: string) => {
+    if (cambiando || puesto === estado.puesto) return
+    setCambiando(true)
+    const bien = await motor.cambiarPuesto(puesto)
+    setCambiando(false)
+    if (bien) avisar(`Este dispositivo es ${nombreCaja(puesto)}`)
+    else avisar('No se pudo cambiar', 'Hace falta internet y que no quede nada por mandar.', 'error')
+  }
+  return (
+    <section className="rv-card rv-card--pad">
+      <Selector label="Este dispositivo es" valor={estado.puesto} onChange={p => void cambiar(p)} ayuda={cambiando ? 'Cambiando…' : 'Cada caja se abre y se cierra por su lado.'}
+        opciones={['', ...(base.config.puestos ?? [])].map(p => ({ id: p, label: nombreCaja(p) }))} />
+    </section>
+  )
+}
+
 function Cierres() {
-  const { estado } = usePos()
+  const { estado, base } = usePos()
   const [lista, setLista] = useState<TipoCaja[] | { error: string } | null>(null)
   const [abierto, setAbierto] = useState<TipoCaja | null>(null)
   const sinMandar = estado.cola.length
@@ -183,7 +211,7 @@ function Cierres() {
         <div className="rv-lista">
           {lista.map(c => (
             <button key={c.id} type="button" className="pos-fila" onClick={() => setAbierto(c)}>
-              <b>{cuando(c.cerradaEn ?? c.abiertaEn)}</b><small>{[c.cerradaPor, `${c.ventas.cantidad} ${c.ventas.cantidad === 1 ? 'venta' : 'ventas'}`].filter(Boolean).join(' · ')}</small>
+              <b>{cuando(c.cerradaEn ?? c.abiertaEn)}</b><small>{[((base.config.puestos?.length ?? 0) > 0 || c.puesto) && nombreCaja(c.puesto), c.cerradaPor, `${c.ventas.cantidad} ${c.ventas.cantidad === 1 ? 'venta' : 'ventas'}`].filter(Boolean).join(' · ')}</small>
               <span className="pos-der"><span className="pos-n">{pesos(c.ventas.total)}</span><small style={c.diferencia ? { color: 'var(--chip-warning-fg)' } : undefined}>{textoDiferencia(c.diferencia ?? 0)}</small></span>
             </button>
           ))}

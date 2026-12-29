@@ -7,6 +7,8 @@ import { buscarSucursalPrincipal } from '../common/utils/sucursal-principal';
 import { fechaArgentina, inicioDeDiaArgentina } from '../common/utils/hora-argentina';
 import type { MemberContext } from '../common/types/auth-context.type';
 import { resumirCaja } from './dominio/caja';
+import { aMostrar, enTexto, factorDe, type Unidad } from './dominio/medida';
+import type { Devuelto, Renglon } from './dominio/operaciones';
 import { sumar } from './dominio/plata';
 import type { Promo, PromoHecha } from './dominio/promos';
 import type { CambiarClienteDto, GuardarConfigDto, GuardarNegocioDto } from './dto/pos.dto';
@@ -35,18 +37,19 @@ export class PosService {
   }
 
   /** Todo lo que la caja necesita para vender, también sin internet: lo guarda en el navegador y sigue con eso. */
-  async arranque(m: MemberContext) {
+  async arranque(m: MemberContext, puesto = '') {
     const { businessId } = m;
     const { config, branchId } = await this.contexto(businessId);
-    const [negocio, sucursal, variantes, categorias, clientes, vendidos, caja, promos] = await Promise.all([
+    const gestiona = this.puede(m, 'pos.manage');
+    const [negocio, sucursal, variantes, categorias, clientes, vendidos, caja, promos, documentos, otrasCajas] = await Promise.all([
       this.prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { name: true, subrubros: true, businessConfig: { select: { cuit: true, legalName: true, whatsapp: true } } } }),
       this.prisma.branch.findUniqueOrThrow({ where: { id: branchId }, select: { address: true } }),
       this.prisma.productVariant.findMany({
         where: { deletedAt: null, isActive: true, product: { businessId, deletedAt: null }, ...(config.varianteLibreId ? { id: { not: config.varianteLibreId } } : {}) },
         select: {
           id: true, productId: true, barcode: true, price: true, cost: true,
-          product: { select: { name: true, categoryId: true } },
-          optionValues: { select: { optionValue: { select: { value: true } } } },
+          product: { select: { name: true, categoryId: true, unidadMedida: true } }, pos: true,
+          optionValues: { select: { optionValue: { select: { value: true } } }, orderBy: { optionValue: { option: { position: 'asc' } } } },
           stock: { where: { branchId }, select: { quantity: true, stockMin: true } },
         },
         orderBy: [{ product: { name: 'asc' } }, { createdAt: 'asc' }],
@@ -60,10 +63,11 @@ export class PosService {
         orderBy: { _count: { variantId: 'desc' } },
         take: 16,
       }),
-      this.cajaAbierta(businessId, branchId),
+      this.cajaAbierta(businessId, branchId, puesto),
       this.promos(businessId),
+      this.documentos(businessId, { estado: 'PENDIENTE' }),
+      gestiona ? this.otrasCajas(businessId, branchId, puesto) : [],
     ]);
-    const gestiona = this.puede(m, 'pos.manage');
     return {
       servidor: new Date().toISOString(),
       negocio: {
@@ -77,14 +81,45 @@ export class PosService {
         detalle: v.optionValues.map((o) => o.optionValue.value).join(' / ') || null,
         codigo: v.barcode, precio: n(v.price), costo: gestiona && v.cost !== null ? n(v.cost) : null, categoriaId: v.product.categoryId,
         // null: no se le lleva el stock.
-        stock: v.stock[0]?.quantity ?? null, stockMin: v.stock[0]?.stockMin ?? 0,
+        unidad: v.product.unidadMedida as Unidad | null,
+        stock: v.stock[0] ? aMostrar(v.stock[0].quantity, v.product.unidadMedida) : null, stockMin: aMostrar(v.stock[0]?.stockMin ?? 0, v.product.unidadMedida),
+        mayor: v.pos?.precioMayor ? n(v.pos.precioMayor) : null, docena: v.pos?.precioDocena ? n(v.pos.precioDocena) : null,
+        bulto: v.pos?.bultoUnidades ? { unidades: v.pos.bultoUnidades, precio: n(v.pos.bultoPrecio) } : null,
+        envase: v.pos?.envase ? n(v.pos.envase) : null, pideSerie: v.pos?.pideSerie ?? false,
+        suelto: v.pos?.sueltoId ? { id: v.pos.sueltoId, trae: (v.pos.sueltoMilesimas ?? 0) / 1000 } : null,
       })),
       categorias: categorias.map((c) => ({ id: c.id, nombre: c.name })),
       masVendidos: vendidos.map((v) => v.variantId),
       clientes,
       caja,
       promos,
+      documentos,
+      otrasCajas,
     };
+  }
+
+  /** Los encargos y presupuestos. Los pendientes viajan en `arranque`: se cobran también sin internet. */
+  async documentos(businessId: string, donde: Prisma.PosDocumentoWhereInput) {
+    const filas = await this.prisma.posDocumento.findMany({
+      where: { ...donde, businessId }, orderBy: [{ fecha: 'desc' }, { id: 'asc' }], take: 300,
+      include: { member: { select: { name: true } }, order: { select: { orderNumber: true } } },
+    });
+    return filas.map((d) => ({
+      id: d.id, clase: d.tipo, estado: d.estado, clienteId: d.customerId, nombre: d.nombre, telefono: d.telefono, nota: d.nota,
+      renglones: d.renglones as unknown as Renglon[], descuento: n(d.descuento), total: n(d.total),
+      sena: d.senaMetodo ? { metodo: d.senaMetodo, monto: n(d.sena) } : null,
+      entrega: d.entrega, vence: d.vence?.toISOString().slice(0, 10) ?? null, fecha: d.fecha, quien: d.member?.name ?? null, venta: d.order?.orderNumber ?? null,
+    }));
+  }
+  async documentosHechos(businessId: string) {
+    await this.contexto(businessId);
+    return this.documentos(businessId, { estado: { not: 'PENDIENTE' } });
+  }
+
+  /** Las demás cajas abiertas del local, para quien administra: cuánto llevan. */
+  private async otrasCajas(businessId: string, branchId: string, puesto: string) {
+    const abiertas = await this.prisma.posCaja.findMany({ where: { businessId, branchId, cerradaEn: null, puesto: { not: puesto } }, orderBy: { puesto: 'asc' }, select: { id: true } });
+    return Promise.all(abiertas.map((c) => this.caja(businessId, c.id)));
   }
 
   /** Todas, también las pausadas y las que no empezaron: la caja decide con su fecha, aunque pase la medianoche sin internet. */
@@ -126,13 +161,13 @@ export class PosService {
     if (!cliente) throw new NotFoundException('No encontramos a ese cliente.');
     const movimientos = await this.prisma.posFiadoMovimiento.findMany({
       where: { businessId, customerId }, orderBy: [{ fecha: 'desc' }, { createdAt: 'desc' }], take: 200,
-      select: { id: true, tipo: true, monto: true, metodo: true, nota: true, fecha: true, member: { select: { name: true } }, order: { select: { orderNumber: true, items: { select: { productName: true, quantity: true } } } } },
+      select: { id: true, tipo: true, monto: true, metodo: true, nota: true, fecha: true, member: { select: { name: true } }, order: { select: { orderNumber: true, items: { select: { productName: true, quantity: true, medidaUnidad: true, medidaMilesimas: true } } } } },
     });
     return {
       cliente,
       movimientos: movimientos.map((x) => ({
         id: x.id, tipo: x.tipo, monto: n(x.monto), metodo: x.metodo, nota: x.nota, fecha: x.fecha, quien: x.member?.name ?? null,
-        venta: x.order ? { numero: x.order.orderNumber, detalle: x.order.items.map((i) => `${i.quantity} ${i.productName}`).join(', ') } : null,
+        venta: x.order ? { numero: x.order.orderNumber, detalle: x.order.items.map((i) => `${i.medidaUnidad ? enTexto({ unidad: i.medidaUnidad as Unidad, milesimas: i.medidaMilesimas ?? 0 }) : i.quantity} ${i.productName}`).join(', ') } : null,
       })),
     };
   }
@@ -152,8 +187,8 @@ export class PosService {
 
   // ─── Caja ─────────────────────────────────────────────────────────────────
 
-  async cajaAbierta(businessId: string, branchId: string) {
-    const caja = await this.prisma.posCaja.findFirst({ where: { businessId, branchId, cerradaEn: null }, select: { id: true } });
+  async cajaAbierta(businessId: string, branchId: string, puesto = '') {
+    const caja = await this.prisma.posCaja.findFirst({ where: { businessId, branchId, puesto, cerradaEn: null }, select: { id: true } });
     return caja ? this.caja(businessId, caja.id) : null;
   }
 
@@ -167,12 +202,13 @@ export class PosService {
       },
     });
     if (!c) throw new NotFoundException('No encontramos esa caja.');
-    const [pagos, devoluciones, fiado, ventas, anuladas] = await Promise.all([
+    const [pagos, devoluciones, fiado, ventas, anuladas, senas] = await Promise.all([
       this.prisma.payment.groupBy({ by: ['method'], where: { businessId, order: { posVenta: { cajaId: id } } }, _sum: { amount: true } }),
       this.prisma.payment.groupBy({ by: ['method'], where: { businessId, order: { posVenta: { anuladaEnCajaId: id } } }, _sum: { amount: true } }),
       this.prisma.posFiadoMovimiento.groupBy({ by: ['metodo'], where: { businessId, cajaId: id, tipo: 'PAGO' }, _sum: { monto: true } }),
       this.prisma.order.aggregate({ where: { businessId, posVenta: { cajaId: id, anuladaEn: null } }, _sum: { total: true }, _count: { _all: true } }),
       this.prisma.posVenta.count({ where: { businessId, cajaId: id, anuladaEn: { not: null } } }),
+      this.prisma.posDocumento.groupBy({ by: ['senaMetodo'], where: { businessId, cajaId: id, sena: { gt: 0 } }, _sum: { sena: true } }),
     ]);
     const fiadoVendido = await this.prisma.posVenta.aggregate({ where: { businessId, cajaId: id, anuladaEn: null }, _sum: { fiado: true } });
     const deTipo = (tipo: 'INGRESO' | 'RETIRO') => c.movimientos.filter((x) => x.tipo === tipo).map((x) => n(x.monto));
@@ -182,11 +218,12 @@ export class PosService {
       devoluciones: devoluciones.map((p) => ({ metodo: p.method, monto: n(p._sum.amount) })),
       // En la cuenta del cliente un pago resta: acá es plata que entró.
       cobrosFiado: fiado.map((p) => ({ metodo: p.metodo ?? 'CASH', monto: -n(p._sum.monto) })),
+      senas: senas.map((s) => ({ metodo: s.senaMetodo ?? 'CASH', monto: n(s._sum.sena) })),
       ingresos: deTipo('INGRESO'), retiros: deTipo('RETIRO'),
     });
     const contado = c.contado !== null ? n(c.contado) : null;
     return {
-      id: c.id, abiertaEn: c.abiertaEn, abiertaPor: c.abiertaPor?.name ?? null, cerradaEn: c.cerradaEn, cerradaPor: c.cerradaPor?.name ?? null,
+      id: c.id, puesto: c.puesto, abiertaEn: c.abiertaEn, abiertaPor: c.abiertaPor?.name ?? null, cerradaEn: c.cerradaEn, cerradaPor: c.cerradaPor?.name ?? null,
       montoInicial: n(c.montoInicial), contado, nota: c.nota,
       diferencia: contado === null ? null : Math.round((contado - resumen.esperado) * 100) / 100,
       ventas: { cantidad: ventas._count._all, total: n(ventas._sum.total), fiado: n(fiadoVendido._sum.fiado), anuladas },
@@ -206,11 +243,17 @@ export class PosService {
 
   // ─── Ventas ───────────────────────────────────────────────────────────────
 
-  async ventas(businessId: string, fecha = fechaArgentina(new Date()), pagina = 1) {
+  /** Las de un día o, con `buscar`, las de cualquier día por su número, el número de serie, el cliente o el producto. */
+  async ventas(businessId: string, fecha = fechaArgentina(new Date()), pagina = 1, buscar = '') {
     await this.contexto(businessId);
     const desde = inicioDeDiaArgentina(fecha);
     const rango = { gte: desde, lt: new Date(desde.getTime() + DIA) };
-    const where: Prisma.PosVentaWhereInput = { businessId, fecha: rango };
+    const con = { contains: buscar, mode: 'insensitive' as const };
+    const numero = /^\d{1,9}$/.test(buscar) ? Number(buscar) : null;
+    const donde: Prisma.PosVentaWhereInput = !buscar ? { fecha: rango } : {
+      order: { OR: [...(numero ? [{ orderNumber: numero }] : []), { items: { some: { OR: [{ notes: con }, { productName: con }] } } }, { customer: { OR: [{ firstName: con }, { lastName: con }] } }] },
+    };
+    const where: Prisma.PosVentaWhereInput = { ...donde, businessId };
     const [filas, cantidad, vigentes, medios] = await Promise.all([
       this.prisma.posVenta.findMany({
         where, orderBy: [{ fecha: 'desc' }, { id: 'asc' }], skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA,
@@ -220,15 +263,15 @@ export class PosService {
             select: {
               id: true, orderNumber: true, subtotal: true, discountTotal: true, total: true,
               customer: { select: { id: true, firstName: true, lastName: true } },
-              items: { select: { variantId: true, productName: true, variantLabel: true, quantity: true, unitPrice: true, isConcept: true } },
+              items: { select: { variantId: true, productName: true, variantLabel: true, quantity: true, unitPrice: true, isConcept: true, notes: true, medidaUnidad: true, medidaMilesimas: true, medidaPrecio: true } },
               payments: { select: { method: true, amount: true } },
             },
           },
         },
       }),
       this.prisma.posVenta.count({ where }),
-      this.prisma.order.aggregate({ where: { businessId, posVenta: { fecha: rango, anuladaEn: null } }, _sum: { total: true }, _count: { _all: true } }),
-      this.prisma.payment.groupBy({ by: ['method'], where: { businessId, order: { posVenta: { fecha: rango, anuladaEn: null } } }, _sum: { amount: true } }),
+      this.prisma.order.aggregate({ where: { businessId, posVenta: { ...donde, anuladaEn: null } }, _sum: { total: true }, _count: { _all: true } }),
+      this.prisma.payment.groupBy({ by: ['method'], where: { businessId, order: { posVenta: { ...donde, anuladaEn: null } } }, _sum: { amount: true } }),
     ]);
     const fiado = await this.prisma.posVenta.aggregate({ where: { ...where, anuladaEn: null }, _sum: { fiado: true } });
     return {
@@ -243,8 +286,8 @@ export class PosService {
           id: v.id, numero: v.order.orderNumber, fecha: v.fecha, quien: v.member?.name ?? null, sinConexion: v.sinConexion, avisos: v.avisos,
           cliente: v.order.customer ? { id: v.order.customer.id, nombre: [v.order.customer.firstName, v.order.customer.lastName].filter(Boolean).join(' ') } : null,
           subtotal: n(v.order.subtotal), promos, descuento: sumar(n(v.order.discountTotal), ...promos.map((p) => -p.monto)), total: n(v.order.total), fiado: n(v.fiado),
-          recibido: v.recibido === null ? null : n(v.recibido),
-          renglones: v.order.items.map((i) => ({ varianteId: i.isConcept ? null : i.variantId, nombre: i.productName, detalle: i.variantLabel, cantidad: i.quantity, precio: n(i.unitPrice) })),
+          recibido: v.recibido === null ? null : n(v.recibido), sena: n(v.sena), cambio: n(v.cambio), devueltos: v.devueltos as unknown as Devuelto[],
+          renglones: v.order.items.map((i) => ({ varianteId: i.isConcept ? null : i.variantId, nombre: i.productName, detalle: i.variantLabel, cantidad: i.quantity, precio: n(i.unitPrice), serie: i.notes, medida: i.medidaUnidad ? { unidad: i.medidaUnidad as Unidad, milesimas: i.medidaMilesimas ?? 0, precio: n(i.medidaPrecio) } : null })),
           pagos: v.order.payments.map((p) => ({ metodo: p.method, monto: n(p.amount) })),
           anulada: v.anuladaEn ? { fecha: v.anuladaEn, quien: v.anuladaPor?.name ?? null } : null,
         };
@@ -253,17 +296,17 @@ export class PosService {
   }
 
   /** Deja la venta sin efecto: vuelve el stock, se devuelve la plata desde la caja abierta y se descuenta lo fiado. */
-  async anular(m: MemberContext, id: string) {
+  async anular(m: MemberContext, id: string, puesto = '') {
     const { businessId, memberId } = m;
     const { branchId } = await this.contexto(businessId);
     const v = await this.prisma.posVenta.findFirst({
       where: { id, businessId },
-      include: { order: { include: { payments: true, stockMovements: true, arcaComprobantes: { where: { estado: { not: 'RECHAZADA' }, anulada: false } } } } },
+      include: { order: { include: { payments: true, items: { select: { variantId: true, medidaUnidad: true } }, stockMovements: { include: { variant: { select: { product: { select: { unidadMedida: true } } } } } }, arcaComprobantes: { where: { estado: { not: 'RECHAZADA' }, anulada: false } } } } },
     });
     if (!v) throw new NotFoundException('No encontramos esa venta.');
     if (v.anuladaEn) return { id };
     if (v.order.arcaComprobantes.length) throw new UnprocessableEntityException('Esta venta tiene una factura. Hacé primero la nota de crédito.');
-    const caja = await this.prisma.posCaja.findFirst({ where: { businessId, branchId, cerradaEn: null }, select: { id: true } });
+    const caja = await this.prisma.posCaja.findFirst({ where: { businessId, branchId, puesto, cerradaEn: null }, select: { id: true } });
     if (!caja && v.order.payments.some((p) => p.method === 'CASH')) throw new UnprocessableEntityException('Abrí la caja para poder devolver el efectivo.');
 
     await this.prisma.$transaction(async (tx) => {
@@ -272,11 +315,17 @@ export class PosService {
       if (!gano.count) return;
       await tx.order.update({ where: { id: v.orderId }, data: { status: 'CANCELLED', statusHistory: { create: { status: 'CANCELLED' } } } });
       await tx.payment.updateMany({ where: { orderId: v.orderId }, data: { status: 'REFUNDED' } });
-      const salidas = v.order.stockMovements.filter((s) => s.type === 'SALIDA').sort((a, b) => a.variantId.localeCompare(b.variantId));
-      for (const s of salidas) await tx.variantStock.updateMany({ where: { variantId: s.variantId, branchId: s.branchId }, data: { quantity: { increment: -s.quantity } } });
-      if (salidas.length) {
+      const porMedida = new Set(v.order.items.flatMap((i) => (i.medidaUnidad ? [i.variantId] : [])));
+      // Un encargo vuelve a quedar pendiente, con su seña.
+      await tx.posDocumento.updateMany({ where: { orderId: v.orderId }, data: { estado: 'PENDIENTE', orderId: null } });
+      // Lo vendido vuelve, y lo que el cliente había traído de vuelta se lo lleva otra vez.
+      const movidos = [...v.order.stockMovements].sort((a, b) => a.variantId.localeCompare(b.variantId))
+        // Si después de venderlo pasó de unidad a kilo (o al revés), vuelve en lo que se cuenta hoy.
+        .map((s) => ({ ...s, quantity: Math.round((s.quantity * factorDe(s.variant.product.unidadMedida)) / (porMedida.has(s.variantId) ? 1000 : 1)) }));
+      for (const s of movidos) await tx.variantStock.updateMany({ where: { variantId: s.variantId, branchId: s.branchId }, data: { quantity: { increment: -s.quantity } } });
+      if (movidos.length) {
         await tx.stockMovement.createMany({
-          data: salidas.map((s) => ({ businessId, branchId: s.branchId, variantId: s.variantId, type: 'ENTRADA' as const, quantity: -s.quantity, reason: `Anulación de la venta #${v.order.orderNumber}`, orderId: v.orderId, createdBy: memberId })),
+          data: movidos.map((s) => ({ businessId, branchId: s.branchId, variantId: s.variantId, type: s.quantity < 0 ? 'ENTRADA' as const : 'SALIDA' as const, quantity: -s.quantity, reason: `Anulación de la venta #${v.order.orderNumber}`, orderId: v.orderId, createdBy: memberId })),
         });
       }
       if (n(v.fiado) > 0 && v.order.customerId) {
@@ -294,12 +343,18 @@ export class PosService {
   async guardarConfig(m: MemberContext, dto: GuardarConfigDto) {
     const { businessId } = m;
     await this.contexto(businessId);
+    const puestos = dto.puestos?.map((p) => p.trim()).filter(Boolean);
+    if (puestos) {
+      // Sin su nombre en la lista nadie podría entrar a cerrarla.
+      const abierta = await this.prisma.posCaja.findFirst({ where: { businessId, cerradaEn: null, puesto: { notIn: ['', ...puestos] } }, select: { puesto: true } });
+      if (abierta) throw new UnprocessableEntityException(`«${abierta.puesto}» está abierta. Cerrala antes de sacarla o cambiarle el nombre.`);
+    }
     const c = await this.prisma.$transaction(async (tx) => {
       if (dto.subrubros) await tx.business.update({ where: { id: businessId }, data: { subrubros: dto.subrubros } });
       return tx.posConfig.update({
         where: { businessId },
         // Un campo que no vino queda como estaba (undefined).
-        data: { anchoTicket: dto.anchoTicket, leyendaTicket: dto.leyendaTicket?.trim() || null, modulos: dto.modulos, vista: dto.vista },
+        data: { anchoTicket: dto.anchoTicket, leyendaTicket: dto.leyendaTicket?.trim() || null, modulos: dto.modulos, vista: dto.vista, balanza: dto.balanza?.map((b) => ({ ...b })), puestos },
       });
     });
     return this.config(c);
@@ -319,6 +374,6 @@ export class PosService {
   }
 
   private config(c: PosConfig) {
-    return { anchoTicket: c.anchoTicket, leyendaTicket: c.leyendaTicket, modulos: c.modulos, vista: c.vista };
+    return { anchoTicket: c.anchoTicket, leyendaTicket: c.leyendaTicket, modulos: c.modulos, vista: c.vista, balanza: c.balanza, puestos: c.puestos };
   }
 }

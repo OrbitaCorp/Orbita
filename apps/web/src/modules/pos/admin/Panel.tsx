@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { House, NotebookPen, Package, Tag, Receipt, ScanBarcode, Settings, Users, Wallet } from 'lucide-react'
+import { CalendarClock, ChartColumn, FileCheck, FileText, House, NotebookPen, Package, PackagePlus, Tag, Receipt, ScanBarcode, Settings, Users, Wallet } from 'lucide-react'
 import LayoutPanel, { type ItemNav } from '@/design-system/reservas/LayoutPanel'
 import { Modal } from '@/design-system/reservas/piezas'
 import { EspaciosEnReservas } from '@/components/cuenta/EspaciosEnReservas'
@@ -12,34 +12,44 @@ import type { Base, Operacion } from '../datos/tipos'
 import Caja from './Caja'
 import Fiado from './Clientes'
 import Configuracion from './Configuracion'
+import { Encargos, Presupuestos, paraHoy } from './Documentos'
 import Equipo from './Equipo'
 import { ESTILO_POS } from './estilo'
+import Facturas from './Facturas'
 import Inicio from './Inicio'
+import Mercaderia, { hayMercaderia, nombreMercaderia } from './Mercaderia'
 import Productos, { leFalta } from './Productos'
 import Promociones from './Promociones'
+import Reportes from './Reportes'
 import Vender from './Vender'
 import Ventas from './VentasHechas'
 import { usePos } from './usePos'
 
-const VISTAS = { inicio: Inicio, vender: Vender, ventas: Ventas, caja: Caja, productos: Productos, promos: Promociones, fiado: Fiado, equipo: Equipo, configuracion: Configuracion }
+const VISTAS = { inicio: Inicio, vender: Vender, ventas: Ventas, caja: Caja, encargos: Encargos, presupuestos: Presupuestos, productos: Productos, mercaderia: Mercaderia, promos: Promociones, fiado: Fiado, reportes: Reportes, facturas: Facturas, equipo: Equipo, configuracion: Configuracion }
 type Vista = keyof typeof VISTAS
 /** La de la dirección, o null: la primera de quien entra. */
 const vistaDe = (search: string): Vista | null => { const v = new URLSearchParams(search).get('vista'); return v && Object.hasOwn(VISTAS, v) ? (v as Vista) : null }
 
 /**
  * Las secciones de cada quien: dependen de si administra y de las funciones de su rubro. Una función nueva con pantalla
- * propia se suma acá, con su `tiene('…')`. Fiado sigue a la vista mientras alguien deba, aunque la función esté apagada.
+ * propia se suma acá, con su `tiene('…')`. Lo que quedó sin terminar (alguien que debe, un encargo sin entregar) se sigue
+ * viendo aunque la función esté apagada.
  */
 export function seccionesDe({ base, gestiona, tiene, rol }: { base: Base; gestiona: boolean; tiene: (m: Modulo) => boolean; rol: string }): ItemNav[] {
   const faltan = base.productos.filter(leFalta).length
+  const quedan = (clase: string) => base.documentos?.some(d => d.clase === clase) ?? false
   return [
     ...(gestiona ? [{ id: 'inicio', label: 'Inicio', Icon: House }] : []),
     { id: 'vender', label: 'Vender', Icon: ScanBarcode },
     { id: 'ventas', label: 'Ventas', Icon: Receipt },
     { id: 'caja', label: 'Caja', Icon: Wallet },
+    ...(tiene('encargos') || quedan('ENCARGO') ? [{ id: 'encargos', label: 'Encargos', Icon: CalendarClock, badge: paraHoy(base.documentos) || undefined }] : []),
+    ...(tiene('presup') || quedan('PRESUPUESTO') ? [{ id: 'presupuestos', label: 'Presupuestos', Icon: FileText }] : []),
     { id: 'productos', label: 'Productos', Icon: Package, badge: gestiona && faltan ? faltan : undefined },
+    ...(gestiona && hayMercaderia(tiene) ? [{ id: 'mercaderia', label: nombreMercaderia(tiene), Icon: PackagePlus }] : []),
     ...(gestiona && tiene('promos') ? [{ id: 'promos', label: 'Promociones', Icon: Tag }] : []),
     ...(tiene('fiado') || base.clientes.some(c => c.saldo > 0) ? [{ id: 'fiado', label: 'Fiado', Icon: NotebookPen }] : []),
+    ...(gestiona ? [{ id: 'reportes', label: 'Reportes', Icon: ChartColumn }, { id: 'facturas', label: 'Facturas', Icon: FileCheck }] : []),
     ...(rol === 'owner' || rol === 'admin' ? [{ id: 'equipo', label: 'Equipo', Icon: Users }] : []),
     ...(gestiona ? [{ id: 'configuracion', label: 'Configuración', Icon: Settings }] : []),
   ]
@@ -107,6 +117,8 @@ function contar(op: Operacion): { que: string; monto: number | null } {
     case 'cerrar_caja': return { que: 'Cierre de caja', monto: op.contado }
     case 'movimiento': return { que: op.concepto, monto: op.clase === 'INGRESO' ? op.monto : -op.monto }
     case 'cobro_fiado': return { que: 'Pago de fiado', monto: op.monto }
+    case 'documento': return { que: `${op.clase === 'ENCARGO' ? 'Encargo' : 'Presupuesto'} de ${op.nombre}`, monto: op.sena?.monto ?? op.total }
+    case 'cancelar_documento': return { que: 'Se canceló un encargo o presupuesto', monto: null }
     case 'cliente': return { que: `Cliente nuevo: ${op.nombre}`, monto: null }
   }
 }

@@ -1,23 +1,26 @@
 import { useRef, useState } from 'react'
+import { X } from 'lucide-react'
 import { panelGetSubscription } from '@/lib/api'
 import { estadoCortesiaDe } from '@/lib/cortesia'
 import { Area, BarraGuardar, Campo, Encabezado, FilaSwitch, Seccion, Segmentado, useBorrador } from '@/design-system/reservas/piezas'
 import { posApi } from '../datos/api'
+import type { FormatoBalanza } from '../datos/balanza'
 import { puedeAbrirSinInternet } from '../datos/sinInternet'
 import { CLAVES_SUBRUBROS, CONSTRUIDAS, MODULOS, MODULOS_ORDEN, SUBRUBROS, cambiarSubrubros, vistaDe, type Modulo, type Vista } from '../datos/subrubros'
 import type { ConfigPos } from '../datos/tipos'
+import { Balanza } from './Balanza'
 import { Papel, type PapelRef } from './Papel'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
 
-interface Borrador { nombre: string; direccion: string; telefono: string; subrubros: string[]; modulos: Modulo[]; vista: Vista; anchoTicket: number; leyendaTicket: string }
+interface Borrador { nombre: string; direccion: string; telefono: string; subrubros: string[]; modulos: Modulo[]; vista: Vista; anchoTicket: number; leyendaTicket: string; balanza: FormatoBalanza[]; puestos: string[] }
 
 export default function Configuracion() {
   const { base, quien, modulos, motor, avisar } = usePos()
   const { negocio, config } = base
   const { v, set, cambiado, descartar } = useBorrador<Borrador>({
     nombre: negocio.nombre, direccion: negocio.direccion ?? '', telefono: negocio.telefono ?? '', subrubros: negocio.subrubros, modulos,
-    vista: config.vista ?? vistaDe(negocio.subrubros), anchoTicket: config.anchoTicket, leyendaTicket: config.leyendaTicket ?? '',
+    vista: config.vista ?? vistaDe(negocio.subrubros), anchoTicket: config.anchoTicket, leyendaTicket: config.leyendaTicket ?? '', balanza: config.balanza ?? [], puestos: config.puestos ?? [],
   })
   const [guardando, setGuardando] = useState(false)
   const papel = useRef<PapelRef>(null)
@@ -28,7 +31,7 @@ export default function Configuracion() {
     try {
       await posApi.guardarNegocio({ nombre: v.nombre.trim(), direccion: v.direccion.trim() || null, telefono: v.telefono.trim() || null })
       await posApi.guardarConfig({
-        anchoTicket: v.anchoTicket, leyendaTicket: v.leyendaTicket.trim() || null, subrubros: v.subrubros, modulos: v.modulos,
+        anchoTicket: v.anchoTicket, leyendaTicket: v.leyendaTicket.trim() || null, subrubros: v.subrubros, modulos: v.modulos, balanza: v.balanza, puestos: v.puestos,
         // Si es la típica de su rubro no se guarda: así acompaña al rubro si después lo cambia.
         vista: v.vista === vistaDe(v.subrubros) ? null : v.vista,
       })
@@ -79,6 +82,8 @@ export default function Configuracion() {
             )}
           </div>
         </Seccion>
+        {(v.modulos.includes('cajas') || v.puestos.length > 0) && <Cajas nombres={v.puestos} onCambio={p => set('puestos', p)} />}
+        {v.modulos.includes('balanza') && <Balanza formatos={v.balanza} onCambio={b => set('balanza', b)} />}
         <Seccion titulo="Ticket" bajada="Se imprime con la impresora de tickets que tengas instalada en esta computadora.">
           <div className="pos-form">
             <div className="pos-pila" style={{ alignContent: 'start' }}>
@@ -102,6 +107,33 @@ export default function Configuracion() {
         <BarraGuardar cambiado={cambiado} onGuardar={() => void guardar()} onDescartar={descartar} motivo={guardando ? 'Guardando…' : falta ?? undefined} />
       </div>
     </div>
+  )
+}
+
+/** Los nombres de las otras cajas del local. La principal está siempre. */
+function Cajas({ nombres, onCambio }: { nombres: string[]; onCambio: (p: string[]) => void }) {
+  const [nueva, setNueva] = useState('')
+  const [error, setError] = useState('')
+  const sumar = () => {
+    const n = nueva.trim().replace(/\s+/g, ' ')
+    if (!n) return
+    if (['caja principal', ...nombres.map(x => x.toLowerCase())].includes(n.toLowerCase())) { setError('Ya hay una con ese nombre.'); return }
+    onCambio([...nombres, n])
+    setNueva('')
+  }
+  return (
+    <Seccion titulo="Cajas" bajada="Cada una con su efectivo y su cierre. En cada computadora se elige cuál es, desde Caja.">
+      <div className="pos-pila">
+        <ul className="pos-camino">
+          <li><b>Caja principal</b></li>
+          {nombres.map(n => <li key={n} style={{ display: 'flex', alignItems: 'center', gap: 12 }}><b style={{ flex: 1 }}>{n}</b><button type="button" className="rv-btn rv-btn--fantasma rv-btn--icono" aria-label={`Sacar ${n}`} onClick={() => onCambio(nombres.filter(x => x !== n))}><X size={17} /></button></li>)}
+        </ul>
+        {nombres.length < 20 && <div className="pos-form" style={{ alignItems: 'end' }}>
+          <Campo label="Otra caja" value={nueva} onChange={x => { setNueva(x); setError('') }} error={error || undefined} placeholder="Caja 2" maxLength={30} autoComplete="off" />
+          <button type="button" className="rv-btn" disabled={!nueva.trim()} onClick={sumar}>Sumar caja</button>
+        </div>}
+      </div>
+    </Seccion>
   )
 }
 

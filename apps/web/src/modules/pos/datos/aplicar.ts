@@ -1,4 +1,5 @@
-import type { Base, Caja, Metodo, Operacion, PorMedio } from './tipos'
+import type { Base, Caja, Documento, Metodo, Operacion, PorMedio } from './tipos'
+import { alGramo, salidaDeStock } from './medida'
 import { sumar } from './plata'
 import { totalVendido } from './ticket'
 
@@ -8,9 +9,9 @@ import { totalVendido } from './ticket'
 const conMedio = (lista: PorMedio[], metodo: Metodo, monto: number): PorMedio[] =>
   lista.some(x => x.metodo === metodo) ? lista.map(x => (x.metodo === metodo ? { ...x, monto: sumar(x.monto, monto) } : x)) : [...lista, { metodo, monto }]
 
-const cajaNueva = (id: string, fecha: string, montoInicial: number, quien: string | null): Caja => ({
-  id, abiertaEn: fecha, abiertaPor: quien, cerradaEn: null, cerradaPor: null, montoInicial, contado: null, diferencia: null, nota: null,
-  ventas: { cantidad: 0, total: 0, fiado: 0, anuladas: 0 }, porMedio: [], efectivoVentas: 0, efectivoFiado: 0, devueltoEfectivo: 0, ingresos: 0, retiros: 0, esperado: montoInicial, movimientos: [],
+const cajaNueva = (id: string, fecha: string, montoInicial: number, quien: string | null, puesto: string): Caja => ({
+  id, puesto, abiertaEn: fecha, abiertaPor: quien, cerradaEn: null, cerradaPor: null, montoInicial, contado: null, diferencia: null, nota: null,
+  ventas: { cantidad: 0, total: 0, fiado: 0, anuladas: 0 }, porMedio: [], efectivoVentas: 0, efectivoFiado: 0, efectivoSenas: 0, devueltoEfectivo: 0, ingresos: 0, retiros: 0, esperado: montoInicial, movimientos: [],
 })
 
 const conSaldo = (b: Base, clienteId: string, monto: number, fecha: string): Base['clientes'] =>
@@ -23,7 +24,7 @@ export function aplicar(b: Base, op: Operacion, quien: string | null = null): Ba
       if (b.clientes.some(c => c.id === op.id)) return b
       return { ...b, clientes: [...b.clientes, { id: op.id, nombre: op.nombre, telefono: op.telefono, limite: null, saldo: 0, ultimo: null }].sort((x, y) => x.nombre.localeCompare(y.nombre, 'es')) }
     case 'abrir_caja':
-      return caja ? b : { ...b, caja: cajaNueva(op.id, op.fecha, op.montoInicial, quien) }
+      return caja ? b : { ...b, caja: cajaNueva(op.id, op.fecha, op.montoInicial, quien, op.puesto ?? '') }
     case 'cerrar_caja':
       return caja?.id === op.cajaId ? { ...b, caja: null } : b
     case 'movimiento': {
@@ -50,12 +51,15 @@ export function aplicar(b: Base, op: Operacion, quien: string | null = null): Ba
     }
     case 'venta': {
       const total = totalVendido(op)
+      const unidad = new Map(b.productos.map(p => [p.id, p.unidad]))
       const salen = new Map<string, number>()
-      for (const r of op.renglones) if (r.varianteId) salen.set(r.varianteId, (salen.get(r.varianteId) ?? 0) + r.cantidad)
+      for (const d of op.devueltos ?? []) if (d.varianteId) salen.set(d.varianteId, (salen.get(d.varianteId) ?? 0) - d.cantidad)
+      for (const r of op.renglones) if (r.varianteId) salen.set(r.varianteId, (salen.get(r.varianteId) ?? 0) + salidaDeStock(r, unidad.get(r.varianteId)))
       const efectivo = sumar(...op.pagos.filter(p => p.metodo === 'CASH').map(p => p.monto))
       return {
         ...b,
-        productos: b.productos.map(p => (p.stock !== null && salen.has(p.id) ? { ...p, stock: p.stock - salen.get(p.id)! } : p)),
+        documentos: b.documentos?.filter(d => d.id !== op.documentoId),
+        productos: b.productos.map(p => (p.stock !== null && salen.has(p.id) ? { ...p, stock: alGramo(p.stock - salen.get(p.id)!) } : p)),
         clientes: op.fiado > 0 && op.clienteId ? conSaldo(b, op.clienteId, op.fiado, op.fecha) : b.clientes,
         caja: caja && {
           ...caja,
@@ -65,5 +69,18 @@ export function aplicar(b: Base, op: Operacion, quien: string | null = null): Ba
         },
       }
     }
+    case 'documento': {
+      if (b.documentos?.some(d => d.id === op.id)) return b
+      const { id, clase, clienteId, nombre, telefono, nota, renglones, descuento, total, sena, entrega, vence, fecha } = op
+      const d: Documento = { id, clase, estado: 'PENDIENTE', clienteId, nombre, telefono, nota, renglones, descuento, total, sena, entrega, vence, fecha, quien, venta: null }
+      const efectivo = sena?.metodo === 'CASH' ? sena.monto : 0
+      return {
+        ...b,
+        documentos: [d, ...(b.documentos ?? [])],
+        caja: caja && sena ? { ...caja, porMedio: conMedio(caja.porMedio, sena.metodo, sena.monto), efectivoSenas: sumar(caja.efectivoSenas ?? 0, efectivo), esperado: sumar(caja.esperado, efectivo) } : caja,
+      }
+    }
+    case 'cancelar_documento':
+      return { ...b, documentos: b.documentos?.filter(d => d.id !== op.documentoId) }
   }
 }

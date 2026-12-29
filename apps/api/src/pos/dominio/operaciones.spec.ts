@@ -1,4 +1,4 @@
-import { leerOperacion, OperacionInvalida, type OpVenta } from './operaciones';
+import { leerOperacion, OperacionInvalida, type OpDocumento, type OpVenta } from './operaciones';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -45,6 +45,21 @@ describe('leerOperacion: ventas', () => {
     expect(venta(conPromo(1000, 1000))).toMatchObject({ subtotal: 2000, descuento: 0, total: 1000, promos: [{ id: B, nombre: '2x1', monto: 1000 }] });
     expect(venta(conPromo(1000, 1000, { descuento: 100, pagos: [{ metodo: 'QR', monto: 900 }] }))).toMatchObject({ descuento: 100, total: 900 });
   });
+  const pesada = (precio: number, medida: unknown, over = {}) => ({ renglones: [{ varianteId: B, nombre: 'Asado', cantidad: 1, precio, medida, ...over }], pagos: [{ metodo: 'CASH', monto: precio }] });
+  it('por kilo: el renglón es uno por su importe, con lo que pesó', () => {
+    expect(venta(pesada(12345, { unidad: 'KG', milesimas: 1250, precio: 9876 }))).toMatchObject({ total: 12345, renglones: [{ cantidad: 1, precio: 12345, medida: { unidad: 'KG', milesimas: 1250, precio: 9876 } }] });
+    // "Dame $5.000": el peso va redondeado al gramo y el importe es el justo.
+    expect(venta(pesada(5000, { unidad: 'KG', milesimas: 506, precio: 9876 }))).toMatchObject({ total: 5000 });
+    expect(venta()).toMatchObject({ renglones: [{ medida: null }] });
+  });
+  it.each([
+    ['un importe que no sale del peso', pesada(9000, { unidad: 'KG', milesimas: 1250, precio: 9876 })],
+    ['un peso con decimales de gramo', pesada(12345, { unidad: 'KG', milesimas: 1250.5, precio: 9876 })],
+    ['una unidad que no existe', pesada(12345, { unidad: 'LB', milesimas: 1250, precio: 9876 })],
+    ['dos de un renglón pesado', pesada(12345, { unidad: 'KG', milesimas: 1250, precio: 9876 }, { cantidad: 2 })],
+  ])('rechaza: %s', (_n, o) => {
+    expect(() => venta(o)).toThrow(OperacionInvalida);
+  });
   it('sin promociones (una caja con la versión anterior) es una venta común', () => {
     expect(venta()).toMatchObject({ promos: [], renglones: [{ promo: 0 }] });
   });
@@ -59,6 +74,37 @@ describe('leerOperacion: ventas', () => {
   it('lo recibido solo se guarda si hubo efectivo', () => {
     expect(venta({ recibido: 5000 }).recibido).toBe(5000);
     expect(venta({ recibido: 5000, pagos: [{ metodo: 'QR', monto: 3001 }] }).recibido).toBeNull();
+  });
+});
+
+describe('leerOperacion: lo de cada rubro', () => {
+  const uno = { varianteId: B, nombre: 'x', cantidad: 1, precio: 1000 };
+  it('el número de serie va en su renglón, de a una unidad', () => {
+    const con = (cantidad: number) => ({ renglones: [{ ...uno, cantidad, serie: ' 356 ' }], pagos: [{ metodo: 'CASH', monto: 1000 * cantidad }] });
+    expect(venta(con(1)).renglones[0].serie).toBe('356');
+    expect(() => venta(con(2))).toThrow(OperacionInvalida);
+  });
+  it('un cambio paga hasta lo que vale lo devuelto; también puede ser solo una devolución', () => {
+    const devueltos = [{ varianteId: B, nombre: 'Remera', cantidad: 1, precio: 600 }];
+    expect(venta({ renglones: [uno], devueltos, cambio: 600, pagos: [{ metodo: 'CASH', monto: 400 }] })).toMatchObject({ total: 1000, cambio: 600 });
+    expect(venta({ renglones: [], devueltos, pagos: [] })).toMatchObject({ total: 0, cambio: 0, devueltos: [{ cantidad: 1, precio: 600 }] });
+    expect(() => venta({ renglones: [uno], devueltos, cambio: 700, pagos: [{ metodo: 'CASH', monto: 300 }] })).toThrow('El cambio descuenta más');
+  });
+  it('la seña cuenta como paga, y tiene que decir de qué encargo es', () => {
+    expect(venta({ renglones: [uno], documentoId: B, sena: 300, pagos: [{ metodo: 'QR', monto: 700 }] })).toMatchObject({ documentoId: B, sena: 300 });
+    expect(() => venta({ renglones: [uno], sena: 300, pagos: [{ metodo: 'QR', monto: 700 }] })).toThrow('de qué encargo');
+  });
+  const doc = (o: Record<string, unknown> = {}) => leer({ tipo: 'documento', clase: 'ENCARGO', nombre: ' Marta ', renglones: [uno], ...o }) as OpDocumento;
+  it('un encargo: el total lo calcula la API y la fecha de entrega puede ser futura', () => {
+    expect(doc({ total: 1, descuento: 100, sena: { metodo: 'CASH', monto: 300 }, entrega: '2027-01-05T13:00:00Z' })).toMatchObject({ nombre: 'Marta', total: 900, sena: { monto: 300 }, entrega: new Date('2027-01-05T13:00:00Z'), vence: null });
+    expect(doc({ clase: 'PRESUPUESTO', vence: '2027-02-28' })).toMatchObject({ sena: null, vence: '2027-02-28' });
+  });
+  it.each([
+    ['sin nombre', { nombre: ' ' }], ['sin productos', { renglones: [] }], ['de una clase que no existe', { clase: 'REMITO' }], ['con una seña mayor que el total', { sena: { metodo: 'CASH', monto: 1001 } }],
+    ['con un descuento mayor que el total', { descuento: 1001 }], ['que vale hasta un día que no existe', { vence: '2027-02-31' }], ['con una entrega que no es una fecha', { entrega: 'mañana' }],
+  ])('rechaza un encargo %s', (_n, o) => { expect(() => doc(o)).toThrow(OperacionInvalida); });
+  it('sin decir en cuál de las cajas (una versión anterior) es la principal', () => {
+    expect([venta().puesto, venta({ puesto: ' Caja 2 ' }).puesto]).toEqual(['', 'Caja 2']);
   });
 });
 

@@ -67,6 +67,8 @@ export const ESTILO_POS = `
   .pos-renglones .pos-importe { font-size: 15px; font-weight: 600; text-align: right; padding-right: 6px; }
   .pos-cant { display: inline-flex; align-items: center; }
   .pos-cant button { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 9px; background: transparent; color: var(--color-body); cursor: pointer; }
+  .pos-cant .pos-medida { width: auto; min-width: 96px; padding: 0 12px; border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-text); font: inherit; font-size: 15px; font-weight: 600; }
+  .pos-prod > strong i { font-style: normal; font-size: 13px; font-weight: 500; color: var(--color-muted); }
   .pos-cant input { width: 52px; height: 40px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); color: var(--color-text); font: inherit; font-size: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
   .pos-cant :is(button, input):focus-visible { outline: 2px solid var(--color-primary); outline-offset: -1px; }
   @media (hover: hover) { .pos-cant button:hover, .pos-cats button:not([aria-pressed='true']):hover { background: var(--color-surface-alt); } .pos-prod:hover { background: var(--color-primary-bg); } }
@@ -80,6 +82,31 @@ export const ESTILO_POS = `
   .pos-lineas { display: grid; gap: 4px; }
   .pos-linea > span:first-child { min-width: 0; overflow-wrap: anywhere; }
   .pos-linea > .pos-n { white-space: nowrap; }
+  .pos-buscar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .pos-extras { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pos-extras button, .pos-envase { min-height: 40px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 9px; background: transparent; color: var(--color-body); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; }
+  .pos-extras button:disabled { opacity: 0.45; cursor: default; }
+  .pos-extras button[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary-bg); color: var(--chip-primary-fg); font-weight: 600; }
+  :is(.pos-extras button, .pos-envase):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+  .pos-envase { grid-column: 2; justify-self: end; margin-right: 6px; }
+  .pos-aviso { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--color-body); }
+  .pos-talles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+  .pos-talles .rv-btn { display: grid; gap: 2px; min-height: 64px; padding: 8px; white-space: normal; }
+  .pos-talles small { font-size: 12.5px; font-weight: 500; color: var(--color-muted); }
+  .pos-precio { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 12px; align-items: center; padding: 6px 0; }
+  .pos-precio > span { display: grid; }
+  .pos-precio b { font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
+  .pos-precio small { font-size: 13px; color: var(--color-muted); }
+  .pos-precio .rv-input { text-align: right; }
+  .pos-corte { display: grid; grid-template-columns: minmax(0, 1fr) 100px 44px; gap: 8px; align-items: center; padding: 6px 0; }
+  .pos-corte > span { display: grid; }
+  .pos-corte b { font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
+  .pos-corte small { font-size: 13px; color: var(--color-muted); }
+  .pos-corte .rv-input { text-align: right; }
+  .pos-carga { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 44px; gap: 8px; align-items: end; padding: 10px 0 14px; border-bottom: 1px solid var(--color-border); }
+  .pos-carga > b { grid-column: 1 / -1; font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
+  .pos-carga > small { grid-column: 1 / -1; font-size: 13px; color: var(--color-muted); }
+  .pos-carga label { display: grid; gap: 4px; font-size: 12.5px; color: var(--color-body); }
   .pos-acciones { display: flex; gap: 6px; }
   .pos-acciones .rv-btn { flex: 1; padding: 0 8px; min-height: 44px; }
   .pos-cobrar { min-height: 58px; font-size: 18px; border-radius: 12px; }

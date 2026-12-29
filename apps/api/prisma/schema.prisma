@@ -187,6 +187,10 @@ model Business {
   posCajaMovimientos   PosCajaMovimiento[]
   posVentas            PosVenta[]
   posPromos            PosPromo[]
+  posVariantes                  PosVariante[]
+  posLotes                      PosLote[]
+  posEntradas                   PosEntrada[]
+  posDocumentos                 PosDocumento[]
   posFiadoCuentas      PosFiadoCuenta[]
   posFiadoMovimientos  PosFiadoMovimiento[]
 
@@ -629,6 +633,8 @@ model Member {
   posMovimientos     PosCajaMovimiento[]
   posVentas          PosVenta[]               @relation("PosVentaVendedor")
   posVentasAnuladas  PosVenta[]               @relation("PosVentaAnula")
+  posEntradas        PosEntrada[]
+  posDocumentos      PosDocumento[]
   posFiado           PosFiadoMovimiento[]
 
   @@unique([businessId, email])
@@ -735,6 +741,7 @@ model Customer {
   puntosDeTurnos    ReservaPuntos[]
   gimnasioAlumnos   GimnasioAlumno[]
   posFiadoCuenta    PosFiadoCuenta?
+  posDocumentos     PosDocumento[]
   posFiado          PosFiadoMovimiento[]
 
   @@unique([businessId, email])
@@ -957,6 +964,9 @@ model Product {
   basePrice     Decimal       @map("base_price") @db.Decimal(12, 2) // precio de referencia
   comparePrice  Decimal?      @map("compare_price") @db.Decimal(12, 2) // precio tachado (oferta)
   cost          Decimal?      @db.Decimal(12, 2) // costo (privado, para margen)
+  // Solo del punto de venta: 'KG', 'M' o null (por unidad, como todo en Tienda). Con unidad, el stock de sus variantes
+  // se guarda en milésimas (gramos, milímetros): src/pos/dominio/medida.ts.
+  unidadMedida  String?       @map("unidad_medida") @db.VarChar(4)
   status        ProductStatus @default(DRAFT)
   // Estrella en la grilla del panel (no en el wizard de creación) — alimenta la
   // sección "Destacados" del storefront público. No confundir con `status`.
@@ -1093,6 +1103,8 @@ model ProductVariant {
   stock          VariantStock[]
   orderItems     OrderItem[]
   stockMovements StockMovement[]
+  pos            PosVariante?
+  posLotes       PosLote[]
 
   @@index([productId])
   @@index([barcode])
@@ -1201,6 +1213,7 @@ model Supplier {
 
   business       Business        @relation(fields: [businessId], references: [id])
   stockMovements StockMovement[]
+  posEntradas    PosEntrada[]
 
   @@index([businessId])
   @@map("suppliers")
@@ -1252,6 +1265,7 @@ model Order {
   cancellationRequests CancellationRequest[]
   arcaComprobantes     ArcaComprobante[]
   posVenta             PosVenta?
+  posDocumentos        PosDocumento[]
   posFiado             PosFiadoMovimiento[]
 
   @@unique([businessId, orderNumber])
@@ -1295,6 +1309,11 @@ model OrderItem {
   editedPrice    Decimal? @map("edited_price") @db.Decimal(12, 2) // override manual del precio (no implementado — ver orders.service.ts)
   discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(12, 2)
   isConcept      Boolean  @default(false) @map("is_concept") // ítem libre, NO descuenta stock
+  // Punto de venta, por kilo o por metro: cuánto se llevó y a cuánto. Ahí quantity es 1 y unitPrice el importe, así que
+  // cantidad × precio da bien para quien no mira esto.
+  medidaUnidad    String?  @map("medida_unidad") @db.VarChar(4)
+  medidaMilesimas Int?     @map("medida_milesimas")
+  medidaPrecio    Decimal? @map("medida_precio") @db.Decimal(12, 2)
   notes          String?
 
   order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -5510,6 +5529,10 @@ model PosConfig {
   modulos         String[] @default([])
   /// Cómo ve los productos al vender: 'lista' o 'botones'. null = lo típico de su subrubro.
   vista           String?  @db.VarChar(10)
+  /// Cómo son las etiquetas de su balanza: [{ prefijo, codigo, dato, decimales }]. Las lee la caja (datos/balanza.ts).
+  balanza         Json     @default("[]")
+  /// Las cajas además de la principal, por su nombre ("Caja 2"). En PosCaja.puesto, la principal es ''.
+  puestos         String[] @default([])
   /// La variante escondida que usan los renglones de importe libre (OrderItem pide una). Se crea con la primera.
   varianteLibreId String?  @map("variante_libre_id")
   createdAt       DateTime @default(now()) @map("created_at")
@@ -5521,11 +5544,13 @@ model PosConfig {
 }
 
 /// Un turno de caja: desde que se abre con el cambio hasta que se cuenta y se cierra. Hay una sola abierta por
-/// sucursal (índice único parcial en la migración: Prisma no tiene @@unique con WHERE).
+/// puesto (índice único parcial en la migración: Prisma no tiene @@unique con WHERE).
 model PosCaja {
   id           String    @id
   businessId   String    @map("business_id")
   branchId     String    @map("branch_id")
+  /// Cuál de las cajas del local: '' es la principal.
+  puesto       String    @default("") @db.VarChar(30)
   montoInicial Decimal   @map("monto_inicial") @db.Decimal(12, 2)
   abiertaEn    DateTime  @map("abierta_en")
   abiertaPorId String?   @map("abierta_por_id")
@@ -5545,6 +5570,7 @@ model PosCaja {
   ventas      PosVenta[]           @relation("PosVentaCaja")
   anulaciones PosVenta[]           @relation("PosVentaAnuladaEnCaja")
   fiado       PosFiadoMovimiento[]
+  documentos  PosDocumento[]
 
   @@index([businessId, abiertaEn(sort: Desc)])
   @@map("pos_cajas")
@@ -5598,6 +5624,12 @@ model PosVenta {
   avisos          String[]  @default([])
   /// Las promociones que entraron, como estaban: [{ id, nombre, monto }]. Su suma está adentro de Order.discountTotal.
   promos          Json      @default("[]")
+  /// La parte del total que ya estaba paga con la seña de un encargo. Esa plata entró a la caja del día de la seña.
+  sena            Decimal   @default(0) @db.Decimal(12, 2)
+  /// La parte del total que se pagó con lo que el cliente trajo de vuelta.
+  cambio          Decimal   @default(0) @db.Decimal(12, 2)
+  /// Qué trajo de vuelta: [{ varianteId, nombre, detalle, cantidad, precio }]. Vuelve al stock.
+  devueltos       Json      @default("[]")
   anuladaEn       DateTime? @map("anulada_en")
   anuladaPorId    String?   @map("anulada_por_id")
   /// En qué caja se devolvió la plata: si no es la de la venta, la devolución sale como un retiro de esa.
@@ -5643,6 +5675,133 @@ model PosPromo {
 
   @@index([businessId])
   @@map("pos_promos")
+}
+
+/// Lo propio del mostrador de un producto. Sin fila, no tiene nada de esto.
+model PosVariante {
+  variantId       String   @id @map("variant_id")
+  businessId      String   @map("business_id")
+  precioMayor     Decimal? @map("precio_mayor") @db.Decimal(12, 2)
+  /// Lo que valen doce juntas (no cada una).
+  precioDocena    Decimal? @map("precio_docena") @db.Decimal(12, 2)
+  /// Cuántas trae el cajón o la caja, y lo que vale entero.
+  bultoUnidades   Int?     @map("bulto_unidades")
+  bultoPrecio     Decimal? @map("bulto_precio") @db.Decimal(12, 2)
+  /// Lo que se cobra por el envase si el cliente no lo trae.
+  envase          Decimal? @db.Decimal(12, 2)
+  /// Pide el IMEI o el número de serie al venderlo.
+  pideSerie       Boolean  @default(false) @map("pide_serie")
+  /// Al abrir una bolsa, a qué producto pasa (id de ProductVariant) y cuánto trae, en milésimas de su unidad.
+  sueltoId        String?  @map("suelto_id")
+  sueltoMilesimas Int?     @map("suelto_milesimas")
+
+  business Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  variant  ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@map("pos_variantes")
+}
+
+/// Cuánto entró con cada fecha de vencimiento. No se descuenta al vender: lo que queda se calcula con el stock,
+/// suponiendo que sale primero lo que vence primero (src/pos/dominio/vencimientos.ts).
+model PosLote {
+  id         String   @id @default(uuid())
+  businessId String   @map("business_id")
+  variantId  String   @map("variant_id")
+  vence      DateTime @db.Date
+  /// Como el stock: en milésimas si va por kilo o por metro.
+  cantidad   Int
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  business Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  variant  ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, vence])
+  @@index([variantId])
+  @@map("pos_lotes")
+}
+
+enum PosEntradaTipo {
+  COMPRA
+  DESPOSTE
+}
+
+/// Mercadería que entró. En una compra, `renglones` es [{ varianteId, nombre, unidad, cantidad, costo, vence }]; en un
+/// desposte (una media res que se corta), [{ varianteId, nombre, unidad, cantidad, costo }] con lo que salió de cada corte.
+model PosEntrada {
+  id          String         @id @default(uuid())
+  businessId  String         @map("business_id")
+  tipo        PosEntradaTipo
+  supplierId  String?        @map("supplier_id")
+  /// Qué se despostó ("Media res").
+  nombre      String?        @db.VarChar(120)
+  comprobante String?        @db.VarChar(40)
+  fecha       DateTime       @db.Date
+  total       Decimal        @db.Decimal(12, 2)
+  /// Lo que ya se le pagó al proveedor. Lo que falta es lo que se le debe.
+  pagado      Decimal        @default(0) @db.Decimal(12, 2)
+  /// Lo que pesaba entero, en gramos.
+  milesimas   Int?
+  renglones   Json
+  memberId    String?        @map("member_id")
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  supplier Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  member   Member?   @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, tipo, fecha(sort: Desc)])
+  @@index([supplierId])
+  @@map("pos_entradas")
+}
+
+enum PosDocumentoTipo {
+  ENCARGO
+  PRESUPUESTO
+}
+
+enum PosDocumentoEstado {
+  PENDIENTE
+  HECHO
+  CANCELADO
+}
+
+/// Un encargo para otro día (con seña) o un presupuesto. Lo crea la caja, también sin internet. Cuando se cobra pasa a
+/// HECHO con su venta. `renglones` es lo mismo que manda una venta.
+model PosDocumento {
+  id         String             @id
+  businessId String             @map("business_id")
+  tipo       PosDocumentoTipo
+  estado     PosDocumentoEstado @default(PENDIENTE)
+  customerId String?            @map("customer_id")
+  nombre     String             @db.VarChar(80)
+  telefono   String?            @db.VarChar(30)
+  nota       String?            @db.VarChar(300)
+  renglones  Json
+  descuento  Decimal            @default(0) @db.Decimal(12, 2)
+  total      Decimal            @db.Decimal(12, 2)
+  /// La seña entró a `caja` el día que se tomó. En la venta final cuenta como paga (PosVenta.sena).
+  sena       Decimal            @default(0) @db.Decimal(12, 2)
+  senaMetodo PaymentMethod?     @map("sena_metodo")
+  cajaId     String?            @map("caja_id")
+  entrega    DateTime?
+  /// Hasta cuándo valen los precios de un presupuesto.
+  vence      DateTime?          @db.Date
+  orderId    String?            @map("order_id")
+  memberId   String?            @map("member_id")
+  fecha      DateTime
+  createdAt  DateTime           @default(now()) @map("created_at")
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  caja     PosCaja?  @relation(fields: [cajaId], references: [id], onDelete: SetNull)
+  order    Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  member   Member?   @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, estado, fecha(sort: Desc)])
+  @@index([cajaId])
+  @@index([orderId])
+  @@map("pos_documentos")
 }
 
 /// Hasta cuánto se le fía a un cliente. Sin fila, o con limite null, no tiene tope.

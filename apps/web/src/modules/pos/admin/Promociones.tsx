@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react'
-import { Plus, X } from 'lucide-react'
+import { useState } from 'react'
+import { Plus } from 'lucide-react'
 import { Campo, Chip, Encabezado, FilaSwitch, Modal, Segmentado, Vacio } from '@/design-system/reservas/piezas'
 import { posApi } from '../datos/api'
 import { pesos } from '../datos/plata'
 import { aplicarPromos, cuandoVale, estadoDe, terminosDe, type EstadoPromo, type Promo } from '../datos/promos'
-import { buscar, buscarCodigo, indexar } from '../datos/ticket'
-import type { Base, Producto } from '../datos/tipos'
+import { nombreCompleto as nombreDe } from '../datos/producto'
+import type { Base } from '../datos/tipos'
+import { ElegirProductos } from './BuscarProducto'
 import { usePos } from './usePos'
 
 const ESTADOS: Record<EstadoPromo, { texto: string; tono: 'ok' | 'gris' | 'aviso' }> = {
@@ -13,7 +14,6 @@ const ESTADOS: Record<EstadoPromo, { texto: string; tono: 'ok' | 'gris' | 'aviso
   terminada: { texto: 'Terminó', tono: 'gris' }, otro_dia: { texto: 'Hoy no', tono: 'gris' },
 }
 const DIAS = [[1, 'Lun', 'Lunes'], [2, 'Mar', 'Martes'], [3, 'Mié', 'Miércoles'], [4, 'Jue', 'Jueves'], [5, 'Vie', 'Viernes'], [6, 'Sáb', 'Sábado'], [0, 'Dom', 'Domingo']] as const
-const nombreDe = (p: Producto) => [p.nombre, p.detalle].filter(Boolean).join(' ')
 
 /** En qué vale, en pocas palabras: "Gaseosa cola", "Bebidas y Snacks", "5 productos". */
 export function enQue(base: Base, p: Pick<Promo, 'variantes' | 'categorias'>): string {
@@ -132,7 +132,7 @@ export function FormPromo({ promo, onCerrar }: { promo?: Promo; onCerrar: () => 
             <span className="pos-rotulo">En qué vale</span>
             {conProductos.length > 0 && <Segmentado label="En qué vale" valor={por} onChange={p => { setPor(p); setError({}) }} lleno opciones={[{ id: 'productos', label: 'Productos' }, { id: 'categorias', label: 'Categorías enteras' }]} />}
             {por === 'productos'
-              ? <ElegirProductos elegidos={variantes} onCambio={v => { setVariantes(v); setError({}) }} />
+              ? <ElegirProductos label="Buscar un producto para la promoción" sirve={p => !p.unidad} elegidos={variantes} onCambio={v => { setVariantes(v); setError({}) }} />
               : <div className="pos-rubros" role="group" aria-label="Categorías" style={{ marginTop: 8 }}>
                 {conProductos.map(c => <button key={c.id} type="button" className="rv-chip" aria-pressed={categorias.includes(c.id)} onClick={() => { setCategorias(l => alternar(l, c.id)); setError({}) }}>{c.nombre}</button>)}
               </div>}
@@ -170,33 +170,5 @@ export function FormPromo({ promo, onCerrar }: { promo?: Promo; onCerrar: () => 
         </>}><p className="rv-bajada" style={{ margin: 0 }}>Deja de aplicarse. Las ventas que ya se hicieron quedan como están. Si es por un tiempo, podés pausarla.</p></Modal>
       )}
     </>
-  )
-}
-
-/** Buscar (o leer con el lector) y tocar para sumar. Los elegidos quedan arriba, para sacarlos con un toque. */
-function ElegirProductos({ elegidos, onCambio }: { elegidos: string[]; onCambio: (v: string[]) => void }) {
-  const { base } = usePos()
-  const [q, setQ] = useState('')
-  const campo = useRef<HTMLInputElement>(null)
-  const indice = indexar(base.productos, new Map(base.categorias.map(c => [c.id, c.nombre])))
-  const hallados = q.trim() ? buscar(indice, q, 40).filter(p => !elegidos.includes(p.id)).slice(0, 8) : []
-  const sumar = (p: Producto) => { if (!elegidos.includes(p.id)) onCambio([...elegidos, p.id]); setQ(''); campo.current?.focus() }
-  return (
-    <div className="pos-elegir">
-      {elegidos.length > 0 && (
-        <ul aria-label="Elegidos">
-          {base.productos.filter(p => elegidos.includes(p.id)).map(p => <li key={p.id}><span>{nombreDe(p)}</span><button type="button" aria-label={`Sacar ${nombreDe(p)}`} onClick={() => onCambio(elegidos.filter(x => x !== p.id))}><X size={15} /></button></li>)}
-        </ul>
-      )}
-      <input ref={campo} className="rv-input" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar o leer un código" aria-label="Buscar un producto para la promoción" autoComplete="off" maxLength={80}
-        onKeyDown={e => {
-          if (e.key !== 'Enter') return
-          e.preventDefault() // el lector termina con Enter: no tiene que guardar el formulario
-          const p = buscarCodigo(indice, q) ?? hallados[0]
-          if (p) sumar(p)
-        }} />
-      {hallados.length > 0 && <div className="rv-lista">{hallados.map(p => <button key={p.id} type="button" className="pos-fila" onClick={() => sumar(p)}><b>{nombreDe(p)}</b><span className="pos-der pos-n">{pesos(p.precio)}</span></button>)}</div>}
-      {q.trim() && !hallados.length && <p className="rv-bajada" style={{ margin: 0 }}>{buscar(indice, q, 1).length ? 'Ya está elegido.' : 'Nada coincide.'}</p>}
-    </div>
   )
 }

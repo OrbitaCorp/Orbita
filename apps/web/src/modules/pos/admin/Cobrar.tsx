@@ -5,7 +5,7 @@ import { SIN_COBRAR, cobrar, falta, quitarPago, type Cobro, type MedioDeCobro } 
 import { nuevoId } from '../datos/motor'
 import { vueltoDe } from '../datos/papel'
 import { MEDIOS, billetes, leerImporte, nombreMedio, paraCampo, pesos, sumar } from '../datos/plata'
-import { VACIO, totalVendido } from '../datos/ticket'
+import { VACIO, paraGuardar, totalVendido } from '../datos/ticket'
 import type { OpVenta } from '../datos/tipos'
 import { ElegirCliente } from './Clientes'
 import { Importe } from './Importe'
@@ -14,11 +14,11 @@ import { usePos } from './usePos'
 
 const rotulo = (m: MedioDeCobro) => (m === 'FIADO' ? 'Fiado' : nombreMedio(m))
 
-export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (v: OpVenta) => void }) {
+export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (v: OpVenta, aFavor: number) => void }) {
   const { base, estado, tiene, mostrador, setTicket, hacer, cuentaDe } = usePos()
   const { ticket } = mostrador
   // Fija mientras se cobra: si justo cambia una promoción (o el día), no se mueve el total con un pago ya anotado.
-  const [{ total, descuento, promos, porRenglon }] = useState(() => cuentaDe(ticket))
+  const [{ aCobrar: total, descuento, promos, porRenglon, sena, cambio, aFavor }] = useState(() => cuentaDe(ticket))
   const [cobro, setCobro] = useState<Cobro>(SIN_COBRAR)
   const [medio, setMedio] = useState<MedioDeCobro>('CASH')
   const [texto, setTexto] = useState('')
@@ -48,13 +48,17 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
     setGuardando(true)
     const op = await hacer({
       tipo: 'venta', id: nuevoId(), cajaId: base.caja?.id ?? null, clienteId: ticket.clienteId,
-      renglones: ticket.renglones.map(({ varianteId, nombre, detalle, cantidad, precio }, i) => ({ varianteId, nombre, detalle, cantidad, precio, promo: porRenglon[i] })),
+      renglones: paraGuardar(ticket.renglones, porRenglon),
       promos, descuento, pagos: r.cobro.pagos, fiado: r.cobro.fiado, recibido: r.cobro.recibido,
+      ...(ticket.documento && { documentoId: ticket.documento.id, sena }),
+      ...(ticket.devueltos?.length && { cambio, devueltos: ticket.devueltos.map(({ varianteId, nombre, detalle, cantidad, precio }) => ({ varianteId, nombre, detalle, cantidad, precio })) }),
     })
+    // Trajo algo de más valor (o ya había pagado de más): la diferencia sale del cajón.
+    if (op && aFavor > 0) await hacer({ tipo: 'movimiento', id: nuevoId(), cajaId: base.caja?.id ?? null, clase: 'RETIRO', monto: aFavor, concepto: ticket.devueltos?.length ? 'Diferencia de un cambio' : 'Diferencia de una seña' })
     setGuardando(false)
     if (!op) return
     setTicket(() => VACIO)
-    onListo(op as OpVenta)
+    onListo(op as OpVenta, aFavor)
   }
 
   const hechos: { medio: MedioDeCobro; monto: number }[] = [...cobro.pagos.map(p => ({ medio: p.metodo as MedioDeCobro, monto: p.monto })), ...(cobro.fiado ? [{ medio: 'FIADO' as const, monto: cobro.fiado }] : [])]
@@ -71,6 +75,8 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
             <div className="rv-muted" style={{ fontSize: 14 }}>{hechos.length ? `Falta cobrar, de ${pesos(total)}` : 'Total'}</div>
             <div className="pos-grande pos-n">{pesos(resta)}</div>
           </div>
+          {aFavor > 0 && <div className="pos-vuelto" data-tono="aviso" role="status"><span>Devolvele en efectivo</span><strong className="pos-n">{pesos(aFavor)}</strong></div>}
+          {total > 0 && <>
           {hechos.length > 0 && (
             <div className="rv-lista">
               {hechos.map(h => (
@@ -101,6 +107,7 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
             </div>
           )}
           {sinRed && <Nota tono="aviso">No hay internet en este dispositivo. Antes de entregar, fijate que el pago haya llegado.</Nota>}
+          </>}
         </div>
       </Modal>
       {eligiendo && <ElegirCliente encima onCerrar={() => setEligiendo(false)} onElegir={id => { setTicket(t => ({ ...t, clienteId: id })); setEligiendo(false) }} soloConNombre />}
@@ -109,12 +116,13 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
 }
 
 /** La venta ya hecha: el vuelto, bien grande, y el ticket. Con Enter se sigue con la próxima. */
-export function VentaHecha({ venta, onCerrar }: { venta: OpVenta; onCerrar: () => void }) {
+export function VentaHecha({ venta, aFavor = 0, onCerrar }: { venta: OpVenta; aFavor?: number; onCerrar: () => void }) {
   const { base, estado, quien } = usePos()
   const papel = useRef<PapelRef>(null)
   const seguir = useRef<HTMLButtonElement>(null)
   const total = totalVendido(venta)
-  const vuelto = vueltoDe(venta)
+  const vuelto = sumar(vueltoDe(venta), aFavor)
+  const cobrado = sumar(...venta.pagos.map(p => p.monto))
   const cliente = base.clientes.find(c => c.id === venta.clienteId) ?? null
   const numero = estado.numeros[venta.id] ?? null
   return (
@@ -125,8 +133,8 @@ export function VentaHecha({ venta, onCerrar }: { venta: OpVenta; onCerrar: () =
       </>}>
       <div className="pos-pila">
         {vuelto > 0
-          ? <div className="pos-vuelto" role="status"><span>Dale de vuelto</span><strong className="pos-n" style={{ fontSize: 34 }}>{pesos(vuelto)}</strong></div>
-          : <div className="pos-vuelto" role="status"><span>{venta.fiado > 0 ? 'Quedó fiado' : 'Cobrado'}</span><strong className="pos-n">{pesos(venta.fiado > 0 ? venta.fiado : total)}</strong></div>}
+          ? <div className="pos-vuelto" role="status"><span>{aFavor > 0 ? 'Devolvele' : 'Dale de vuelto'}</span><strong className="pos-n" style={{ fontSize: 34 }}>{pesos(vuelto)}</strong></div>
+          : <div className="pos-vuelto" role="status"><span>{venta.fiado > 0 ? 'Quedó fiado' : 'Cobrado'}</span><strong className="pos-n">{pesos(venta.fiado > 0 ? venta.fiado : cobrado)}</strong></div>}
         <Papel ref={papel} datos={{ ...venta, numero, total, vendedor: quien.nombre, cliente: cliente?.nombre ?? null, saldo: venta.fiado > 0 ? cliente?.saldo ?? null : null }} />
       </div>
     </Modal>

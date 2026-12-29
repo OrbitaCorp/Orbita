@@ -3,7 +3,7 @@
 import { arcaTurnos } from '@/lib/api'
 import { Encabezado } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
-import { PantallaFacturas } from '@/modules/ventas/panel/facturacion/Facturacion'
+import { PantallaFacturas } from '@/components/facturacion/PantallaFacturas'
 
 const dia = (iso: string) => iso.split('-').reverse().join('/')
 

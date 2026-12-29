@@ -4179,7 +4179,7 @@ export interface ArcaReceptorInput {
   nombre?: string
 }
 
-/** Las llamadas de facturación. Las mismas en Tienda (`venta` es un pedido) y en Turnos (es un turno). */
+/** Las llamadas de facturación. Las mismas en Tienda (`venta` es un pedido), en Turnos (es un turno) y en el punto de venta. */
 export interface ArcaApi {
   estado(): Promise<ArcaEstado>
   guardar(input: ArcaConfigInput): Promise<unknown>
@@ -4215,3 +4215,4 @@ const arcaEn = (base: string, ventas: string): ArcaApi => ({
 
 export const arcaPedidos = arcaEn('/arca', 'pedidos')
 export const arcaTurnos = arcaEn('/arca/turnos', 'reservas')
+export const arcaPos = arcaEn('/arca/pos', 'ventas')

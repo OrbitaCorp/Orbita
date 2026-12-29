@@ -1,15 +1,20 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronRight, Minus, Plus, Search, Trash2, User } from 'lucide-react'
 import { Modal, Segmentado } from '@/design-system/reservas/piezas'
+import { leerEtiqueta, medirEtiqueta, pareceEtiqueta } from '../datos/balanza'
+import { UNIDADES, enTexto, stockEnTexto, type Medida } from '../datos/medida'
 import { nuevoId } from '../datos/motor'
 import { leerImporte, paraCampo, pesos } from '../datos/plata'
-import { VACIO, agregar, agregarLibre, buscar, buscarCodigo, cambiarCantidad, indexar, leerEntrada, pareceCodigo, quitar, totalRenglon, type Renglon } from '../datos/ticket'
-import { terminosDe, type Promo } from '../datos/promos'
-import type { OpVenta, Producto } from '../datos/tipos'
+import { agrupar, nombreCompleto, type Ficha } from '../datos/producto'
+import { VACIO, agregar, agregarLibre, agregarMedida, agregarSerie, buscar, buscarCodigo, cambiarCantidad, cambiarLista, indexar, leerEntrada, pareceCodigo, ponerEnvase, quitar, totalRenglon, type Renglon } from '../datos/ticket'
+import type { ClaseDocumento, Documento, OpVenta, Producto } from '../datos/tipos'
 import { AbrirCaja } from './Caja'
 import { ElegirCliente } from './Clientes'
 import { Cobrar, VentaHecha } from './Cobrar'
+import { GuardarDocumento, VerDocumento } from './Documentos'
+import { Cambio, ElegirTalle, PedirSerie } from './Extras'
 import { Importe } from './Importe'
+import { Medir } from './Medir'
 import { FormProducto } from './Productos'
 import { usePos } from './usePos'
 
@@ -19,11 +24,13 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: 
 const conTeclado = () => typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches
 
 type Ventana =
-  | { es: 'cobrar' } | { es: 'cliente' } | { es: 'libre'; nombre: string } | { es: 'descuento' } | { es: 'espera' } | { es: 'abrir'; seguir: boolean }
-  | { es: 'hecha'; venta: OpVenta } | { es: 'desconocido'; codigo: string; cantidad: number } | { es: 'producto'; codigo: string; cantidad: number }
+  | { es: 'cobrar' } | { es: 'cliente' } | { es: 'libre'; nombre: string } | { es: 'descuento' } | { es: 'espera' } | { es: 'abrir'; luego: Ventana | null }
+  | { es: 'hecha'; venta: OpVenta; aFavor: number } | { es: 'desconocido'; codigo: string; cantidad: number } | { es: 'producto'; codigo: string; cantidad: number }
+  | { es: 'medir'; producto: Producto; clave: string; medida: Medida | null; sugerida: number }
+  | { es: 'talle'; ficha: Ficha; cantidad: number } | { es: 'serie'; producto: Producto; clave: string; serie: string | null } | { es: 'cambio' } | { es: 'documento'; clase: ClaseDocumento } | { es: 'guardado'; documento: Documento }
 
 export default function Vender() {
-  const { base, gestiona, vista, mostrador, setMostrador, setTicket, avisar, cuentaDe, promosDe } = usePos()
+  const { base, gestiona, tiene, vista, mostrador, setMostrador, setTicket, avisar, cuentaDe, ofertasDe } = usePos()
   const { ticket, espera } = mostrador
   const [texto, setTexto] = useState('')
   const [categoria, setCategoria] = useState<string | null>(null)
@@ -42,9 +49,13 @@ export default function Vender() {
   const entrada = leerEntrada(texto)
   const buscando = entrada.texto !== ''
   const hallados = buscando ? buscar(indice, entrada.texto, A_LA_VISTA + 1) : ordenados.filter(p => !categoria || p.categoriaId === categoria)
-  const visibles = hallados.slice(0, A_LA_VISTA)
+  // Con talles y colores, cada producto se ve una sola vez.
+  const fichas: Ficha[] = tiene('variantes') ? agrupar(hallados, base.productos) : hallados.map(p => ({ producto: p, variantes: [p] }))
+  const visibles = fichas.slice(0, A_LA_VISTA)
   const conProductos = new Set(base.productos.map(p => p.categoriaId))
-  const { total, subtotal, promos, porRenglon, descuento, unidades } = cuentaDe(ticket)
+  const { aCobrar, aFavor, sena, cambio, envases, subtotal, promos, porRenglon, descuento, unidades } = cuentaDe(ticket)
+  const devueltos = ticket.devueltos ?? []
+  const vacio = !ticket.renglones.length && !devueltos.length
   const cliente = base.clientes.find(c => c.id === ticket.clienteId) ?? null
 
   const volver = () => { if (conTeclado()) campo.current?.focus() }
@@ -53,29 +64,64 @@ export default function Vender() {
     setUltimo(u => ({ clave, vez: (u?.vez ?? 0) + 1 }))
     setTimeout(() => listaRenglones.current?.querySelector('[data-nuevo="true"]')?.scrollIntoView({ block: 'nearest' }), 0)
   }
-  const sumar = (p: Producto, cantidad: number) => {
+  const limpiar = () => { setTexto(''); setCursor(0) }
+  const ponerMedida = (p: Producto, clave: string, medida: Medida, importe: number) => {
+    setTicket(t => agregarMedida(t, clave, p, medida, importe))
+    marcar(clave)
+    limpiar()
+  }
+  /** El producto como se cobra en esta venta: con el precio de la lista elegida y con el envase, si se cobra. */
+  const comoSale = (p: Producto): Producto => ({ ...p, precio: ticket.mayor && p.mayor ? p.mayor : p.precio, envase: tiene('envases') ? p.envase : null })
+  const sumar = (crudo: Producto, cantidad: number) => {
+    const p = comoSale(crudo)
+    // Por kilo o por metro hay que decir cuánto. "2*asado" ya lo dice: son dos kilos.
+    if (p.unidad) { setVentana({ es: 'medir', producto: p, clave: nuevoId(), medida: null, sugerida: cantidad > 1 ? cantidad : 0 }); limpiar(); return }
+    if (p.pideSerie && tiene('serie')) { setVentana({ es: 'serie', producto: p, clave: nuevoId(), serie: null }); limpiar(); return }
     setTicket(t => agregar(t, p, cantidad))
     marcar(`${p.id}:${p.precio}`)
-    setTexto('')
-    setCursor(0)
+    limpiar()
+  }
+  /** Tocó un producto: si tiene varios talles y no quedó uno solo en la búsqueda, hay que elegir. */
+  const tocar = (f: Ficha, cantidad: number) => {
+    if (f.variantes.length > 1 && (!buscando || hallados.filter(p => p.productoId === f.producto.productoId).length > 1)) { setVentana({ es: 'talle', ficha: f, cantidad }); limpiar(); return }
+    sumar(f.producto, cantidad)
+  }
+  /** Si lo leído es una etiqueta de la balanza, la resuelve (o dice qué le falta) y devuelve true. */
+  const deBalanza = (codigo: string): boolean => {
+    if (!tiene('balanza') || !pareceEtiqueta(codigo)) return false
+    const e = leerEtiqueta(codigo, base.config.balanza ?? [])
+    const falla = (titulo: string, detalle: string) => { avisar(titulo, detalle, 'error'); limpiar(); return true }
+    if (!e) return falla('Falta enseñarle esa etiqueta', gestiona ? 'Se hace una sola vez, en Configuración → Balanza.' : 'Lo hace quien administra, en Configuración → Balanza.')
+    if (entrada.cantidad > 1) return falla('Las etiquetas se leen de a una', 'Leé la de cada paquete.')
+    const hallado = buscarCodigo(indice, e.numero)
+    const p = hallado && comoSale(hallado)
+    if (!p) return falla(`El producto ${e.numero} de la balanza no está cargado`, gestiona ? 'Cargalo en Productos con ese número como código.' : 'Avisale a quien administra. Mientras, cobralo con Importe libre.')
+    if (!p.unidad) return falla(`${p.nombre} está cargado por unidad`, gestiona ? 'Pasalo a por kilo en Productos.' : 'Avisale a quien administra. Mientras, cobralo con Importe libre.')
+    const m = medirEtiqueta(e, p)
+    if (!m) return falla('La etiqueta no trae un peso válido', 'Volvé a pesarlo, o buscalo por el nombre.')
+    ponerMedida(p, nuevoId(), m.medida, m.importe)
+    return true
   }
   // Lo que se escribe o llega del lector (que es un teclado que termina con Enter).
   const alEnter = () => {
     if (!entrada.texto) return
     const exacto = buscarCodigo(indice, entrada.texto)
     if (exacto) { sumar(exacto, entrada.cantidad); return }
+    if (deBalanza(entrada.texto)) return
     if (pareceCodigo(entrada.texto)) { setVentana({ es: 'desconocido', codigo: entrada.texto.replace(/\s+/g, ''), cantidad: entrada.cantidad }); setTexto(''); return }
     const elegido = visibles[cursor]
-    if (elegido) sumar(elegido, entrada.cantidad)
+    if (elegido) tocar(elegido, entrada.cantidad)
     else avisar('No encontramos ese producto', gestiona ? 'Podés cobrarlo con Importe libre o cargarlo en Productos.' : 'Podés cobrarlo con Importe libre.', 'error')
   }
+  /** Lo que mueve plata necesita la caja abierta: si no lo está, primero se abre. */
+  const conCaja = (v: Ventana) => setVentana(base.caja ? v : { es: 'abrir', luego: v })
   const irACobrar = () => {
-    if (!ticket.renglones.length) { volver(); return }
-    setVentana(base.caja ? { es: 'cobrar' } : { es: 'abrir', seguir: true })
+    if (vacio) { volver(); return }
+    conCaja({ es: 'cobrar' })
   }
   const dejarEnEspera = () => {
-    if (!ticket.renglones.length) { if (espera.length) setVentana({ es: 'espera' }); return }
-    setMostrador(m => ({ ticket: VACIO, espera: [...m.espera, { id: nuevoId(), nombre: cliente?.nombre ?? '', desde: new Date().toISOString(), ticket: m.ticket }] }))
+    if (vacio) { if (espera.length) setVentana({ es: 'espera' }); return }
+    setMostrador(m => ({ ticket: VACIO, espera: [...m.espera, { id: nuevoId(), nombre: ticket.documento?.nombre ?? cliente?.nombre ?? '', desde: new Date().toISOString(), ticket: m.ticket }] }))
     setVer(false)
     avisar('Venta en espera', 'La retomás con F4 o desde En espera.')
     volver()
@@ -86,7 +132,7 @@ export default function Vender() {
       if (!e) return m
       const resto = m.espera.filter(x => x.id !== id)
       // Si había una a medio armar, pasa ella a la espera: no se pierde ninguna.
-      return { ticket: e.ticket, espera: m.ticket.renglones.length ? [...resto, { id: nuevoId(), nombre: '', desde: new Date().toISOString(), ticket: m.ticket }] : resto }
+      return { ticket: e.ticket, espera: m.ticket.renglones.length || m.ticket.devueltos?.length ? [...resto, { id: nuevoId(), nombre: '', desde: new Date().toISOString(), ticket: m.ticket }] : resto }
     })
     cerrar()
   }
@@ -132,15 +178,21 @@ export default function Vender() {
             </>}
           </div>
           <ul className="pos-lista" data-vista={vista} aria-label={buscando ? 'Resultados' : 'Productos'}>
-            {visibles.map((p, i) => (
-              <li key={p.id}>
-                <button type="button" className="pos-prod" data-cursor={buscando && i === cursor} onClick={() => { sumar(p, entrada.cantidad); volver() }}>
-                  <b>{p.nombre}</b><strong className="pos-n">{pesos(p.precio)}</strong>
-                  <small>{promosDe(p.id).map(x => <em key={x.id}>{terminosDe(x)}</em>)}{[p.detalle, p.stock === null ? null : p.stock > 0 ? `Quedan ${p.stock}` : 'Sin stock'].filter(Boolean).join(' · ') || ' '}</small>
-                </button>
-              </li>
-            ))}
-            {hallados.length > A_LA_VISTA && <li className="pos-pie-lista">Hay más. Escribí parte del nombre para encontrarlos.</li>}
+            {visibles.map((f, i) => {
+              const p = f.producto
+              const varios = f.variantes.length > 1
+              const cuentan = f.variantes.filter(v => v.stock !== null)
+              const stock = cuentan.length ? cuentan.reduce((t, v) => t + v.stock!, 0) : null
+              return (
+                <li key={p.id}>
+                  <button type="button" className="pos-prod" data-cursor={buscando && i === cursor} onClick={() => { tocar(f, entrada.cantidad); if (!p.unidad && !varios && !p.pideSerie) volver() }}>
+                    <b>{p.nombre}</b><strong className="pos-n">{pesos(comoSale(p).precio)}{p.unidad && <i>/{UNIDADES[p.unidad].corto}</i>}</strong>
+                    <small>{!ticket.mayor && ofertasDe(p.id).map(x => <em key={x}>{x}</em>)}{[varios ? `${f.variantes.length} opciones` : p.detalle, stock === null ? null : stock > 0 ? `Quedan ${stockEnTexto(stock, p.unidad)}` : 'Sin stock'].filter(Boolean).join(' · ') || ' '}</small>
+                  </button>
+                </li>
+              )
+            })}
+            {fichas.length > A_LA_VISTA && <li className="pos-pie-lista">Hay más. Escribí parte del nombre para encontrarlos.</li>}
             {!visibles.length && (
               <li className="pos-sin-nada">
                 <b>{buscando ? `Nada coincide con “${entrada.texto}”` : 'Todavía no hay productos'}</b>
@@ -148,7 +200,7 @@ export default function Vender() {
               </li>
             )}
           </ul>
-          {ticket.renglones.length > 0 && <button type="button" className="pos-ver" onClick={() => setVer(true)}><span>Ver la venta ({unidades})</span><span className="pos-n">{pesos(total)}</span></button>}
+          {!vacio && <button type="button" className="pos-ver" onClick={() => setVer(true)}><span>Ver la venta ({unidades})</span><span className="pos-n">{pesos(aCobrar)}</span></button>}
         </section>
 
         <section className="pos-ticket" aria-label="Venta">
@@ -157,46 +209,74 @@ export default function Vender() {
             <button type="button" className="pos-cliente" onClick={() => setVentana({ es: 'cliente' })}><User size={17} aria-hidden /><span>{cliente?.nombre ?? 'Consumidor final'}</span><ChevronRight size={16} aria-hidden /></button>
             {espera.length > 0 && <button type="button" className="rv-btn rv-btn--sm" onClick={() => setVentana({ es: 'espera' })}>En espera ({espera.length})</button>}
           </header>
-          {ticket.renglones.length ? (
+          {!vacio ? (
             <ul ref={listaRenglones} className="pos-renglones">
-              {ticket.renglones.map((r, i) => <FilaRenglon key={`${r.clave}:${ultimo?.clave === r.clave ? ultimo.vez : 0}`} r={r} promo={porRenglon[i]} promos={r.varianteId ? promosDe(r.varianteId) : []} nuevo={ultimo?.clave === r.clave}
+              {ticket.renglones.map((r, i) => <FilaRenglon key={`${r.clave}:${ultimo?.clave === r.clave ? ultimo.vez : 0}`} r={r} promo={porRenglon[i]} ofertas={r.varianteId && !r.medida && !ticket.mayor && !ticket.documento ? ofertasDe(r.varianteId) : []} nuevo={ultimo?.clave === r.clave}
+                onMedir={() => { const p = base.productos.find(x => x.id === r.varianteId); if (p && r.medida) setVentana({ es: 'medir', producto: { ...p, precio: r.medida.precio, unidad: r.medida.unidad }, clave: r.clave, medida: r.medida, sugerida: 0 }) }}
+                onSerie={() => { const p = base.productos.find(x => x.id === r.varianteId); if (p) setVentana({ es: 'serie', producto: p, clave: r.clave, serie: r.serie ?? null }) }}
+                envase={(tiene('envases') && base.productos.find(p => p.id === r.varianteId)?.envase) || null} onEnvase={e => setTicket(t => ponerEnvase(t, r.clave, e))}
                 onCantidad={n => setTicket(t => cambiarCantidad(t, r.clave, n))} onQuitar={() => { setTicket(t => quitar(t, r.clave)); volver() }} />)}
+              {devueltos.map(d => (
+                <li key={d.clave}>
+                  <div><b>{d.nombre}</b><small><em>Devuelve</em>{d.detalle}</small></div>
+                  <span className="pos-importe pos-n">{pesos(-totalRenglon(d))}</span>
+                  <div className="pos-cant"><button type="button" aria-label={`Quitar ${nombreCompleto(d)}`} onClick={() => setTicket(t => ({ ...t, devueltos: devueltos.filter(x => x.clave !== d.clave) }))}><Trash2 size={16} /></button></div>
+                </li>
+              ))}
             </ul>
           ) : (
             <div className="pos-sin-nada">
               {base.caja ? <><b>Venta nueva</b><span>Leé un código, buscá o tocá un producto.</span></>
-                : <><b>La caja está cerrada</b><span>Abrila para empezar a cobrar.</span><button type="button" className="rv-btn rv-btn--primario" style={{ justifySelf: 'center', marginTop: 8 }} onClick={() => setVentana({ es: 'abrir', seguir: false })}>Abrir caja</button></>}
+                : <><b>La caja está cerrada</b><span>Abrila para empezar a cobrar.</span><button type="button" className="rv-btn rv-btn--primario" style={{ justifySelf: 'center', marginTop: 8 }} onClick={() => setVentana({ es: 'abrir', luego: null })}>Abrir caja</button></>}
             </div>
           )}
           <footer>
-            {(descuento > 0 || promos.length > 0) && <div className="pos-lineas">
+            {ticket.documento ? <p className="pos-aviso">{ticket.documento.clase === 'ENCARGO' ? 'Encargo' : 'Presupuesto'} de <b>{ticket.documento.nombre}</b>, con los precios que se le dijeron.</p>
+              : (tiene('mayor') || tiene('cambios') || tiene('encargos') || tiene('presup')) && (
+                <div className="pos-extras">
+                  {tiene('mayor') && <button type="button" aria-pressed={!!ticket.mayor} onClick={() => { setTicket(t => cambiarLista(t, !t.mayor, base.productos)); volver() }}>Mayorista</button>}
+                  {tiene('cambios') && <button type="button" onClick={() => setVentana({ es: 'cambio' })}>Cambio</button>}
+                  {tiene('encargos') && <button type="button" disabled={!ticket.renglones.length || devueltos.length > 0} onClick={() => conCaja({ es: 'documento', clase: 'ENCARGO' })}>Encargo</button>}
+                  {tiene('presup') && <button type="button" disabled={!ticket.renglones.length || devueltos.length > 0} onClick={() => setVentana({ es: 'documento', clase: 'PRESUPUESTO' })}>Presupuesto</button>}
+                </div>
+              )}
+            {(descuento > 0 || promos.length > 0 || envases > 0 || sena > 0 || cambio > 0) && <div className="pos-lineas">
               <div className="pos-linea"><span>Subtotal</span><span className="pos-n">{pesos(subtotal)}</span></div>
-              {promos.map(p => <div key={p.id} className="pos-linea"><span>{p.nombre}</span><span className="pos-n">{pesos(-p.monto)}</span></div>)}
+              {promos.map(p => <div key={`${p.id}${p.nombre}`} className="pos-linea"><span>{p.nombre}</span><span className="pos-n">{pesos(-p.monto)}</span></div>)}
               {descuento > 0 && <div className="pos-linea"><span>Descuento</span><span className="pos-n">{pesos(-descuento)}</span></div>}
+              {envases > 0 && <div className="pos-linea"><span>Envases</span><span className="pos-n">{pesos(envases)}</span></div>}
+              {cambio > 0 && <div className="pos-linea"><span>Con lo que devuelve</span><span className="pos-n">{pesos(-cambio)}</span></div>}
+              {sena > 0 && <div className="pos-linea"><span>Seña</span><span className="pos-n">{pesos(-sena)}</span></div>}
             </div>}
-            <div className="pos-total"><span>Total</span><strong className="pos-n">{pesos(total)}</strong></div>
-            <button type="button" className="rv-btn rv-btn--primario rv-btn--ancho pos-cobrar" disabled={!ticket.renglones.length} onClick={irACobrar}>Cobrar <kbd>F2</kbd></button>
+            <div className="pos-total"><span>{aFavor > 0 ? 'A devolverle' : 'Total'}</span><strong className="pos-n">{pesos(aFavor > 0 ? aFavor : aCobrar)}</strong></div>
+            <button type="button" className="rv-btn rv-btn--primario rv-btn--ancho pos-cobrar" disabled={vacio} onClick={irACobrar}>Cobrar <kbd>F2</kbd></button>
             <div className="pos-acciones">
-              <button type="button" className="rv-btn" disabled={!ticket.renglones.length} onClick={dejarEnEspera}>En espera <kbd>F4</kbd></button>
+              <button type="button" className="rv-btn" disabled={vacio} onClick={dejarEnEspera}>En espera <kbd>F4</kbd></button>
               {gestiona && <button type="button" className="rv-btn" disabled={!ticket.renglones.length} onClick={() => setVentana({ es: 'descuento' })}>Descuento</button>}
-              <button type="button" className="rv-btn" disabled={!ticket.renglones.length && !ticket.clienteId} onClick={() => { setTicket(() => VACIO); setVer(false); volver() }}>Vaciar</button>
+              <button type="button" className="rv-btn" disabled={vacio && !ticket.clienteId && !ticket.mayor} onClick={() => { setTicket(() => VACIO); setVer(false); volver() }}>Vaciar</button>
             </div>
           </footer>
         </section>
       </div>
 
-      {ventana?.es === 'cobrar' && <Cobrar onCerrar={cerrar} onListo={venta => { setVer(false); setVentana({ es: 'hecha', venta }) }} />}
-      {ventana?.es === 'hecha' && <VentaHecha venta={ventana.venta} onCerrar={cerrar} />}
-      {ventana?.es === 'abrir' && <AbrirCaja onCerrar={cerrar} onAbierta={() => (ventana.seguir ? setVentana({ es: 'cobrar' }) : cerrar())} />}
+      {ventana?.es === 'cobrar' && <Cobrar onCerrar={cerrar} onListo={(venta, favor) => { setVer(false); setVentana({ es: 'hecha', venta, aFavor: favor }) }} />}
+      {ventana?.es === 'hecha' && <VentaHecha venta={ventana.venta} aFavor={ventana.aFavor} onCerrar={cerrar} />}
+      {ventana?.es === 'abrir' && <AbrirCaja onCerrar={cerrar} onAbierta={() => (ventana.luego ? setVentana(ventana.luego) : cerrar())} />}
       {ventana?.es === 'cliente' && <ElegirCliente onCerrar={cerrar} onElegir={id => { setTicket(t => ({ ...t, clienteId: id })); cerrar() }} />}
       {ventana?.es === 'libre' && <ImporteLibre nombre={ventana.nombre} onCerrar={cerrar} onListo={(nombre, precio, cantidad) => { const clave = nuevoId(); setTicket(t => agregarLibre(t, clave, nombre, precio, cantidad)); marcar(clave); cerrar() }} />}
+      {ventana?.es === 'medir' && <Medir producto={ventana.producto} medida={ventana.medida} sugerida={ventana.sugerida} onCerrar={cerrar} onListo={(m, importe) => { ponerMedida(ventana.producto, ventana.clave, m, importe); cerrar() }} />}
+      {ventana?.es === 'talle' && <ElegirTalle ficha={ventana.ficha} onCerrar={cerrar} onElegir={p => { cerrar(); sumar(p, ventana.cantidad) }} />}
+      {ventana?.es === 'serie' && <PedirSerie producto={ventana.producto} serie={ventana.serie} onCerrar={cerrar} onListo={serie => { setTicket(t => agregarSerie(t, ventana.clave, ventana.producto, serie)); marcar(ventana.clave); cerrar() }} />}
+      {ventana?.es === 'cambio' && <Cambio devueltos={devueltos} onCerrar={cerrar} onCambio={d => setTicket(t => ({ ...t, devueltos: d }))} />}
+      {ventana?.es === 'documento' && <GuardarDocumento clase={ventana.clase} onCerrar={cerrar} onListo={d => { setVer(false); setVentana({ es: 'guardado', documento: d }) }} />}
+      {ventana?.es === 'guardado' && <VerDocumento documento={ventana.documento} titulo={ventana.documento.clase === 'ENCARGO' ? 'Encargo guardado' : 'Presupuesto guardado'} onCerrar={cerrar} />}
       {ventana?.es === 'descuento' && <Descuento onCerrar={cerrar} />}
       {ventana?.es === 'espera' && (
         <Modal titulo="Ventas en espera" onCerrar={cerrar}>
           <div className="rv-lista">
             {espera.map(e => {
               const t = cuentaDe(e.ticket)
-              return <button key={e.id} type="button" className="pos-fila" onClick={() => retomar(e.id)}><b>{e.nombre || e.ticket.renglones.map(r => r.nombre).join(', ')}</b><small>{hora(e.desde)} · {t.unidades} {t.unidades === 1 ? 'producto' : 'productos'}</small><span className="pos-der pos-n">{pesos(t.total)}</span></button>
+              return <button key={e.id} type="button" className="pos-fila" onClick={() => retomar(e.id)}><b>{e.nombre || e.ticket.renglones.map(r => r.nombre).join(', ')}</b><small>{hora(e.desde)} · {t.unidades} {t.unidades === 1 ? 'producto' : 'productos'}</small><span className="pos-der pos-n">{pesos(t.aCobrar)}</span></button>
             })}
           </div>
         </Modal>
@@ -209,24 +289,36 @@ export default function Vender() {
           <p className="rv-bajada" style={{ margin: 0 }}>{gestiona ? 'Cargalo ahora con su nombre y su precio: la próxima vez entra solo.' : 'Cobralo con un importe libre y avisale a quien administra el negocio para que lo cargue.'}</p>
         </Modal>
       )}
-      {ventana?.es === 'producto' && <FormProducto codigo={ventana.codigo} onCerrar={cerrar} onGuardado={p => { sumar(p, ventana.cantidad); cerrar() }} />}
+      {ventana?.es === 'producto' && <FormProducto codigo={ventana.codigo} onCerrar={cerrar} onGuardado={p => { if (!p.unidad) cerrar(); sumar(p, ventana.cantidad) }} />}
     </div>
   )
 }
 
-function FilaRenglon({ r, promo, promos, nuevo, onCantidad, onQuitar }: { r: Renglon; promo: number; promos: Promo[]; nuevo: boolean; onCantidad: (n: number) => void; onQuitar: () => void }) {
+function FilaRenglon({ r, promo, ofertas, nuevo, envase, onMedir, onSerie, onEnvase, onCantidad, onQuitar }: {
+  r: Renglon; promo: number; ofertas: string[]; nuevo: boolean
+  /** Lo que vale su envase, si lleva. */
+  envase: number | null
+  onMedir: () => void; onSerie: () => void; onEnvase: (e: number | null) => void; onCantidad: (n: number) => void; onQuitar: () => void
+}) {
   const [texto, setTexto] = useState<string | null>(null)
   const aceptar = () => { const n = Number(texto); if (texto !== null && texto !== '' && Number.isInteger(n) && n > 0) onCantidad(n); setTexto(null) }
   return (
     <li data-nuevo={nuevo}>
-      <div><b>{r.nombre}</b><small>{promos.map(x => <em key={x.id}>{terminosDe(x)}</em>)}{[r.detalle, `${pesos(r.precio)} c/u`].filter(Boolean).join(' · ')}</small></div>
+      <div><b>{r.nombre}</b><small>{ofertas.map(x => <em key={x}>{x}</em>)}{[r.detalle, r.medida ? `${pesos(r.medida.precio)} el ${UNIDADES[r.medida.unidad].nombre}` : `${pesos(r.precio)} c/u`].filter(Boolean).join(' · ')}</small></div>
       <span className="pos-importe pos-n">{pesos(totalRenglon(r))}{promo > 0 && <small>{pesos(-promo)}</small>}</span>
-      <div className="pos-cant">
+      {r.medida ? <div className="pos-cant">
+        <button type="button" aria-label={`Quitar ${r.nombre}`} onClick={onQuitar}><Trash2 size={16} /></button>
+        <button type="button" className="pos-medida pos-n" aria-label={`Cambiar ${enTexto(r.medida)} de ${r.nombre}`} onClick={onMedir}>{enTexto(r.medida)}</button>
+      </div> : r.serie !== undefined ? <div className="pos-cant">
+        <button type="button" aria-label={`Quitar ${r.nombre}`} onClick={onQuitar}><Trash2 size={16} /></button>
+        <button type="button" className="pos-medida" aria-label={`Cambiar el número de serie de ${r.nombre}`} onClick={onSerie}>{r.serie ?? 'Poner serie'}</button>
+      </div> : <div className="pos-cant">
         <button type="button" aria-label={r.cantidad > 1 ? `Uno menos de ${r.nombre}` : `Quitar ${r.nombre}`} onClick={() => (r.cantidad > 1 ? onCantidad(r.cantidad - 1) : onQuitar())}>{r.cantidad > 1 ? <Minus size={17} /> : <Trash2 size={16} />}</button>
         <input inputMode="numeric" aria-label={`Cantidad de ${r.nombre}`} value={texto ?? String(r.cantidad)} maxLength={4} onFocus={e => e.target.select()}
           onChange={e => setTexto(e.target.value.replace(/\D/g, ''))} onBlur={aceptar} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
         <button type="button" aria-label={`Uno más de ${r.nombre}`} onClick={() => onCantidad(r.cantidad + 1)}><Plus size={17} /></button>
-      </div>
+      </div>}
+      {envase !== null && <button type="button" className="pos-envase" aria-pressed={!r.envase} onClick={() => onEnvase(r.envase ? null : envase)}>{r.envase ? `+ envase ${pesos(envase)}` : 'Trajo el envase'}</button>}
     </li>
   )
 }

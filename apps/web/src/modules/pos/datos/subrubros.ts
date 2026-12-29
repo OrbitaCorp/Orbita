@@ -2,8 +2,7 @@
 // y el panel. Qué funciones trae cada uno lo decide también la API (apps/api/src/pos/dominio/subrubros.ts): las dos listas
 // tienen que decir lo mismo y lo cuida __tests__/subrubros.test.ts.
 //
-// Una función se construye una vez y la prenden los subrubros que la necesitan. `CONSTRUIDAS` dice cuáles ya andan: al
-// terminar una se la suma ahí y aparece sola en cada negocio que la tenía. Cómo sumar una: apps/api/src/pos/README.md.
+// Una función se construye una vez y la prenden los subrubros que la necesitan. `CONSTRUIDAS` dice cuáles ya andan. Cómo sumar una: apps/api/src/pos/README.md.
 import {
   Beef, Candy, Carrot, Croissant, Ham, Hammer, PawPrint, PencilRuler, Shirt, ShoppingCart, Smartphone, Store, Wine,
   type LucideIcon,
@@ -36,8 +35,8 @@ export const MODULOS = {
 export type Modulo = keyof typeof MODULOS
 export const MODULOS_ORDEN = Object.keys(MODULOS) as Modulo[]
 
-/** Las funciones que ya andan. Las demás se muestran como «En camino» y no se pueden prender. */
-export const CONSTRUIDAS: ReadonlySet<Modulo> = new Set<Modulo>(['fiado', 'promos'])
+/** Las funciones que ya andan: hoy, todas. Una nueva a medio hacer se saca de acá y se muestra como «En camino». */
+export const CONSTRUIDAS: ReadonlySet<Modulo> = new Set<Modulo>(MODULOS_ORDEN)
 
 export type Vista = 'lista' | 'botones'
 export interface Subrubro {

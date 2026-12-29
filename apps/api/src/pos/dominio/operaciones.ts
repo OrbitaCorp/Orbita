@@ -1,3 +1,4 @@
+import { coincide, esUnidad, MILESIMAS_MAX, type Medida } from './medida';
 import { aCentavos, aPesos } from './plata';
 import type { PromoHecha } from './promos';
 
@@ -20,7 +21,13 @@ export interface Renglon {
   precio: number;
   /** Lo que le descontaron las promociones a este renglón, en pesos. */
   promo: number;
+  /** Si va por kilo o por metro: cuánto y a cuánto. Ahí `cantidad` es 1 y `precio`, el importe. */
+  medida: Medida | null;
+  /** El IMEI o el número de serie de esa unidad. */
+  serie: string | null;
 }
+/** Algo que el cliente trajo de vuelta. */
+export interface Devuelto { varianteId: string | null; nombre: string; detalle: string | null; cantidad: number; precio: number }
 
 interface Base {
   id: string;
@@ -28,6 +35,8 @@ interface Base {
   /** Quién la hizo en la caja: puede no ser quien tiene la sesión abierta cuando vuelve internet. */
   miembroId: string | null;
   sinConexion: boolean;
+  /** En cuál de las cajas del local: '' es la principal. */
+  puesto: string;
 }
 
 export interface OpCliente extends Base { tipo: 'cliente'; nombre: string; telefono: string | null }
@@ -46,13 +55,39 @@ export interface OpVenta extends Base {
   descuento: number;
   pagos: { metodo: Metodo; monto: number }[];
   fiado: number;
+  /** El encargo o el presupuesto que se está cobrando. */
+  documentoId: string | null;
+  /** Lo que ya estaba pago con la seña. */
+  sena: number;
+  devueltos: Devuelto[];
+  /** Lo que se paga con lo devuelto. Si lo devuelto vale más, la diferencia sale de la caja como un movimiento aparte. */
+  cambio: number;
   /** Con cuánto efectivo pagó (el vuelto es la diferencia con lo cobrado en efectivo). */
   recibido: number | null;
   subtotal: number;
   total: number;
 }
 
-export type Operacion = OpCliente | OpAbrirCaja | OpCerrarCaja | OpMovimiento | OpCobroFiado | OpVenta;
+/** Un encargo para otro día o un presupuesto. */
+export interface OpDocumento extends Base {
+  tipo: 'documento';
+  clase: 'ENCARGO' | 'PRESUPUESTO';
+  cajaId: string | null;
+  clienteId: string | null;
+  nombre: string;
+  telefono: string | null;
+  nota: string | null;
+  renglones: Renglon[];
+  descuento: number;
+  total: number;
+  sena: { metodo: Metodo; monto: number } | null;
+  entrega: Date | null;
+  /** AAAA-MM-DD */
+  vence: string | null;
+}
+export interface OpCancelarDocumento extends Base { tipo: 'cancelar_documento'; documentoId: string }
+
+export type Operacion = OpCliente | OpAbrirCaja | OpCerrarCaja | OpMovimiento | OpCobroFiado | OpVenta | OpDocumento | OpCancelarDocumento;
 
 /** Lo que está mal en una operación, para decírselo a quien vende. No se reintenta. */
 export class OperacionInvalida extends Error {}
@@ -84,27 +119,54 @@ function fecha(v: unknown, ahora: Date): Date {
   return f > ahora ? ahora : f;
 }
 
-function venta(c: Crudo, base: Base): OpVenta {
-  const crudos = Array.isArray(c.renglones) ? c.renglones : [];
-  if (!crudos.length) falla('La venta no tiene productos.');
+function medida(v: unknown, cantidad: number, importe: number): Medida | null {
+  if (v === null || v === undefined) return null;
+  const x = v as Crudo;
+  const { unidad, milesimas } = x;
+  if (!esUnidad(unidad) || typeof milesimas !== 'number' || !Number.isInteger(milesimas) || milesimas < 1 || milesimas > MILESIMAS_MAX || cantidad !== 1) return falla('Hay un peso o una medida que no es válida.');
+  const m: Medida = { unidad, milesimas, precio: plata(x.precio, 'Precio') };
+  return coincide(importe, m) ? m : falla('El importe no coincide con el peso.');
+}
+
+const cuantos = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 99_999 ? v : falla('Hay una cantidad que no es válida.'));
+
+function losRenglones(v: unknown): Renglon[] {
+  const crudos = Array.isArray(v) ? v : [];
   if (crudos.length > 300) falla('La venta tiene demasiados renglones.');
-  const renglones = crudos.map((r): Renglon => {
+  return crudos.map((r): Renglon => {
     const x = (r ?? {}) as Crudo;
-    const cantidad = x.cantidad;
-    if (typeof cantidad !== 'number' || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > 99_999) falla('Hay una cantidad que no es válida.');
+    const cantidad = cuantos(x.cantidad);
+    const serie = textoOpcional(x.serie, 60);
+    if (serie && cantidad !== 1) falla('Cada número de serie va en su renglón.');
     const precio = plata(x.precio, 'Precio');
     const promo = plata(x.promo ?? 0, 'Promoción');
-    if (aCentavos(promo) > aCentavos(precio) * (cantidad as number)) falla('Una promoción descuenta más de lo que vale el producto.');
+    if (aCentavos(promo) > aCentavos(precio) * cantidad) falla('Una promoción descuenta más de lo que vale el producto.');
     return {
       varianteId: idOpcional(x.varianteId, 'el producto'),
       nombre: texto(x.nombre, 'el nombre de un producto', 160),
       detalle: textoOpcional(x.detalle, 120),
-      cantidad: cantidad as number,
+      cantidad,
       precio,
       promo,
+      medida: medida(x.medida, cantidad, precio),
+      serie,
     };
   });
-  const subtotal = renglones.reduce((t, r) => t + aCentavos(r.precio) * r.cantidad, 0);
+}
+const valen = (renglones: { precio: number; cantidad: number }[]): number => renglones.reduce((t, r) => t + aCentavos(r.precio) * r.cantidad, 0);
+
+function losDevueltos(v: unknown): Devuelto[] {
+  return (Array.isArray(v) ? v : []).slice(0, 100).map((d): Devuelto => {
+    const x = (d ?? {}) as Crudo;
+    return { varianteId: idOpcional(x.varianteId, 'el producto'), nombre: texto(x.nombre, 'el nombre de un producto', 160), detalle: textoOpcional(x.detalle, 120), cantidad: cuantos(x.cantidad), precio: plata(x.precio, 'Precio') };
+  });
+}
+
+function venta(c: Crudo, base: Base): OpVenta {
+  const renglones = losRenglones(c.renglones);
+  const devueltos = losDevueltos(c.devueltos);
+  if (!renglones.length && !devueltos.length) falla('La venta no tiene productos.');
+  const subtotal = valen(renglones);
   // Una caja con la versión anterior no manda promociones: es una venta sin ninguna.
   const promos = (Array.isArray(c.promos) ? c.promos : []).slice(0, 100).map((p): PromoHecha => {
     const x = (p ?? {}) as Crudo;
@@ -123,7 +185,12 @@ function venta(c: Crudo, base: Base): OpVenta {
   const fiado = plata(c.fiado ?? 0, 'Fiado');
   const clienteId = idOpcional(c.clienteId, 'el cliente');
   if (fiado > 0 && !clienteId) falla('Para fiar hace falta el cliente.');
-  const cubierto = pagos.reduce((t, p) => t + aCentavos(p.monto), aCentavos(fiado));
+  const documentoId = idOpcional(c.documentoId, 'el encargo');
+  const sena = plata(c.sena ?? 0, 'Seña');
+  if (sena > 0 && !documentoId) falla('Falta de qué encargo es la seña.');
+  const cambio = plata(c.cambio ?? 0, 'Cambio');
+  if (aCentavos(cambio) > valen(devueltos)) falla('El cambio descuenta más de lo que se devolvió.');
+  const cubierto = pagos.reduce((t, p) => t + aCentavos(p.monto), aCentavos(fiado) + aCentavos(sena) + aCentavos(cambio));
   if (cubierto !== total) falla('Lo cobrado no coincide con el total de la venta.');
 
   const efectivo = pagos.filter((p) => p.metodo === 'CASH').reduce((t, p) => t + aCentavos(p.monto), 0);
@@ -131,17 +198,43 @@ function venta(c: Crudo, base: Base): OpVenta {
   if (recibido !== null && aCentavos(recibido) < efectivo) falla('El efectivo recibido no alcanza.');
 
   return {
-    ...base, tipo: 'venta', cajaId: idOpcional(c.cajaId, 'la caja'), clienteId, renglones, promos, pagos, fiado,
+    ...base, tipo: 'venta', cajaId: idOpcional(c.cajaId, 'la caja'), clienteId, renglones, promos, pagos, fiado, documentoId, sena, devueltos, cambio,
     recibido: efectivo > 0 ? recibido : null,
     descuento: aPesos(descuento), subtotal: aPesos(subtotal), total: aPesos(total),
   };
+}
+
+function documento(c: Crudo, base: Base): OpDocumento {
+  const clase = c.clase === 'ENCARGO' || c.clase === 'PRESUPUESTO' ? c.clase : falla('La operación no se entiende.');
+  const renglones = losRenglones(c.renglones);
+  if (!renglones.length) falla('No tiene productos.');
+  const descuento = aCentavos(plata(c.descuento ?? 0, 'Descuento'));
+  const total = valen(renglones) - renglones.reduce((t, r) => t + aCentavos(r.promo), 0) - descuento;
+  if (total < 0) falla('El descuento es mayor que el total.');
+  const s = c.sena as Crudo | null | undefined;
+  const sena = s ? { metodo: metodo(s.metodo), monto: plata(s.monto, 'Seña', 0.01) } : null;
+  if (sena && aCentavos(sena.monto) > total) falla('La seña es mayor que el total.');
+  const entrega = typeof c.entrega === 'string' ? new Date(c.entrega) : null;
+  if (entrega && Number.isNaN(entrega.getTime())) falla('La fecha de entrega no es válida.');
+  const vence = typeof c.vence === 'string' ? c.vence : null;
+  if (vence && !esDia(vence)) falla('La fecha hasta la que vale no es válida.');
+  return {
+    ...base, tipo: 'documento', clase, cajaId: idOpcional(c.cajaId, 'la caja'), clienteId: idOpcional(c.clienteId, 'el cliente'),
+    nombre: texto(c.nombre, 'a nombre de quién', 80), telefono: textoOpcional(c.telefono, 30), nota: textoOpcional(c.nota, 300),
+    renglones, descuento: aPesos(descuento), total: aPesos(total), sena, entrega, vence,
+  };
+}
+/** AAAA-MM-DD de un día que existe: con el 31 de febrero, JavaScript pasa a marzo sin avisar. */
+function esDia(v: string): boolean {
+  const d = new Date(`${v}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 
 /** Lee una operación tal como llega. Tira OperacionInvalida con un motivo que se le puede mostrar a la persona. */
 export function leerOperacion(crudo: unknown, ahora = new Date()): Operacion {
   if (!crudo || typeof crudo !== 'object') return falla('La operación no se entiende.');
   const c = crudo as Crudo;
-  const base: Base = { id: id(c.id, 'el identificador'), fecha: fecha(c.fecha, ahora), miembroId: idOpcional(c.miembroId, 'quién la hizo'), sinConexion: c.sinConexion === true };
+  const base: Base = { id: id(c.id, 'el identificador'), fecha: fecha(c.fecha, ahora), miembroId: idOpcional(c.miembroId, 'quién la hizo'), sinConexion: c.sinConexion === true, puesto: textoOpcional(c.puesto, 30) ?? '' };
   switch (c.tipo) {
     case 'cliente':
       return { ...base, tipo: 'cliente', nombre: texto(c.nombre, 'el nombre del cliente', 80), telefono: textoOpcional(c.telefono, 30) };
@@ -162,6 +255,10 @@ export function leerOperacion(crudo: unknown, ahora = new Date()): Operacion {
       };
     case 'venta':
       return venta(c, base);
+    case 'documento':
+      return documento(c, base);
+    case 'cancelar_documento':
+      return { ...base, tipo: 'cancelar_documento', documentoId: id(c.documentoId, 'el encargo') };
     default:
       return falla('La operación no se entiende.');
   }
