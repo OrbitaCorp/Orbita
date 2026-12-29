@@ -1,5 +1,5 @@
 // Detalle de un turno, en un modal. Acciones: confirmar, marcar atendido o
-// ausente, mover (a otro horario o a otro día) y cancelar. En la demo solo
+// ausente, mover (a otro horario o a otro día), cambiar el servicio y cancelar. En la demo solo
 // cambian el estado en memoria. Escribirle por WhatsApp y agendar otro turno
 // abren sus propios modales (los maneja PanelTurnos).
 // Un turno que todavía no empezó no se puede marcar atendido ni ausente: en su
@@ -22,7 +22,7 @@ import { TiraDias, HorasLibres } from './piezasPanel'
 import FacturaTurno from './FacturaTurno'
 import { Modal } from '@/design-system/reservas/piezas'
 import { VerTutorial } from './TutorialTurnos'
-import { fechaDe, fechaLarga, indiceDia, type GrupoLibres, type TurnoAgenda } from '../datos/agenda'
+import { fechaDe, fechaLarga, indiceDia, type GrupoLibres, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
 import { taparTelefono } from '../datos/equipo'
 
 const CSS = `
@@ -37,6 +37,19 @@ const CSS = `
   .tu-det-abre[aria-expanded='true'] > svg { transform: rotate(180deg); }
   .tu-det-abre:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
   @media (max-width: 768px) { .tu-det-abre { min-height: 44px; } }
+  .tu-det-cambiar { align-self: flex-start; min-height: 44px; margin: -10px 0; padding: 0; border: none; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--color-primary); cursor: pointer; }
+  .tu-det-cambiar:hover { text-decoration: underline; }
+  .tu-det-cambiar:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
+  .tu-det-servs { margin: 8px 0 0; max-height: 320px; overflow-y: auto; }
+  .tu-det-serv { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 4px; border: none; border-top: 1px solid var(--color-border); background: none; font: inherit; font-size: 14px; color: var(--color-text); text-align: left; cursor: pointer; transition: background 160ms ease; }
+  .tu-det-serv:first-child { border-top: none; }
+  .tu-det-serv > i { width: 18px; height: 18px; border: 2px solid var(--color-border-strong); border-radius: 50%; transition: border-width 160ms ease, border-color 160ms ease; }
+  .tu-det-serv[aria-checked='true'] > i { border: 6px solid var(--color-primary); }
+  .tu-det-serv small { display: block; font-size: 12.5px; color: var(--color-muted); }
+  .tu-det-serv:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: 6px; }
+  .tu-det-serv:disabled { cursor: default; color: var(--color-muted); }
+  @media (hover: hover) { .tu-det-serv:not(:disabled):hover { background: var(--color-primary-bg); } }
+  @media (prefers-reduced-motion: reduce) { .tu-det-serv, .tu-det-serv > i { transition: none; } }
   .tu-det-cancelar { font-size: 13.5px; color: var(--color-text); font-weight: 500; }
 `
 
@@ -60,6 +73,10 @@ interface Props {
   onCerrar: () => void
   onEstado: (id: string, estado: EstadoTurno) => void
   onMover: (dia: number, inicio: number) => void
+  /** Los otros servicios activos, y si cada uno entra a esa hora sin mover el turno. */
+  servicios: (ServicioPanel & { entra: 'si' | 'ocupado' | 'cierra' })[]
+  /** Cambia el servicio; dice si se pudo. */
+  onServicio: (s: ServicioPanel) => Promise<boolean>
   onSena: () => void
   onAgendarOtro: () => void
   onWhatsApp: () => void
@@ -67,12 +84,24 @@ interface Props {
   historial?: (id: string) => Promise<PasoTurno[]>
 }
 
-export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover, libresMover, puedeEditar, puedeCobrar, conFactura = false, verContacto, onCerrar, onEstado, onMover, onSena, onAgendarOtro, onWhatsApp, historial }: Props) {
+export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover, libresMover, puedeEditar, puedeCobrar, conFactura = false, verContacto, onCerrar, onEstado, onMover, servicios, onServicio, onSena, onAgendarOtro, onWhatsApp, historial }: Props) {
   const dia = turno.dia ?? 0
   const [moviendo, setMoviendo] = useState(false)
   const [aDia, setADia] = useState(Math.max(0, dia))
   const [aHora, setAHora] = useState<number | null>(null)
   const [confirmarCancelar, setConfirmarCancelar] = useState(false)
+  // Cambiar el servicio: la lista abierta y el elegido.
+  const [cambiando, setCambiando] = useState(false)
+  const [otroId, setOtroId] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+  const otro = servicios.find(s => s.id === otroId && s.entra === 'si')
+  const cambiarServicio = async () => {
+    if (!otro) return
+    setGuardando(true)
+    const pudo = await onServicio(otro)
+    setGuardando(false)
+    if (pudo) { setCambiando(false); setOtroId(null) }
+  }
 
   const salud = esSalud(rubro)
   const cerrado = turno.estado === 'cancelado' || turno.estado === 'completado' || turno.estado === 'ausente'
@@ -95,6 +124,11 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
     <button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario">Listo</button>
   ) : cerrado ? (
     <button type="button" onClick={onAgendarOtro} className="rv-btn rv-btn--primario">Agendar otro turno{nombrePila ? ` para ${nombrePila}` : ''}</button>
+  ) : cambiando ? (
+    <>
+      <button type="button" disabled={guardando} onClick={() => { setCambiando(false); setOtroId(null) }} className="rv-btn">Dejarlo como está</button>
+      <button type="button" disabled={!otro || guardando} onClick={() => void cambiarServicio()} className="rv-btn rv-btn--primario">{guardando ? 'Cambiando…' : otro ? 'Cambiar servicio' : 'Elegí un servicio'}</button>
+    </>
   ) : moviendo ? (
     <>
       <button type="button" onClick={() => { setMoviendo(false); setAHora(null) }} className="rv-btn">Dejarlo como está</button>
@@ -127,6 +161,23 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
     >
       <style>{CSS}</style>
       <div className="tu-det">
+        {puedeEditar && !cerrado && !moviendo && !cambiando && !confirmarCancelar && servicios.length > 0 && (
+          <button type="button" className="tu-det-cambiar" onClick={() => setCambiando(true)}>Cambiar el servicio</button>
+        )}
+        {cambiando && (
+          <section aria-label="Cambiar el servicio">
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>¿Qué se va a hacer?</div>
+            <div className="tu-det-servs" role="radiogroup" aria-label="Servicio nuevo">
+              {servicios.map(s => (
+                <button key={s.id} type="button" role="radio" aria-checked={s.id === otro?.id} disabled={s.entra !== 'si' || guardando} className="tu-det-serv" onClick={() => setOtroId(s.id)}>
+                  <i aria-hidden />
+                  <span>{s.nombre}<small>{s.entra === 'ocupado' ? `${duracionTxt(s.duracion)}: se pisa con el turno que sigue` : s.entra === 'cierra' ? `${duracionTxt(s.duracion)}: termina después del cierre` : `${duracionTxt(s.duracion)}, hasta las ${horaTxt(turno.inicio + s.duracion)}`}</small></span>
+                  <span className="rv-num">{s.precio > 0 ? pesos(s.precio) : ''}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
         {pideSena(rubro) && (turno.senaPagada ? <p className="tu-det-linea">{senaRotulo(rubro)} pagada</p>
           : senaMonto > 0 && !cerrado && (puedeCobrar
             ? <button type="button" onClick={onSena} className="rv-btn" style={{ alignSelf: 'flex-start' }}>Registrar la seña de <span className="rv-num">{pesos(senaMonto)}</span></button>

@@ -383,6 +383,19 @@ export class ReservasAvisosService {
     );
   }
 
+  /** Turnos: el negocio le cambió el servicio. Va lo que quedó: cuánto dura y cuánto sale. */
+  async cambioElServicio(r: Reserva, recursoNombre: string): Promise<void> {
+    await this.mandar(r,
+      (n) => `Cambió tu turno en ${n.name}`,
+      (n, link) =>
+        `<p>Hola ${this.nombre(r)}, <strong>${escaparHtml(n.name)}</strong> cambió el servicio de tu turno. Quedó así:</p>` +
+        `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
+        this.plata(r, n) +
+        (r.estado === 'CONFIRMADA' ? this.comoLlegar(r, recursoNombre, n) : '') +
+        this.pie(link, r.codigo, r.modulo),
+    );
+  }
+
   /**
    * Lo que dice el recordatorio, para mandarlo por otro lado (WhatsApp): el negocio, qué y cuándo (con el mismo
    * cuidado que el email: en psicología no se nombra el servicio) y el subdominio del enlace. null sin negocio.

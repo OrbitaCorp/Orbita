@@ -124,6 +124,15 @@ export class CancelarDto {
   version?: number;
 }
 
+/** Panel, Turnos: el mismo turno con otro servicio. El precio y la duración salen del servicio. */
+export class CambiarServicioDto {
+  @IsUUID('4')
+  servicioId!: string;
+
+  @IsOptional() @IsInt() @Min(1)
+  version?: number;
+}
+
 export class ReprogramarDto {
   @Matches(RE_FECHA, { message: MENSAJE_FECHA })
   fecha!: string;

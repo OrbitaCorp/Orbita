@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "263492ceb09d91f4",
+  "version": "6c7b9e6ee445ec16",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1199,6 +1199,13 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "titulo": "Mover o cancelar un turno",
           "pista": "reprogramar, cambiar el horario, cambiar de día, arrastrar, pasar a otra persona",
           "texto": "Lo más rápido es arrastrarlo en la Agenda: en el día, a otra hora o a la columna de otra persona o espacio; en la semana, a otra hora o a otro día; en el mes, a otro día. En el celular, mantené el dedo apretado sobre el turno y después movelo. Al soltarlo, confirmá con \"Mover turno\".\n\nTambién se mueve desde el turno:\n\n1. Abrí el turno: Desde la Agenda, el Resumen o la ficha del cliente.\n2. Tocá Mover: Tocá \"Mover\". Aparece la tira de días y los horarios libres de esa misma agenda en que entra el turno entero.\n3. Elegí día y horario: El botón de abajo dice adónde va (por ejemplo, Mover a mañana, a las 10:30). Tocalo para moverlo. \"Dejarlo como está\" vuelve sin cambiar nada.\n\nPara cancelarlo, tocá \"Cancelar turno\" y confirmá con \"Sí, cancelar\". Arriba dice si a la persona le llega el aviso por email o si tenés que avisarle vos. \"Volver\" lo deja como estaba.\n\nOjo: Cancelar no se deshace: el horario queda libre para otra persona. Si fue un error, hay que darle el turno de nuevo."
+        },
+        {
+          "id": "turnos.cambiar-el-servicio",
+          "capitulo": "Agenda",
+          "titulo": "Cambiar el servicio de un turno",
+          "pista": "reservó corte y quiere corte y barba, agregar algo al turno, otro servicio, cambiar el precio del turno",
+          "texto": "Abrí el turno y tocá \"Cambiar el servicio\". Elegí el nuevo y confirmá con \"Cambiar servicio\": el turno sigue a la misma hora, con el precio y la duración del servicio nuevo.\n\nSi el nuevo dura más y se pisa con el turno que sigue, o termina después del cierre, no se puede elegir. Primero mové uno de los dos.\n\nDato: Si ya había pagado la seña, no se le pide más. Si tiene una membresía o le toca el premio de la tarjeta, se vuelve a calcular con el servicio nuevo.\n\nOjo: Hacelo antes de marcarlo Atendido: después ya no se puede cambiar."
         },
         {
           "id": "turnos.sena-de-un-turno",

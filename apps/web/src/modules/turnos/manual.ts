@@ -185,6 +185,16 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     ],
                 },
                 {
+                    id: 'cambiar-el-servicio', titulo: 'Cambiar el servicio de un turno',
+                    pista: 'reservó corte y quiere corte y barba, agregar algo al turno, otro servicio, cambiar el precio del turno',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Abrí el turno y tocá [[Cambiar el servicio]]. Elegí el nuevo y confirmá con [[Cambiar servicio]]: el turno sigue a la misma hora, con el precio y la duración del servicio nuevo.' },
+                        { tipo: 'parrafo', texto: 'Si el nuevo dura más y se pisa con el turno que sigue, o termina después del cierre, no se puede elegir. Primero mové uno de los dos.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Si ya había pagado la seña, no se le pide más. Si tiene una membresía o le toca el premio de la tarjeta, se vuelve a calcular con el servicio nuevo.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Hacelo antes de marcarlo **Atendido**: después ya no se puede cambiar.' },
+                    ],
+                },
+                {
                     id: 'sena-de-un-turno', titulo: 'Registrar la seña de un turno',
                     pista: 'me pagó la seña, seña pendiente',
                     bloques: [

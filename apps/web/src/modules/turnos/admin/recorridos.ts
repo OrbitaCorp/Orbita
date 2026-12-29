@@ -227,9 +227,9 @@ export function recorridoTurnosDe(clave: string, r: RubroTurnos, q: QuienMira = 
     case 'agenda/turno': return { titulo: 'un turno', pregunta: '¿Querés ver qué podés hacer con un turno?', pasos: [
       { titulo: 'Todo sobre este turno', texto: `Qué se va a hacer, cuánto sale y los datos del ${cliente}.` },
       { donde: { boton: 'Confirmar turno' }, titulo: 'Confirmalo', texto: 'Queda firme en tu agenda.', opcional: true },
-      { donde: { boton: 'Marcar atendido' }, titulo: 'Cuando ya vino', texto: 'Marcalo y se suma a tus ganancias y a su historial.', opcional: true },
-      { donde: { boton: 'Ausente' }, titulo: 'Si no vino', texto: 'Queda anotado en su ficha.', opcional: true },
+      { donde: { boton: 'Marcar atendido' }, titulo: 'Cuando ya vino', texto: 'Marcalo y se suma a tus ganancias y a su historial. Si no vino, tocá "Ausente".', opcional: true },
       ...si(conSena, { donde: { boton: 'Registrar la seña', parcial: true }, titulo: 'Si te pagó la seña', texto: 'Tocá acá cuando te la dé en mano o por transferencia.', opcional: true }),
+      { donde: { boton: 'Cambiar el servicio' }, titulo: 'Si quiere hacerse otra cosa', texto: 'Elegís otro servicio, y cambian solos el precio y la duración.', opcional: true },
       { donde: { boton: 'Mover' }, titulo: 'Cambialo de día u hora', texto: 'Elegís otro lugar libre. Con "Cancelar turno", el horario vuelve a quedar disponible.', opcional: true },
     ] }
 

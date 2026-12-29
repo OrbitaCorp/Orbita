@@ -191,6 +191,8 @@ export interface EscrituraTurnos {
   estado(id: string, estado: EstadoTurno): Promise<{ turno: TurnoAgenda; promovido?: TurnoAgenda }>
   /** A otro día (contado desde hoy) y otra hora, y si se pide, a otra agenda. */
   mover(id: string, dia: number, inicio: number, recursoId?: string): Promise<TurnoAgenda>
+  /** El mismo turno con otro servicio. `deMas`: lo que ya había pagado por encima del precio nuevo. */
+  servicio(id: string, servicioId: string): Promise<{ turno: TurnoAgenda; deMas: number }>
   /** Registra lo que falta pagar de la seña. */
   sena(id: string): Promise<TurnoAgenda>
   /** Cada cambio del turno, del más nuevo al más viejo. */

@@ -112,6 +112,8 @@ const MENSAJE_TRABA: Record<Exclude<TrabaDeLugar, 'pausado'>, string> = {
   bloqueado: 'Ese horario está bloqueado por el negocio.',
 };
 
+/** Con qué empieza ese paso en el historial: el panel lo reconoce por esto (datos/origen/mapear.ts). */
+const CAMBIO_DE_SERVICIO = 'Cambio de servicio';
 const INTENTOS_CODIGO = 5;
 /** "Mis turnos": cuántas próximas se muestran como mucho, y cuántas anteriores por página. */
 const PROXIMAS_MAXIMAS = 50;
@@ -537,6 +539,97 @@ export class ReservasService {
     if (o.actor === 'CLIENTE' && r.estado !== 'RETENIDA') await this.avisos.alNegocio?.('reserva_cancelada', resultado.reserva, recurso.nombre);
     if (o.actor === 'NEGOCIO') await this.avisos.alEquipo?.('reserva_cancelada', resultado.reserva, recurso.nombre, o.memberId ?? null, { titulo: 'Se canceló un turno' });
     return { ...resultado, sena };
+  }
+
+  // ─── Cambiar el servicio ──────────────────────────────────────────────────
+
+  /**
+   * Turnos, desde el panel: el mismo turno con otro servicio. Empieza a la misma hora; la duración y el precio pasan a
+   * ser los del servicio nuevo, con la membresía o la tarjeta de la persona aplicadas otra vez. Si dura más, el rato de
+   * más tiene que estar libre y dentro del horario.
+   *
+   * La seña que ya estaba paga no sube: nadie la vuelve a pedir por un cambio que hizo el negocio.
+   */
+  async cambiarServicio(businessId: string, id: string, cambio: { servicioId: string; version?: number }, memberId: string, ahora = new Date()): Promise<Reserva> {
+    const r = await this.porIdOFalla(businessId, id);
+    if (r.modulo !== 'TURNOS') throw new BadRequestException('Solo se cambia el servicio de un turno.');
+    if (r.estado !== 'CONFIRMADA' && r.estado !== 'PENDIENTE') throw new ConflictException(`El turno está ${ETIQUETA[r.estado]}: no se le puede cambiar el servicio.`);
+    if (cambio.version && cambio.version !== r.version) throw new ConflictException('El turno cambió mientras lo mirabas. Volvé a cargarlo.');
+    if (r.servicioId === cambio.servicioId) return r;
+
+    const reglas = await this.disponibilidad.reglasDe(businessId, r.modulo, r.recursoId, cambio.servicioId);
+    const { config, recurso, servicio } = reglas;
+    if (!servicio) throw new BadRequestException('Elegí un servicio.');
+    const fin = new Date(r.inicio.getTime() + reglas.duracion * 60_000);
+    const seAlarga = fin > r.fin;
+    const { minutos } = fechaYMinutos(r.inicio);
+    if (seAlarga) {
+      // Si el turno ya estaba fuera del horario (o el horario cambió después), no hay cierre que respetar.
+      const antes = Math.round((r.fin.getTime() - r.inicio.getTime()) / 60_000);
+      const tramo = aperturaDelDia(reglas.horario, r.fecha).find(([a, b]) => minutos >= a && minutos + antes <= b);
+      if (tramo && minutos + reglas.duracion > tramo[1]) throw new BadRequestException(`${servicio.nombre} termina después del cierre. Primero mové el turno a otro horario.`);
+    }
+
+    const extras = Array.isArray(r.extras) ? (r.extras as unknown as ExtraElegido[]) : [];
+    const lista = precioTotal(Number(servicio.precio), 1, extras);
+    const queda = { precio: lista, sena: calcularSena(lista, config.senaPorcentaje, config.senaMonto) };
+    // Lo que había hecho la membresía o la tarjeta era por el otro servicio: se mira de nuevo.
+    const { membresia: _m, fidelidad: _f, ...resto } = (r.datos as Record<string, unknown> | null) ?? {};
+    let datos: Record<string, unknown> = resto;
+    if (this.avanzado && r.clienteId) {
+      const aj = await this.avanzado.ajustar(businessId, config.datos, { clienteId: r.clienteId, servicioId: servicio.id, ...queda, origen: 'PANEL', salvo: r.id, turno: { fecha: r.fecha, minutos, recursoId: r.recursoId } });
+      queda.precio = aj.precio;
+      queda.sena = aj.sena;
+      if (aj.datos) datos = { ...resto, ...aj.datos };
+    }
+    if (Number(r.pagado) >= Number(r.sena)) queda.sena = Math.min(Number(r.sena), queda.precio);
+
+    const nombreAntes = (r.servicio as { nombre?: string } | null)?.nombre ?? 'Turno';
+    const nuevo = { id: servicio.id, nombre: servicio.nombre, duracionMinutos: servicio.duracionMinutos, precio: Number(servicio.precio) };
+    let final: Reserva | null;
+    try {
+      final = await this.prisma.$transaction(
+        async (tx) => {
+          await this.tomarRecurso(tx, businessId, r.recursoId);
+          if (seAlarga) {
+            await this.vencerRetenidasDe(tx, businessId, r.recursoId, ahora);
+            await this.verificarLugar(tx, businessId, { reglas, inicio: r.inicio, fin, fecha: r.fecha, cantidad: r.cantidad, ...queda, extras, servicio: nuevo }, 'panel', ahora, r.id).catch((e) => {
+              if (e instanceof ConflictException) throw new ConflictException(`${servicio.nombre} no entra: se superpone con el turno que sigue. Primero mové uno de los dos.`);
+              throw e;
+            });
+          }
+          const res = await tx.reserva.updateMany({
+            where: { id: r.id, businessId, version: r.version, estado: { in: ['CONFIRMADA', 'PENDIENTE'] } },
+            data: {
+              servicioId: servicio.id, servicio: nuevo as Prisma.InputJsonValue, fin, ...queda, version: { increment: 1 },
+              datos: Object.keys(datos).length ? (datos as Prisma.InputJsonValue) : Prisma.DbNull,
+            },
+          });
+          if (res.count === 0) return null;
+          await tx.reservaHistorial.create({
+            data: {
+              businessId, reservaId: r.id, de: r.estado, a: r.estado, quien: 'NEGOCIO', memberId, motivo: `${CAMBIO_DE_SERVICIO}: ${nombreAntes} → ${servicio.nombre}.`,
+              datos: {
+                antes: { servicioId: r.servicioId, fin: r.fin.toISOString(), precio: Number(r.precio), sena: Number(r.sena) },
+                despues: { servicioId: servicio.id, fin: fin.toISOString(), ...queda },
+              },
+            },
+          });
+          return tx.reserva.findFirstOrThrow({ where: { id: r.id, businessId } });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, maxWait: 5000, timeout: 15000 },
+      );
+    } catch (e) {
+      throw this.traducirError(e, recurso.cupo);
+    }
+    if (!final) throw new ConflictException('El turno cambió mientras lo mirabas. Volvé a cargarlo.');
+    await this.audit?.registrar({ businessId, memberId, entityType: 'reserva', entityId: r.id, action: 'UPDATE', changes: [{ field: 'servicio', before: nombreAntes, after: servicio.nombre }, { field: 'precio', before: Number(r.precio), after: queda.precio }] });
+    // Con el turno ya empezado se corrige lo que se hizo: no hay nada que avisar.
+    if (r.inicio > ahora) {
+      void this.avisos.cambioElServicio(final, recurso.nombre);
+      await this.avisos.alEquipo?.('reserva_reprogramada', final, recurso.nombre, memberId, { titulo: 'Cambió el servicio de un turno' });
+    }
+    return final;
   }
 
   // ─── Reprogramar ──────────────────────────────────────────────────────────

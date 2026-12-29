@@ -152,6 +152,8 @@ export const panel = {
   ausente: (id: string, datos: CambioDeEstado = {}) => delPanel<Reserva>(`/${id}/ausente`, json(datos)),
   cancelar: (id: string, datos: Cancelar = {}) => delPanel<Cancelada & { promovida: Reserva | null }>(`/${id}/cancelar`, json(datos)),
   reprogramar: (id: string, datos: Reprogramar) => delPanel<Reserva>(`/${id}/reprogramar`, json(datos)),
+  /** Turnos: el mismo turno con otro servicio. El precio y la duración los pone la API. */
+  cambiarServicio: (id: string, servicioId: string) => delPanel<Reserva>(`/${id}/servicio`, json({ servicioId })),
   pago: (id: string, datos: Pago) => delPanel<Reserva>(`/${id}/pago`, json(datos)),
   nota: (id: string, notaInterna: string | null) => delPanel<Reserva>(`/${id}/nota`, { method: 'PATCH', body: JSON.stringify({ notaInterna }) }),
 

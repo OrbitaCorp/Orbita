@@ -86,7 +86,7 @@ import { claveDeFormas } from './formas'
 import { CSS_FORMAS, ClaveFormas } from './VerComo'
 import { SUBS_CONFIG, TABS_VIEJAS, type TabConfig } from './configuracion/datos'
 import { CSS_PIEZAS_PANEL, MensajeWhatsApp } from './piezasPanel'
-import { aEstaHora, ahoraCorto, cuandoTxt, fechaLarga, indiceDia, libresPorTramo, tieneTelefono, type MensajeWA, type NuevoTurnoPre, type ServicioBase, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
+import { aEstaHora, ahoraCorto, cuandoTxt, entraEnSuLugar, fechaLarga, indiceDia, libresPorTramo, tieneTelefono, type MensajeWA, type NuevoTurnoPre, type ServicioBase, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
 import { clientesDeLaAgenda, hoyISO, sumarPago, pagadoHastaDe, pagadoHastaInicial, plata, puedeDe, taparTelefono, type Pago, type PagoEquipo, type Persona, type Rol, type VerComo } from '../datos/equipo'
 import { cubiertosHoy, type Movimiento, type MovimientoNuevo } from '../datos/movimientos'
 import type { AvisosGuardados } from '../datos/avisos'
@@ -511,6 +511,22 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setAgregados(a => [...a.filter(x => x.id !== t.id), { ...t, id, recursoId, dia: aDia, inicio, estado: 'confirmado' }])
     if (abrirlo) setAbiertoEn({ id, dia: aDia })
     avisar('Turno reprogramado', `Pasó ${aDia === 0 ? 'a hoy' : aDia === 1 ? 'a mañana' : `al ${fechaLarga(aDia).toLowerCase()}`}, ${horaTxt(inicio)}${conQuien}. Le avisamos a ${quien}.`)
+  }
+  /** El mismo turno con otro servicio: cambian lo que dura y lo que sale. Devuelve si se pudo. */
+  const cambiarServicio = async (t: TurnoAgenda, s: ServicioPanel): Promise<boolean> => {
+    if (origen.turnos) {
+      let r: Awaited<ReturnType<typeof origen.turnos.servicio>>
+      try { r = await origen.turnos.servicio(t.id, s.id) } catch (e) { noSePudo('No se cambió el servicio', e); return false }
+      aplicar(r.turno)
+      const cuanto = r.turno.membresia === 'incluido' ? 'Incluido en su membresía.' : `Sale ${pesos(r.turno.precio)}.`
+      const pagoDeMas = r.deMas > 0 ? ` Ya había pagado ${pesos(r.deMas)} de más: arreglalo con ${pila(t.clienteId) || 'la persona'}.` : ''
+      const porVenir = (t.dia ?? 0) > 0 || ((t.dia ?? 0) === 0 && t.inicio > AHORA)
+      avisar(`Ahora es ${s.nombre}`, [`${cuanto}${pagoDeMas}`, porVenir ? avisoA(r.turno, pila(t.clienteId)) : ''].filter(Boolean).join(' '))
+      return true
+    }
+    setCambios(c => ({ ...c, [t.id]: { ...c[t.id], servicio: s.nombre, duracion: s.duracion, precio: s.precio } }))
+    avisar(`Ahora es ${s.nombre}`, `Sale ${pesos(s.precio)}.`)
+    return true
   }
   const registrarSena = async (t: TurnoAgenda) => {
     if (origen.turnos) {
@@ -1248,6 +1264,8 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           onCerrar={() => setAbiertoEn(null)}
           onEstado={cambiarEstado}
           onMover={(d, inicio) => moverTurno(abierto, d, inicio)}
+          servicios={serviciosActivos.filter(s => s.nombre !== abierto.servicio).map(s => ({ ...s, entra: entraEnSuLugar(delDia(abierto.dia ?? 0), jornada(abierto.recursoId, abierto.dia ?? 0), abierto, s.duracion) }))}
+          onServicio={s => cambiarServicio(abierto, s)}
           onSena={() => registrarSena(abierto)}
           onAgendarOtro={() => agendar({ clienteId: abierto.clienteId, recursoId: abierto.recursoId })}
           onWhatsApp={() => escribirPorTurno(abierto)}

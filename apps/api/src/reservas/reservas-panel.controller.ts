@@ -16,7 +16,7 @@ import { CrearMovimientoDto, ListarMovimientosQueryDto } from './dto/movimientos
 import { AjustarPuntosDto, CanjearPuntosDto, PuntosQueryDto } from './dto/puntos.dto';
 import {
   AnotarseEnEsperaDto, CambioDeEstadoDto, CancelarDto, CrearReservaPanelDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ListarEsperaQueryDto,
-  HistorialClienteQueryDto, ListarReservasQueryDto, NotaInternaDto, RegistrarPagoDto, ReprogramarDto, ResumenQueryDto,
+  CambiarServicioDto, HistorialClienteQueryDto, ListarReservasQueryDto, NotaInternaDto, RegistrarPagoDto, ReprogramarDto, ResumenQueryDto,
 } from './dto/reservas.dto';
 import { llega, recortarDatos, recortarReserva, taparClave, taparTelefono, clavesTapadas, PREFIJO_OCULTA, veQuien, veTurnos, type AlcanceTurnos } from './dominio/alcance-turnos';
 import { ReservasAlcanceService } from './reservas-alcance.service';
@@ -483,6 +483,14 @@ export class ReservasPanelController {
     if (dto.precio !== undefined) this.alcance.exige(a, 'servicios.editar');
     if (dto.recursoId) this.alcance.exige(a, 'agenda.editar', dto.recursoId);
     return this.ver(m, await this.reservas.reprogramar(m.businessId, { id }, dto, { actor: 'NEGOCIO', memberId: m.memberId }), a);
+  }
+
+  @Post(':id/servicio')
+  @RequirePermission('reservas.manage')
+  async servicioDelTurno(@CurrentBusiness() ctx: AuthContext, @Param('id') id: string, @Body() dto: CambiarServicioDto) {
+    const m = assertMemberContext(ctx);
+    const a = await this.alcance.enReserva(m, id, 'agenda.editar');
+    return this.ver(m, await this.reservas.cambiarServicio(m.businessId, id, dto, m.memberId), a);
   }
 
   @Post(':id/pago')

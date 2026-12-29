@@ -153,6 +153,18 @@ export function horariosLibres(turnos: Turno[], tramos: Tramo[], recursoId: stri
   return libres
 }
 
+/**
+ * Si un turno ya dado podría durar otra cosa sin moverse de hora (cambiarle el servicio). Uno que no se alarga entra
+ * siempre; si se alarga, no puede pisar al que sigue ni pasarse del cierre. La API lo vuelve a mirar al guardar.
+ */
+export function entraEnSuLugar(turnos: Turno[], tramos: Tramo[], t: Turno, duracion: number): 'si' | 'ocupado' | 'cierra' {
+  if (duracion <= t.duracion) return 'si'
+  const fin = t.inicio + duracion
+  if (turnos.some(o => o.id !== t.id && o.recursoId === t.recursoId && o.estado !== 'cancelado' && o.estado !== 'ausente' && o.inicio < fin && o.inicio + o.duracion > t.inicio)) return 'ocupado'
+  const tramo = tramos.find(([a, b]) => t.inicio >= a && t.inicio + t.duracion <= b)
+  return tramo && fin > tramo[1] ? 'cierra' : 'si'
+}
+
 /** A qué momento del día cae una hora: así se rotula cada turno de atención. */
 export const momento = (m: number): 'Mañana' | 'Tarde' | 'Noche' => (m < 12 * 60 ? 'Mañana' : m < 19 * 60 ? 'Tarde' : 'Noche')
 

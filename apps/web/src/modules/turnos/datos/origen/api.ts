@@ -328,6 +328,10 @@ export const origenApi: OrigenTurnos = {
       const { hoy } = ahoraArgentina()
       return aTurno(await panel.reprogramar(id, { fecha: sumarDias(hoy, dia), inicioMinutos: inicio, ...(recursoId ? { recursoId } : {}) }))
     },
+    async servicio(id, servicioId) {
+      const r = await panel.cambiarServicio(id, servicioId)
+      return { turno: aTurno(r), deMas: Math.max(0, r.pagado - r.precio) }
+    },
     async sena(id) {
       const r = await panel.detalle(id)
       const falta = Math.max(0, r.sena - r.pagado)

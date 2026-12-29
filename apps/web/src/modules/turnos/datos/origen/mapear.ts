@@ -558,7 +558,7 @@ export function pasosDeHistorial(h: Historial[]): PasoTurno[] {
     const { fecha, minuto } = enArgentina(p.createdAt)
     return {
       cuando: `${fecha.slice(8, 10)}/${fecha.slice(5, 7)} ${hhmm(minuto)}`,
-      titulo: !p.de ? `Dado · ${ESTADO_TXT[p.a] ?? p.a}` : p.de === p.a ? 'Movido' : ESTADO_TXT[p.a] ?? p.a,
+      titulo: !p.de ? `Dado · ${ESTADO_TXT[p.a] ?? p.a}` : p.de === p.a ? (p.motivo?.startsWith('Cambio de servicio') ? 'Otro servicio' : 'Movido') : ESTADO_TXT[p.a] ?? p.a,
       quien: QUIEN_TXT[p.quien] ?? p.quien.toLowerCase(),
       ...(p.motivo ? { motivo: p.motivo } : {}),
     }
