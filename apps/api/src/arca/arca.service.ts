@@ -156,8 +156,8 @@ export class ArcaService {
       const nombre = negocio?.name ?? 'Un negocio';
       await this.equipo?.avisar({
         evento: 'cuit_para_habilitar',
-        titulo: `${nombre} quiere facturar con ARCA`,
-        cuerpo: 'Hay que habilitar su CUIT. Los pasos están en el mail de alertas.',
+        titulo: `CUIT para habilitar: ${nombre}`,
+        cuerpo: 'Pidió facturar con ARCA. Los pasos están en el correo de alertas.',
         negocioId: businessId,
         asunto: `arca:${businessId}`,
         // Si se equivocó y lo corrige enseguida, es el mismo aviso.

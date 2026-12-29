@@ -17,8 +17,8 @@ const DIAS_DEL_HISTORIAL = 30
 
 // Los de las secciones que ve esta cuenta, con los textos de la API (TIPOS_DE_AVISO, en avisos-del-equipo.ts).
 const TIPOS = [
-  { tipo: 'soporte', nombre: 'Consultas de soporte', detalle: 'Las nuevas, las respuestas de los negocios y las que quedaron sin contestar.' },
-  { tipo: 'altas', nombre: 'Clientes nuevos', detalle: 'Se registró alguien y creó su negocio.' },
+  { tipo: 'soporte', nombre: 'Consultas de soporte', detalle: 'Las nuevas, las respuestas de los negocios y las que siguen sin responder.' },
+  { tipo: 'altas', nombre: 'Negocios nuevos', detalle: 'Alguien se registró y creó su negocio.' },
 ] as const
 
 const DETALLE = 'detalle'
@@ -44,7 +44,7 @@ export function avisosDeEjemplo(ahora: Date): AvisoRecibido[] {
     id: `aviso-${c.id}`,
     evento: 'soporte_consulta',
     tipo: 'soporte',
-    titulo: `Consulta nueva #${c.numero} · ${(c.negocio && negocioDeEjemplo(c.negocio)?.nombre) || c.contacto?.nombre || 'Alguien'}`,
+    titulo: `Consulta #${c.numero} de ${(c.negocio && negocioDeEjemplo(c.negocio)?.nombre) || c.contacto?.nombre || 'Alguien'}`,
     cuerpo: `«${c.asunto}»`,
     ir: `/superadmin?seccion=soporte&consulta=${c.numero}`,
     hace: c.mensajes[0].hace * MINUTO,
@@ -54,7 +54,7 @@ export function avisosDeEjemplo(ahora: Date): AvisoRecibido[] {
     evento: 'negocio_nuevo',
     tipo: 'altas',
     titulo: `Negocio nuevo: ${n.nombre}`,
-    cuerpo: `Vino por la web. ${n.modulo.charAt(0)}${n.modulo.slice(1).toLowerCase()}, con los 25 días gratis.`,
+    cuerpo: `${n.modulo.charAt(0)}${n.modulo.slice(1).toLowerCase()}, prueba gratis de 25 días. Llegó por la web.`,
     ir: `/superadmin/negocios/${n.id}`,
     hace: n.creadoHace * DIA,
   }))

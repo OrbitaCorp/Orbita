@@ -4,20 +4,14 @@
 
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { AvisoAlEquipo } from '../../notificaciones-app/avisos-del-equipo';
-
-const contar = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+import { cuantos, enLista } from '../../notificaciones-app/vigilancia/textos';
 
 /** 18. Terminó el lote del día. Uno por día, aunque la tarea que lo manda corra dos veces. */
 export function avisoDeLote(fecha: string, n: { enviados: number; leidos: number; respondieron: number; bajas: number }): AvisoAlEquipo {
   return {
     evento: 'captacion_lote',
-    titulo: 'Terminó el lote de hoy',
-    cuerpo: [
-      contar(n.enviados, 'enviado', 'enviados'),
-      contar(n.leidos, 'leído', 'leídos'),
-      contar(n.respondieron, 'respondió', 'respondieron'),
-      contar(n.bajas, 'baja', 'bajas'),
-    ].join(', '),
+    titulo: `Captación de hoy: ${cuantos(n.enviados, 'mensaje enviado', 'mensajes enviados')}`,
+    cuerpo: `${enLista([cuantos(n.leidos, 'leído', 'leídos'), cuantos(n.respondieron, 'respuesta', 'respuestas'), cuantos(n.bajas, 'baja', 'bajas')])}.`,
     asunto: 'captacion-lote',
     unaVez: `captacion-lote:${fecha}`,
   };
@@ -26,16 +20,16 @@ export function avisoDeLote(fecha: string, n: { enviados: number; leidos: number
 // Los códigos de Meta que frenan la captación y que se pueden explicar. El detalle, en inglés, queda en el correo y en el panel.
 const RECHAZOS: Readonly<Record<number, string>> = {
   190: 'Se cortó la conexión con WhatsApp',
-  368: 'Meta bloqueó por un tiempo la cuenta de WhatsApp',
+  368: 'Meta suspendió por un tiempo la cuenta de WhatsApp',
   131031: 'Meta bloqueó la cuenta de WhatsApp',
   131042: 'Meta no pudo cobrar los mensajes: hay que revisar el medio de pago',
-  131048: 'Meta frenó los envíos: hubo gente que los bloqueó o los marcó como spam',
+  131048: 'Meta limitó los envíos: hubo personas que los bloquearon o los marcaron como spam',
 };
 export const motivoDelRechazo = (codigo: number) => RECHAZOS[codigo] ?? `Meta rechazó un envío (código ${codigo})`;
 
 /** 19. La captación se frenó sola, con el motivo. Dos corridas a la vez pueden frenarla juntas: sale uno. */
 export function avisoDeFreno(motivo: string): AvisoAlEquipo {
-  return { evento: 'captacion_frenada', titulo: 'La captación se frenó', cuerpo: motivo, asunto: 'captacion-freno', esperaMs: 10 * 60_000 };
+  return { evento: 'captacion_frenada', titulo: 'Captación en pausa', cuerpo: `${motivo}.`, asunto: 'captacion-freno', esperaMs: 10 * 60_000 };
 }
 
 const CALIDADES = { GREEN: { orden: 3, nombre: 'verde' }, YELLOW: { orden: 2, nombre: 'amarilla' }, RED: { orden: 1, nombre: 'roja' } } as const;
@@ -62,8 +56,8 @@ export async function avisoDeCalidad(prisma: PrismaService, calidad: string | nu
   if (!fila || !esCalidad(anterior) || CALIDADES[calidad].orden > CALIDADES[anterior].orden) return null;
   return {
     evento: 'calidad_del_numero',
-    titulo: 'Bajó la calidad del número',
-    cuerpo: `Pasó a ${CALIDADES[calidad].nombre}${frenada ? '. La captación ya quedó frenada' : ': conviene frenar los envíos'}`,
+    titulo: 'Bajó la calidad del número de WhatsApp',
+    cuerpo: `Pasó a ${CALIDADES[calidad].nombre}. ${frenada ? 'La captación ya quedó en pausa.' : 'Conviene pausar los envíos.'}`,
     asunto: CLAVE_CALIDAD,
     // De cuál venía y desde cuándo: con dos corridas a la vez sale uno, y si sube y vuelve a bajar sale otro.
     unaVez: `calidad:${calidad}:${fila.actualizadoEn.getTime()}`,

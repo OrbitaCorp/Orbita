@@ -62,13 +62,13 @@ export function queQuiere({ texto, opcionId, conFotos }: Dicho): Motivo | 'quiza
 }
 
 function loQueDice(motivo: Motivo, texto: string, alta: { vertical?: unknown; pista?: unknown } | null): string {
-  if (motivo === 'muestra') return 'Quiere la muestra con sus fotos';
+  if (motivo === 'muestra') return 'Pidió la muestra con sus fotos';
   if (motivo === 'crear') {
     if (alta?.vertical === 'turismo') return 'Quiere crear su página de turismo';
     return alta?.pista === 'turnos' ? 'Quiere crear su página de turnos' : 'Quiere crear su tienda';
   }
   const plan = /\bplan(es)? (avanzado|base)\b|\bavanzado\b/.exec(normalizar(texto))?.[0];
-  return `Preguntó cuánto sale${plan ? ` el plan ${plan.includes('avanzado') ? 'Avanzado' : 'Base'}` : ''}`;
+  return `Consultó el precio${plan ? ` del plan ${plan.includes('avanzado') ? 'Avanzado' : 'Base'}` : ''}`;
 }
 
 type ElMensaje = Pick<MensajeEntrante, 'businessId' | 'conversationId' | 'messageId' | 'texto' | 'opcionId' | 'audio' | 'fotos'> & { waId?: string };
@@ -123,8 +123,8 @@ export async function avisarInteresado(
     enLugarDelOtro = sinEste === 0;
     return {
       evento: 'interesado',
-      titulo: quien ? `Interesado: ${quien}` : `Un interesado por ${canal}`,
-      cuerpo: `${loQueDice(motivo, texto, datos)}${contesto ? '' : '. Orbi no le contestó'}`,
+      titulo: quien ? `Nuevo interesado: ${quien}` : `Nuevo interesado por ${canal}`,
+      cuerpo: `${loQueDice(motivo, texto, datos)}.${contesto ? '' : ' Orbi no respondió.'}`,
       // No es el mismo asunto que el aviso de siempre: que el próximo mensaje suyo no se lleve este de la pantalla.
       asunto: `interesado:${conversationId}`,
       en: deLaCharla(canal, conversationId).en,

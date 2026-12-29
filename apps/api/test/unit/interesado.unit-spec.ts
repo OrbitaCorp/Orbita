@@ -76,7 +76,7 @@ describe('el aviso', () => {
     const { llega, avisos } = armar({ texto: '¿Cuánto sale el plan Avanzado?', lead: 'Modas Ejemplo' });
     await expect(llega()).resolves.toBe(true);
     expect(avisos).toEqual([{
-      evento: 'interesado', titulo: 'Interesado: Modas Ejemplo', cuerpo: 'Preguntó cuánto sale el plan Avanzado', asunto: 'interesado:c1', en: { canal: 'whatsapp', charla: 'c1' }, unaVez: 'interesado:c1:precio',
+      evento: 'interesado', titulo: 'Nuevo interesado: Modas Ejemplo', cuerpo: 'Consultó el precio del plan Avanzado.', asunto: 'interesado:c1', en: { canal: 'whatsapp', charla: 'c1' }, unaVez: 'interesado:c1:precio',
     }]);
   });
 
@@ -87,10 +87,10 @@ describe('el aviso', () => {
       return avisos[0].titulo;
     };
     const muestra = { negocio: 'La de la muestra', desde: new Date(0), updatedAt: new Date(0) };
-    expect(await titulo({ alta: { datos: { nombre: 'La Tienda' }, createdAt: new Date(0) }, muestra, lead: 'El de la lista' })).toBe('Interesado: La Tienda');
-    expect(await titulo({ muestra, lead: 'El de la lista' })).toBe('Interesado: La de la muestra');
-    expect(await titulo({})).toBe('Interesado: Carla');
-    expect(await titulo({ nombre: '+54 9 376 555-0101' })).toBe('Un interesado por WhatsApp');
+    expect(await titulo({ alta: { datos: { nombre: 'La Tienda' }, createdAt: new Date(0) }, muestra, lead: 'El de la lista' })).toBe('Nuevo interesado: La Tienda');
+    expect(await titulo({ muestra, lead: 'El de la lista' })).toBe('Nuevo interesado: La de la muestra');
+    expect(await titulo({})).toBe('Nuevo interesado: Carla');
+    expect(await titulo({ nombre: '+54 9 376 555-0101' })).toBe('Nuevo interesado por WhatsApp');
   });
 
   it('un mensaje sin ninguna pista no lee nada: sigue el aviso de siempre', async () => {
@@ -103,13 +103,13 @@ describe('el aviso', () => {
   it('un «dale» vale si con eso Orbi le empezó a crear la tienda o la muestra', async () => {
     const tienda = armar({ texto: 'dale', alta: { datos: {}, createdAt: despues(3) } });
     await expect(tienda.llega()).resolves.toBe(true);
-    expect(tienda.avisos[0]).toMatchObject({ cuerpo: 'Quiere crear su tienda', unaVez: 'interesado:c1:crear' });
+    expect(tienda.avisos[0]).toMatchObject({ cuerpo: 'Quiere crear su tienda.', unaVez: 'interesado:c1:crear' });
     const turismo = armar({ texto: 'sí', alta: { datos: { vertical: 'turismo' }, createdAt: despues(3) } });
     await turismo.llega();
-    expect(turismo.avisos[0].cuerpo).toBe('Quiere crear su página de turismo');
+    expect(turismo.avisos[0].cuerpo).toBe('Quiere crear su página de turismo.');
     const fotos = armar({ texto: '[Imagen]', muestra: { negocio: null, desde: despues(-600), updatedAt: despues(4) } });
     await fotos.llega({ fotos: ['https://ejemplo.com/1.jpg'] }, true);
-    expect(fotos.avisos[0]).toMatchObject({ cuerpo: 'Quiere la muestra con sus fotos', unaVez: 'interesado:c1:muestra' });
+    expect(fotos.avisos[0]).toMatchObject({ cuerpo: 'Pidió la muestra con sus fotos.', unaVez: 'interesado:c1:muestra' });
 
     // La tienda la estaba creando desde antes: «dale» contesta otra cosa.
     const deAntes = armar({ texto: 'dale', alta: { datos: {}, createdAt: despues(-900) } });
@@ -137,13 +137,13 @@ describe('el aviso', () => {
   it('si Orbi no le contestó, lo dice', async () => {
     const { llega, avisos } = armar({ mensajes: [] });
     await llega();
-    expect(avisos[0].cuerpo).toBe('Preguntó cuánto sale. Orbi no le contestó');
+    expect(avisos[0].cuerpo).toBe('Consultó el precio. Orbi no respondió.');
   });
 
   it('una nota de voz: vale lo que Orbi escuchó', async () => {
     const { llega, avisos } = armar({ texto: '🎤 hola, cuánto sale por mes' });
     await expect(llega({ texto: undefined, audio: { mediaId: 'a1', mime: 'audio/ogg' } })).resolves.toBe(true);
-    expect(avisos[0].cuerpo).toBe('Preguntó cuánto sale');
+    expect(avisos[0].cuerpo).toBe('Consultó el precio.');
   });
 
   it('a quien apagó las ventas y dejó los mensajes le tiene que llegar el de siempre', async () => {
@@ -156,7 +156,7 @@ describe('el aviso', () => {
     const { prisma, equipo, avisos } = armar({ nombre: 'Instagram 4821' });
     const m = { businessId: 'emp', conversationId: 'c1', messageId: 'm1', texto: '¿Cuánto sale?' };
     await expect(avisarInteresado(prisma as never, equipo as never, 'Instagram', m)).resolves.toBe(true);
-    expect(avisos[0]).toMatchObject({ titulo: 'Un interesado por Instagram', cuerpo: 'Preguntó cuánto sale', en: { canal: 'instagram', charla: 'c1' } });
+    expect(avisos[0]).toMatchObject({ titulo: 'Nuevo interesado por Instagram', cuerpo: 'Consultó el precio.', en: { canal: 'instagram', charla: 'c1' } });
     for (const lee of [prisma.altaWhatsapp.findFirst, prisma.muestraWhatsapp.findUnique, prisma.marketingLead.findFirst]) expect(lee).not.toHaveBeenCalled();
   });
 

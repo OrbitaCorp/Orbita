@@ -167,6 +167,18 @@ export const IconoNotificaciones = icono('IconoNotificaciones', <>
   <path d="M9.75 19.95a2.05 2.05 0 0 0 3.6 0" />
 </>)
 
+/** La cara que reconoce el teléfono. */
+export const IconoRostro = icono('IconoRostro', <>
+  <path d="M8.6 3.45H6.3A2.85 2.85 0 0 0 3.45 6.3v2.3M3.45 15.4v2.3a2.85 2.85 0 0 0 2.85 2.85h2.3M15.4 20.55h2.3a2.85 2.85 0 0 0 2.85-2.85v-2.3" />
+  <path d="M8.95 9.2v1.2M15.05 9.2v1.2M12 9.2v3.35h-.95M8.95 15.2a4.4 4.4 0 0 0 6.1 0" />
+</>)
+
+/** El aro del logo, hecho reloj. */
+export const IconoReloj = icono('IconoReloj', <>
+  <path d="M20.11 9.29A8.55 8.55 0 1 1 14.71 3.89" />
+  <path d="M12 7.3V12l3.1 2.1" />
+</>)
+
 /** Por id de sección (los de `NAV`), más `mas` y `notificaciones`. */
 export const ICONOS: Record<string, IconoOrbita> = {
   resumen: IconoResumen,

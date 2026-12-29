@@ -8,10 +8,12 @@
 import Head from 'next/head'
 import { SEO_CANONICAL_HOST } from '@/lib/tenant'
 
-// TODO: reemplazar por una imagen 1200x630 dedicada (hoy usa el ícono
-// cuadrado de 512x512, que Facebook/WhatsApp recortan en vez de mostrar
-// completo). No hay ninguna imagen "og" en apps/web/public todavía.
-const OG_IMAGE_PATH = '/icon-512.png'
+// La imagen que se ve al compartir un link de Órbita por WhatsApp o redes. Mide
+// 1200x630, que es lo que esperan, y pesa poco: WhatsApp no muestra las pesadas.
+// Si se cambia el dibujo, cambiarle también el nombre: las redes guardan la
+// anterior por semanas.
+const OG_IMAGE_PATH = '/compartir-orbita.png'
+const OG_IMAGE_ALT = 'Órbita. Tu negocio, en órbita.'
 
 type SeoProps = {
     title: string
@@ -37,11 +39,15 @@ export function Seo({ title, description, path }: SeoProps) {
             <meta property="og:description" content={description} />
             <meta property="og:url" content={url} />
             <meta property="og:image" content={image} />
+            <meta property="og:image:width" content="1200" />
+            <meta property="og:image:height" content="630" />
+            <meta property="og:image:alt" content={OG_IMAGE_ALT} />
 
             <meta name="twitter:card" content="summary_large_image" />
             <meta name="twitter:title" content={title} />
             <meta name="twitter:description" content={description} />
             <meta name="twitter:image" content={image} />
+            <meta name="twitter:image:alt" content={OG_IMAGE_ALT} />
         </Head>
     )
 }

@@ -1,6 +1,6 @@
 // De quién es un host: de la plataforma (orbita.site) o de un negocio (lib/tenant.ts).
-import { describe, expect, it } from 'vitest'
-import { ROOT_DOMAIN, esHostDePlataforma, slugFromHost } from '../tenant'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ROOT_DOMAIN, esHostDePlataforma, slugFromHost, urlEnLaPlataforma } from '../tenant'
 
 describe('esHostDePlataforma', () => {
   it('el apex, su www, localhost y una IP son de la plataforma, con o sin puerto', () => {
@@ -29,5 +29,24 @@ describe('esHostDePlataforma', () => {
     expect(esHostDePlataforma(null)).toBe(false)
     expect(esHostDePlataforma(undefined)).toBe(false)
     expect(esHostDePlataforma('')).toBe(false)
+  })
+})
+
+describe('urlEnLaPlataforma', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const estarEn = (origen: string) => { const { host, origin, port, protocol } = new URL(origen); vi.stubGlobal('window', { location: { host, origin, port, protocol } }) }
+
+  it('desde www se queda en www: el apex redirige, y es un pedido de más', () => {
+    estarEn(`https://www.${ROOT_DOMAIN}`)
+    expect(urlEnLaPlataforma('/superadmin')).toBe(`https://www.${ROOT_DOMAIN}/superadmin`)
+    estarEn('http://localhost:3001')
+    expect(urlEnLaPlataforma('/app')).toBe('http://localhost:3001/app')
+  })
+
+  it('desde la tienda de un negocio va al apex', () => {
+    estarEn(`https://tienda1.${ROOT_DOMAIN}`)
+    expect(urlEnLaPlataforma('/app')).toBe(`https://${ROOT_DOMAIN}/app`)
+    estarEn('https://midominiopropio.com')
+    expect(urlEnLaPlataforma('/app')).toBe(`https://${ROOT_DOMAIN}/app`)
   })
 })

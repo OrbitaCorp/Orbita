@@ -182,10 +182,11 @@ describe('avisos al equipo (lógica pura)', () => {
 
   describe('quien elige no ver montos ni mensajes', () => {
     it.each([
-      [{ titulo: 'WhatsApp: Carla quiere hablar con alguien', cuerpo: citar('¿Me ayudan con el pago?') }, 'WhatsApp: Carla quiere hablar con alguien', 'Abrí la app para verlo.'],
-      [{ titulo: 'Orbi no supo contestarle a Carla', cuerpo: `Preguntó: ${citar('¿Puedo cobrar en dólares?')}` }, 'Orbi no supo contestarle a Carla', 'Preguntó: •••'],
-      [{ titulo: 'Pago recibido: Tienda Sol', cuerpo: 'Plan mensual, primer pago: $16.500.' }, 'Pago recibido: Tienda Sol', 'Plan mensual, primer pago: $•••.'],
-      [{ titulo: 'Gasto del mes: 80%', cuerpo: 'Van US$ 40,50 de USD 50' }, 'Gasto del mes: 80%', 'Van $••• de $•••'],
+      [{ titulo: 'Consulta #42 de Tienda Sol', cuerpo: citar('¿Me ayudan con el pago?') }, 'Consulta #42 de Tienda Sol', 'Abrí la app para verlo.'],
+      [{ titulo: 'Carla pide hablar con una persona', cuerpo: `Por WhatsApp: ${citar('¿Puedo cobrar en dólares?')}` }, 'Carla pide hablar con una persona', 'Por WhatsApp: •••'],
+      [{ titulo: 'Mensaje nuevo de Carla', cuerpo: `Por WhatsApp: ${citar('Hola')}. Responde Orbi.` }, 'Mensaje nuevo de Carla', 'Por WhatsApp: •••. Responde Orbi.'],
+      [{ titulo: 'Pago recibido: Tienda Sol', cuerpo: '$16.500 por el plan mensual. Es su primer pago.' }, 'Pago recibido: Tienda Sol', '$••• por el plan mensual. Es su primer pago.'],
+      [{ titulo: 'El gasto del mes llegó al 80%', cuerpo: 'Van US$ 40,50 de USD 50 presupuestados.' }, 'El gasto del mes llegó al 80%', 'Van $••• de $••• presupuestados.'],
     ])('%j', (aviso, titulo, cuerpo) => {
       expect(textoDelAviso(aviso, true)).toEqual({ titulo, cuerpo });
       expect(textoDelAviso(aviso).cuerpo).toBe(aviso.cuerpo);
@@ -210,7 +211,7 @@ describe('avisos al equipo (lógica pura)', () => {
     const comoLlega = (evento: EventoDelEquipo, cuando: Date) => armarMensajeAlEquipo(iphone, { evento, titulo: 'x', cuerpo: 'y' }, cuando).interruptionLevel;
 
     it('suena, se apila con los de su tipo y reemplaza al anterior del mismo asunto', () => {
-      const m = armarMensajeAlEquipo(iphone, { evento: 'whatsapp_mensaje', titulo: 'Escribió Juana por WhatsApp', cuerpo: '«Hola»', asunto: 'wa:conv-1' }, DE_DIA);
+      const m = armarMensajeAlEquipo(iphone, { evento: 'whatsapp_mensaje', titulo: 'Mensaje nuevo de Juana', cuerpo: '«Hola»', asunto: 'wa:conv-1' }, DE_DIA);
       expect(m).toMatchObject({ sound: 'default', interruptionLevel: 'active', threadId: 'whatsapp', collapseId: 'wa:conv-1', priority: 'high' });
     });
 
@@ -363,7 +364,7 @@ function armar(op: {
 const dispositivo = (over: Record<string, unknown> = {}) => ({ id: 'd-1', token: TOKEN, plataforma: 'android', ticketId: null, ticketEn: null, ...over });
 const persona = (over: Record<string, unknown> = {}) => ({ id: 'a-1', role: 'SUPERADMIN', avisosApagados: [], dispositivos: [dispositivo()], ...over });
 const iphone = (over: Record<string, unknown> = {}) => dispositivo({ plataforma: 'ios', ...over });
-const aviso: AvisoAlEquipo = { evento: 'soporte_consulta', titulo: 'Consulta nueva #12 · Tienda Uno', cuerpo: 'No puedo cobrar' };
+const aviso: AvisoAlEquipo = { evento: 'soporte_consulta', titulo: 'Consulta #12 de Tienda Uno', cuerpo: 'No puedo cobrar' };
 
 describe('NotificacionesEquipoService: registrar', () => {
   it('ata el teléfono a la sesión del superadmin (la persona y su refresh token)', async () => {
@@ -483,7 +484,7 @@ describe('NotificacionesEquipoService: avisar', () => {
     expect(is.expiresAt.gt).toBeInstanceOf(Date);
     expect(is.OR[0]).toEqual({ revokedAt: null });
     expect(envios()[0].map((m) => m.to)).toEqual([TOKEN, TOKEN_2]);
-    expect(envios()[0][0]).toMatchObject({ title: 'Consulta nueva #12 · Tienda Uno', body: 'No puedo cobrar', channelId: 'soporte', data: { ir: '/superadmin?seccion=soporte' } });
+    expect(envios()[0][0]).toMatchObject({ title: 'Consulta #12 de Tienda Uno', body: 'No puedo cobrar', channelId: 'soporte', data: { ir: '/superadmin?seccion=soporte' } });
   });
 
   it('lo de cobros va solo a los socios; un negocio nuevo, a todo el equipo; y la prueba no se apaga', async () => {
@@ -738,13 +739,30 @@ describe('NotificacionesEquipoService: nada se avisa de más', () => {
 
   it('nada en catarata: pasados doce de un tipo en una hora, uno avisa que hay más y el resto queda en el historial', async () => {
     const { svc, envios, historial } = armar({ dispositivos: [iphone()] });
-    for (let i = 1; i <= 20; i++) await svc.avisar({ evento: 'whatsapp_mensaje', titulo: `Escribió ${i}`, cuerpo: 'x', asunto: `wa:${i}` });
+    for (let i = 1; i <= 20; i++) await svc.avisar({ evento: 'whatsapp_mensaje', titulo: `Mensaje nuevo de ${i}`, cuerpo: 'x', asunto: `wa:${i}` });
     expect(envios()).toHaveLength(TOPE_POR_HORA + 1);
-    expect(envios().at(-1)?.[0]).toMatchObject({ title: 'Hay más avisos: Escribieron al WhatsApp', body: expect.stringContaining('quedan en Notificaciones') });
+    expect(envios().at(-1)?.[0]).toMatchObject({ title: 'Más avisos: Mensajes de WhatsApp', body: expect.stringContaining('quedan en Notificaciones') });
     expect(historial).toHaveLength(20);
     // Es por tipo: un pago, en esa misma hora, suena igual.
     await svc.avisar({ evento: 'pago_recibido', titulo: 'Pago recibido: Tienda Uno', cuerpo: 'x' });
     expect(envios().at(-1)?.[0].title).toBe('Pago recibido: Tienda Uno');
+  });
+
+  it('los intentos que Expo rechaza no gastan ese tope: si falla un rato largo, el resumen queda pendiente y sale cuando vuelve', async () => {
+    const { svc, expo, envios, enviados, historial } = armar({ dispositivos: [iphone()] });
+    const resumen: AvisoAlEquipo = { evento: 'resumen_pendientes', titulo: 'Pendientes de hoy: 3', cuerpo: 'x', asunto: 'resumen-pendientes', unaVez: 'resumen-pendientes:2026-12-28' };
+    const andando = expo.enviar.getMockImplementation() as (m: unknown[]) => Promise<never>;
+    // Pasó el 28/12/2026: sin la clave de Apple, un intento cada 5 minutos. Al trece quedaba como mandado sin haber salido.
+    expo.enviar.mockImplementation(async (mensajes) => mensajes.map(() => ({ status: 'error', details: { error: 'InvalidCredentials' } })) as never);
+    for (let i = 0; i < TOPE_POR_HORA * 2; i++) {
+      await svc.avisar(resumen);
+      expect(enviados.has('resumen-pendientes:2026-12-28')).toBe(false);
+    }
+    expo.enviar.mockImplementation(andando);
+    await svc.avisar(resumen);
+    expect(envios().at(-1)?.[0].title).toBe('Pendientes de hoy: 3');
+    expect(enviados.has('resumen-pendientes:2026-12-28')).toBe(true);
+    expect(historial).toHaveLength(1);
   });
 });
 
@@ -754,7 +772,7 @@ describe('NotificacionesEquipoService: el historial', () => {
     await svc.avisar({ ...aviso, negocioId: 'b-1', asunto: 'soporte:12' });
     expect(expo.enviar).not.toHaveBeenCalled();
     expect(historial).toEqual(['a-1', 'a-2'].map((platformAdminId) => ({
-      platformAdminId, evento: 'soporte_consulta', titulo: 'Consulta nueva #12 · Tienda Uno', cuerpo: 'No puedo cobrar', ir: '/superadmin/negocios/b-1', asunto: 'soporte:12', enviadoEn: expect.any(Date),
+      platformAdminId, evento: 'soporte_consulta', titulo: 'Consulta #12 de Tienda Uno', cuerpo: 'No puedo cobrar', ir: '/superadmin/negocios/b-1', asunto: 'soporte:12', enviadoEn: expect.any(Date),
     })));
   });
 

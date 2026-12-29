@@ -541,6 +541,34 @@ html.dark .sa-segmentos button[aria-pressed="true"], html.dark .sa-segmentos but
 .sa-recibido time { grid-column: 2; grid-row: 1; font-size: 13px; line-height: 1.55; color: var(--color-muted); }
 .sa-recibido span { grid-column: 1 / -1; grid-row: 2; font-size: 14px; line-height: 1.45; color: var(--color-muted); }
 
+/* La invitación a activarlas (avisos/Invitacion.tsx): el horizonte de Órbita, con las notificaciones como se ven en el teléfono. */
+.sa-con-portada { display: block; padding: 0; background: ${CIELO.fondo}; }
+.sa-cuadro:has(> .sa-con-portada) { background: linear-gradient(${CIELO.fondo} 60px, var(--color-bg) 60px); }
+.sa-con-portada .sa-cuadro-x { position: absolute; top: 12px; right: 12px; background: rgba(255,255,255,0.14); color: #fff; }
+.sa-invitacion-cielo { position: relative; isolation: isolate; display: grid; align-content: center; gap: 8px; height: 262px; padding: 46px 24px 62px; overflow: hidden; }
+.sa-invitacion-cielo .sa-horizonte { --flecha: 26px; --anillo: 15px; --suelo: var(--color-bg); }
+.sa-ejemplo { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: 11px; align-items: center; padding: 10px 13px 10px 10px; border-radius: 16px; background: #F7F9FD; color: #0F131A; box-shadow: 0 8px 22px rgba(3,8,22,0.42); }
+.sa-ejemplo img { grid-row: 1 / 3; width: 36px; height: 36px; border-radius: 9px; }
+.sa-ejemplo b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; font-weight: 650; line-height: 1.35; }
+.sa-ejemplo time { font-size: 12.5px; line-height: 1.5; color: #66707F; }
+.sa-ejemplo span { grid-column: 2 / -1; font-size: 14px; line-height: 1.35; color: #343C49; }
+.sa-invitacion { margin: 2px 0 22px; text-wrap: pretty; }
+.sa-invitacion h3 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.15; color: var(--color-text); }
+.sa-invitacion p { margin: 8px 0 0; font-size: 15.5px; line-height: 1.5; color: var(--color-body); }
+.sa-invita-la-web { position: fixed; top: 0; left: 0; width: 1px; height: 1px; pointer-events: none; }
+/* El cartel de novedades: el mismo cielo, más bajo, con el ícono de la app. */
+.sa-novedades-cielo { justify-items: center; height: 176px; padding-block: 0 34px; }
+/* El satélite, más atrás en la misma órbita: en su lugar de siempre lo tapa el ícono. */
+.sa-novedades-cielo .sa-horizonte i { left: 24%; top: calc(100% - var(--flecha) * 0.741 - var(--anillo) * 4.85); }
+.sa-novedades-cielo img { width: 68px; height: 68px; border-radius: 16px; box-shadow: 0 10px 28px rgba(3,8,22,0.5); }
+.sa-novedades { display: grid; gap: 18px; margin: 0 0 14px; padding: 0; list-style: none; }
+.sa-novedades li { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 14px; row-gap: 1px; }
+.sa-novedades svg { grid-row: 1 / 3; margin-top: 1px; color: var(--color-primary); }
+.sa-novedades b { font-size: 16px; font-weight: 650; line-height: 1.35; color: var(--color-text); }
+.sa-novedades span { font-size: 14.5px; line-height: 1.45; color: var(--color-body); text-wrap: pretty; }
+/* En un teléfono chico la lista se desplaza y el botón queda siempre a la vista. */
+.sa-novedades + .sa-acciones { position: sticky; bottom: 0; margin: 0 -4px -24px; padding: 12px 4px 24px; background: var(--color-bg); }
+
 /* ─── Resumen ──────────────────────────────────────────────────────────────── */
 /* Resumen arranca en el cielo, con el número del mes, y sigue en el planeta, que es la hoja (los anillos están en ./cielo.ts). */
 .sa-achica { font-size: calc(1em * var(--achica)); }
@@ -765,6 +793,12 @@ html.dark .sa-segmentos button[aria-pressed="true"], html.dark .sa-segmentos but
 .sa-demo strong { font-weight: 700; }
 html:has(.sa-demo) { scroll-padding-top: 48px; }
 
+/* Lo que queda a la vista después de un «Ahora no» (avisos/Invitacion.tsx). */
+.sa-franja { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 24px; border: 0; background: var(--color-primary-bg); color: var(--chip-primary-fg); font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1.35; text-align: left; }
+.sa-franja svg { flex: none; }
+.sa-franja span { flex: 1; min-width: 0; }
+.sa-franja b { font-weight: 700; }
+
 /* ═══ Como aplicación: teléfonos y tabletas paradas ═════════════════════════ */
 @media (max-width: ${ANCHO_APP}px) {
   :root:has(.sa-panel) { --sa-barra-abajo: calc(58px + env(safe-area-inset-bottom, 0px)); }
@@ -845,6 +879,9 @@ html:has(.sa-demo) { scroll-padding-top: 48px; }
   .sa-panel[data-seccion="resumen"] .sa-barra .sa-avatar { background: #1B2B55; color: #fff; }
   .sa-panel[data-seccion="resumen"] .sa-contenido { padding-top: 0; }
   .sa-cielo { margin: 0 -24px -6px; padding: 6px 24px 150px; }
+  .sa-franja + .sa-contenido .sa-cielo { padding-top: 18px; }
+  .sa-panel[data-seccion="resumen"] .sa-franja { background: ${CIELO.anillos[4]}; color: ${CIELO.tintaSuave}; }
+  .sa-panel[data-seccion="resumen"] .sa-franja b { color: #fff; }
   .sa-cielo-grafico { margin-top: 24px; }
   .sa-cielo .sa-segmentos { width: max-content; max-width: 100%; }
 
@@ -857,8 +894,9 @@ html:has(.sa-demo) { scroll-padding-top: 48px; }
   :root:has(.sa-panel) { --sa-boton: 44px; --sa-boton-chico: 38px; --sa-campo: 46px; --sa-suelo: #F2F4F7; --sa-radio: 14px; }
   html.dark:has(.sa-panel) { --sa-suelo: #060A14; --color-bg: #0F1626; --color-border: #1D2740; }
   .sa-contenido { padding: 4px 16px calc(92px + env(safe-area-inset-bottom, 0px)); }
-  .sa-demo + .sa-contenido { padding-top: 16px; }
-  .sa-demo + .sa-contenido .sa-cielo { padding-top: 18px; }
+  :is(.sa-demo, .sa-franja) + .sa-contenido { padding-top: 16px; }
+  :is(.sa-demo, .sa-franja) + .sa-contenido .sa-cielo { padding-top: 18px; }
+  .sa-franja { padding: 6px 16px; }
   .sa-panel input, .sa-panel select, .sa-panel textarea { font-size: 16px !important; }
   .sa-panel { font-size: 15px; }
 
@@ -965,6 +1003,10 @@ html:has(.sa-demo) { scroll-padding-top: 48px; }
   .sa-velo { place-items: end center; padding: 0; }
   .sa-cuadro { width: 100% !important; max-height: 92vh; max-height: 92dvh; border-radius: 22px 22px 0 0; animation: sa-sube 240ms cubic-bezier(0.2, 0.8, 0.2, 1); padding-bottom: env(safe-area-inset-bottom, 0px); }
   .sa-cuadro-cab { padding: 22px 12px 8px 20px; }
+  .sa-con-portada { padding: 0; }
+  .sa-con-portada::before { z-index: 1; background: rgba(255,255,255,0.45) !important; }
+  .sa-con-portada .sa-cuadro-x { top: 6px; right: 6px; margin: 0; background: transparent; }
+  .sa-invitacion-cielo { padding-inline: 16px; }
   .sa-cuadro-cab::before { content: ''; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--color-border-strong); }
   .sa-cuadro-x { width: 44px; height: 44px; background: transparent; }
   .sa-cuadro-cuerpo { padding: 8px 20px 24px; }

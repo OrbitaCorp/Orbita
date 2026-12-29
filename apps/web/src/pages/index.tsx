@@ -72,6 +72,16 @@ const ORGANIZATION_JSON_LD = {
     description: 'Tu tienda online con catálogo, stock y pedidos, sin comisiones por venta y con tu propio dominio.',
 };
 
+// WebSite schema: de acá saca Google el nombre del sitio que pone arriba de cada
+// resultado («Órbita», y no «orbita.site»). Va solo en la portada, que es donde lo busca.
+const WEBSITE_JSON_LD = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'Órbita',
+    alternateName: ['Orbita', 'orbita.site'],
+    url: `https://${SEO_CANONICAL_HOST}/`,
+};
+
 // Va adentro de PaginaV2 (que es quien provee el sitio): por eso es un
 // componente aparte y no el cuerpo de HomePage.
 function Portada() {
@@ -97,6 +107,10 @@ export default function HomePage({ sitio }: { sitio: SitioPublico | null }) {
                 <script
                     type="application/ld+json"
                     dangerouslySetInnerHTML={{ __html: JSON.stringify(ORGANIZATION_JSON_LD) }}
+                />
+                <script
+                    type="application/ld+json"
+                    dangerouslySetInnerHTML={{ __html: JSON.stringify(WEBSITE_JSON_LD) }}
                 />
             </Head>
             <Portada />

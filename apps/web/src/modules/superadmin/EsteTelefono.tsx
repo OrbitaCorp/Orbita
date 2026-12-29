@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/router'
-import { pedirALaApp, probarTelefono, registrarTelefono, useTelefono } from '@/lib/app/telefono'
+import { pedirALaApp, probarEsteTelefono, useTelefono } from '@/lib/app/telefono'
 import { AjustesDeAvisos, AvisosRecibidos } from './avisos/Avisos'
+import { loQueFalta } from './avisos/cuandoInvitar'
 import { IconoNotificaciones } from './iconos'
 import { Chip, ModalShell, Segmentos, btnGhost, btnPrimary } from './ui'
 
@@ -13,7 +14,8 @@ import { Chip, ModalShell, Segmentos, btnGhost, btnPrimary } from './ui'
 // soporte, un negocio nuevo, un pago (apps/api/src/notificaciones-app/avisos-del-equipo.ts).
 // Acá están los que ya llegaron, cuáles quiere cada persona (entre los de su
 // rol: avisos/Avisos.tsx) y si ESTE teléfono los puede recibir: el permiso del
-// sistema es de cada teléfono, y sin él no llega nada.
+// sistema es de cada teléfono, y sin él no llega nada. A quien le falta, la
+// invitación le sale sola al abrir la app (avisos/Invitacion.tsx).
 //
 // Vive al pie del menú del superadmin (Shell.tsx). Fuera de la app no dibuja
 // nada: `useTelefono()` da null.
@@ -37,14 +39,9 @@ export function BotonDeNotificaciones({ onAbrirAviso }: { onAbrirAviso?: () => v
     setProbando(true)
     setResultado(null)
     try {
-      let r = await probarTelefono(telefono.token)
-      // La API no tenía este teléfono (se dio de baja en otro lado): se registra de nuevo y se prueba otra vez.
-      if (!r.enviado && r.motivo === 'sin-registrar' && (await registrarTelefono(telefono, { forzar: true })) === 'ok') {
-        r = await probarTelefono(telefono.token)
-      }
-      setResultado(r.enviado
-        ? { bien: true, texto: 'Listo: te mandamos una notificación de prueba.' }
-        : { bien: false, texto: 'No se pudo mandar la prueba. Revisá la conexión y probá de nuevo.' })
+      setResultado((await probarEsteTelefono(telefono))
+        ? { bien: true, texto: 'Listo: enviamos una notificación de prueba.' }
+        : { bien: false, texto: 'No se pudo enviar la prueba. Revisá la conexión y probá de nuevo.' })
     } finally {
       setProbando(false)
     }
@@ -57,7 +54,7 @@ export function BotonDeNotificaciones({ onAbrirAviso }: { onAbrirAviso?: () => v
   if (!telefono.disponible) {
     tono = 'apagado'
     titulo = 'Sin notificaciones en esta versión'
-    texto = 'Esta versión de la app todavía no las recibe. Las que te corresponden quedan igual en «Recibidas».'
+    texto = 'Esta versión de la app todavía no las recibe. Las que te corresponden quedan en «Recibidas».'
   } else if (telefono.permiso === 'concedido' && !telefono.token) {
     // Hay permiso, pero el teléfono todavía no consiguió su dirección de notificaciones (sin internet, por ejemplo).
     tono = 'pendiente'
@@ -67,22 +64,22 @@ export function BotonDeNotificaciones({ onAbrirAviso }: { onAbrirAviso?: () => v
   } else if (telefono.permiso === 'concedido') {
     tono = 'ok'
     titulo = 'Las notificaciones llegan a este teléfono'
-    texto = 'Abajo elegís de qué te avisamos. Vale para todos tus teléfonos.'
+    texto = 'Abajo podés elegir cuáles recibir. Vale para todos tus teléfonos.'
     accion = (
       <button type="button" className="ds-hover" style={{ ...btnGhost, opacity: probando ? 0.6 : 1 }} disabled={probando || !telefono.token} onClick={() => void probar()}>
-        {probando ? 'Mandando…' : 'Probar en este teléfono'}
+        {probando ? 'Enviando…' : 'Probar en este teléfono'}
       </button>
     )
-  } else if (telefono.permiso === 'denegado' && !telefono.puedePreguntar) {
+  } else if (loQueFalta(telefono) === 'ajustes') {
     // Se apagaron en los ajustes, o se dijo que no dos veces al pedido: el teléfono ya no vuelve a preguntar.
     tono = 'pendiente'
     titulo = 'Las notificaciones están apagadas'
-    texto = 'Este teléfono no deja que Órbita te avise. Prendelas en sus ajustes para enterarte al instante.'
+    texto = 'Para recibirlas, abrí los ajustes del teléfono, tocá «Notificaciones» y permitilas.'
     accion = <button type="button" className="ds-hover" style={btnPrimary} onClick={() => pedirALaApp('ajustes')}>Abrir los ajustes</button>
   } else {
     tono = 'pendiente'
     titulo = 'Activá las notificaciones'
-    texto = 'Enterate al instante de quién escribe y de cada negocio nuevo, aunque no tengas la app abierta.'
+    texto = 'Te avisamos al instante cuando alguien espera una respuesta, se crea un negocio o hay algo para resolver.'
     accion = <button type="button" className="ds-hover" style={btnPrimary} onClick={() => pedirALaApp('pedir')}>Activar notificaciones</button>
   }
 

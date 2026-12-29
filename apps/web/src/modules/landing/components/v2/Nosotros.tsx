@@ -78,6 +78,7 @@ export function Nosotros() {
                 eyebrow="Sobre nosotros"
                 titulo="Detrás de Órbita"
                 resalte="hay gente que también emprende."
+                nivel="h1"
                 bajada="Órbita nace de un equipo que conoce de cerca los desafíos de emprender. Desarrollamos tecnología para que los negocios, sin importar su tamaño o rubro, cuenten con las mismas herramientas que las grandes empresas."
             />
 
@@ -98,9 +99,9 @@ export function Nosotros() {
 
             {/* Equipo */}
             <Reveal delay={140} className="mt-14">
-                <h3 className="mb-5 text-[10.5px] font-bold uppercase tracking-[0.22em] text-slate-500">
+                <h2 className="mb-5 text-[10.5px] font-bold uppercase tracking-[0.22em] text-slate-500">
                     Quiénes lo hacemos
-                </h3>
+                </h2>
                 <EquipoAcordeon />
             </Reveal>
 
@@ -130,7 +131,7 @@ function Pilar({ icono, titulo, texto, desde, delay = 0 }: {
                         {icono}
                     </svg>
                 </span>
-                <h3 className="text-[22px] font-black tracking-[-0.02em] text-white sm:text-[26px]">{titulo}</h3>
+                <h2 className="text-[22px] font-black tracking-[-0.02em] text-white sm:text-[26px]">{titulo}</h2>
                 <p className="mt-3.5 text-[16px] leading-[1.7] text-slate-300 sm:text-[18px]">{texto}</p>
             </Card>
         </Reveal>

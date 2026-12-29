@@ -253,8 +253,8 @@ export class OrbiSaludService {
     if (p.por === 'auto') {
       await this.equipo?.avisar({
         evento: 'orbi_apagado',
-        titulo: 'Orbi dejó de responder en los paneles',
-        cuerpo: `${MOTIVO_LEGIBLE[p.reason] ?? p.reason}. Queda en mantenimiento hasta que alguien lo vuelva a prender.`,
+        titulo: 'Orbi no está respondiendo en los paneles',
+        cuerpo: `${MOTIVO_LEGIBLE[p.reason] ?? p.reason}. Queda en mantenimiento hasta que alguien lo reactive.`,
         asunto: 'orbi-paneles',
       });
     }

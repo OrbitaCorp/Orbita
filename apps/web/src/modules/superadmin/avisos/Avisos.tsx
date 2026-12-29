@@ -22,7 +22,7 @@ export function AjustesDeAvisos() {
   return (
     <>
       <section className="sa-avisos">
-        <h4>Qué te avisamos</h4>
+        <h4>Cuáles recibir</h4>
         {a.tipos.map((t) => (
           <Fragment key={t.tipo}>
             <Interruptor etiqueta={t.nombre} ayuda={t.detalle} activo={t.recibe} onChange={(v) => void a.elegir(t.tipo, v)} />
@@ -34,13 +34,13 @@ export function AjustesDeAvisos() {
         <h4>Qué se lee en la notificación</h4>
         <Interruptor
           etiqueta="Ocultar montos y mensajes"
-          ayuda="Dice de quién es, sin la plata ni lo que escribió: nadie lo lee con el teléfono bloqueado. En «Recibidas» está entero."
+          ayuda="La notificación dice de quién es, sin el monto ni el mensaje: con el teléfono bloqueado, nadie los lee. En «Recibidas» se ven completos."
           activo={a.ocultaElDetalle}
           onChange={(v) => void a.ocultarElDetalle(v)}
         />
         {fallo(DETALLE)}
         {/* En Android el sonido lo decide el teléfono. */}
-        {enIphone && <p className="sa-nota">De 22 a 8 suena solo lo urgente. El resto te espera en la pantalla, sin sonar.</p>}
+        {enIphone && <p className="sa-nota">De 22 a 8 solo suena lo urgente. El resto queda en la pantalla, sin sonido.</p>}
       </section>
     </>
   )
@@ -51,7 +51,7 @@ export function AvisosRecibidos({ onAbrir }: { onAbrir: (ir: string) => void }) 
   const { cargando, error, reintentar, dias } = useAvisosRecibidos()
   if (cargando) return <Loader />
   if (error) return <ErrorBox msg={error} action={<Reintentar onClick={reintentar} />} />
-  if (dias.length === 0) return <Empty text="Todavía no te llegó ninguna. Quedan acá 30 días, aunque las borres del teléfono." />
+  if (dias.length === 0) return <Empty text="Todavía no recibiste ninguna. Quedan acá durante 30 días, aunque las borres del teléfono." />
   return dias.map((d) => (
     <section key={d.dia} className="sa-avisos">
       <h4>{d.nombre}</h4>

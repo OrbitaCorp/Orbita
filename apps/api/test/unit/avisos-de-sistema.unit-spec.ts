@@ -85,7 +85,7 @@ describe('25. Se cortó la conexión de nuestro WhatsApp, Instagram o Mercado Pa
     await cortado.svc.revisar(AHORA);
     expect(cortado.avisos).toHaveLength(1);
     expect(cortado.avisos[0]).toMatchObject({
-      evento: 'conexion_cortada', titulo: 'Se cortó nuestro WhatsApp', cuerpo: 'No salen mensajes desde las 14:32. Hay que volver a conectarlo.', en: { canal: 'whatsapp' },
+      evento: 'conexion_cortada', titulo: 'Se desconectó el WhatsApp de Órbita', cuerpo: 'Desde las 14:32 no salen mensajes. Hay que volver a conectarlo.', en: { canal: 'whatsapp' },
     });
 
     const suelto = armar({ meta: jest.fn().mockRejectedValueOnce(vencido).mockResolvedValue('GREEN') });
@@ -122,7 +122,7 @@ describe('25. Se cortó la conexión de nuestro WhatsApp, Instagram o Mercado Pa
     const { svc, avisos } = armar({ instagram: { status: 'DISCONNECTED', updatedAt: seCorto } });
     await svc.revisar(AHORA);
     expect(avisos).toHaveLength(1);
-    expect(avisos[0]).toMatchObject({ titulo: 'Se cortó nuestro Instagram', cuerpo: 'No entran ni salen mensajes desde las 09:05. Hay que volver a conectarlo.', en: { canal: 'instagram' } });
+    expect(avisos[0]).toMatchObject({ titulo: 'Se desconectó el Instagram de Órbita', cuerpo: 'Desde las 09:05 no entran ni salen mensajes. Hay que volver a conectarlo.', en: { canal: 'instagram' } });
 
     // Una que está desconectada hace tiempo no es una novedad: el día que esto se publica no avisa por ella.
     const vieja = armar({ instagram: { status: 'DISCONNECTED', updatedAt: new Date(AHORA.getTime() - 3 * DIA) } });
@@ -161,7 +161,7 @@ describe('25. Se cortó la conexión de nuestro WhatsApp, Instagram o Mercado Pa
     const cortado = armar({ mp: [401], permiso: 'APP_USR-inventado-1234' });
     await cortado.svc.revisar(AHORA);
     expect(cortado.avisos).toHaveLength(1);
-    expect(cortado.avisos[0]).toMatchObject({ titulo: 'Se cortó nuestro Mercado Pago', cuerpo: 'No podemos cobrar ni ver los pagos desde las 14:32. Hay que cargar un permiso nuevo.' });
+    expect(cortado.avisos[0]).toMatchObject({ titulo: 'Se desconectó el Mercado Pago de Órbita', cuerpo: 'Desde las 14:32 no se puede cobrar ni ver los pagos. Hay que cargar un permiso nuevo.' });
     expect(JSON.stringify(cortado.avisos)).not.toContain('inventado');
     expect(cortado.pedido).toHaveBeenCalledTimes(2);
 
@@ -179,13 +179,13 @@ describe('25. Se cortó la conexión de nuestro WhatsApp, Instagram o Mercado Pa
     const { svc, avisos, prisma } = armar({ mp: [401] });
     prisma.business.findFirst.mockRejectedValue(new Error('la base no responde'));
     await expect(svc.revisar(AHORA)).resolves.toBeUndefined();
-    expect(avisos.map((a) => a.titulo)).toEqual(['Se cortó nuestro Mercado Pago']);
+    expect(avisos.map((a) => a.titulo)).toEqual(['Se desconectó el Mercado Pago de Órbita']);
   });
 
   it('de paso mira la calidad del número (21), que con la captación apagada no la mira nadie más', async () => {
     const { svc, avisos } = armar({ meta: jest.fn().mockResolvedValue('YELLOW') });
     await svc.revisar(AHORA);
-    expect(avisos.map((a) => a.cuerpo)).toEqual(['Pasó a amarilla: conviene frenar los envíos']);
+    expect(avisos.map((a) => a.cuerpo)).toEqual(['Pasó a amarilla. Conviene pausar los envíos.']);
   });
 });
 
@@ -197,10 +197,10 @@ describe('26. El gasto del mes', () => {
 
   it('a los 50, a los 80 y a los 100, cada uno una vez por mes', async () => {
     expect(await gasto(12.4)).toBeNull();
-    expect(await gasto(12.5)).toMatchObject({ evento: 'gasto_del_mes', titulo: 'El gasto llegó al 50%', cuerpo: 'Van US$ 12,50 de US$ 25 este mes. Al 100% la API se frena sola.', unaVez: 'gasto:2027-01:50' });
-    expect(await gasto(20)).toMatchObject({ evento: 'gasto_del_mes', titulo: 'El gasto llegó al 80%', unaVez: 'gasto:2027-01:80' });
+    expect(await gasto(12.5)).toMatchObject({ evento: 'gasto_del_mes', titulo: 'El gasto del mes llegó al 50%', cuerpo: 'Van US$ 12,50 de US$ 25 presupuestados. Al 100% la API se detiene sola.', unaVez: 'gasto:2027-01:50' });
+    expect(await gasto(20)).toMatchObject({ evento: 'gasto_del_mes', titulo: 'El gasto del mes llegó al 80%', unaVez: 'gasto:2027-01:80' });
     expect(await gasto(25)).toMatchObject({
-      evento: 'gasto_al_tope', titulo: 'El gasto llegó al 100%', cuerpo: 'Van US$ 25 de US$ 25 este mes. La API se frena ahora y Órbita queda en mantenimiento.', unaVez: 'gasto:2027-01:100',
+      evento: 'gasto_al_tope', titulo: 'El gasto del mes llegó al 100%', cuerpo: 'Van US$ 25 de US$ 25 presupuestados. La API se detiene ahora y Órbita queda en mantenimiento.', unaVez: 'gasto:2027-01:100',
     });
     expect(await gasto(31)).toMatchObject({ unaVez: 'gasto:2027-01:100' });
   });
@@ -211,7 +211,7 @@ describe('26. El gasto del mes', () => {
   });
 
   it('a quien eligió no ver montos se le tapan', async () => {
-    expect(textoDelAviso((await gasto(20))!, true).cuerpo).toBe('Van $••• de $••• este mes. Al 100% la API se frena sola.');
+    expect(textoDelAviso((await gasto(20))!, true).cuerpo).toBe('Van $••• de $••• presupuestados. Al 100% la API se detiene sola.');
   });
 });
 
@@ -243,7 +243,7 @@ describe('27. Desde qué dispositivo entró', () => {
 
   it('el aviso dice la cuenta y el dispositivo, y nada más', () => {
     const aviso = avisoDeIngreso({ id: 'a1', name: 'Persona Uno' }, dispositivoDe(CHROME_WINDOWS)!);
-    expect(aviso).toEqual({ evento: 'ingreso_nuevo', titulo: 'Ingreso desde un dispositivo nuevo', cuerpo: 'Cuenta de Persona Uno, Chrome en Windows', unaVez: 'ingreso:a1:chrome-en-windows' });
+    expect(aviso).toEqual({ evento: 'ingreso_nuevo', titulo: 'Ingreso desde un dispositivo nuevo', cuerpo: 'Cuenta de Persona Uno, desde Chrome en Windows.', unaVez: 'ingreso:a1:chrome-en-windows' });
   });
 });
 
@@ -276,7 +276,7 @@ describe('27. Mirarlo en cada pedido, sin molestar', () => {
   it('uno que esa cuenta nunca usó: avisa, y la respuesta es la misma', async () => {
     const { pedir, avisos, filas } = armar();
     await expect(firstValueFrom(pedir(DEL_EQUIPO))).resolves.toBe('la respuesta');
-    expect(avisos.map((a) => a.cuerpo)).toEqual(['Cuenta de Persona Uno, Chrome en Windows']);
+    expect(avisos.map((a) => a.cuerpo)).toEqual(['Cuenta de Persona Uno, desde Chrome en Windows.']);
     // Se guarda qué es y desde cuándo: ni la IP, ni el navegador completo, ni lo que se pidió.
     const guardado = JSON.stringify([...filas]);
     expect(filas.get('dispositivo:a1:chrome-en-windows')).toEqual({ nombre: 'Chrome en Windows', desde: expect.any(String) });
@@ -388,7 +388,7 @@ describe('/sistema', () => {
   });
 
   it('manda el aviso del vigía y dice si salió', async () => {
-    const dto = { evento: 'orbita_volvio' as const, titulo: 'Órbita volvió', cuerpo: 'La API responde de nuevo.', unaVez: 'vigia:orbita_volvio:1' };
+    const dto = { evento: 'orbita_volvio' as const, titulo: 'Órbita volvió a funcionar', cuerpo: 'La API responde de nuevo.', unaVez: 'vigia:orbita_volvio:1' };
     const bien = armar();
     await expect(bien.controller.aviso(dto)).resolves.toEqual({ enviado: true });
     expect(bien.avisos).toEqual([{ ...dto, asunto: 'orbita' }]);
@@ -398,7 +398,7 @@ describe('/sistema', () => {
   it('el gasto', async () => {
     const { controller, avisos } = armar();
     await expect(controller.gasto({ costo: 20, presupuesto: 25, mes: '2027-01' })).resolves.toEqual({ ok: true });
-    expect(avisos.map((a) => a.titulo)).toEqual(['El gasto llegó al 80%']);
+    expect(avisos.map((a) => a.titulo)).toEqual(['El gasto del mes llegó al 80%']);
   });
 
   it('no acepta cualquier cosa', async () => {

@@ -59,12 +59,12 @@ describe('las corridas de Cloud Scheduler', () => {
       unaVez: 'tarea:nightly-subscriptions-maintenance:2026-12-28',
     });
     const cobros = { ...esperada, job: 'nightly-subscriptions-maintenance' } as const;
-    expect(avisoDeCorrida(cobros, 'a medias', null, 1)).toMatchObject({ titulo: 'Quedó a medias el control de los cobros', cuerpo: '1 suscripción vencida puede haber quedado sin revisar.' });
+    expect(avisoDeCorrida(cobros, 'a medias', null, 1)).toMatchObject({ titulo: 'Quedó incompleto el control de los cobros', cuerpo: '1 suscripción vencida puede haber quedado sin revisar.' });
     expect(avisoDeCorrida(cobros, 'no corrió', null, 0).cuerpo).toBe('No había suscripciones vencidas.');
-    expect(avisoDeCorrida(esperada, 'no corrió', null, 12)).toMatchObject({ titulo: 'No corrió el resumen del día de los negocios', cuerpo: 'No les llegó a 12 negocios.' });
-    expect(avisoDeCorrida({ ...esperada, job: 'reporte-semanal' }, 'con error', null, 1)).toMatchObject({ titulo: 'Falló el aviso del reporte semanal', cuerpo: 'No le llegó a 1 negocio.' });
+    expect(avisoDeCorrida(esperada, 'no corrió', null, 12)).toMatchObject({ titulo: 'No se ejecutó el resumen del día de los negocios', cuerpo: '12 negocios no lo recibieron.' });
+    expect(avisoDeCorrida({ ...esperada, job: 'reporte-semanal' }, 'con error', null, 1)).toMatchObject({ titulo: 'Falló el aviso del reporte semanal', cuerpo: '1 negocio no lo recibió.' });
     // Si no se pudo contar, igual sale.
-    expect(avisoDeCorrida(esperada, 'no corrió', null, null).cuerpo).toBe('Hay que ver el registro de la API.');
+    expect(avisoDeCorrida(esperada, 'no corrió', null, null).cuerpo).toBe('El detalle está en el registro de la API.');
   });
 });
 
@@ -108,7 +108,7 @@ describe('los pasos de una corrida', () => {
     const uno = [falla(RECORDATORIOS)];
     const dos = [...uno, falla('Captación por WhatsApp')];
     expect(correr([uno, uno, uno, dos, dos, dos, dos]).salieron.map((s) => [s.minuto, s.titulo])).toEqual([
-      [10, 'Fallan los recordatorios de reservas por mail'], [25, 'Falla la captación por WhatsApp'],
+      [10, 'Fallan los recordatorios de reservas por correo'], [25, 'Falla la captación por WhatsApp'],
     ]);
   });
 
@@ -128,15 +128,15 @@ describe('los pasos de una corrida', () => {
   it('dice qué falla, desde cuándo y con qué error', () => {
     expect(avisar([falla(RECORDATORIOS, '\nInvalid `prisma.reserva.findMany()` invocation:\n\nCan\'t reach database server')], 'cada-5')).toMatchObject({
       evento: 'tarea_fallida',
-      titulo: 'Fallan los recordatorios de reservas por mail',
-      cuerpo: 'A los clientes no les llega. Desde las 11:48. Error: «Can\'t reach database server»',
+      titulo: 'Fallan los recordatorios de reservas por correo',
+      cuerpo: 'Los clientes no los reciben. Desde las 11:48. Error: «Can\'t reach database server»',
       asunto: 'tareas:cada-5',
     });
     expect(avisar([falla('Verificación automática de dominios', 'x'.repeat(200))], 'cada-5', 25 * HORA).cuerpo).toBe(
       `Los dominios nuevos no se activan solos. Desde hace 1 día. Error: «${'x'.repeat(80)}…»`,
     );
     expect(avisar([falla('Vencimiento de dominios')], 'noche')).toMatchObject({
-      titulo: 'Fallaron los avisos de dominios por vencer', cuerpo: 'A los dueños no les llegó. Se vuelve a intentar a la medianoche. Error: «sin base»',
+      titulo: 'Fallaron los avisos de dominios por vencer', cuerpo: 'Los dueños no los recibieron. Se vuelve a intentar a la medianoche. Error: «sin base»',
     });
     expect(avisar([falla('Reporte semanal con link', '', 'No se envió a 6 tiendas.')], 'semana')).toMatchObject({ titulo: 'Falló el reporte semanal', cuerpo: 'No se envió a 6 tiendas.' });
   });
@@ -144,7 +144,7 @@ describe('los pasos de una corrida', () => {
   it('varias juntas son un solo aviso', () => {
     const cinco: Paso[] = ['Reservas sin seña', RECORDATORIOS, 'Captación por WhatsApp', 'Muestras por WhatsApp', 'Primeros pasos por WhatsApp'];
     expect(avisar(cinco.slice(0, 2).map((p) => falla(p)), 'cada-5')).toMatchObject({
-      titulo: 'Fallan 2 tareas automáticas', cuerpo: 'El control de las reservas sin seña y los recordatorios de reservas por mail. Desde las 11:48.',
+      titulo: 'Fallan 2 tareas automáticas', cuerpo: 'El control de las reservas sin seña y los recordatorios de reservas por correo. Desde las 11:48.',
     });
     const todas = avisar(cinco.map((p) => falla(p)), 'cada-5');
     expect(todas.titulo).toBe('Fallan 5 tareas automáticas');
@@ -155,7 +155,7 @@ describe('los pasos de una corrida', () => {
   it('el error no muestra datos de nadie, y se lo tapa a quien eligió no ver mensajes', () => {
     const aviso = avisar([falla(RECORDATORIOS, 'No se pudo mandar a alguien@ejemplo.com con access_token=EAAB123')], 'cada-5');
     expect(textoDelAviso(aviso).cuerpo).toContain('Error: «No se pudo mandar a ••• con access_token=•••»');
-    expect(textoDelAviso(aviso, true).cuerpo).toBe('A los clientes no les llega. Desde las 11:48. Error: •••');
+    expect(textoDelAviso(aviso, true).cuerpo).toBe('Los clientes no los reciben. Desde las 11:48. Error: •••');
   });
 
   it('todos los nombres llevan artículo: de ahí sale si es «Falla» o «Fallan», y entran en el título', () => {

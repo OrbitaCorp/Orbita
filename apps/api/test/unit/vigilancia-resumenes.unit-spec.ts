@@ -54,19 +54,19 @@ describe('cuándo sale cada uno, en hora argentina', () => {
 describe('qué dicen', () => {
   it('28. lo pendiente, sin lo que está en cero', () => {
     expect(textoDePendientes({ charlas: 3, consultas: 2, vencidos: 1, pruebas: 1 })).toEqual({
-      titulo: 'Para hoy: 7 cosas pendientes', cuerpo: '3 charlas, 2 consultas, 1 pago vencido y 1 prueba que vence.',
+      titulo: 'Pendientes de hoy: 7', cuerpo: '3 conversaciones, 2 consultas de soporte, 1 pago vencido y 1 prueba por vencer.',
     });
-    expect(textoDePendientes({ charlas: 0, consultas: 1, vencidos: 0, pruebas: 0 })).toEqual({ titulo: 'Para hoy: 1 cosa pendiente', cuerpo: '1 consulta.' });
-    expect(textoDePendientes({ charlas: 1, consultas: 0, vencidos: 2, pruebas: 3 })?.cuerpo).toBe('1 charla, 2 pagos vencidos y 3 pruebas que vencen.');
+    expect(textoDePendientes({ charlas: 0, consultas: 1, vencidos: 0, pruebas: 0 })).toEqual({ titulo: 'Pendientes de hoy: 1', cuerpo: '1 consulta de soporte.' });
+    expect(textoDePendientes({ charlas: 1, consultas: 0, vencidos: 2, pruebas: 3 })?.cuerpo).toBe('1 conversación, 2 pagos vencidos y 3 pruebas por vencer.');
     expect(textoDePendientes({ charlas: 0, consultas: 0, vencidos: 0, pruebas: 0 })).toBeNull();
   });
 
   it('29. cómo cerró el día', () => {
     expect(textoDelDia({ nuevos: 2, pagos: 3, cobrado: 54000, consultas: 5 })).toEqual({
-      titulo: 'Así cerró el día', cuerpo: '2 negocios nuevos, 3 pagos por $54.000 y 5 consultas humanas.',
+      titulo: 'Resumen del día', cuerpo: '2 negocios nuevos, 3 pagos por $54.000 y 5 conversaciones derivadas al equipo.',
     });
-    expect(textoDelDia({ nuevos: 1, pagos: 1, cobrado: 18000, consultas: 1 })?.cuerpo).toBe('1 negocio nuevo, 1 pago por $18.000 y 1 consulta humana.');
-    expect(textoDelDia({ nuevos: 0, pagos: 0, cobrado: 0, consultas: 1 })?.cuerpo).toBe('1 consulta humana.');
+    expect(textoDelDia({ nuevos: 1, pagos: 1, cobrado: 18000, consultas: 1 })?.cuerpo).toBe('1 negocio nuevo, 1 pago por $18.000 y 1 conversación derivada al equipo.');
+    expect(textoDelDia({ nuevos: 0, pagos: 0, cobrado: 0, consultas: 1 })?.cuerpo).toBe('1 conversación derivada al equipo.');
     expect(textoDelDia({ nuevos: 0, pagos: 0, cobrado: 0, consultas: 0 })).toBeNull();
   });
 
@@ -74,47 +74,47 @@ describe('qué dicen', () => {
     const semana = { nuevos: 5, bajas: 1, cobrado: 120000 };
     expect(textoDeLaSemana(semana, { nuevos: 3, bajas: 0, cobrado: 100000 }, ['la web', 'WhatsApp', 'la web', 'la web', 'WhatsApp'])).toEqual({
       titulo: 'Resumen de la semana',
-      cuerpo: '5 clientes nuevos, 2 más que la anterior. 1 baja. Entraron $120.000, $20.000 más que la anterior. Vinieron 3 por la web y 2 por WhatsApp.',
+      cuerpo: '5 negocios nuevos, 2 más que la anterior. 1 baja. Ingresos: $120.000, $20.000 más que la anterior. Llegaron 3 por la web y 2 por WhatsApp.',
     });
     expect(textoDeLaSemana({ nuevos: 1, bajas: 2, cobrado: 0 }, { nuevos: 4, bajas: 0, cobrado: 50000 }, ['un anuncio de Instagram'])?.cuerpo).toBe(
-      '1 cliente nuevo, 3 menos que la anterior. 2 bajas. No entraron pagos; la anterior, $50.000. Vino por un anuncio de Instagram.',
+      '1 negocio nuevo, 3 menos que la anterior. 2 bajas. Sin ingresos; la semana anterior, $50.000. Llegó por un anuncio de Instagram.',
     );
     expect(textoDeLaSemana({ nuevos: 0, bajas: 0, cobrado: 9000 }, { nuevos: 0, bajas: 0, cobrado: 9000 }, [])?.cuerpo).toBe(
-      'Ningún cliente nuevo, igual que la anterior. Entraron $9.000, igual que la anterior.',
+      'Ningún negocio nuevo, igual que la anterior. Ingresos: $9.000, igual que la anterior.',
     );
     const nada = { nuevos: 0, bajas: 0, cobrado: 0 };
     expect(textoDeLaSemana(nada, nada, [])).toBeNull();
     // Una semana en cero después de una con movimiento es para mirar.
-    expect(textoDeLaSemana(nada, { ...nada, nuevos: 2 }, [])?.cuerpo).toBe('Ningún cliente nuevo, 2 menos que la anterior.');
+    expect(textoDeLaSemana(nada, { ...nada, nuevos: 2 }, [])?.cuerpo).toBe('Ningún negocio nuevo, 2 menos que la anterior.');
   });
 
   it('30. con muchos orígenes entra igual en el aviso', () => {
     const vinieron = ['un anuncio de Instagram', 'un anuncio de Instagram', 'un anuncio de Facebook', 'un anuncio de Facebook', 'WhatsApp', 'WhatsApp', 'la captación', 'Google'];
     const cuerpo = textoDeLaSemana({ nuevos: 8, bajas: 12, cobrado: 12_345_678 }, { nuevos: 1, bajas: 0, cobrado: 1_234_567 }, vinieron)!.cuerpo;
-    expect(cuerpo).toContain('Vinieron 2 por un anuncio de Instagram, 2 por un anuncio de Facebook, 2 por WhatsApp y 2 por otro lado.');
+    expect(cuerpo).toContain('Llegaron 2 por un anuncio de Instagram, 2 por un anuncio de Facebook, 2 por WhatsApp y 2 por otra vía.');
     expect(cuerpo.length).toBeLessThanOrEqual(240);
-    expect(textoDeLaSemana({ nuevos: 2, bajas: 0, cobrado: 0 }, { nuevos: 0, bajas: 0, cobrado: 0 }, ['la web', 'la web'])?.cuerpo).toContain('Vinieron por la web.');
+    expect(textoDeLaSemana({ nuevos: 2, bajas: 0, cobrado: 0 }, { nuevos: 0, bajas: 0, cobrado: 0 }, ['la web', 'la web'])?.cuerpo).toContain('Llegaron por la web.');
   });
 
   it('30. de quien no se sabe de dónde vino no inventa nada', () => {
     const dos = (vinieronPor: (string | null)[]) => textoDeLaSemana({ nuevos: 2, bajas: 0, cobrado: 0 }, { nuevos: 0, bajas: 0, cobrado: 0 }, vinieronPor)?.cuerpo;
-    expect(dos(['la web', null])).toBe('2 clientes nuevos, 2 más que la anterior. Vinieron 1 por la web y 1 por otro lado.');
-    expect(dos([null, null])).toBe('2 clientes nuevos, 2 más que la anterior.');
+    expect(dos(['la web', null])).toBe('2 negocios nuevos, 2 más que la anterior. Llegaron 1 por la web y 1 por otra vía.');
+    expect(dos([null, null])).toBe('2 negocios nuevos, 2 más que la anterior.');
   });
 
   it('31. el mes: lo que entró, lo que se gastó y los clientes activos por módulo', () => {
     const activos = [{ modulo: 'TIENDA', cuantos: 30 }, { modulo: 'TURNOS', cuantos: 4 }, { modulo: 'GIMNASIO', cuantos: 0 }, { modulo: 'ALQUILERES', cuantos: 1 }] as const;
     expect(textoDelMes('2027-01', { cobrado: 1_200_000, gastado: 85.4, activos })).toEqual({
-      titulo: 'Resumen de enero', cuerpo: 'Entraron $1.200.000 y se gastaron US$ 85. Clientes activos: 30 de Tienda, 4 de Turnos y 1 de Alquileres.',
+      titulo: 'Resumen de enero', cuerpo: 'Ingresos: $1.200.000. Gastos: US$ 85. Clientes activos: 30 de Tienda, 4 de Turnos y 1 de Alquileres.',
     });
-    expect(textoDelMes('2026-12', { cobrado: 0, gastado: null, activos })).toMatchObject({ titulo: 'Resumen de diciembre', cuerpo: expect.stringMatching(/^No entraron pagos\. Clientes/) });
+    expect(textoDelMes('2026-12', { cobrado: 0, gastado: null, activos })).toMatchObject({ titulo: 'Resumen de diciembre', cuerpo: expect.stringMatching(/^Sin ingresos\. Clientes/) });
     expect(textoDelMes('2026-12', { cobrado: 0, gastado: null, activos: [] })).toBeNull();
   });
 
   it('32. la semana de Orbi', () => {
-    expect(textoDeOrbi({ resolvio: 84, nosPaso: 9, noSupo: 3 })).toEqual({ titulo: 'La semana de Orbi', cuerpo: 'Resolvió 84 charlas y nos pasó 9. En 3 no supo qué contestar.' });
-    expect(textoDeOrbi({ resolvio: 1, nosPaso: 0, noSupo: 0 })?.cuerpo).toBe('Resolvió 1 charla y no nos pasó ninguna.');
-    expect(textoDeOrbi({ resolvio: 0, nosPaso: 1, noSupo: 1 })?.cuerpo).toBe('Nos pasó 1 charla y no resolvió ninguna. En 1 no supo qué contestar.');
+    expect(textoDeOrbi({ resolvio: 84, nosPaso: 9, noSupo: 3 })).toEqual({ titulo: 'Resumen semanal de Orbi', cuerpo: 'Resolvió 84 conversaciones y derivó 9 al equipo. En 3 no supo qué responder.' });
+    expect(textoDeOrbi({ resolvio: 1, nosPaso: 0, noSupo: 0 })?.cuerpo).toBe('Resolvió 1 conversación y no derivó ninguna.');
+    expect(textoDeOrbi({ resolvio: 0, nosPaso: 1, noSupo: 1 })?.cuerpo).toBe('Derivó 1 conversación al equipo y no resolvió ninguna. En 1 no supo qué responder.');
     expect(textoDeOrbi({ resolvio: 0, nosPaso: 0, noSupo: 0 })).toBeNull();
   });
 });
@@ -192,7 +192,7 @@ describe('salen una sola vez', () => {
     await Promise.all([t.svc.mandar(MARTES), t.otro().mandar(MARTES)]);
     for (const hora of ['09:07', '09:12', '11:55']) await t.svc.mandar(ar('2026-12-29', hora));
     expect(textos(t.equipo)).toEqual([
-      { evento: 'resumen_pendientes', titulo: 'Para hoy: 2 cosas pendientes', cuerpo: '2 consultas.', asunto: 'resumen-pendientes', unaVez: 'resumen-pendientes:2026-12-29' },
+      { evento: 'resumen_pendientes', titulo: 'Pendientes de hoy: 2', cuerpo: '2 consultas de soporte.', asunto: 'resumen-pendientes', unaVez: 'resumen-pendientes:2026-12-29' },
     ]);
     await t.svc.mandar(ar('2026-12-30', '09:02'));
     expect(textos(t.equipo).map((a) => a.unaVez)).toEqual(['resumen-pendientes:2026-12-29', 'resumen-pendientes:2026-12-30']);
@@ -248,7 +248,7 @@ describe('salen una sola vez', () => {
     const svc = t.otro(equipo);
     for (const hora of ['09:02', '09:07', '09:12']) await svc.mandar(ar('2026-12-29', hora));
     expect(expo.enviar).toHaveBeenCalledTimes(2);
-    expect(historial).toEqual([expect.objectContaining({ evento: 'resumen_pendientes', asunto: 'resumen-pendientes:2026-12-29', titulo: 'Para hoy: 2 cosas pendientes', ir: '/superadmin' })]);
+    expect(historial).toEqual([expect.objectContaining({ evento: 'resumen_pendientes', asunto: 'resumen-pendientes:2026-12-29', titulo: 'Pendientes de hoy: 2', ir: '/superadmin' })]);
   });
 
   it('si no hay nadie para recibirlo, queda hecho', async () => {
@@ -270,7 +270,7 @@ describe('con los números del superadmin', () => {
       subscription: { count: jest.fn(async ({ where }) => (where.status === 'PAST_DUE' ? 4 : 1)) },
     });
     await t.svc.mandar(ar('2026-12-29', '09:02'));
-    expect(textos(t.equipo)[0]).toMatchObject({ titulo: 'Para hoy: 10 cosas pendientes', cuerpo: '3 charlas, 2 consultas, 4 pagos vencidos y 1 prueba que vence.' });
+    expect(textos(t.equipo)[0]).toMatchObject({ titulo: 'Pendientes de hoy: 10', cuerpo: '3 conversaciones, 2 consultas de soporte, 4 pagos vencidos y 1 prueba por vencer.' });
     expect(t.prisma.conversation.count).toHaveBeenCalledWith({
       where: {
         businessId: EMPRESA, customer: { OR: [{ whatsappId: null }, { whatsappId: { notIn: [SOCIO] } }] }, botEstado: 'DERIVADO', messages: { some: { channel: 'WHATSAPP' } },
@@ -301,7 +301,7 @@ describe('con los números del superadmin', () => {
       { evento: 'consulta_humana', asunto: 'wa:c-1' }, { evento: 'orbi_no_supo', asunto: 'ig:c-3' }, { evento: 'consulta_humana', asunto: null },
     ]);
     await t.svc.mandar(ar('2026-12-29', '21:03'));
-    expect(textos(t.equipo)[0]).toMatchObject({ evento: 'resumen_del_dia', cuerpo: '2 negocios nuevos, 3 pagos por $54.000 y 3 consultas humanas.' });
+    expect(textos(t.equipo)[0]).toMatchObject({ evento: 'resumen_del_dia', cuerpo: '2 negocios nuevos, 3 pagos por $54.000 y 3 conversaciones derivadas al equipo.' });
     const hoy = { gte: new Date('2026-12-29T03:00:00Z'), lt: new Date('2026-12-30T03:00:00Z') };
     expect(t.prisma.business.count).toHaveBeenCalledWith({ where: { ...REALES, createdAt: hoy } });
     expect(t.prisma.subscriptionPayment.aggregate.mock.calls[0][0].where).toEqual({ status: 'APPROVED', paidAt: hoy, subscription: { business: REALES } });
@@ -322,12 +322,16 @@ describe('con los números del superadmin', () => {
       },
       altaWhatsapp: { findMany: jest.fn().mockResolvedValue([{ tiendaId: 'n-3' }]) },
     });
-    // Al n-4 lo creó el equipo a mano, y del n-5 no quedó nada.
-    const avisos = [alta('n-1', 'anuncio_instagram'), alta('n-2', 'directo'), enElHistorial(avisoDeAltaDirecta(negocio('n-4'), 'Alguien del equipo lo creó desde el superadmin.'))];
+    // El aviso del n-2 es de cuando decía «Vino por». Al n-4 lo creó el equipo a mano, y del n-5 no quedó nada.
+    const avisos = [
+      alta('n-1', 'anuncio_instagram'),
+      { ...alta('n-2', 'directo'), cuerpo: 'Vino por la web. Tienda, con los 14 días gratis.' },
+      enElHistorial(avisoDeAltaDirecta(negocio('n-4'), 'Alquileres, con un año de cortesía. Lo creó Sol desde el superadmin.')),
+    ];
     t.prisma.avisoEquipoRecibido.findMany.mockImplementation(async ({ where }) => avisos.filter((a) => a.evento === where.evento && where.asunto?.in.includes(a.asunto)));
     await t.svc.mandar(ar('2026-12-28', '12:30'));
     expect(textos(t.equipo).find((a) => a.evento === 'resumen_semanal')?.cuerpo).toBe(
-      '5 clientes nuevos, 5 más que la anterior. Vinieron 1 por un anuncio de Instagram, 1 por la web, 1 por WhatsApp y 2 por otro lado.',
+      '5 negocios nuevos, 5 más que la anterior. Llegaron 1 por un anuncio de Instagram, 1 por la web, 1 por WhatsApp y 2 por otra vía.',
     );
   });
 
@@ -340,7 +344,7 @@ describe('con los números del superadmin', () => {
     await t.svc.mandar(ar('2027-01-01', '12:30'));
     expect(textos(t.equipo)).toEqual([
       {
-        evento: 'resumen_mensual', titulo: 'Resumen de diciembre', cuerpo: 'Entraron $900.000 y se gastaron US$ 85. Clientes activos: 30 de Tienda y 4 de Turnos.',
+        evento: 'resumen_mensual', titulo: 'Resumen de diciembre', cuerpo: 'Ingresos: $900.000. Gastos: US$ 85. Clientes activos: 30 de Tienda y 4 de Turnos.',
         asunto: 'resumen-mes', unaVez: 'resumen-mes:2027-01-01',
       },
     ]);
@@ -372,7 +376,7 @@ describe('con los números del superadmin', () => {
     });
     await t.svc.mandar(ar('2026-12-28', '12:30'));
     expect(textos(t.equipo).find((a) => a.evento === 'resumen_orbi')).toMatchObject({
-      titulo: 'La semana de Orbi', cuerpo: 'Resolvió 2 charlas y nos pasó 1. En 1 no supo qué contestar.', unaVez: 'resumen-orbi:2026-12-28',
+      titulo: 'Resumen semanal de Orbi', cuerpo: 'Resolvió 2 conversaciones y derivó 1 al equipo. En 1 no supo qué responder.', unaVez: 'resumen-orbi:2026-12-28',
     });
   });
 });

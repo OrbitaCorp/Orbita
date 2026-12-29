@@ -13,6 +13,7 @@ import {
   DISPONIBLE, PRUEBA, abrirAjustes, configurar, guardarRecuerdo, leerEstado, leerRecuerdoGuardado, mostrarAvisoDePrueba,
   olvidarToken, pedirPermiso, traerAvisosDePrueba, urlDeLaRespuesta,
 } from './telefono'
+import { useUltimo } from '../useUltimo'
 
 // Cuánto tiene que estar el panel a la vista sin ningún cuadro de la página
 // abierto antes de invitar: que la persona vea dónde está, y que la web abra
@@ -35,14 +36,6 @@ export interface Telefono {
   conCuadro: (siONo: boolean) => void
   aceptar: () => void
   rechazar: () => void
-}
-
-function useUltimo<T>(valor: T) {
-  const ref = useRef(valor)
-  useEffect(() => {
-    ref.current = valor
-  }, [valor])
-  return ref
 }
 
 export function useTelefono({ alTocar, contar }: {

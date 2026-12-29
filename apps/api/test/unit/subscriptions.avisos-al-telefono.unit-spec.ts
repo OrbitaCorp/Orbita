@@ -1,7 +1,7 @@
 // Lo que le llega al teléfono del equipo sobre los clientes y sus pagos (src/subscriptions/avisos-al-telefono.ts), y
 // cuándo sale. Lo más importante: un aviso que falla no corta el alta, el cobro ni la baja que lo disparó.
 import {
-  avisoDeAlta, avisoDeBaja, avisoDeCobroTrasLaBaja, avisoDeDebitoSinCortar, avisoDePago, avisoDePagoRechazado, avisoDeSuspension, UNA_SEMANA_MS,
+  avisoDeAlta, avisoDeBaja, avisoDeCobroTrasLaBaja, avisoDeDebitoSinCortar, avisoDePago, avisoDePagoRechazado, avisoDeSuspension, UNA_SEMANA_MS, vinoPorSegunElAviso,
 } from '../../src/subscriptions/avisos-al-telefono';
 import { SubscriptionsService } from '../../src/subscriptions/subscriptions.service';
 import { NotificacionesEquipoService, type AvisoOComoArmarlo } from '../../src/notificaciones-app/notificaciones-equipo.service';
@@ -11,46 +11,56 @@ const LUNA = { id: 'b1', name: 'Tienda Luna' };
 const DIA = 86_400_000;
 
 describe('lo que dice cada uno', () => {
+  const alta = { negocio: LUNA, modulo: 'tienda', vinoPor: 'instagram', entro: { diasGratis: 14 } } as const;
+
   it('8. el alta dice de dónde vino, qué módulo es y cómo entró', () => {
-    const alta = { negocio: LUNA, modulo: 'tienda', vinoPor: 'instagram', entro: { diasGratis: 14 } } as const;
     expect(avisoDeAlta(alta)).toEqual({
-      evento: 'negocio_nuevo', titulo: 'Negocio nuevo: Tienda Luna', cuerpo: 'Vino por Instagram. Tienda, con los 14 días gratis.', negocioId: 'b1', asunto: 'alta:b1',
+      evento: 'negocio_nuevo', titulo: 'Negocio nuevo: Tienda Luna', cuerpo: 'Tienda, prueba gratis de 14 días. Llegó por Instagram.', negocioId: 'b1', asunto: 'alta:b1',
     });
-    expect(avisoDeAlta({ ...alta, vinoPor: 'anuncio_google', entro: { pago: 12900 } }).cuerpo).toBe('Vino por un anuncio de Google. Tienda, ya pagó el primer mes: $12.900.');
-    expect(avisoDeAlta({ ...alta, vinoPor: 'captacion', modulo: 'turnos', entro: 'codigo', yaTeniaCuenta: true }).cuerpo).toBe('Vino por la captación. Turnos, con un código del 100%. Ya tenía otro negocio en Órbita.');
-    expect(avisoDeAlta({ ...alta, vinoPor: 'directo' }).cuerpo).toMatch(/^Vino por la web\./);
+    expect(avisoDeAlta({ ...alta, vinoPor: 'anuncio_google', entro: { pago: 12900 } }).cuerpo).toBe('Tienda, primer mes pagado: $12.900. Llegó por un anuncio de Google.');
+    expect(avisoDeAlta({ ...alta, vinoPor: 'captacion', modulo: 'turnos', entro: 'codigo', yaTeniaCuenta: true }).cuerpo).toBe('Turnos, con un código de descuento del 100%. Llegó por la captación. Ya tenía otro negocio en Órbita.');
+    expect(avisoDeAlta({ ...alta, vinoPor: 'directo' }).cuerpo).toMatch(/ Llegó por la web\.$/);
+  });
+
+  it('de dónde vino se puede leer del aviso guardado, también de los de antes del 28/12/2026', () => {
+    for (const vinoPor of ['instagram', 'anuncio_google', 'captacion', 'directo'] as const) {
+      const { cuerpo } = avisoDeAlta({ ...alta, vinoPor, entro: { pago: 12900 }, yaTeniaCuenta: true });
+      expect(cuerpo).toContain(`Llegó por ${vinoPorSegunElAviso(cuerpo)}.`);
+    }
+    expect(vinoPorSegunElAviso('Vino por un anuncio de Instagram. Tienda, con los 14 días gratis.')).toBe('un anuncio de Instagram');
+    for (const nada of [null, undefined, '', 'Alquileres, con un año de cortesía. Lo creó Sol desde el superadmin.']) expect(vinoPorSegunElAviso(nada)).toBeNull();
   });
 
   it('10. el pago dice el plan, el monto y si es el primero', () => {
     const cuerpo = (d: Partial<Parameters<typeof avisoDePago>[1]>) => avisoDePago(LUNA, { pagoId: '9', monto: 22000, plan: 'mensual', ...d }).cuerpo;
     expect(avisoDePago(LUNA, { pagoId: '9', monto: 22000, plan: 'mensual' })).toEqual({
-      evento: 'pago_recibido', titulo: 'Pago recibido: Tienda Luna', cuerpo: 'Plan mensual: $22.000.', negocioId: 'b1', asunto: 'pago:b1', unaVez: 'pago:9',
+      evento: 'pago_recibido', titulo: 'Pago recibido: Tienda Luna', cuerpo: '$22.000 por el plan mensual.', negocioId: 'b1', asunto: 'pago:b1', unaVez: 'pago:9',
     });
-    expect(cuerpo({ plan: 'mensualAvanzado', primero: 'pago' })).toBe('Plan mensual con Avanzado, primer pago: $22.000.');
-    expect(cuerpo({ primero: 'débito automático' })).toBe('Plan mensual, primer débito automático: $22.000.');
-    expect(cuerpo({ turnosPlan: 'equipo' })).toMatch(/^Plan .+ de Turnos: \$22\.000\.$/);
-    expect(cuerpo({ plan: null })).toBe('Pagó $22.000, pero no se le renovó solo: hay que revisar qué plan tiene.');
+    expect(cuerpo({ plan: 'mensualAvanzado', primero: 'pago' })).toBe('$22.000 por el plan mensual con Avanzado. Es su primer pago.');
+    expect(cuerpo({ primero: 'débito automático' })).toBe('$22.000 por el plan mensual. Es su primer débito automático.');
+    expect(cuerpo({ turnosPlan: 'equipo' })).toMatch(/^\$22\.000 por el plan .+ de Turnos\.$/);
+    expect(cuerpo({ plan: null })).toBe('$22.000, pero la suscripción no se renovó sola. Hay que revisar qué plan tiene.');
   });
 
   it('11. el rechazo es uno por semana, y el pago que llega después lo reemplaza en el teléfono', () => {
     const rechazo = avisoDePagoRechazado(LUNA);
-    expect(rechazo).toMatchObject({ evento: 'pago_rechazado', titulo: 'Pago rechazado: Tienda Luna', cuerpo: 'Mercado Pago no pudo cobrar la tarjeta.', esperaMs: UNA_SEMANA_MS });
+    expect(rechazo).toMatchObject({ evento: 'pago_rechazado', titulo: 'Pago rechazado: Tienda Luna', cuerpo: 'Mercado Pago no pudo hacer el débito automático.', esperaMs: UNA_SEMANA_MS });
     expect(rechazo.asunto).toBe(avisoDePago(LUNA, { pagoId: '9', monto: 1, plan: 'mensual' }).asunto);
-    expect(avisoDePagoRechazado(LUNA, true).cuerpo).toBe('Quiso pagar su plan y Mercado Pago no le aceptó el pago.');
+    expect(avisoDePagoRechazado(LUNA, true).cuerpo).toBe('Intentó pagar su plan desde el panel y Mercado Pago rechazó el pago.');
   });
 
   it('12. la suspensión dice por qué', () => {
     const cuerpo = (sub: Parameters<typeof avisoDeSuspension>[1]) => avisoDeSuspension(LUNA, sub).cuerpo;
-    expect(avisoDeSuspension(LUNA, { origin: 'PAID', gracePeriodDays: 7 })).toMatchObject({ evento: 'negocio_suspendido', titulo: 'Se suspendió Tienda Luna', negocioId: 'b1' });
-    expect(cuerpo({ origin: 'PAID', gracePeriodDays: 7 })).toBe('Pasaron los 7 días de gracia sin pagar.');
+    expect(avisoDeSuspension(LUNA, { origin: 'PAID', gracePeriodDays: 7 })).toMatchObject({ evento: 'negocio_suspendido', titulo: 'Negocio suspendido: Tienda Luna', negocioId: 'b1' });
+    expect(cuerpo({ origin: 'PAID', gracePeriodDays: 7 })).toBe('Pasaron los 7 días de gracia sin registrar un pago.');
     expect(cuerpo({ origin: 'COMP', esPrueba: true, gracePeriodDays: 7 })).toBe('Terminó la prueba gratis y pasaron 7 días sin elegir un plan.');
     expect(cuerpo({ origin: 'COMP', esPrueba: false, gracePeriodDays: 3 })).toBe('Terminó la cortesía y pasaron 3 días sin elegir un plan.');
   });
 
   it('13. la baja lleva el motivo si lo dejó', () => {
-    expect(avisoDeBaja(LUNA, 'Cierro el local', 60)).toMatchObject({ evento: 'negocio_baja', titulo: 'Tienda Luna canceló su plan', cuerpo: 'Motivo: «Cierro el local». Tiene 60 días para volver.' });
-    expect(avisoDeBaja(LUNA, 'Cierro el local. Vuelvo en marzo.', 60).cuerpo).toBe('Motivo: «Cierro el local. Vuelvo en marzo». Tiene 60 días para volver.');
-    for (const nada of [undefined, '', '...']) expect(avisoDeBaja(LUNA, nada, 60).cuerpo).toBe('No dejó el motivo. Tiene 60 días para volver.');
+    expect(avisoDeBaja(LUNA, 'Cierro el local', 60)).toMatchObject({ evento: 'negocio_baja', titulo: 'Suscripción cancelada: Tienda Luna', cuerpo: 'Motivo: «Cierro el local». Puede reactivarla durante 60 días.' });
+    expect(avisoDeBaja(LUNA, 'Cierro el local. Vuelvo en marzo.', 60).cuerpo).toBe('Motivo: «Cierro el local. Vuelvo en marzo». Puede reactivarla durante 60 días.');
+    for (const nada of [undefined, '', '...']) expect(avisoDeBaja(LUNA, nada, 60).cuerpo).toBe('No indicó el motivo. Puede reactivarla durante 60 días.');
   });
 });
 
@@ -159,7 +169,7 @@ describe('8. se registra alguien', () => {
     await expect(t.svc.confirmAndCreate('FREE-1')).resolves.toMatchObject({ activated: true });
     expect(t.avisos).toHaveLength(1);
     expect(t.avisos[0]).toMatchObject({ evento: 'negocio_nuevo', titulo: 'Negocio nuevo: Tienda Luna', negocioId: 'b1' });
-    expect(t.avisos[0].cuerpo).toMatch(/^Vino por .*Instagram\. Tienda, con los 14 días gratis\.$/);
+    expect(t.avisos[0].cuerpo).toMatch(/^Tienda, prueba gratis de 14 días\. Llegó por .*Instagram\.$/);
   });
 
   it('el alta que ya pagó es un aviso, no dos', async () => {
@@ -167,7 +177,7 @@ describe('8. se registra alguien', () => {
     t.prisma.pendingSignup.findUnique.mockResolvedValue(pendiente());
     t.mp.payment.search.mockResolvedValue({ results: [{ id: 5, status: 'approved', currency_id: 'ARS', transaction_amount: 12900 }] });
     await expect(t.svc.confirmAndCreate('PEND-1')).resolves.toMatchObject({ activated: true });
-    expect(t.avisos.map((a) => a.cuerpo)).toEqual(['Vino por la web. Tienda, ya pagó el primer mes: $12.900.']);
+    expect(t.avisos.map((a) => a.cuerpo)).toEqual(['Tienda, primer mes pagado: $12.900. Llegó por la web.']);
   });
 
   it('si a ese teléfono le había escrito la captación, lo dice (y si no se puede ver, sigue)', async () => {
@@ -176,13 +186,13 @@ describe('8. se registra alguien', () => {
     t.prisma.marketingLead.findFirst.mockResolvedValue({ id: 'lead' });
     await t.svc.confirmAndCreate('FREE-1');
     expect(t.prisma.marketingLead.findFirst.mock.calls[0][0].where).toEqual({ waId: { endsWith: '3765550101' }, envioAt: { not: null } });
-    expect(t.avisos[0].cuerpo).toMatch(/^Vino por la captación\./);
+    expect(t.avisos[0].cuerpo).toMatch(/ Llegó por la captación\.$/);
 
     const roto = armar();
     roto.prisma.pendingSignup.findUnique.mockResolvedValue(pendiente({ prueba: { dias: 14 } }));
     roto.prisma.marketingLead.findFirst.mockRejectedValue(new Error('se cortó'));
     await expect(roto.svc.confirmAndCreate('FREE-1')).resolves.toMatchObject({ activated: true });
-    expect(roto.avisos[0].cuerpo).toMatch(/^Vino por la web\./);
+    expect(roto.avisos[0].cuerpo).toMatch(/ Llegó por la web\.$/);
   });
 
   it('avisa aunque falle algo de lo que sigue: la cuenta ya existe', async () => {
@@ -205,7 +215,7 @@ describe('8. se registra alguien', () => {
   it('la que arma Orbi por WhatsApp también avisa', async () => {
     const t = armar();
     await t.svc.crearNegocioDePrueba({ ownerName: 'Lu', email: 'lu@ejemplo.com', businessName: 'Tienda Luna', subdominio: 'luna', subrubros: [], modo: 'FULL', whatsapp: '5493765550101', dias: 14 } as never);
-    expect(t.avisos.map((a) => a.cuerpo)).toEqual(['Vino por WhatsApp. Tienda, con los 14 días gratis.']);
+    expect(t.avisos.map((a) => a.cuerpo)).toEqual(['Tienda, prueba gratis de 14 días. Llegó por WhatsApp.']);
   });
 });
 
@@ -234,7 +244,7 @@ describe('10 y 11. un pago del plan', () => {
     listo(deLaPrueba, { origin: 'COMP', status: 'ACTIVE' });
     deLaPrueba.mp.payment.search.mockResolvedValue({ results: [aprobado] });
     await deLaPrueba.svc.confirmPlanActivation(REF);
-    expect(deLaPrueba.avisos[0].cuerpo).toBe('Plan mensual, primer pago: $22.000.');
+    expect(deLaPrueba.avisos[0].cuerpo).toBe('$22.000 por el plan mensual. Es su primer pago.');
   });
 
   it('desde el panel, rechazado: avisa el de hoy; uno viejo, o que todavía está en proceso, no', async () => {
@@ -266,7 +276,7 @@ describe('10 y 11. un pago del plan', () => {
     debito(otro, 'approved');
     otro.prisma.subscriptionPayment.count.mockResolvedValue(3);
     await otro.svc.recordPayment('89');
-    expect(otro.avisos[0].cuerpo).toBe('Plan mensual con Avanzado: $22.000.');
+    expect(otro.avisos[0].cuerpo).toBe('$22.000 por el plan mensual con Avanzado.');
   });
 
   it('un débito rechazado avisa; uno en proceso, o que Mercado Pago avisa dos veces, no', async () => {
@@ -335,7 +345,7 @@ describe('13. un negocio se da de baja', () => {
     const t = armar();
     t.prisma.subscription.findUnique.mockResolvedValue({ id: 'sub1', mpPreapprovalId: null });
     await t.svc.cancelBusiness('b1', { porElDueno: true });
-    expect(t.avisos[0].cuerpo).toBe('No dejó el motivo. Tiene 60 días para volver.');
+    expect(t.avisos[0].cuerpo).toBe('No indicó el motivo. Puede reactivarla durante 60 días.');
 
     const delEquipo = armar();
     delEquipo.prisma.subscription.findUnique.mockResolvedValue({ id: 'sub1', mpPreapprovalId: null });
@@ -364,7 +374,7 @@ describe('9. los cobros que no se resolvieron solos', () => {
     expect(t.mail.sendCustomEmail).toHaveBeenCalledTimes(3);
     expect(t.avisos).toHaveLength(3);
     const [primera, segunda, otra] = t.avisos;
-    expect(primera).toMatchObject({ evento: 'cobro_para_revisar', titulo: 'Cobro para revisar', cuerpo: 'Altas pagadas sin cuenta. El detalle está en el mail de alertas.', esperaMs: UNA_SEMANA_MS });
+    expect(primera).toMatchObject({ evento: 'cobro_para_revisar', titulo: 'Cobro para revisar', cuerpo: 'Altas pagadas sin cuenta. El detalle está en el correo de alertas.', esperaMs: UNA_SEMANA_MS });
     expect(segunda.asunto).toBe(primera.asunto);
     expect(otra.asunto).not.toBe(primera.asunto);
     expect(JSON.stringify(t.avisos)).not.toContain('@');

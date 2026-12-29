@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avisoDePrimeraVez, metodoDe, textosDe } from '../metodo'
+import { avisoDePrimeraVez, metodoDe, soloBiometria, textosDe } from '../metodo'
 
 // Los números son los que devuelve expo-local-authentication:
 // nivel 0 nada, 1 patrón/PIN, 2 biometría débil, 3 biometría fuerte; tipo 1 huella, 2 cara, 3 iris.
@@ -23,6 +23,23 @@ describe('metodoDe()', () => {
 
   it('un tipo que no se conoce se ignora, y los repetidos van una vez', () => {
     expect(metodoDe(3, [1, 1, 9]).rasgos).toEqual(['huella'])
+  })
+})
+
+describe('soloBiometria(): cuándo no se ofrece la clave del teléfono', () => {
+  it('en un iPhone con Face ID o Touch ID', () => {
+    expect(soloBiometria(metodoDe(3, [2]), 'ios')).toBe(true)
+    expect(soloBiometria(metodoDe(3, [1]), 'ios')).toBe(true)
+  })
+
+  it('no si el iPhone solo tiene código, o iOS frenó Face ID por demasiados intentos (el nivel baja a clave)', () => {
+    expect(soloBiometria(metodoDe(1, [2]), 'ios')).toBe(false)
+    expect(soloBiometria(metodoDe(1, []), 'ios')).toBe(false)
+  })
+
+  it('en Android nunca, ni antes de saber qué tiene el teléfono', () => {
+    expect(soloBiometria(metodoDe(3, [1, 2]), 'android')).toBe(false)
+    expect(soloBiometria(null, 'ios')).toBe(false)
   })
 })
 

@@ -165,8 +165,8 @@ export class NotificacionesEquipoService {
     const [ticket] = await this.expo.enviar([
       armarMensajeAlEquipo(dispositivo, {
         evento: 'prueba',
-        titulo: 'Las notificaciones ya llegan a este teléfono',
-        cuerpo: 'Te vamos a avisar acá cuando haya algo para mirar en Órbita.',
+        titulo: 'Notificaciones activadas',
+        cuerpo: 'Este teléfono ya recibe los avisos de Órbita.',
       }),
     ]);
     await this.anotar([dispositivo], [ticket ?? null]);
@@ -334,10 +334,20 @@ export class NotificacionesEquipoService {
     if (hora.van > TOPE_POR_HORA + 1) return null;
     return {
       evento: aviso.evento,
-      titulo: `Hay más avisos: ${TIPOS_DE_AVISO[tipo].nombre}`,
-      cuerpo: `Van más de ${TOPE_POR_HORA} en una hora. Los que siguen quedan en Notificaciones, al pie del menú.`,
+      titulo: `Más avisos: ${TIPOS_DE_AVISO[tipo].nombre}`,
+      cuerpo: `Hubo más de ${TOPE_POR_HORA} en una hora. Los siguientes quedan en Notificaciones, en el menú de la app.`,
       asunto: `tope:${tipo}`,
     };
+  }
+
+  /**
+   * El tope cuenta lo que le llegó al teléfono, no los intentos. Si no, con Expo caído los reintentos lo llenan y el aviso
+   * que sigue se da por mandado sin haber salido.
+   */
+  private devolverAlTope({ evento }: AvisoAlEquipo): void {
+    const { tipo } = datosDelEvento(evento);
+    const hora = tipo ? this.enLaHora.get(tipo) : undefined;
+    if (hora) hora.van -= 1;
   }
 
   // El pedido a Expo sale antes que nada de lo que se anota después: una vez que
@@ -353,9 +363,10 @@ export class NotificacionesEquipoService {
     if (!sale) return;
 
     const tickets = await this.expo.enviar(telefonos.map((d) => armarMensajeAlEquipo(d, sale, ahora, !!paso.juntaDesde)));
-    // Expo no lo tomó para nadie: no cuenta como avisado, así el próximo sale.
-    if (paso.clave !== null && !paso.juntaDesde && !tickets.some((t) => t?.status === 'ok')) {
-      await this.prisma.avisoEquipoEnviado.deleteMany({ where: { asunto: paso.clave, enviadoEn: ahora } });
+    // Expo no lo tomó para nadie: no cuenta como avisado ni gasta el tope, así el próximo sale.
+    if (!paso.juntaDesde && !tickets.some((t) => t?.status === 'ok')) {
+      this.devolverAlTope(aviso);
+      if (paso.clave !== null) await this.prisma.avisoEquipoEnviado.deleteMany({ where: { asunto: paso.clave, enviadoEn: ahora } });
     }
     await this.anotar(telefonos, tickets);
     // Los recibos de los envíos anteriores (los tickets leídos antes de anotar los nuevos).

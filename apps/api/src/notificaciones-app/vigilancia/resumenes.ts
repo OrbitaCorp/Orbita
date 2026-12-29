@@ -79,12 +79,12 @@ export function textoDePendientes(d: { charlas: number; consultas: number; venci
   const total = d.charlas + d.consultas + d.vencidos + d.pruebas;
   if (total === 0) return null;
   const lista = lasQueHay([
-    [d.charlas, 'charla', 'charlas'],
-    [d.consultas, 'consulta', 'consultas'],
+    [d.charlas, 'conversación', 'conversaciones'],
+    [d.consultas, 'consulta de soporte', 'consultas de soporte'],
     [d.vencidos, 'pago vencido', 'pagos vencidos'],
-    [d.pruebas, 'prueba que vence', 'pruebas que vencen'],
+    [d.pruebas, 'prueba por vencer', 'pruebas por vencer'],
   ]);
-  return { titulo: `Para hoy: ${cuantos(total, 'cosa pendiente', 'cosas pendientes')}`, cuerpo: `${lista}.` };
+  return { titulo: `Pendientes de hoy: ${total.toLocaleString('es-AR')}`, cuerpo: `${lista}.` };
 }
 
 /** 29. */
@@ -92,9 +92,9 @@ export function textoDelDia(d: { nuevos: number; pagos: number; cobrado: number;
   const lista = lasQueHay([
     [d.nuevos, 'negocio nuevo', 'negocios nuevos'],
     [d.pagos, `pago por ${plata(d.cobrado)}`, `pagos por ${plata(d.cobrado)}`],
-    [d.consultas, 'consulta humana', 'consultas humanas'],
+    [d.consultas, 'conversación derivada al equipo', 'conversaciones derivadas al equipo'],
   ]);
-  return lista ? { titulo: 'Así cerró el día', cuerpo: `${lista}.` } : null;
+  return lista ? { titulo: 'Resumen del día', cuerpo: `${lista}.` } : null;
 }
 
 export interface NumerosDeLaSemana {
@@ -106,11 +106,11 @@ export interface NumerosDeLaSemana {
 /** 30. `vinieronPor`: de dónde vino cada cliente nuevo («la web», «WhatsApp»), uno por cliente. null: no se sabe. */
 export function textoDeLaSemana(semana: NumerosDeLaSemana, anterior: NumerosDeLaSemana, vinieronPor: readonly (string | null)[]): Texto | null {
   if (![semana, anterior].some((s) => s.nuevos || s.bajas || s.cobrado)) return null;
-  const nuevos = semana.nuevos ? cuantos(semana.nuevos, 'cliente nuevo', 'clientes nuevos') : 'Ningún cliente nuevo';
+  const nuevos = semana.nuevos ? cuantos(semana.nuevos, 'negocio nuevo', 'negocios nuevos') : 'Ningún negocio nuevo';
   const cobrado = semana.cobrado
-    ? `Entraron ${plata(semana.cobrado)}, ${comparado(semana.cobrado, anterior.cobrado, plata)}.`
+    ? `Ingresos: ${plata(semana.cobrado)}, ${comparado(semana.cobrado, anterior.cobrado, plata)}.`
     : anterior.cobrado
-      ? `No entraron pagos; la anterior, ${plata(anterior.cobrado)}.`
+      ? `Sin ingresos; la semana anterior, ${plata(anterior.cobrado)}.`
       : '';
   const partes = [
     `${nuevos}, ${comparado(semana.nuevos, anterior.nuevos, String)}.`,
@@ -135,9 +135,9 @@ function deDondeVinieron(vinieronPor: readonly (string | null)[]): string {
   const origenes = [...veces].sort((a, b) => b[1] - a[1]).slice(0, ORIGENES_A_LA_VISTA);
   if (origenes.length === 0) return '';
   const resto = vinieronPor.length - origenes.reduce((n, [, v]) => n + v, 0);
-  if (origenes.length === 1 && resto === 0) return `${vinieronPor.length === 1 ? 'Vino' : 'Vinieron'} por ${origenes[0][0]}.`;
+  if (origenes.length === 1 && resto === 0) return `${vinieronPor.length === 1 ? 'Llegó' : 'Llegaron'} por ${origenes[0][0]}.`;
   const lista = origenes.map(([por, v]) => `${v} por ${por}`);
-  return `Vinieron ${enLista(resto ? [...lista, `${resto} por otro lado`] : lista)}.`;
+  return `Llegaron ${enLista(resto ? [...lista, `${resto} por otra vía`] : lista)}.`;
 }
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -147,9 +147,9 @@ const MODULO: Readonly<Record<ModuloNegocio, string>> = { TIENDA: 'Tienda', TURN
 export function textoDelMes(mes: string, d: { cobrado: number; gastado: number | null; activos: readonly { modulo: ModuloNegocio; cuantos: number }[] }): Texto | null {
   const activos = d.activos.filter((a) => a.cuantos > 0).map((a) => `${a.cuantos} de ${MODULO[a.modulo]}`);
   if (!d.cobrado && !d.gastado && activos.length === 0) return null;
-  const gastado = d.gastado === null ? '' : ` y se gastaron US$ ${Math.round(d.gastado).toLocaleString('es-AR')}`;
   const partes = [
-    `${d.cobrado ? `Entraron ${plata(d.cobrado)}` : 'No entraron pagos'}${gastado}.`,
+    d.cobrado ? `Ingresos: ${plata(d.cobrado)}.` : 'Sin ingresos.',
+    d.gastado === null ? '' : `Gastos: US$ ${Math.round(d.gastado).toLocaleString('es-AR')}.`,
     activos.length ? `Clientes activos: ${enLista(activos)}.` : '',
   ];
   return { titulo: `Resumen de ${MESES[Number(mes.slice(5)) - 1]}`, cuerpo: partes.filter(Boolean).join(' ') };
@@ -159,7 +159,7 @@ export function textoDelMes(mes: string, d: { cobrado: number; gastado: number |
 export function textoDeOrbi(d: { resolvio: number; nosPaso: number; noSupo: number }): Texto | null {
   if (!d.resolvio && !d.nosPaso) return null;
   const cuerpo = d.resolvio
-    ? `Resolvió ${cuantos(d.resolvio, 'charla', 'charlas')} y ${d.nosPaso ? `nos pasó ${d.nosPaso.toLocaleString('es-AR')}` : 'no nos pasó ninguna'}.`
-    : `Nos pasó ${cuantos(d.nosPaso, 'charla', 'charlas')} y no resolvió ninguna.`;
-  return { titulo: 'La semana de Orbi', cuerpo: `${cuerpo}${d.noSupo ? ` En ${d.noSupo.toLocaleString('es-AR')} no supo qué contestar.` : ''}` };
+    ? `Resolvió ${cuantos(d.resolvio, 'conversación', 'conversaciones')} y ${d.nosPaso ? `derivó ${d.nosPaso.toLocaleString('es-AR')} al equipo` : 'no derivó ninguna'}.`
+    : `Derivó ${cuantos(d.nosPaso, 'conversación', 'conversaciones')} al equipo y no resolvió ninguna.`;
+  return { titulo: 'Resumen semanal de Orbi', cuerpo: `${cuerpo}${d.noSupo ? ` En ${d.noSupo.toLocaleString('es-AR')} no supo qué responder.` : ''}` };
 }

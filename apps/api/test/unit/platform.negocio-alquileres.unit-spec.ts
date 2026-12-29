@@ -83,7 +83,7 @@ describe('NegociosAlquileresService.crear (unit)', () => {
     await new NegociosAlquileresService(prisma as any, equipo as any).crear('admin-1', DTO);
     expect(avisos).toEqual([
       {
-        evento: 'negocio_nuevo', titulo: 'Negocio nuevo: Cabañas del Sol', cuerpo: 'Sol lo creó desde el superadmin. Alquileres, con un año de cortesía.',
+        evento: 'negocio_nuevo', titulo: 'Negocio nuevo: Cabañas del Sol', cuerpo: 'Alquileres, con un año de cortesía. Lo creó Sol desde el superadmin.',
         negocioId: 'biz-1', asunto: 'alta:biz-1', salvo: 'admin-1',
       },
     ]);

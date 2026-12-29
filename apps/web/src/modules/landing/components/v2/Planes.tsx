@@ -50,6 +50,7 @@ export function Planes() {
                 eyebrow="Comparar planes"
                 titulo="Qué trae cada plan,"
                 resalte="y cuánto sale cada período."
+                nivel="h1"
                 bajada="Los dos traen Órbita completo: el mismo panel, el mismo catálogo, los mismos cobros y 0% de comisión. Avanzado suma las herramientas para vender más."
             />
 
@@ -220,9 +221,9 @@ export function Planes() {
                 dieciocho líneas, y un color o un ícono por cada una compite
                 contra el texto en vez de ordenarlo. */}
             <Reveal className="mx-auto mt-20 max-w-5xl">
-                <h3 className="text-center text-[20px] font-black tracking-[-0.02em] text-white sm:text-[24px]">
+                <h2 className="text-center text-[20px] font-black tracking-[-0.02em] text-white sm:text-[24px]">
                     Cada prestación, explicada
-                </h3>
+                </h2>
                 <p className="mx-auto mt-3 max-w-[560px] text-center text-[13px] leading-relaxed text-slate-400">
                     Lo mismo que ves arriba, con el detalle de qué es cada cosa.
                 </p>

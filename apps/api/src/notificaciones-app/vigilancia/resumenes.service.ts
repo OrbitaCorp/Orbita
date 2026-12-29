@@ -7,6 +7,7 @@ import { MOTIVO_PIDIO_PERSONA, MOTIVO_SIN_RESPUESTA } from '../../marketing/moti
 import { filtroDeModulo, MODULOS_NEGOCIO } from '../../platform/modulos-negocio';
 import { SOLO_REALES } from '../../platform/platform.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { vinoPorSegunElAviso } from '../../subscriptions/avisos-al-telefono';
 import type { EventoDelEquipo } from '../avisos-del-equipo';
 import { NotificacionesEquipoService } from '../notificaciones-equipo.service';
 import { charlasConClientes, leerEmpresa } from './empresa';
@@ -143,7 +144,7 @@ export class ResumenesService {
     ]);
     return ids.map((id) => {
       const aviso = avisos.find((a) => a.asunto === `alta:${id}`);
-      return /^Vino por (.+?)\. /.exec(aviso?.cuerpo ?? '')?.[1] ?? (porWhatsapp.some((a) => a.tiendaId === id) ? 'WhatsApp' : null);
+      return vinoPorSegunElAviso(aviso?.cuerpo) ?? (porWhatsapp.some((a) => a.tiendaId === id) ? 'WhatsApp' : null);
     });
   }
 

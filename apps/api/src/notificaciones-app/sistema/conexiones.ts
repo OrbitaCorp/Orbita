@@ -21,9 +21,9 @@ export async function negocioDeLaEmpresa(prisma: PrismaService, config: ConfigSe
 // seguro es contestar. En Instagram la conexión se da de baja entera. Mercado Pago no tiene pantalla en el superadmin (la
 // clave está en Secret Manager): abre Negocios, que es donde se ven los pagos.
 const CUENTAS = {
-  WhatsApp: { clave: 'whatsapp', pasa: 'No salen mensajes', arreglo: 'Hay que volver a conectarlo.', en: { canal: 'whatsapp' } },
-  Instagram: { clave: 'instagram', pasa: 'No entran ni salen mensajes', arreglo: 'Hay que volver a conectarlo.', en: { canal: 'instagram' } },
-  'Mercado Pago': { clave: 'mercadopago', pasa: 'No podemos cobrar ni ver los pagos', arreglo: 'Hay que cargar un permiso nuevo.', en: { seccion: 'negocios' } },
+  WhatsApp: { clave: 'whatsapp', pasa: 'no salen mensajes', arreglo: 'Hay que volver a conectarlo.', en: { canal: 'whatsapp' } },
+  Instagram: { clave: 'instagram', pasa: 'no entran ni salen mensajes', arreglo: 'Hay que volver a conectarlo.', en: { canal: 'instagram' } },
+  'Mercado Pago': { clave: 'mercadopago', pasa: 'no se puede cobrar ni ver los pagos', arreglo: 'Hay que cargar un permiso nuevo.', en: { seccion: 'negocios' } },
 } as const;
 export type Cuenta = keyof typeof CUENTAS;
 
@@ -39,8 +39,8 @@ export function avisoDeConexionCortada(cual: Cuenta, conexion: Date | string, de
   const { clave, pasa, arreglo, en } = CUENTAS[cual];
   return {
     evento: 'conexion_cortada',
-    titulo: `Se cortó nuestro ${cual}`,
-    cuerpo: `${pasa} desde las ${diaYHoraArgentina(desde).hhmm}. ${arreglo}`,
+    titulo: `Se desconectó el ${cual} de Órbita`,
+    cuerpo: `Desde las ${diaYHoraArgentina(desde).hhmm} ${pasa}. ${arreglo}`,
     en,
     asunto: `conexion:${clave}`,
     unaVez: claveDelCorte(cual, conexion),

@@ -89,7 +89,7 @@ describe('alguien espera respuesta', () => {
     // Otra instancia: desde cuándo se controla está en la base.
     for (const minutos of [25, 30, 45]) await t.nuevo().revisar([], en(minutos));
     expect(t.avisos().map((a) => [a.evento, a.titulo])).toEqual([
-      ['espera_respuesta', 'Carla espera hace 35 minutos'], ['soporte_sin_responder', 'La consulta #42 sigue sin responder'],
+      ['espera_respuesta', 'Carla espera respuesta hace 35 minutos'], ['soporte_sin_responder', 'Consulta #42 sin responder'],
     ]);
   });
 
@@ -147,10 +147,10 @@ describe('alguien espera respuesta', () => {
     const abre = '/superadmin?seccion=marketing&canal=whatsapp&charla=c-1';
     expect(expo.enviar.mock.calls[1][0]).toEqual([
       expect.objectContaining({
-        title: 'Carla espera hace 45 minutos', body: 'Nadie tomó la charla de WhatsApp.', collapseId: 'wa:c-1', data: { evento: 'espera_respuesta', ir: abre },
+        title: 'Carla espera respuesta hace 45 minutos', body: 'Nadie tomó la conversación de WhatsApp.', collapseId: 'wa:c-1', data: { evento: 'espera_respuesta', ir: abre },
       }),
     ]);
-    expect(historial).toEqual([expect.objectContaining({ asunto: 'espera-30:c-1:c-1-m', titulo: 'Carla espera hace 45 minutos', ir: abre })]);
+    expect(historial).toEqual([expect.objectContaining({ asunto: 'espera-30:c-1:c-1-m', titulo: 'Carla espera respuesta hace 45 minutos', ir: abre })]);
   });
 
   it('sin el envío no consulta nada', async () => {
@@ -169,7 +169,7 @@ describe('falló una tarea automática', () => {
     await t.svc.revisar([], AHORA);
     expect(t.prisma.avisoEquipoEstado.upsert).not.toHaveBeenCalled();
     for (let i = 1; i <= 8; i++) await t.svc.revisar([RECORDATORIOS], en(i * 5));
-    expect(t.avisos()).toEqual([expect.objectContaining({ evento: 'tarea_fallida', titulo: 'Fallan los recordatorios de reservas por mail' })]);
+    expect(t.avisos()).toEqual([expect.objectContaining({ evento: 'tarea_fallida', titulo: 'Fallan los recordatorios de reservas por correo' })]);
     // Cuando empieza a fallar y cuando se avisa.
     expect(t.prisma.avisoEquipoEstado.upsert).toHaveBeenCalledTimes(2);
   });
@@ -228,7 +228,7 @@ describe('falló una tarea automática', () => {
     await t.svc.revisar([], en(5));
     expect(t.avisos().map((a) => [a.titulo, a.cuerpo])).toEqual([
       ['Falló el control de los cobros', '6 suscripciones vencidas pueden haber quedado sin revisar. Error: «connect ETIMEDOUT»'],
-      ['Falló el resumen del día de los negocios', 'No les llegó a 2 negocios.'],
+      ['Falló el resumen del día de los negocios', '2 negocios no lo recibieron.'],
     ]);
     expect(t.prisma.notification.findMany.mock.calls[0][0].where).toMatchObject({ event: 'resumen_diario', businessId: { in: ['n-1', 'n-2', 'n-4'] } });
   });
@@ -238,7 +238,7 @@ describe('falló una tarea automática', () => {
     t.prisma.cronRun.findMany.mockResolvedValue(CORRIDAS_BIEN.slice(1));
     t.prisma.subscription.count.mockRejectedValue(new Error('sin base'));
     await t.svc.revisar([], AHORA);
-    expect(t.avisos()).toEqual([expect.objectContaining({ titulo: 'No corrió el control de los cobros', cuerpo: 'Hay que ver el registro de la API.' })]);
+    expect(t.avisos()).toEqual([expect.objectContaining({ titulo: 'No se ejecutó el control de los cobros', cuerpo: 'El detalle está en el registro de la API.' })]);
   });
 });
 

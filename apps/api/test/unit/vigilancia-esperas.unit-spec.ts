@@ -31,8 +31,8 @@ describe('14. alguien espera una respuesta nuestra', () => {
     expect(aviso(pasada(29))).toBeNull();
     expect(aviso(pasada(31))).toEqual({
       evento: 'espera_respuesta',
-      titulo: 'Carla espera hace 30 minutos',
-      cuerpo: 'Nadie tomó la charla de WhatsApp.',
+      titulo: 'Carla espera respuesta hace 30 minutos',
+      cuerpo: 'Nadie tomó la conversación de WhatsApp.',
       asunto: 'wa:c-1',
       en: { canal: 'whatsapp', charla: 'c-1' },
       unaVez: 'espera-30:c-1:m-pedido',
@@ -40,7 +40,7 @@ describe('14. alguien espera una respuesta nuestra', () => {
     // En las corridas que siguen es la misma clave: no vuelve a salir.
     expect(aviso(pasada(115))?.unaVez).toBe('espera-30:c-1:m-pedido');
     expect(aviso(pasada(121))).toMatchObject({
-      titulo: 'Carla espera hace 2 horas', cuerpo: 'Todavía nadie tomó la charla de WhatsApp.', unaVez: 'espera-120:c-1:m-pedido',
+      titulo: 'Carla espera respuesta hace 2 horas', cuerpo: 'Todavía nadie tomó la conversación de WhatsApp.', unaVez: 'espera-120:c-1:m-pedido',
     });
   });
 
@@ -51,16 +51,16 @@ describe('14. alguien espera una respuesta nuestra', () => {
 
   it('una charla que ya tenía el equipo dice que nadie le contestó', () => {
     const c = charla([mensaje('equipo', 300, 'Te la dejo lista mañana.'), mensaje('cliente', 45, '¿Y cuánto sale?', 'm-2')]);
-    expect(aviso(c)).toMatchObject({ titulo: 'Carla espera hace 45 minutos', cuerpo: 'Nadie le contestó por WhatsApp.', unaVez: 'espera-30:c-1:m-2' });
+    expect(aviso(c)).toMatchObject({ titulo: 'Carla espera respuesta hace 45 minutos', cuerpo: 'Nadie le respondió por WhatsApp.', unaVez: 'espera-30:c-1:m-2' });
     const vieja = charla([mensaje('equipo', 300), mensaje('cliente', 125)]);
-    expect(aviso(vieja)?.cuerpo).toBe('Todavía nadie le contestó por WhatsApp.');
+    expect(aviso(vieja)?.cuerpo).toBe('Todavía nadie le respondió por WhatsApp.');
   });
 
   it('lo que Orbi ya había contestado antes de que alguien la tomara no se debe', () => {
     const c = charla([mensaje('cliente', 60), mensaje('orbi', 59, 'Sí, a todo el país.')], { botEstado: 'OFF', botMotivo: null, botCambiadoAt: hace(50) });
     expect(aviso(c)).toBeNull();
     const pausada = charla([mensaje('cliente', 60), mensaje('orbi', 59), mensaje('cliente', 40, '¿Y a Encarnación?')], { botMotivo: MOTIVO_PAUSA_MANUAL, botCambiadoAt: hace(50) });
-    expect(aviso(pausada)).toMatchObject({ titulo: 'Carla espera hace 40 minutos', cuerpo: 'Nadie tomó la charla de WhatsApp.' });
+    expect(aviso(pausada)).toMatchObject({ titulo: 'Carla espera respuesta hace 40 minutos', cuerpo: 'Nadie tomó la conversación de WhatsApp.' });
   });
 
   it.each(['[Sticker]', 'Gracias!', 'Muchas gracias', 'Dale, perfecto', '👍', 'No, gracias', 'Chau'])('«%s» no espera nada', (texto) => {
@@ -76,7 +76,7 @@ describe('14. alguien espera una respuesta nuestra', () => {
 
   it('volver a escribir después de un rato largo avisa de nuevo, y cuenta desde el primer mensaje', () => {
     const c = charla([mensaje('equipo', 1000), mensaje('cliente', 8 * HORA, '¿Hola?', 'm-a'), mensaje('cliente', 35, '¿Siguen ahí?', 'm-b')]);
-    expect(aviso(c)).toMatchObject({ titulo: 'Carla espera hace 8 horas', unaVez: 'espera-30:c-1:m-b' });
+    expect(aviso(c)).toMatchObject({ titulo: 'Carla espera respuesta hace 8 horas', unaVez: 'espera-30:c-1:m-b' });
     // Seguir escribiendo en el momento es la misma espera.
     const seguido = charla([mensaje('equipo', 1000), mensaje('cliente', 50, '¿Hola?', 'm-a'), mensaje('cliente', 35, '¿Siguen ahí?', 'm-b')]);
     expect(aviso(seguido)?.unaVez).toBe('espera-30:c-1:m-a');
@@ -85,7 +85,7 @@ describe('14. alguien espera una respuesta nuestra', () => {
   it('por Instagram abre esa bandeja, y sin un nombre de verdad dice «Alguien»', () => {
     const c = pasada(31, [], { id: 'c-9', canal: 'Instagram', nombre: 'Instagram 0123' });
     expect(aviso(c)).toMatchObject({
-      titulo: 'Alguien espera hace 30 minutos', cuerpo: 'Nadie tomó la charla de Instagram.', asunto: 'ig:c-9', en: { canal: 'instagram', charla: 'c-9' },
+      titulo: 'Alguien espera respuesta hace 30 minutos', cuerpo: 'Nadie tomó la conversación de Instagram.', asunto: 'ig:c-9', en: { canal: 'instagram', charla: 'c-9' },
     });
   });
 
@@ -115,15 +115,15 @@ describe('14. alguien espera una respuesta nuestra', () => {
 
 describe('16. se están por cumplir las 24 horas de WhatsApp', () => {
   it.each([
-    [22 * HORA + 3, 'Quedan 2 horas para contestarle a Carla'],
-    [22 * HORA + 30, 'Queda 1 hora para contestarle a Carla'],
-    [23 * HORA, 'Queda 1 hora para contestarle a Carla'],
-    [23 * HORA + 20, 'Quedan 40 minutos para contestarle a Carla'],
+    [22 * HORA + 3, 'Quedan 2 horas para responderle a Carla'],
+    [22 * HORA + 30, 'Queda 1 hora para responderle a Carla'],
+    [23 * HORA, 'Queda 1 hora para responderle a Carla'],
+    [23 * HORA + 20, 'Quedan 40 minutos para responderle a Carla'],
   ])('%i minutos después del último mensaje', (minutos, titulo) => {
     expect(aviso(pasada(minutos))).toEqual({
       evento: 'whatsapp_por_vencer',
       titulo,
-      cuerpo: 'Después solo se le puede escribir con una plantilla.',
+      cuerpo: 'Pasado ese plazo, WhatsApp solo permite escribirle con una plantilla.',
       asunto: 'wa:c-1',
       en: { canal: 'whatsapp', charla: 'c-1' },
       unaVez: 'por-vencer:c-1:m-pedido',
@@ -158,8 +158,8 @@ describe('15. una consulta de soporte sin responder', () => {
     expect(avisoDe(consulta([['s-1', 'MEMBER', 239]]))).toBeNull();
     expect(avisoDe(consulta([['s-1', 'MEMBER', 242]]))).toEqual({
       evento: 'soporte_sin_responder',
-      titulo: 'La consulta #42 sigue sin responder',
-      cuerpo: 'Tienda Sol espera hace 4 horas.',
+      titulo: 'Consulta #42 sin responder',
+      cuerpo: 'Tienda Sol espera respuesta hace 4 horas.',
       asunto: 'soporte:42',
       en: { consulta: 42 },
       unaVez: 'soporte-espera:42:s-1',
@@ -172,12 +172,12 @@ describe('15. una consulta de soporte sin responder', () => {
     expect(avisoDe(consulta([['s-1', 'MEMBER', 600], ['s-2', 'ADMIN', 500], ['s-3', 'MEMBER', 60]]))).toBeNull();
     // El orden en que vengan de la base no importa.
     expect(avisoDe(consulta([['s-4', 'MEMBER', 245], ['s-3', 'MEMBER', 300], ['s-2', 'ADMIN', 500], ['s-1', 'MEMBER', 600]]))).toMatchObject({
-      cuerpo: 'Tienda Sol espera hace 5 horas.', unaVez: 'soporte-espera:42:s-3',
+      cuerpo: 'Tienda Sol espera respuesta hace 5 horas.', unaVez: 'soporte-espera:42:s-3',
     });
   });
 
   it('sin nombre también se entiende', () => {
-    expect(avisoDe(consulta([['s-1', 'MEMBER', 242]], { quien: null }))?.cuerpo).toBe('Quien escribió espera hace 4 horas.');
+    expect(avisoDe(consulta([['s-1', 'MEMBER', 242]], { quien: null }))?.cuerpo).toBe('Quien escribió espera respuesta hace 4 horas.');
   });
 
   it('lo viejo no avisa: ni en la primera corrida ni pasado un día', () => {

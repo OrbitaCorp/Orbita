@@ -318,15 +318,15 @@ describe('«Notificaciones» con los datos de la demostración', () => {
     const t = texto(await pintar(createElement(AvisosRecibidos, { onAbrir: () => {} })))
     expect(t).not.toMatch(SIN_CARGAR)
     expect(t).toMatch(/^ (Hoy|Ayer) /)
-    expect(t).toMatch(/Consulta nueva #48 · Lapacho Deco «Las fotos nuevas no se ven en la tienda» \d{2}:\d{2}/)
-    expect(t).toMatch(/Negocio nuevo: .+ Vino por la web\. Tienda, con los 25 días gratis\. \d{2}:\d{2}/)
+    expect(t).toMatch(/Consulta #48 de Lapacho Deco «Las fotos nuevas no se ven en la tienda» \d{2}:\d{2}/)
+    expect(t).toMatch(/Negocio nuevo: .+ Tienda, prueba gratis de 25 días\. Llegó por la web\. \d{2}:\d{2}/)
     expect(estado.red).toEqual([])
   })
 
   it('elegir cuáles, y ocultar los montos y los mensajes', async () => {
     const html = await pintar(createElement(AjustesDeAvisos))
     const interruptores = [...html.matchAll(/role="switch" aria-checked="(true|false)"[\s\S]*?<\/button>/g)].map((m) => [texto(m[0]).replace(/^[^>]*> /, '').trim().slice(0, 24), m[1]])
-    expect(interruptores).toEqual([['Consultas de soporte Las', 'true'], ['Clientes nuevos Se regis', 'true'], ['Ocultar montos y mensaje', 'false']])
+    expect(interruptores).toEqual([['Consultas de soporte Las', 'true'], ['Negocios nuevos Alguien ', 'true'], ['Ocultar montos y mensaje', 'false']])
     expect(estado.red).toEqual([])
   })
 

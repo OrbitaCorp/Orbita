@@ -427,7 +427,7 @@ export class DomainPurchaseService {
           { field: 'domain', before: null, after: order.domain },
           { field: 'failReason', before: null, after: `Comprado en Vercel, falta vincular: ${reason}`.slice(0, 500) },
         ]);
-        await this.avisarAlEquipo(order, 'Está comprado y pagado, pero no quedó conectado a la tienda.');
+        await this.avisarAlEquipo(order, 'Se compró, pero no quedó conectado a la tienda.');
         return;
       }
       this.logger.error(`Compra de dominio ${order.domain} (pedido ${orderId}) falló después de cobrar — reembolsando`, err as Error);
@@ -453,7 +453,7 @@ export class DomainPurchaseService {
       ]);
       await this.avisarAlEquipo(
         order,
-        reembolsado ? 'No se pudo comprar y se le devolvió la plata.' : 'No se pudo comprar ni devolver la plata: hay que devolverla a mano.',
+        reembolsado ? 'No se pudo comprar y el pago se reembolsó.' : 'No se pudo comprar ni reembolsar el pago. Hay que devolverlo a mano.',
       );
     }
   }
@@ -462,7 +462,7 @@ export class DomainPurchaseService {
   private async avisarAlEquipo(order: { id: string; businessId: string; domain: string }, que: string): Promise<void> {
     await this.equipo?.avisar({
       evento: 'dominio_para_revisar',
-      titulo: `Revisá el dominio ${order.domain}`,
+      titulo: `Dominio para revisar: ${order.domain}`,
       cuerpo: que,
       negocioId: order.businessId,
       asunto: `dominio:${order.id}`,

@@ -108,7 +108,7 @@ describe('el WhatsApp de Órbita', () => {
     expect(avisos).toEqual([]);
     await svc.avisarQueEscribieron([m]);
     expect(avisos).toHaveLength(1);
-    expect(avisos[0]).toMatchObject({ evento: 'whatsapp_mensaje', titulo: 'Escribió Carla por WhatsApp', cuerpo: '«hola» Le contesta Orbi.' });
+    expect(avisos[0]).toMatchObject({ evento: 'whatsapp_mensaje', titulo: 'Mensaje nuevo de Carla', cuerpo: 'Por WhatsApp: «hola». Responde Orbi.' });
   });
 
   it('pide una persona: sale un solo aviso, el de la consulta', async () => {
@@ -117,7 +117,7 @@ describe('el WhatsApp de Órbita', () => {
     await svc.atender([m]);
     await svc.avisarQueEscribieron([m]);
     expect(avisos.map((a) => a.evento)).toEqual(['consulta_humana']);
-    expect(avisos[0]).toMatchObject({ titulo: 'WhatsApp: Carla quiere hablar con alguien', en: { canal: 'whatsapp', charla: 'c1' } });
+    expect(avisos[0]).toMatchObject({ titulo: 'Carla pide hablar con una persona', en: { canal: 'whatsapp', charla: 'c1' } });
   });
 
   it('la bandeja dice qué conversación es cada charla: es la que nombra el aviso, y así se abre', async () => {
@@ -140,7 +140,7 @@ describe('el WhatsApp de Órbita', () => {
     await svc.atender([m]);
     await svc.avisarQueEscribieron([m]);
     expect(avisos.map((a) => a.evento)).toEqual(['orbi_no_supo']);
-    expect(avisos[0].cuerpo).toBe('Preguntó por WhatsApp: «¿Hacen factura de exportación?»');
+    expect(avisos[0].cuerpo).toBe('Por WhatsApp: «¿Hacen factura de exportación?»');
   });
 
   it('vuelve a escribir en una charla que ya es nuestra', async () => {
@@ -174,7 +174,7 @@ describe('el WhatsApp de Órbita', () => {
     await expect(svc.derivarDuenoAHumano(EMPRESA, 'tienda-1', '5493765550101', 'Carla', 'Necesito ayuda con un pago')).resolves.toBe(true);
     expect(avisos).toHaveLength(1);
     expect(avisos[0]).toMatchObject({
-      evento: 'consulta_humana', titulo: 'Tienda Luna pidió hablar con una persona', cuerpo: 'Por WhatsApp: «Necesito ayuda con un pago»', asunto: 'wa:c1', en: { canal: 'whatsapp', charla: 'c1' },
+      evento: 'consulta_humana', titulo: 'Tienda Luna pide hablar con una persona', cuerpo: 'Por WhatsApp: «Necesito ayuda con un pago»', asunto: 'wa:c1', en: { canal: 'whatsapp', charla: 'c1' },
     });
   });
 
@@ -258,7 +258,7 @@ describe('el Instagram de Órbita', () => {
     const { svc, avisos } = instagram({ mensajes: [delCliente('m1', 'Hablar con alguien')] });
     await svc.atender([deInstagram('Hablar con alguien')]);
     expect(avisos.map((a) => a.evento)).toEqual(['consulta_humana']);
-    expect(avisos[0]).toMatchObject({ titulo: 'Instagram: Carla quiere hablar con alguien', asunto: 'ig:c9', en: { canal: 'instagram', charla: 'c9' } });
+    expect(avisos[0]).toMatchObject({ titulo: 'Carla pide hablar con una persona', asunto: 'ig:c9', en: { canal: 'instagram', charla: 'c9' } });
   });
 
   it('vuelve a escribir en una charla nuestra: avisa. En una que atiende Orbi, no (es solo del WhatsApp)', async () => {
@@ -276,7 +276,7 @@ describe('el Instagram de Órbita', () => {
     await svc.atender([deInstagram('¿Cuánto sale?')]);
     expect(ig.enviarTexto.mock.calls.length + ig.enviarConRespuestasRapidas.mock.calls.length + ig.enviarTarjetas.mock.calls.length).toBeGreaterThan(0);
     expect(avisos.map((a) => a.evento)).toEqual(['interesado']);
-    expect(avisos[0]).toMatchObject({ titulo: 'Interesado: Carla', asunto: 'interesado:c9', en: { canal: 'instagram', charla: 'c9' }, unaVez: 'interesado:c9:precio' });
+    expect(avisos[0]).toMatchObject({ titulo: 'Nuevo interesado: Carla', asunto: 'interesado:c9', en: { canal: 'instagram', charla: 'c9' }, unaVez: 'interesado:c9:precio' });
   });
 
   it('si falla el aviso, igual contesta y deja la charla para el equipo', async () => {
@@ -342,7 +342,7 @@ describe('Orbi deja de responder los chats', () => {
     const conAviso = useFactory({ get: () => undefined }, equipo);
     expect(conAviso).toBeInstanceOf(AvisoDeCaidaAdapter);
     await (conAviso as unknown as { alCaerse: (e: unknown) => Promise<void> }).alCaerse(new Error('x'));
-    expect(avisos).toEqual([expect.objectContaining({ evento: 'orbi_apagado', titulo: 'Orbi dejó de responder los chats', asunto: 'orbi-chats' })]);
+    expect(avisos).toEqual([expect.objectContaining({ evento: 'orbi_apagado', titulo: 'Orbi no está respondiendo', asunto: 'orbi-chats' })]);
     await expect((useFactory({ get: () => undefined }) as unknown as { alCaerse: (e: unknown) => Promise<void> }).alCaerse(new Error('x'))).resolves.toBeUndefined();
   });
 });
@@ -360,7 +360,7 @@ describe('Orbi pasa a mantenimiento en los paneles', () => {
     const solo = salud(1);
     await expect(solo.svc.activar({ reason: 'PROVIDER_CREDITS', detail: 'x', por: 'auto' })).resolves.toBe(true);
     expect(solo.avisos).toHaveLength(1);
-    expect(solo.avisos[0]).toMatchObject({ evento: 'orbi_apagado', titulo: 'Orbi dejó de responder en los paneles' });
+    expect(solo.avisos[0]).toMatchObject({ evento: 'orbi_apagado', titulo: 'Orbi no está respondiendo en los paneles' });
     expect(solo.avisos[0].cuerpo).toMatch(/saldo/i);
 
     const aMano = salud(1);
@@ -408,7 +408,7 @@ describe('una consulta de soporte', () => {
     const delPanel = soporte();
     await delPanel.svc.create('b1', 'm1', nueva);
     expect(delPanel.avisos).toEqual([
-      { evento: 'soporte_consulta', titulo: 'Consulta nueva #42 · Tienda Luna', cuerpo: '«No me carga la tienda»', asunto: 'soporte:42', en: { consulta: 42 } },
+      { evento: 'soporte_consulta', titulo: 'Consulta #42 de Tienda Luna', cuerpo: '«No me carga la tienda»', asunto: 'soporte:42', en: { consulta: 42 } },
     ]);
     const deLaWeb = soporte();
     await deLaWeb.svc.sendPublic({ name: 'Lu', email: 'lu@ejemplo.com', category: 'TECNICO', subject: 'No me carga', message: 'Desde ayer no carga' } as never);
@@ -462,10 +462,10 @@ describe('un dominio que se pagó y no quedó andando', () => {
     const avisos = async (falla: Parameters<typeof comprar>[0]) => (await comprar(falla)).avisos;
     expect(await avisos({})).toEqual([]);
     expect(await avisos({ vinculo: true })).toEqual([
-      { evento: 'dominio_para_revisar', titulo: 'Revisá el dominio tiendaluna.store', cuerpo: 'Está comprado y pagado, pero no quedó conectado a la tienda.', negocioId: 'b1', asunto: 'dominio:ped-1' },
+      { evento: 'dominio_para_revisar', titulo: 'Dominio para revisar: tiendaluna.store', cuerpo: 'Se compró, pero no quedó conectado a la tienda.', negocioId: 'b1', asunto: 'dominio:ped-1' },
     ]);
-    expect((await avisos({ compra: true }))[0].cuerpo).toBe('No se pudo comprar y se le devolvió la plata.');
-    expect((await avisos({ compra: true, reembolso: true }))[0].cuerpo).toBe('No se pudo comprar ni devolver la plata: hay que devolverla a mano.');
+    expect((await avisos({ compra: true }))[0].cuerpo).toBe('No se pudo comprar y el pago se reembolsó.');
+    expect((await avisos({ compra: true, reembolso: true }))[0].cuerpo).toBe('No se pudo comprar ni reembolsar el pago. Hay que devolverlo a mano.');
   });
 
   it('si falla el aviso, el pedido queda resuelto igual', async () => {
@@ -490,7 +490,7 @@ describe('un CUIT que espera que lo habiliten', () => {
   it('avisa cuando es nuevo, sin mostrar el CUIT', async () => {
     const { avisos, correos } = await guardar(null);
     expect(correos).toHaveBeenCalledTimes(1);
-    expect(avisos).toEqual([expect.objectContaining({ evento: 'cuit_para_habilitar', titulo: 'Tienda Luna quiere facturar con ARCA', negocioId: 'b1', asunto: 'arca:b1' })]);
+    expect(avisos).toEqual([expect.objectContaining({ evento: 'cuit_para_habilitar', titulo: 'CUIT para habilitar: Tienda Luna', negocioId: 'b1', asunto: 'arca:b1' })]);
     expect(JSON.stringify(avisos)).not.toContain('30712345671');
     expect((await guardar({ cuit: '30712345671', habilitadaAt: null })).avisos).toEqual([]);
   });

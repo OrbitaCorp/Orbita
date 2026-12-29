@@ -63,8 +63,9 @@ Corré `pnpm typecheck` y `pnpm test` antes de dar algo por terminado.
   que aparezcan. Usarlos directo al arrancar falla callado (pasó: el cambio de tema no se
   vigilaba).
 - **Las notificaciones** (`src/notificaciones/`) son las del equipo: la app no sabe de eventos.
-  Muestra lo que llega, abre la pantalla del superadmin que trae (`/app?ir=…`, y solo si empieza
-  con `/superadmin`) y le cuenta a la página el permiso y el token; el teléfono lo registra la
+  Muestra lo que llega, abre la pantalla del superadmin que trae (directo si hay una sesión hecha;
+  si no, por `/app?ir=…`; y solo si empieza con `/superadmin`) y le cuenta a la página el permiso y
+  el token; el teléfono lo registra la
   web, con la sesión del superadmin. Lo que se puede probar sin teléfono va en `aviso.ts`, con su
   caso en `__tests__/aviso.test.ts`. Los ids de los canales de Android (`soporte`, `negocios`,
   `avisos`) no se cambian nunca: los nombra la API (`avisos-del-equipo.ts`). Las de los negocios

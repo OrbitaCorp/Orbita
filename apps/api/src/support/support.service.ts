@@ -120,7 +120,7 @@ export class SupportService {
   private async avisarAlTelefono(numero: number, quien: string, texto: string, esRespuesta: boolean): Promise<void> {
     await this.equipo?.avisar({
       evento: esRespuesta ? 'soporte_respuesta' : 'soporte_consulta',
-      titulo: esRespuesta ? `${quien} respondió la consulta #${numero}` : `Consulta nueva #${numero} · ${quien}`,
+      titulo: esRespuesta ? `${quien} respondió la consulta #${numero}` : `Consulta #${numero} de ${quien}`,
       cuerpo: citar(texto),
       asunto: `soporte:${numero}`,
       en: { consulta: numero },

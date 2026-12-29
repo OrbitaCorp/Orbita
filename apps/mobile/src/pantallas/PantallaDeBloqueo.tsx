@@ -8,22 +8,25 @@ import { Boton, Escena, estilos as comunes, useHoja } from './Marca'
 // Tapa todo mientras el teléfono no confirma que lo tiene su dueño: es lo que
 // ve el equipo de Órbita cada vez que abre la app, en lugar del email, la
 // contraseña y el código que llega por mail (bloqueo/regla.ts). El pedido de
-// huella, cara o clave es el del sistema y sale solo; esta pantalla queda
-// detrás, con el botón para volver a pedirlo y la salida para quien no puede
-// pasarlo: cerrar la sesión y entrar con su contraseña.
+// huella, cara o clave es el del sistema y sale solo: mientras tanto se ve lo
+// mismo que en la carga, así que quien lo pasa no toca nada ni ve otra pantalla.
 //
-// Tres formas, según el teléfono:
-//   - todavía no se sabe qué tiene: la ruedita;
+// Las demás formas son para cuando con eso no alcanza:
+//   - lo canceló o falló: el botón para volver a pedirlo, con el nombre de lo
+//     que tiene ("Entrar con Face ID"), y la salida para quien no puede pasarlo;
+//   - la salida: se cierra la sesión y queda el formulario. En un iPhone, a eso
+//     se llega también cuando Face ID no lo reconoció en sus dos intentos;
 //   - no tiene bloqueo de pantalla: se explica y se ofrece activarlo o entrar
-//     con la contraseña (sin bloqueo no hay con qué cuidar la sesión);
-//   - tiene: el botón nombra lo que tiene ("Entrar con Face ID").
+//     con la contraseña (sin bloqueo no hay con qué cuidar la sesión).
 
 const PLATAFORMA = Platform.OS === 'ios' ? 'ios' : 'android'
 
 interface Props {
   metodo: Metodo | null
   comprobando: boolean
+  conBotones: boolean
   noSalio: boolean
+  agotado: boolean
   salida: Salida
   alDesbloquear: () => void
   alSalir: () => void
@@ -34,16 +37,25 @@ function abrirLosAjustes() {
   if (Platform.OS === 'android') Linking.sendIntent('android.settings.SECURITY_SETTINGS').catch(() => { void Linking.openSettings().catch(() => {}) })
 }
 
-export function PantallaDeBloqueo({ metodo, comprobando, noSalio, salida, alDesbloquear, alSalir }: Props) {
+export function PantallaDeBloqueo({ metodo, comprobando, conBotones, noSalio, agotado, salida, alDesbloquear, alSalir }: Props) {
   const hoja = useHoja()
   const sinBloqueo = metodo?.nivel === 'ninguno'
-  const saliendo = salida === 'saliendo'
 
   const error = salida === 'no-se-pudo'
     ? 'No pudimos cerrar la sesión. Revisá tu conexión y probá de nuevo.'
     : noSalio ? 'No pudimos comprobar que sos vos. Probá de nuevo.' : null
 
-  if (metodo === null) return <Escena esperando="Un momento" accessibilityViewIsModal />
+  if (salida === 'saliendo') {
+    return (
+      <Escena esperando="Cerrando la sesión" accessibilityViewIsModal>
+        <Text style={[comunes.titulo, { color: hoja.titulo }]} accessibilityRole="header" accessibilityLiveRegion="polite">
+          {agotado ? 'No pudimos reconocerte' : 'Un momento'}
+        </Text>
+        <Text style={[comunes.cuerpo, { color: hoja.cuerpo }]}>Vas a entrar con tu email y tu contraseña.</Text>
+      </Escena>
+    )
+  }
+  if (metodo === null || (!sinBloqueo && !conBotones)) return <Escena esperando="Comprobando que sos vos" accessibilityViewIsModal />
 
   return (
     <Escena accessibilityViewIsModal>
@@ -60,11 +72,11 @@ export function PantallaDeBloqueo({ metodo, comprobando, noSalio, salida, alDesb
 
       <View style={estilos.botones}>
         {sinBloqueo ? (
-          Platform.OS === 'android' && <Boton texto="Abrir los ajustes" alTocar={abrirLosAjustes} apagado={saliendo} />
+          Platform.OS === 'android' && <Boton texto="Abrir los ajustes" alTocar={abrirLosAjustes} />
         ) : (
-          <Boton texto={comprobando ? 'Esperando…' : textosDe(metodo, PLATAFORMA).boton} alTocar={alDesbloquear} apagado={comprobando || saliendo} />
+          <Boton texto={comprobando ? 'Esperando…' : textosDe(metodo, PLATAFORMA).boton} alTocar={alDesbloquear} apagado={comprobando} />
         )}
-        <Boton secundario texto={saliendo ? 'Cerrando sesión…' : 'Entrar con email y contraseña'} alTocar={alSalir} apagado={saliendo} ocupado={saliendo} />
+        <Boton secundario texto="Entrar con email y contraseña" alTocar={alSalir} />
       </View>
     </Escena>
   )
