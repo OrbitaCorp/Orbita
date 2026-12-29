@@ -26,7 +26,7 @@ const select: CSSProperties = {
 const dia = (iso: string) => iso.split('-').reverse().join('/')
 const cuitConGuiones = (c: string) => `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}`
 
-function Pasos({ cuitOrbita, condicion }: { cuitOrbita: string; condicion?: ArcaCondicion }) {
+function Pasos({ cuitOrbita, condicion, puntoVenta }: { cuitOrbita: string; condicion?: ArcaCondicion; puntoVenta?: number }) {
   const sistema = condicion === 'RESPONSABLE_INSCRIPTO'
     ? 'RECE para aplicativo y web services'
     : 'Factura Electrónica - Monotributo - Web Services'
@@ -34,23 +34,25 @@ function Pasos({ cuitOrbita, condicion }: { cuitOrbita: string; condicion?: Arca
     <ol style={{ ...texto, margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
       <li>
         Entrá a ARCA con tu clave fiscal (nivel 3) y, en <strong>Administración de puntos de venta y domicilios</strong>,
-        creá un punto de venta con el sistema <strong>{sistema}</strong>.
+        creá {puntoVenta ? <>el punto de venta número <strong>{puntoVenta}</strong></> : 'un punto de venta'} con el sistema <strong>{sistema}</strong>.
       </li>
       <li>
         En <strong>Administrador de Relaciones de Clave Fiscal</strong>: Nueva relación → Buscar → ARCA → Web Services →
         Facturación Electrónica. Como representante poné el CUIT de Órbita, <strong>{cuitConGuiones(cuitOrbita)}</strong>, y confirmá.
       </li>
-      <li>Completá tus datos fiscales acá abajo. Revisamos la delegación y habilitamos tu CUIT.</li>
+      <li>Completá tus datos fiscales acá abajo. Cuando ARCA confirme todo, se habilita solo y te avisamos por correo.</li>
     </ol>
   )
 }
 
 function Formulario({ api, estado, servicios, onGuardado }: { api: ArcaApi; estado: Activa; servicios: boolean; onGuardado: () => void }) {
   const c = estado.config
+  // Hasta que se habilita, el punto de venta es el asignado: es la prueba de que el CUIT es de este negocio.
+  const fijo = estado.habilitada ? undefined : estado.puntoVentaAsignado
   const [f, setF] = useState({
     cuit: c?.cuit ?? estado.sugerido.cuit,
     condicionIva: (c?.condicionIva ?? 'MONOTRIBUTO') as ArcaCondicion,
-    puntoVenta: c ? String(c.puntoVenta) : '',
+    puntoVenta: String(fijo ?? c?.puntoVenta ?? ''),
     razonSocial: c?.razonSocial ?? estado.sugerido.razonSocial,
     domicilio: c?.domicilio ?? '',
     ingresosBrutos: c?.ingresosBrutos ?? '',
@@ -87,7 +89,7 @@ function Formulario({ api, estado, servicios, onGuardado }: { api: ArcaApi; esta
           <option value="RESPONSABLE_INSCRIPTO">Responsable inscripto</option>
         </select>
       </label>
-      <Input label="Punto de venta (web services)" type="number" min={1} max={99998} value={f.puntoVenta} onChange={poner('puntoVenta')} required mono />
+      <Input label="Punto de venta (web services)" type="number" min={1} max={99998} value={f.puntoVenta} onChange={poner('puntoVenta')} readOnly={!!fijo} required mono />
       <Input label="Nombre o razón social" value={f.razonSocial} onChange={poner('razonSocial')} required />
       <Input label="Domicilio comercial" value={f.domicilio} onChange={poner('domicilio')} required />
       <Input label="Ingresos Brutos" value={f.ingresosBrutos} onChange={poner('ingresosBrutos')} />
@@ -120,7 +122,7 @@ function Formulario({ api, estado, servicios, onGuardado }: { api: ArcaApi; esta
   )
 }
 
-function Verificacion({ api, listo }: { api: ArcaApi; listo: string }) {
+function Verificacion({ api, listo, onVerificado }: { api: ArcaApi; listo: string; onVerificado: () => void }) {
   const [res, setRes] = useState<Awaited<ReturnType<ArcaApi['verificar']>> | null>(null)
   const [probando, setProbando] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -130,6 +132,7 @@ function Verificacion({ api, listo }: { api: ArcaApi; listo: string }) {
     setError(null)
     try {
       setRes(await api.verificar())
+      onVerificado()
     } catch (e) {
       setError(mensajeDe(e))
     } finally {
@@ -224,18 +227,18 @@ export function PantallaFacturas({ api, puedeConfigurar, puedeAnular, servicios 
             {!estado.habilitada && (
               <Card>
                 <div style={titulo}>En ARCA, una sola vez</div>
-                <Pasos cuitOrbita={estado.cuitRepresentante} condicion={estado.config?.condicionIva} />
+                <Pasos cuitOrbita={estado.cuitRepresentante} condicion={estado.config?.condicionIva} puntoVenta={estado.puntoVentaAsignado} />
               </Card>
             )}
             <Card>
               <div style={titulo}>Tus datos fiscales</div>
               {estado.config && (
                 <div style={{ ...texto, marginBottom: 14 }}>
-                  {estado.habilitada ? 'Tu CUIT está habilitado.' : 'Falta que habilitemos tu CUIT. Cuando esté, vas a poder facturar.'}
+                  {estado.habilitada ? 'Tu CUIT está habilitado.' : 'Todavía falta que ARCA lo confirme. Se habilita solo, puede demorar unas horas, y te avisamos por correo.'}
                 </div>
               )}
               <Formulario api={api} estado={estado} servicios={servicios} onGuardado={cargar} />
-              {estado.config && <div style={{ marginTop: 18 }}><Verificacion api={api} listo={palabras.como} /></div>}
+              {estado.config && <div style={{ marginTop: 18 }}><Verificacion api={api} listo={palabras.como} onVerificado={cargar} /></div>}
             </Card>
           </>
         )}

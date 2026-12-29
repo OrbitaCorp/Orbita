@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "bd0b01d60163b8a7",
+  "version": "1a473ff73110dc34",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -710,7 +710,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
       "capitulo": "Facturas",
       "titulo": "Activar la facturación con ARCA",
       "pista": "factura electrónica, AFIP, CAE, punto de venta, delegar",
-      "texto": "Con esto emitís facturas A, B o C con tu CUIT sin entrar a la página de ARCA. El módulo Facturas aparece en el menú solo cuando el servicio está habilitado: si no lo ves, todavía no está disponible.\n\n- Tocá \"Quiero facturar\".\n- En ARCA, creá un punto de venta para web services (con clave fiscal nivel 3).\n- En ARCA, delegá \"Facturación Electrónica\" al CUIT de Órbita que muestra la pantalla.\n- Completá tus datos fiscales y tocá \"Guardar datos\".\n- El equipo de Órbita revisa la delegación y habilita tu CUIT. Después, con \"Probar conexión con ARCA\" ves si falta algo.",
+      "texto": "Con esto emitís facturas A, B o C con tu CUIT sin entrar a la página de ARCA. El módulo Facturas aparece en el menú solo cuando el servicio está habilitado: si no lo ves, todavía no está disponible.\n\n- Tocá \"Quiero facturar\".\n- En ARCA, creá el punto de venta para web services con el número que muestra la pantalla (con clave fiscal nivel 3).\n- En ARCA, delegá \"Facturación Electrónica\" al CUIT de Órbita que muestra la pantalla.\n- Completá tus datos fiscales y tocá \"Guardar datos\".\n- Cuando Órbita acepta la delegación en ARCA y tu punto de venta figura ahí, tu CUIT se habilita solo y te llega un correo. Puede demorar unas horas. Con \"Probar conexión con ARCA\" ves si falta algo.",
       "destino": {
         "seccion": "facturacion",
         "label": "Ir a Facturas"

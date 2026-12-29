@@ -1,5 +1,6 @@
 import * as forge from 'node-forge';
 import { ArcaService, explicarError } from '../../src/arca/arca.service';
+import { puntoVentaAsignado } from '../../src/arca/punto-venta';
 import { leerCredenciales } from '../../src/arca/arca.config';
 import { pdfDeFactura } from '../../src/arca/pdf';
 import { ArcaTurnosController } from '../../src/arca/arca-turnos.controller';
@@ -285,6 +286,73 @@ describe('ARCA: avisos por correo', () => {
     const yaEstaba = conConfig({ cuit: '30712345671', habilitadaAt: new Date() });
     await yaEstaba.service.habilitar('a1', 'b1', true);
     expect(yaEstaba.correos).toHaveLength(0);
+  });
+});
+
+describe('ARCA: habilitación automática', () => {
+  const PV = puntoVentaAsignado('b1');
+  const datos = { cuit: '30712345671', condicionIva: 'MONOTRIBUTO' as const, puntoVenta: PV, razonSocial: 'Comercio', domicilio: 'Calle 1' };
+  const puntos = (...ns: number[]) =>
+    `<Envelope><Body><FEParamGetPtosVentaResponse><FEParamGetPtosVentaResult><ResultGet>${ns.map((n) => `<PtoVenta><Nro>${n}</Nro><Bloqueado>N</Bloqueado><FchBaja>NULL</FchBaja></PtoVenta>`).join('')}</ResultGet></FEParamGetPtosVentaResult></FEParamGetPtosVentaResponse></Body></Envelope>`;
+  const sinDelegacion =
+    '<Envelope><Body><FEParamGetPtosVentaResponse><FEParamGetPtosVentaResult><Errors><Err><Code>600</Code><Msg>ValidacionDeToken: No aparecio CUIT en lista de relaciones</Msg></Err></Errors></FEParamGetPtosVentaResult></FEParamGetPtosVentaResponse></Body></Envelope>';
+
+  function preparar(respuesta: string, { otros = [] as any[], habilitadaAt = null as Date | null } = {}) {
+    const t = armar();
+    const prisma = t.prisma as any;
+    const fila = { businessId: 'b1', ...datos, habilitadaAt };
+    const habilitados: any[] = [];
+    let previa: any = null;
+    prisma.arcaConfig.findUnique = async () => previa;
+    prisma.arcaConfig.upsert = async () => (previa = { ...fila });
+    prisma.arcaConfig.findMany = async ({ where }: any) => (where.cuit ? otros : [fila]);
+    prisma.arcaConfig.updateMany = async ({ data }: any) => {
+      habilitados.push(data);
+      return { count: 1 };
+    };
+    prisma.arcaTicket.upsert = async () => ({});
+    prisma.business = { findUnique: async () => ({ name: 'Mi tienda' }) };
+    prisma.member = { findFirst: async () => ({ email: 'dueno@ejemplo.com' }) };
+    t.service.leerCredenciales = () => ({ entorno: 'produccion', cuitRepresentante: '20000000001', cert: '', key: '' });
+    t.service.transporte = async () => ({ status: 200, body: respuesta });
+    return { ...t, habilitados };
+  }
+
+  it('cada negocio tiene su número, siempre el mismo y de cuatro cifras', () => {
+    expect(puntoVentaAsignado('b1')).toBe(PV);
+    expect(puntoVentaAsignado('b2')).not.toBe(PV);
+    expect(PV).toBeGreaterThanOrEqual(1000);
+    expect(PV).toBeLessThanOrEqual(9999);
+  });
+
+  it('con la delegación y su punto de venta, se habilita al guardar y avisa al dueño', async () => {
+    const t = preparar(puntos(1, PV));
+    const config = await t.service.guardarConfig('b1', 'm1', datos);
+    expect(config.habilitadaAt).toBeInstanceOf(Date);
+    expect(t.habilitados).toHaveLength(1);
+    expect(t.correos.map((c) => c.to)).toContain('dueno@ejemplo.com');
+  });
+
+  it('sin SU punto de venta no se habilita, aunque ARCA acepte la delegación (CUIT ajeno)', async () => {
+    const t = preparar(puntos(1, 2, puntoVentaAsignado('b2')));
+    const config = await t.service.guardarConfig('b1', 'm1', datos);
+    expect(config.habilitadaAt).toBeNull();
+    expect(t.habilitados).toHaveLength(0);
+    expect(t.correos.map((c) => c.to)).not.toContain('dueno@ejemplo.com');
+  });
+
+  it('si ese número ya lo usa otro negocio con el mismo CUIT, queda para mirarlo a mano', async () => {
+    const t = preparar(puntos(PV), { otros: [{ businessId: 'b2', puntoVenta: PV }] });
+    expect((await t.service.habilitarPendientes()).habilitados).toBe(0);
+    expect(t.habilitados).toHaveLength(0);
+  });
+
+  it('el cron habilita al que esperaba cuando se acepta la delegación', async () => {
+    const sin = preparar(sinDelegacion);
+    expect(await sin.service.habilitarPendientes()).toEqual({ probados: 1, habilitados: 0 });
+    const con = preparar(puntos(PV));
+    expect(await con.service.habilitarPendientes()).toEqual({ probados: 1, habilitados: 1 });
+    expect(con.correos.map((c) => c.to)).toEqual(['dueno@ejemplo.com']);
   });
 });
 
