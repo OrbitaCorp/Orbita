@@ -38,7 +38,7 @@ export function ArcaCard({ businessId }: { businessId: string }) {
   return (
     <Card
       title="Facturación ARCA"
-      subtitle={fila.habilitadaAt ? 'CUIT habilitado para emitir' : 'Pendiente: aceptá la delegación en ARCA y confirmá que el CUIT es de este negocio'}
+      subtitle={fila.habilitadaAt ? 'CUIT habilitado para emitir' : 'Pendiente: aceptá la delegación en ARCA; con su punto de venta se habilita solo'}
       action={
         // Habilitar es lo que hay que hacer y es un botón; deshabilitar casi nunca hace falta y queda como texto.
         <button className={fila.habilitadaAt ? 'cl-texto' : 'ds-hover'} style={fila.habilitadaAt ? undefined : btnGhostSm} disabled={guardando} onClick={() => cambiar(!fila.habilitadaAt)}>

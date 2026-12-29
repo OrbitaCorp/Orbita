@@ -121,6 +121,7 @@ export const PASOS = {
   'Publicaciones de Instagram': { nombre: 'las publicaciones programadas de Instagram', afecta: 'Frena también los recordatorios, los dominios y los calendarios.' },
   'Moderación de comentarios de Instagram': { nombre: 'la moderación de comentarios de Instagram' },
   'Reservas retenidas vencidas': { nombre: 'el vencimiento de las reservas sin confirmar' },
+  'Habilitación de ARCA': { nombre: 'la habilitación automática de facturas', afecta: 'Quien espera facturar no queda habilitado solo.' },
   'Reservas sin seña': { nombre: 'el control de las reservas sin seña', afecta: 'No se liberan las que no pagaron.' },
   'Esperas de horarios pasados': { nombre: 'la limpieza de las listas de espera' },
   'Verificación automática de dominios': { nombre: 'la verificación de dominios', afecta: 'Los dominios nuevos no se activan solos.' },

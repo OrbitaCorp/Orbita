@@ -34,6 +34,7 @@ import { CaptacionService } from '../marketing/captacion/captacion.service';
 import { ConexionesService } from '../notificaciones-app/sistema/conexiones.service';
 import { VigilanciaService } from '../notificaciones-app/vigilancia/vigilancia.service';
 import type { Falla, Paso } from '../notificaciones-app/vigilancia/tareas';
+import { ArcaService } from '../arca/arca.service';
 
 /**
  * Reemplazo de los @Cron() que tenía el backend antes de migrar a Cloud Run.
@@ -82,6 +83,11 @@ export class InternalCronController {
   @Optional()
   @Inject(VigilanciaService)
   private readonly vigilancia?: VigilanciaService;
+
+  // Facturación ARCA: habilita a los negocios que esperaban que se aceptara su delegación. Fuera del constructor, igual que los de arriba.
+  @Optional()
+  @Inject(ArcaService)
+  private readonly arca?: ArcaService;
 
   constructor(
     private readonly subscriptions: SubscriptionsService,
@@ -287,6 +293,13 @@ export class InternalCronController {
     }
     if (publicaciones && (publicaciones.lanzadas || publicaciones.falladas || publicaciones.avanzadas)) {
       this.logger.log(`Instagram programadas: ${JSON.stringify(publicaciones)}`);
+    }
+    // Facturación ARCA: quien ya tiene la delegación aceptada y su punto de venta queda habilitado solo.
+    try {
+      const arca = await this.arca?.habilitarPendientes();
+      if (arca?.habilitados) this.logger.log(`ARCA: ${arca.habilitados} negocio(s) habilitado(s)`);
+    } catch (e) {
+      this.noSalio(fallas, 'Habilitación de ARCA', e);
     }
     // Reservas retenidas vencidas → VENCIDA. Nada de la integridad depende de esto (el motor las vence
     // antes de contar): es prolijidad del estado y del historial. Si falla, se anota y sigue.

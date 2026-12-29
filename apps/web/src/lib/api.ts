@@ -4129,6 +4129,8 @@ export type ArcaEstado =
       topeConsumidorFinal: number
       config: (ArcaConfigInput & { ingresosBrutos: string | null; inicioActividades: string | null; concepto: number }) | null
       habilitada: boolean
+      /** El punto de venta que este negocio tiene que crear en SU ARCA: con eso se habilita solo. */
+      puntoVentaAsignado?: number
       sugerido: { cuit: string; razonSocial: string }
     }
 

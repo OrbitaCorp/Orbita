@@ -490,7 +490,7 @@ describe('un CUIT que espera que lo habiliten', () => {
   it('avisa cuando es nuevo, sin mostrar el CUIT', async () => {
     const { avisos, correos } = await guardar(null);
     expect(correos).toHaveBeenCalledTimes(1);
-    expect(avisos).toEqual([expect.objectContaining({ evento: 'cuit_para_habilitar', titulo: 'CUIT para habilitar: Tienda Luna', negocioId: 'b1', asunto: 'arca:b1' })]);
+    expect(avisos).toEqual([expect.objectContaining({ evento: 'cuit_para_habilitar', titulo: 'Delegación de ARCA para aceptar: Tienda Luna', negocioId: 'b1', asunto: 'arca:b1' })]);
     expect(JSON.stringify(avisos)).not.toContain('30712345671');
     expect((await guardar({ cuit: '30712345671', habilitadaAt: null })).avisos).toEqual([]);
   });

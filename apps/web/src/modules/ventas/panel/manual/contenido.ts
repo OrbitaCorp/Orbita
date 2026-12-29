@@ -1052,10 +1052,10 @@ export const CAPITULOS: Capitulo[] = [
                 { tipo: 'parrafo', texto: 'Con esto emitís facturas A, B o C con tu CUIT sin entrar a la página de ARCA. El módulo Facturas aparece en el menú solo cuando el servicio está habilitado: si no lo ves, todavía no está disponible.' },
                 { tipo: 'lista', items: [
                     'Tocá [[Quiero facturar]].',
-                    'En ARCA, creá un punto de venta para web services (con clave fiscal nivel 3).',
+                    'En ARCA, creá el punto de venta para web services **con el número que muestra la pantalla** (con clave fiscal nivel 3).',
                     'En ARCA, delegá "Facturación Electrónica" al CUIT de Órbita que muestra la pantalla.',
                     'Completá tus datos fiscales y tocá [[Guardar datos]].',
-                    'El equipo de Órbita revisa la delegación y habilita tu CUIT. Después, con [[Probar conexión con ARCA]] ves si falta algo.',
+                    'Cuando Órbita acepta la delegación en ARCA y tu punto de venta figura ahí, tu CUIT **se habilita solo** y te llega un correo. Puede demorar unas horas. Con [[Probar conexión con ARCA]] ves si falta algo.',
                 ] },
             ],
         },
