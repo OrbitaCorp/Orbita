@@ -139,6 +139,7 @@ export const PASOS = {
   'Muestras por WhatsApp': { nombre: 'las muestras por WhatsApp' },
   'Plantilla del reporte semanal': { nombre: 'la plantilla del reporte semanal' },
   'Plantillas de pedido nuevo': { nombre: 'las plantillas de pedido nuevo' },
+  'Aviso de pago por WhatsApp': { nombre: 'los avisos de pago por WhatsApp', afecta: 'A quien se le vence el plan no le llega el link para pagar.' },
   'Aviso de pruebas vencidas por WhatsApp': { nombre: 'los avisos de prueba vencida', afecta: 'Quien terminó la prueba no recibe cómo pagar.' },
   'Captación por WhatsApp': { nombre: 'la captación por WhatsApp' },
   'Aviso a los dueños por WhatsApp': { nombre: 'el aviso a los dueños por WhatsApp' },

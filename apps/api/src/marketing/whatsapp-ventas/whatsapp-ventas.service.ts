@@ -44,7 +44,7 @@ import { SABE_DE_TURISMO, TURISMO_CON_TIENDA, fechaCorta, otroRubro as textosDeO
 import { OTROS_RUBROS, clasificacionPorPalabras, elEquipoDiceTurismo, esMarcaDeTurismo, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, vendeProductos, type OtroRubro } from './alta/rubros';
 import { PEDIDO_AL_ACTIVAR, diceArmar, DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoConTiendaPropia, textoParaRetomar, tocaRetomar, tocaSeguirLosPasos } from './seguimiento';
 import {
-  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
+  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PAGAR_PLAN, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
   plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
 } from '../../whatsapp/plantillas';
 import { diaYHoraArgentina } from '../../common/utils/hora-argentina';
@@ -449,6 +449,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     if (!this.alta) return nada;
     const businessId = await this.negocioId();
     const cfg = businessId ? await this.leer(businessId) : null;
+    // Desde que Meta aprueba la de "Pagar ahora", a todos les llega esa el día antes (aviso-pago.service): esta no sale más.
+    if (businessId && (await this.whatsapp.estadoPlantilla(businessId, NOMBRE_PAGAR_PLAN))?.estado === 'APPROVED') return nada;
     // Con el bot apagado nadie contestaría los botones.
     if (!businessId || !cfg?.activo || !cfg.numero || cfg.numero !== (await this.numeroConectado(businessId))) return nada;
     const plantilla = (await this.whatsapp.estadoPlantilla(businessId, NOMBRE_PRUEBA_VENCIDA)) ?? (await this.whatsapp.asegurarPlantilla(businessId, plantillaPruebaVencida([BOTON_PAGAR, BOTON_NO_PAGAR])));

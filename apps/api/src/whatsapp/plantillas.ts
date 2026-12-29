@@ -203,6 +203,42 @@ export function mensajePruebaVencida(v: { negocio: string; hasta: string }) {
   };
 }
 
+// ── Vence el plan: "Pagar ahora" ────────────────────────────────────────────
+// A cada dueño que tiene que pagar a mano (prueba gratis, cortesía o suscripción sin débito automático), una vez por
+// vencimiento, desde el número de la EMPRESA (29/12/2026). El botón abre su link de pago, que no pide iniciar sesión. Dice
+// "con vencimiento el" para que se entienda igual el día antes y al día siguiente, y no dice "tienda": también le llega a
+// un negocio de Turnos. Lo manda marketing/whatsapp-ventas/aviso-pago.service.ts.
+
+export const NOMBRE_PAGAR_PLAN = 'orbita_pagar_plan';
+export const BOTON_PAGAR_AHORA = 'Pagar ahora';
+
+const cuerpoPagarPlan = (negocio: string, vence: string, hasta: string) =>
+  `Hola, te escribimos de Órbita por el plan de ${negocio}, con vencimiento el ${vence}. Para que siga funcionando sin cortes, tocá el botón: elegís el plan y pagás con Mercado Pago, sin iniciar sesión.\n\nSi no lo pagás, sigue online hasta el ${hasta} y después queda en pausa, sin que se borre nada.`;
+
+export function plantillaPagarPlan(web: string) {
+  return {
+    name: NOMBRE_PAGAR_PLAN,
+    language: IDIOMA,
+    category: 'UTILITY',
+    components: [
+      { type: 'BODY', text: cuerpoPagarPlan('{{1}}', '{{2}}', '{{3}}'), example: { body_text: [['Nébula Moda', '2 de enero', '9 de enero']] } },
+      { type: 'BUTTONS', buttons: [{ type: 'URL', text: BOTON_PAGAR_AHORA, url: `${web}/activar/{{1}}`, example: [`${web}/activar/Ab3x9KqLmNoPqRsTuVwXyZ.0123456789AbCdEf`] }] },
+    ],
+  };
+}
+
+/** `link`: el de SubscriptionsService.linkDeActivacion. En la plantilla la dirección es fija y solo cambia el final. */
+export function mensajePagarPlan(v: { negocio: string; vence: string; hasta: string; link: string }) {
+  const valores = [v.negocio, v.vence, v.hasta].map((x) => limpiarParametro(x));
+  return {
+    componentes: [
+      { type: 'body', parameters: valores.map((text) => ({ type: 'text', text })) },
+      { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: v.link.split('/activar/')[1] }] },
+    ],
+    texto: cuerpoPagarPlan(valores[0], valores[1], valores[2]),
+  };
+}
+
 // ── Aviso a los dueños: la tienda se maneja por WhatsApp ───────────────────
 // Un envío único (14/12/2026) desde el número de la EMPRESA a cada dueño de tienda, para contarle que puede escribirle a
 // Orbi por ahí. Sale solo cuando Meta lo aprueba (whatsapp-ventas.service, avisoListoParaSalir). MARKETING porque es

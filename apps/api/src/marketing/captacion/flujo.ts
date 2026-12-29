@@ -1,6 +1,6 @@
 import {
-  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_REPORTE_SEMANAL, NOMBRE_VOLVER,
-  mensajeAvisoTiendaPorWhatsapp, nombreRecordatorio, nombreRecordatorioConBotones, plantillaAvisoTiendaPorWhatsapp, plantillaPedidoConBotones, plantillaPedidoNuevo, plantillaPruebaVencida,
+  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PAGAR_PLAN, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_REPORTE_SEMANAL, NOMBRE_VOLVER,
+  mensajeAvisoTiendaPorWhatsapp, nombreRecordatorio, nombreRecordatorioConBotones, plantillaAvisoTiendaPorWhatsapp, plantillaPagarPlan, plantillaPedidoConBotones, plantillaPedidoNuevo, plantillaPruebaVencida,
   plantillaRecordatorio, plantillaRecordatorioConBotones, plantillaReporteSemanal, plantillaVolver,
 } from '../../whatsapp/plantillas';
 import { OPCION, TITULO_OPCION } from '../instagram-ventas/contenido';
@@ -294,6 +294,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
   };
   const confirmado = pedidoCambiado({ ...unPedido, status: 'CONFIRMED' });
   const siCancela = preguntarSiCancela(unPedido);
+  const pagar = textoDe(plantillaPagarPlan(WEB));
   const vencida = textoDe(plantillaPruebaVencida([BOTON_PAGAR, BOTON_NO_PAGAR]));
   const aviso = textoDe(plantillaAvisoTiendaPorWhatsapp());
   const duenos: Flujo = {
@@ -304,7 +305,8 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
       conPlantillas('pedido', 0, 'Entró un pedido', pedidos.map((p) => deMeta(p.nombre, p.titulo, p.texto)), pedidos[0].botones, 'Los que ya entran pagados con Mercado Pago, y todos mientras Meta revisa la otra.'),
       conPlantillas('pedido-botones', 0, 'Entró un pedido pendiente', conAcciones.map((p) => deMeta(p.nombre, p.titulo, p.texto)), conAcciones[0].botones, 'Con cada pedido online sin pagar. Plan Avanzado o en prueba. Si es muy distinto de los de siempre, lo avisa.'),
       conPlantillas('reporte', 0, 'Reporte de la semana', [deMeta(NOMBRE_REPORTE_SEMANAL, 'Reporte semanal', reporte.texto)], reporte.botones, 'Los lunes.'),
-      conPlantillas('vencida', 0, 'Terminó la prueba gratis', [deMeta(NOMBRE_PRUEBA_VENCIDA, 'Prueba vencida', vencida.texto)], vencida.botones, 'El día que se terminan los días gratis, a quien creó su tienda por WhatsApp.'),
+      conPlantillas('vence', 0, 'Se vence el plan', [deMeta(NOMBRE_PAGAR_PLAN, 'Pagar el plan', pagar.texto)], pagar.botones, 'Una vez, a quien paga a mano: el último día de la prueba o la cortesía, o apenas vence la suscripción sin débito automático.'),
+      conPlantillas('vencida', 0, 'Terminó la prueba gratis', [deMeta(NOMBRE_PRUEBA_VENCIDA, 'Prueba vencida', vencida.texto)], vencida.botones, 'Solo mientras Meta revisa la de «Pagar ahora», a quien creó su tienda por WhatsApp.'),
       conPlantillas('aviso', 0, 'La tienda se maneja por WhatsApp', [deMeta(NOMBRE_AVISO_TIENDA_POR_WHATSAPP, 'Aviso a dueños', mensajeAvisoTiendaPorWhatsapp(EJEMPLO.negocio).texto, !!enviadas[NOMBRE_AVISO_TIENDA_POR_WHATSAPP])], aviso.botones, 'Fue un envío único.'),
       fin('ver-pedido', 1, 'Abre el pedido en el panel'),
       mensaje('confirmado', 1, 'Confirma el pedido', { detalle: 'Descuenta el stock y le manda el correo al cliente. Después lo va pasando de estado con los botones.', texto: confirmado.texto, opciones: confirmado.botones!.map((b) => b[1]) }),
@@ -313,6 +315,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
       fin('cancelado', 2, 'El pedido queda cancelado', 'Si se había descontado stock, vuelve.'),
       fin('sigue-igual', 2, 'El pedido queda como estaba'),
       fin('ver-reporte', 1, 'Abre su reporte', 'Se ve sin iniciar sesión.'),
+      fin('link-pago', 1, 'Abre su link de pago', 'Elige el plan y paga con Mercado Pago, sin iniciar sesión.'),
       mensaje('pagar', 1, 'Manda el link para activar el plan', { detalle: 'Elige el plan y paga con Mercado Pago.' }),
       mensaje('no-pagar', 1, 'Le avisa que no se le cobra nada', { detalle: 'La tienda queda en pausa después de la fecha del mensaje. No se borra nada.' }),
       mensaje('que-puedo', 1, 'Le cuenta qué puede pedirle a Orbi', { detalle: 'Cargar productos por foto, cambiar precios, ver pedidos.' }),
@@ -323,6 +326,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
       ...confirmado.botones!.map(([accion, opcion]) => ({ de: 'confirmado', opcion, a: accion === 'no' ? 'si-cancela' : 'cambio-estado' })),
       ...siCancela.botones!.map(([, opcion]) => ({ de: 'si-cancela', opcion, a: opcion === NO_CANCELAR ? 'sigue-igual' : 'cancelado' })),
       { de: 'reporte', opcion: reporte.botones[0], a: 'ver-reporte' },
+      { de: 'vence', opcion: pagar.botones[0], a: 'link-pago' },
       { de: 'vencida', opcion: BOTON_PAGAR, a: 'pagar' },
       { de: 'vencida', opcion: BOTON_NO_PAGAR, a: 'no-pagar' },
       { de: 'aviso', opcion: aviso.botones[0], a: 'que-puedo' },

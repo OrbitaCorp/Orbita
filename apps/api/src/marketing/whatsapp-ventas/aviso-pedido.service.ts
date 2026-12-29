@@ -5,9 +5,10 @@ import { describeError } from '../../common/utils/describe-error.util';
 import { fmtPesos } from '../../common/utils/pesos';
 import { WhatsappService } from '../../whatsapp/whatsapp.service';
 import { WhatsappBotService } from '../../whatsapp/whatsapp-bot.service';
-import { NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, componentesPedidoConBotones, componentesPedidoNuevo, numeroWhatsApp, plantillaPedidoConBotones, plantillaPedidoNuevo, type EntregaDelPedido } from '../../whatsapp/plantillas';
+import { NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, componentesPedidoConBotones, componentesPedidoNuevo, plantillaPedidoConBotones, plantillaPedidoNuevo, type EntregaDelPedido } from '../../whatsapp/plantillas';
 import { avisoDePedidoInusual } from './pedido-inusual';
-import { WhatsappVentasService, mismoNumero } from './whatsapp-ventas.service';
+import { numeroDelDueno } from './numero-del-dueno';
+import { WhatsappVentasService } from './whatsapp-ventas.service';
 
 export interface EventoPedidoNuevo {
   businessId: string;
@@ -129,7 +130,7 @@ export class AvisoPedidoWhatsappService {
     const aprobada = async (nombre: string) => (await this.whatsapp.estadoPlantilla(empresa, nombre))?.estado === 'APPROVED';
     const conBotones = pendiente && (await aprobada(NOMBRE_PEDIDO_CON_BOTONES[entrega]));
     if (!conBotones && !(await aprobada(NOMBRE_PEDIDO_NUEVO[entrega]))) return;
-    const numero = await this.numeroDelDueno(p.businessId, pedido.business.businessConfig?.whatsapp);
+    const numero = await numeroDelDueno(this.prisma, p.businessId, { deAtencion: pedido.business.businessConfig?.whatsapp, primero: 'atencion' });
     if (!numero) return;
 
     const ojo = pendiente ? await this.inusual(p, pedido.createdAt, pedido.onlineOrderDetails) : '';
@@ -165,19 +166,5 @@ export class AvisoPedidoWhatsappService {
       this.logger.warn(`Pedido #${p.orderNumber}: no se pudo comparar con los anteriores — ${describeError(e)}`);
       return '';
     }
-  }
-
-  /**
-   * A qué celular: el WhatsApp de atención de la tienda (el mismo del reporte semanal) y, si no hay o no sirve, el último
-   * desde el que el dueño le habló a Orbi. Nunca uno conectado a Órbita: entraría a la bandeja de esa tienda y le
-   * contestaría su propio Orbi.
-   */
-  private async numeroDelDueno(businessId: string, deAtencion?: string | null): Promise<string | null> {
-    const [vinculados, conexiones] = await Promise.all([
-      this.prisma.whatsappOwnerNumber.findMany({ where: { businessId }, orderBy: [{ lastInboundAt: { sort: 'desc', nulls: 'last' } }], select: { waId: true } }),
-      this.prisma.whatsappConnection.findMany({ where: { status: 'ACTIVE' }, select: { displayPhone: true } }),
-    ]);
-    const candidatos = [numeroWhatsApp(deAtencion), ...vinculados.map((v) => v.waId)];
-    return candidatos.find((n): n is string => !!n && !conexiones.some((c) => mismoNumero(c.displayPhone ?? '', n))) ?? null;
   }
 }

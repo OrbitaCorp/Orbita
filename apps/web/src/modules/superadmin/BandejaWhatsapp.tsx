@@ -21,6 +21,7 @@ const ESTADO: Record<string, string> = { sent: 'Enviado', delivered: 'Entregado'
 
 const NOMBRE_PLANTILLA: Record<string, string> = {
   orbita_reporte_semanal: 'Reporte semanal',
+  orbita_pagar_plan: 'Aviso para pagar el plan',
   orbita_prueba_vencida: 'Aviso de prueba vencida',
   orbita_pedido_envio: 'Pedido con envío',
   orbita_pedido_retiro: 'Pedido con retiro',

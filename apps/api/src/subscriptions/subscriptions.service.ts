@@ -1693,6 +1693,31 @@ export class SubscriptionsService implements OnModuleInit {
     return subs.map((s) => ({ businessId: s.businessId, vence: s.currentPeriodEnd }));
   }
 
+  /**
+   * A quién le toca pagar a mano ahora, para el aviso por WhatsApp (marketing/whatsapp-ventas/aviso-pago.service). Una
+   * cortesía o prueba gratis, en sus últimas 24 horas; una suscripción sin débito automático, apenas vence: antes el link
+   * todavía no la deja pagar (ver pruebaDelToken). Hasta dos días después, por si venció de noche o Meta no respondía.
+   */
+  async porPagarAMano(ahora: Date): Promise<{ businessId: string; vence: Date; whatsapp: string | null }[]> {
+    const DIA_MS = 86_400_000;
+    const desde = new Date(ahora.getTime() - 2 * DIA_MS);
+    const subs = await this.prisma.subscription.findMany({
+      where: {
+        status: { in: ['ACTIVE', 'PAST_DUE'] },
+        mpPreapprovalId: null,
+        business: { deletedAt: null, cancelledAt: null, isDemo: false, isTest: false },
+        OR: [
+          { origin: 'COMP', currentPeriodEnd: { gte: desde, lte: new Date(ahora.getTime() + DIA_MS) } },
+          { origin: 'PAID', currentPeriodEnd: { gte: desde, lte: ahora } },
+        ],
+      },
+      orderBy: { currentPeriodEnd: 'asc' },
+      take: 50,
+      select: { businessId: true, currentPeriodEnd: true, business: { select: { businessConfig: { select: { whatsapp: true } } } } },
+    });
+    return subs.map((s) => ({ businessId: s.businessId, vence: s.currentPeriodEnd, whatsapp: s.business.businessConfig?.whatsapp ?? null }));
+  }
+
   /** Lo que muestra la página /activar/{token}: la tienda, hasta cuándo es gratis y cuánto sale cada plan. */
   async activacionDePrueba(token: string) {
     const { businessId, sub, pagado, desde, puedeActivar } = await this.pruebaDelToken(token);

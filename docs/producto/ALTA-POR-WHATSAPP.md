@@ -264,6 +264,10 @@ mensaje, el día que se terminan los días gratis** (punto 6).
    - Sale de 9 a 21 h: si la prueba vence de noche, a la mañana siguiente. Uno por vencimiento (queda en
      `altas_whatsapp.datos.avisoVencida`), con hasta 3 intentos si Meta falla y nunca pasados 3 días.
    - No se manda a quien ya pagó, ni a un número que está conectado a Órbita como WhatsApp de una tienda.
+   - **Desde el 29/12/2026 lo reemplaza otro aviso** (`AvisoPagoWhatsappService`, plantilla `orbita_pagar_plan`): le llega
+     a todo el que paga a mano, haya creado la tienda por WhatsApp o por la web, con el botón "Pagar ahora", que abre el
+     link de pago sin iniciar sesión. Prueba o cortesía, en las últimas 24 horas; suscripción sin débito automático, apenas
+     vence. Uno por vencimiento (`cron_runs`, job `aviso-pago`). El de este punto sale solo hasta que Meta apruebe ese.
    - Si quien escribe "quiero pagar" maneja una tienda que no es una prueba, el link es el de Suscripción de su panel.
 
 **Falta probar con datos reales:** el recorrido entero en dev con un número de prueba, y un pago real con el link.

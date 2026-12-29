@@ -28,6 +28,7 @@ import { ReservasPuntosService } from '../reservas/reservas-puntos.service';
 import { ReservasAvisosService } from '../reservas/reservas-avisos.service';
 import { ReservasCalendariosService } from '../reservas/calendarios/reservas-calendarios.service';
 import { WhatsappVentasService } from '../marketing/whatsapp-ventas/whatsapp-ventas.service';
+import { AvisoPagoWhatsappService } from '../marketing/whatsapp-ventas/aviso-pago.service';
 import { AvisoPedidoWhatsappService } from '../marketing/whatsapp-ventas/aviso-pedido.service';
 import { WeeklyReportsService } from '../weekly-reports/weekly-reports.service';
 import { CaptacionService } from '../marketing/captacion/captacion.service';
@@ -88,6 +89,11 @@ export class InternalCronController {
   @Optional()
   @Inject(ArcaService)
   private readonly arca?: ArcaService;
+
+  // El WhatsApp con "Pagar ahora" a quien se le vence el plan y paga a mano. Fuera del constructor, igual que los de arriba.
+  @Optional()
+  @Inject(AvisoPagoWhatsappService)
+  private readonly avisoPago?: AvisoPagoWhatsappService;
 
   constructor(
     private readonly subscriptions: SubscriptionsService,
@@ -412,7 +418,15 @@ export class InternalCronController {
     } catch (e) {
       this.noSalio(fallas, 'Plantillas de pedido nuevo', e);
     }
-    // El día que se le terminan los días gratis a quien creó su tienda por WhatsApp: un mensaje con "Quiero pagar".
+    // A quien se le vence el plan y lo paga a mano: un WhatsApp con "Pagar ahora", que abre su link de pago.
+    let avisosDePago: { enviados: number; plantilla: string | null } | undefined;
+    try {
+      avisosDePago = await this.avisoPago?.avisar();
+      if (avisosDePago?.enviados) this.logger.log(`Avisos de pago por WhatsApp: ${avisosDePago.enviados}`);
+    } catch (e) {
+      this.noSalio(fallas, 'Aviso de pago por WhatsApp', e);
+    }
+    // El de antes, solo para quien creó su tienda por WhatsApp: sale mientras Meta no apruebe el de arriba.
     let pruebasVencidas: { enviados: number; plantilla: string | null } | undefined;
     try {
       pruebasVencidas = await this.whatsappVentas?.avisarPruebasVencidas();
@@ -442,7 +456,7 @@ export class InternalCronController {
     }
     // Después de la captación, que mira primero la calidad del número y dice si se frenó por eso. Nunca tira.
     await this.conexiones?.revisar();
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, charlasRetomadas, plantillaReporte, plantillasPedido, pruebasVencidas, captacion, muestras, primerosPasos };
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, charlasRetomadas, plantillaReporte, plantillasPedido, avisosDePago, pruebasVencidas, captacion, muestras, primerosPasos };
   }
 
   /**

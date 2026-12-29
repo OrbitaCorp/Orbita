@@ -454,7 +454,7 @@ describe('Orbi en el WhatsApp de la empresa: el día que termina la prueba grati
   const VENCE = new Date('2027-01-02T12:00:00Z');
   const DE_DIA = new Date('2027-01-02T15:00:00Z'); // 12:00 en Argentina
 
-  function preparar(o: { estado?: string | null; cfg?: Record<string, unknown>; botEstado?: string; pago?: Record<string, unknown>; conectados?: string[] } = {}) {
+  function preparar(o: { estado?: string | null; nueva?: string; cfg?: Record<string, unknown>; botEstado?: string; pago?: Record<string, unknown>; conectados?: string[] } = {}) {
     const a = armar({ cfg: o.cfg, botEstado: o.botEstado });
     const fila = { id: 'alta-1', businessId: NEGOCIO, waId: CLIENTE, conversationId: 'conv-1' };
     const alta = {
@@ -469,7 +469,10 @@ describe('Orbi en el WhatsApp de la empresa: el día que termina la prueba grati
       comoPagar: jest.fn().mockResolvedValue({ nombre: 'Ropa Lucía', esPrueba: true, alDia: false, pausada: false, vence: VENCE, hasta: new Date('2027-01-09T12:00:00Z'), link: 'x', ...o.pago }),
     };
     const plantillas = {
-      estadoPlantilla: jest.fn().mockResolvedValue(o.estado === null ? null : { estado: o.estado ?? 'APPROVED', motivo: null }),
+      estadoPlantilla: jest.fn(async (_: string, nombre: string) => {
+        if (nombre === 'orbita_pagar_plan') return o.nueva ? { estado: o.nueva, motivo: null } : null;
+        return o.estado === null ? null : { estado: o.estado ?? 'APPROVED', motivo: null };
+      }),
       asegurarPlantilla: jest.fn().mockResolvedValue({ estado: 'PENDING', motivo: null }),
       enviarPlantilla: jest.fn().mockResolvedValue('wamid-p'),
     };
@@ -486,6 +489,13 @@ describe('Orbi en el WhatsApp de la empresa: el día que termina la prueba grati
     expect([negocio, numero, nombre]).toEqual([NEGOCIO, CLIENTE, 'orbita_prueba_vencida']);
     expect(componentes[0].parameters.map((p: { text: string }) => p.text)).toEqual(['Ropa Lucía', '9 de enero']);
     expect(t.prisma.message.create.mock.calls[0][0].data).toMatchObject({ conversationId: 'conv-1', externalId: 'wamid-p', viaOrbi: true });
+  });
+
+  it('cuando Meta aprueba la de "Pagar ahora" esta no sale más; mientras la revisa, sigue', async () => {
+    const t = preparar({ nueva: 'APPROVED' });
+    expect(await t.svc.avisarPruebasVencidas(DE_DIA)).toEqual({ enviados: 0, plantilla: null });
+    expect(t.plantillas.enviarPlantilla).not.toHaveBeenCalled();
+    expect((await preparar({ nueva: 'PENDING' }).svc.avisarPruebasVencidas(DE_DIA)).enviados).toBe(1);
   });
 
   it('la primera vez pide la plantilla a Meta y no manda nada hasta que la aprueban', async () => {
