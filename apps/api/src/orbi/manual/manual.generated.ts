@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "280996ece478c123",
+  "version": "60b01ef250853f97",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1240,7 +1240,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Clientes o pacientes",
           "titulo": "La lista de clientes",
           "pista": "buscar a alguien, frecuentes, nuevos, cuánto gastó",
-          "texto": "Están todas las personas que alguna vez reservaron, con sus visitas, su última visita y lo que gastaron. Se buscan por nombre o teléfono, y el filtro separa Frecuentes y Nuevos.\n\nEn renglones van agrupadas: quienes vienen hoy, quienes hace más de un mes que no vienen, y las demás. En Ver como se cambia a tarjetas (Tablero) o a una lista por orden alfabético (Libreta).\n\nTocá a alguien para abrir su ficha: su próximo turno, su historial completo (también los turnos de hace años), las veces que faltó, y los botones \"WhatsApp\" y \"Agendar turno\".\n\nDato: Una persona se reconoce por su teléfono o, si no lo dejó, por su email: si reserva siempre con el mismo, todo queda en una sola ficha.\n\nOjo: \"Agregar\" suma a alguien aunque todavía no tenga turno. Dos personas con el mismo nombre se distinguen por su teléfono o su email.\n\nPara corregir su nombre, su teléfono o su email, abrí su ficha y tocá \"Editar sus datos\". Si ese teléfono ya era de otra ficha, quedan unidas."
+          "texto": "Están todas las personas que alguna vez reservaron, con sus visitas, su última visita y lo que gastaron. Se buscan por nombre o teléfono, y el filtro separa Frecuentes y Nuevos.\n\nEn renglones van agrupadas: quienes vienen hoy, quienes hace más de un mes que no vienen, y las demás. En Ver como se cambia a tarjetas (Tablero) o a una lista por orden alfabético (Libreta).\n\nTocá a alguien para abrir su ficha: su próximo turno, su historial completo (también los turnos de hace años), las veces que faltó, y los botones \"WhatsApp\" y \"Agendar turno\".\n\nDato: Una persona se reconoce por su teléfono o, si no lo dejó, por su email: si reserva siempre con el mismo, todo queda en una sola ficha.\n\nOjo: \"Agregar\" suma a alguien aunque todavía no tenga turno. Dos personas con el mismo nombre se distinguen por su teléfono o su email.\n\nPara corregir su nombre, su teléfono o su email, abrí su ficha y tocá \"Editar sus datos\": también se corrigen en sus turnos. Si esa persona tiene cuenta en tu página, su email se cambia desde esa cuenta."
         },
         {
           "id": "turnos.unir-fichas",

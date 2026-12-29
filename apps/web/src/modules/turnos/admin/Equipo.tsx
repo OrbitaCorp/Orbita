@@ -306,7 +306,7 @@ function FormPersona({ inicial, verPago, solo, rubro, semana, roles, recursos, p
           ) : (
             <Borrar
               etiqueta="Sacar del equipo"
-              pregunta={<>¿Sacar a <b>{inicial.nombre}</b> del equipo? Deja de poder entrar al panel.{debe > 0 && <> Le debés <span className="rv-num">{pesos(debe)}</span>: registrá el pago en Ganancias antes de sacarlo de la lista.</>}</>}
+              pregunta={<>¿Sacar a <b>{inicial.nombre}</b> del equipo? Deja de poder entrar al panel.{debe > 0 && <> Le debés <span className="rv-num">{pesos(debe)}</span>: registrá el pago en Ganancias antes.</>}</>}
               onBorrar={() => onBorrar(inicial.id)}
             />
           )}

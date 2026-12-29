@@ -257,7 +257,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         { tipo: 'parrafo', texto: 'Tocá a alguien para abrir su ficha: su próximo turno, su historial completo (también los turnos de hace años), las veces que faltó, y los botones [[WhatsApp]] y [[Agendar turno]].' },
                         { tipo: 'nota', variante: 'dato', texto: 'Una persona se reconoce por su teléfono o, si no lo dejó, por su email: si reserva siempre con el mismo, todo queda en una sola ficha.' },
                         { tipo: 'nota', variante: 'aviso', texto: '[[Agregar]] suma a alguien aunque todavía no tenga turno. Dos personas con el mismo nombre se distinguen por su teléfono o su email.' },
-                        { tipo: 'parrafo', texto: 'Para corregir su nombre, su teléfono o su email, abrí su ficha y tocá [[Editar sus datos]]. Si ese teléfono ya era de otra ficha, quedan unidas.' },
+                        { tipo: 'parrafo', texto: 'Para corregir su nombre, su teléfono o su email, abrí su ficha y tocá [[Editar sus datos]]: también se corrigen en sus turnos. Si esa persona tiene cuenta en tu página, su email se cambia desde esa cuenta.' },
                     ],
                 },
                 {
