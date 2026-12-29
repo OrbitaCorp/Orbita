@@ -290,6 +290,7 @@ export interface ClienteDeReservasDto {
   clave: string;
   nombre: string;
   telefono: string | null;
+  email?: string | null;
   /** Las atendidas. */
   visitas: number;
   ausencias: number;

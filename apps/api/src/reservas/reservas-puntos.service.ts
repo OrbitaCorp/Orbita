@@ -122,6 +122,18 @@ export class ReservasPuntosService {
 
   // ─── Ver ───────────────────────────────────────────────────────────────────
 
+  /** Se deshizo un «Atendido»: lo que ese turno había sumado se saca. La bienvenida queda. No tira. */
+  async quitarDelTurno(r: Reserva): Promise<void> {
+    try {
+      const { count } = await this.prisma.reservaPuntos.deleteMany({ where: { businessId: r.businessId, clave: `turno:${r.id}` } });
+      if (!count) return;
+      const { fidelidad: _puntos, ...datos } = (r.datos as Record<string, unknown> | null) ?? {};
+      await this.prisma.reserva.updateMany({ where: { id: r.id, businessId: r.businessId }, data: { datos: Object.keys(datos).length ? (datos as Prisma.InputJsonValue) : Prisma.DbNull } });
+    } catch (e) {
+      this.logger.warn(`No se sacaron los puntos del turno ${r.id} (negocio ${r.businessId}): ${describeError(e)}`);
+    }
+  }
+
   /** Los puntos de una persona para su ficha del panel. null si el negocio no usa puntos o no tiene ficha donde sumarlos. */
   async de(businessId: string, clave: string, ahora = new Date()): Promise<PuntosDePersona | null> {
     const c = await this.config(businessId);

@@ -192,6 +192,40 @@ export class RegistrarPagoDto {
   referencia?: string;
 }
 
+/** Sacar un cobro cargado por error: `pagoId` es su renglón del historial del turno. */
+export class AnularPagoDto {
+  @IsUUID('4')
+  pagoId!: string;
+}
+
+/** Turnos: otro precio para un turno ya dado. */
+export class PrecioDelTurnoDto {
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100_000_000)
+  precio!: number;
+}
+
+/** Turnos: alguien nuevo en Clientes, o sus datos corregidos. El teléfono y el email pueden faltar. */
+export class EditarClienteDto extends ClienteDto {
+  /** La clave de Clientes: el id de la ficha, o `tel:…`, `mail:…` y `reserva:…` de quien no tiene. */
+  @IsString() @MaxLength(240)
+  clave!: string;
+}
+
+/** Juntar dos fichas de la misma persona. Sin `a`, se separa. */
+export class UnirClientesDto {
+  @IsString() @MaxLength(240)
+  clave!: string;
+
+  @IsOptional() @IsString() @MaxLength(240)
+  a?: string;
+
+  @Transform(recortar) @IsOptional() @IsString() @MaxLength(120)
+  nombre?: string;
+
+  @Transform(recortar) @IsOptional() @IsString() @MaxLength(40)
+  telefono?: string;
+}
+
 export class NotaInternaDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsOptional() @IsString() @MaxLength(500)

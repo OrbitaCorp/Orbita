@@ -15,6 +15,7 @@ import { ReservasAlcanceService } from './reservas-alcance.service';
 import { ReservasSenaService } from './reservas-sena.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
 import { ReservasPuntosService } from './reservas-puntos.service';
+import { ReservasTurnosPanelService } from './reservas-turnos-panel.service';
 import { ReservasMembresiasService } from './reservas-membresias.service';
 import { TurnosMostradorService } from './turnos-mostrador.service';
 import { TurnosMostradorPublicoController } from './turnos-mostrador-publico.controller';
@@ -36,7 +37,7 @@ import { RetencionesPorIp } from './retenciones-por-ip';
   // NotificationsModule: el aviso al negocio de lo que se reserva desde el sitio (ReservasAvisosService.alNegocio).
   imports: [StorefrontModule, MercadopagoModule, NotificationsModule],
   controllers: [ReservasPanelController, ReservasPublicoController, TurnosPanelController, TurnosMostradorPublicoController],
-  providers: [ReservasMembresiasService, TurnosMostradorService, ReservasFaltasService, TurnosAvisosService, TurnosPendientesService, ReservasMovimientosService, ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasAvanzadoService, ReservasPuntosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService, ReservasSenaService, ReservasAlcanceService, RetencionesPorIp],
+  providers: [ReservasTurnosPanelService, ReservasMembresiasService, TurnosMostradorService, ReservasFaltasService, TurnosAvisosService, TurnosPendientesService, ReservasMovimientosService, ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasAvanzadoService, ReservasPuntosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService, ReservasSenaService, ReservasAlcanceService, RetencionesPorIp],
   // El mantenimiento y los calendarios los usa el job de cada 5 minutos (internal-cron).
   exports: [ReservasMembresiasService, TurnosMostradorService, TurnosAvisosService, TurnosPendientesService, ReservasMovimientosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasAvisosService, ReservasAvanzadoService, ReservasPuntosService, ReservasCalendariosService, ReservasService, ReservasCatalogoService, DisponibilidadService,
     // La seña: Orbi en WhatsApp manda el mismo link de Mercado Pago que el sitio al sacar un turno (orbi/atencion/turnos.ts).
