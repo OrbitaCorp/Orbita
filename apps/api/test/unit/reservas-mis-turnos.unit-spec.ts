@@ -8,7 +8,7 @@ const AHORA = new Date('2026-12-01T15:00:00Z');
 const TOKEN = 'Ab3_-9xKqLmNoPqRsTuVwXyZ01234567';
 
 const reserva = (extra: Record<string, unknown> = {}) => ({
-  id: 'r1', businessId: 'b1', cuentaId: null, clienteId: 'ficha-de-otra-persona', tokenAcceso: TOKEN, codigo: 'ABC123', estado: 'CONFIRMADA',
+  id: 'r1', businessId: 'b1', recursoId: 'r-martin', servicioId: 's1', cuentaId: null, clienteId: 'ficha-de-otra-persona', tokenAcceso: TOKEN, codigo: 'ABC123', estado: 'CONFIRMADA',
   inicio: new Date('2026-12-03T13:00:00Z'), fin: new Date('2026-12-03T13:30:00Z'), fecha: '2026-12-03', precio: 12000,
   servicio: { id: 's1', nombre: 'Corte' }, clienteNombre: 'Ana', clienteTelefono: '3757000000', clienteEmail: 'ana@example.com',
   notas: 'A domicilio: Thames 1820', notaInterna: 'Paga tarde', recurso: { nombre: 'Martín' }, ...extra,
@@ -41,13 +41,13 @@ describe('listar mis turnos', () => {
     }
   });
 
-  it('devuelve lo justo para la lista: ni notas, ni contacto, ni ids de fichas', async () => {
+  it('devuelve lo justo para la lista: ni notas, ni contacto, ni fichas', async () => {
     const { service, prisma } = armar();
     prisma.reserva.findMany.mockResolvedValueOnce([reserva()]).mockResolvedValueOnce([]);
     const { proximas } = await service.misReservas('b1', 'cuenta-1', 'TURNOS', 1, AHORA);
     expect(proximas).toEqual([{
       token: TOKEN, codigo: 'ABC123', estado: 'CONFIRMADA', fecha: '2026-12-03', inicioMinutos: 600, finMinutos: 630,
-      servicio: 'Corte', recurso: 'Martín', precio: 12000,
+      servicio: 'Corte', recurso: 'Martín', precio: 12000, recursoId: 'r-martin', servicioIds: ['s1'],
     }]);
   });
 

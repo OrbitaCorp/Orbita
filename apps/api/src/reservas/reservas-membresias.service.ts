@@ -14,6 +14,7 @@ import {
   type ConfigMembresias, type Marca, type PlanMembresia, type Situacion, type TurnoAMirar, type UsoDelMes,
 } from './dominio/membresias-turnos';
 import { fichasDeLaPersona } from './dominio/puntos-turnos';
+import { partesDe } from './dominio/servicios-juntos';
 import { esFecha, fechaYMinutos, sumarDias } from './dominio/tiempo';
 
 // Membresías por mes de Turnos (dominio/membresias-turnos.ts dice qué es cada cosa).
@@ -155,6 +156,8 @@ export class ReservasMembresiasService {
       const usadas: Marca[] = m ? (await this.marcas(businessId, [m.id], propios)).get(m.id) ?? [] : [];
       for (const r of turnos) {
         const antes = marcaDe(r.datos);
+        // Con varios servicios juntos, la membresía cubrió solo el principal: queda como se dio.
+        if (partesDe(r.servicio)) { if (antes?.renglon) usadas.push(antes); continue; }
         const lista = { precio: antes?.precioLista ?? Number(r.precio), sena: antes?.senaLista ?? Number(r.sena) };
         // Un canje de la tarjeta o un precio puesto a mano no se tocan.
         if (!antes && (esCanje(r.datos) || lista.precio <= 0 || lista.precio !== Number((r.servicio as { precio?: unknown } | null)?.precio))) continue;

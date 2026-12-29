@@ -8,8 +8,8 @@
 // tiene) y el descuento de bienvenida se ve en el ticket antes de confirmar.
 //
 // Desde la página simple (?forma=simple) el flujo es más corto y más liviano:
-// no se pregunta con quién (se da el primero libre), elegir un servicio o un
-// horario ya pasa al paso siguiente, y todo va en una columna angosta con una
+// con quién se pregunta solo si el negocio lo pide y hay más de uno que haga ese
+// servicio, elegir ya pasa al paso siguiente, y todo va en una columna angosta con una
 // barrita de avance en vez de la órbita y el ticket al costado.
 //
 // Acá vive solo el estado y el orden de los pasos; cada paso y cada pieza está
@@ -27,8 +27,9 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 import type { ParsedUrlQuery } from 'querystring'
 import { ArrowRight, CalendarClock, ChevronLeft, Clock, Home, Lock, MapPin, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
-import { pesos, duracionTxt, horaTxt, pideSena as pideSenaRubro, recursosDe, semanaDeRecurso, senaDe, senaTxt, type RubroTurnos } from '@/modules/turnos/datos'
+import { pesos, duracionTxt, esSalud, horaTxt, pideSena as pideSenaRubro, recursosDe, semanaDeRecurso, senaDe, senaTxt, type RubroTurnos } from '@/modules/turnos/datos'
 import { cancelacionTxt, useNegocioDemo, type FormaSitio, type Modalidad } from '@/modules/turnos/datos/negocio'
+import { celularParaMandar } from '@/modules/turnos/datos/telefono'
 import { fijarReloj, tramosDe, tramosFrase } from '@/modules/turnos/horario'
 import { ReservasApiError, claveDeIntento } from '@/lib/reservasApi/cliente'
 import { cargarSitio, useSlugSitio, type HorarioLibre, type ReservaHecha, type SitioApi } from './origenSitio'
@@ -45,7 +46,8 @@ import { PasoDatos, PasoPago, notasParaElNegocio, validar, idCampo, DATOS_VACIOS
 import { Ticket, HojaResumen, type FilaTicket } from './reserva/Ticket'
 import { Confirmacion, SinAgenda } from './reserva/Confirmacion'
 import { BotonCarga, Bloque, Fondo } from './reserva/piezas'
-import { completarConCuenta } from './cuenta'
+import { SumarServicio } from './reserva/Agregados'
+import { anotarTurno, completarConCuenta } from './cuenta'
 
 export default function Reserva({ rubro }: { rubro: RubroTurnos }) {
   const router = useRouter()
@@ -92,8 +94,8 @@ function FlujoApi({ slug, rubro, t, simple }: { slug: string; rubro: RubroTurnos
   return <Flujo rubro={estado.api.rubro} t={t} simple={simple} api={estado.api} />
 }
 
-/** Cuántos días de la tira se piden a la API. */
-const DIAS_TIRA = 21
+/** Los primeros días que se piden a la API. El resto, hasta donde deja reservar el negocio, llega enseguida atrás. */
+const DIAS_PRIMERO = 21
 
 /** Lo que dice la config sobre devolver la seña, igual que el email de la reserva (reservas-avisos.service.ts). */
 export function senaDevolucionTxt(a: Pick<SitioApi, 'senaSeDevuelve' | 'politica'>): string {
@@ -102,11 +104,19 @@ export function senaDevolucionTxt(a: Pick<SitioApi, 'senaSeDevuelve' | 'politica
   return h > 0 ? ` Si cancelás hasta ${h} ${h === 1 ? 'hora' : 'horas'} antes, se devuelve.` : ' Si cancelás, se devuelve.'
 }
 
+/** Los servicios que se pueden sumar al turno (el mismo tope que la API). */
+const MAX_SUMADOS = 2
+
 type Paso = 'servicio' | 'recurso' | 'fecha' | 'datos' | 'pago'
 
 /** Lo que ya viene elegido por la URL, y en qué paso conviene arrancar. */
-function preseleccion(q: ParsedUrlQuery, rubro: RubroTurnos, recursos: { id: string }[]) {
-  const out: { servicio: number | null; recursoId: string | null; saltear: Paso[] } = { servicio: null, recursoId: null, saltear: [] }
+function preseleccion(q: ParsedUrlQuery, rubro: RubroTurnos, recursos: { id: string }[], servicioIds: string[] = []) {
+  const out: { servicio: number | null; sumados: number[]; recursoId: string | null; saltear: Paso[] } = { servicio: null, sumados: [], recursoId: null, saltear: [] }
+  // ?repetir=<id>,<id>: el mismo turno que ya tuvo. Un servicio que el negocio sacó no se elige solo.
+  if (typeof q.repetir === 'string') {
+    const [primero, ...mas] = q.repetir.split(',').map(id => servicioIds.indexOf(id)).filter(i => i >= 0)
+    if (primero !== undefined) { out.servicio = primero; out.sumados = [...new Set(mas)].filter(i => i !== primero).slice(0, MAX_SUMADOS); out.saltear.push('servicio') }
+  }
   if (typeof q.servicio === 'string' && rubro.servicios[+q.servicio]) { out.servicio = +q.servicio; out.saltear.push('servicio') }
   if (typeof q.con === 'string' && recursos.some(r => r.id === q.con)) {
     out.recursoId = q.con
@@ -126,10 +136,20 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
 
   // La página se sirve con getServerSideProps: la query ya está en el primer render,
   // así que lo preseleccionado entra como estado inicial y no hace falta un effect.
-  const [inicial] = useState(() => preseleccion(router.query, rubro, recursos))
+  const [inicial] = useState(() => preseleccion(router.query, rubro, recursos, api?.servicioIds))
   const [servicioIdx, setServicioIdx] = useState<number | null>(inicial.servicio)
-  // En la reserva simple no se elige con quién: salvo que venga pedido por la URL, es el primero libre.
-  const [recursoId, setRecursoId] = useState<string | null>(inicial.recursoId ?? (simple ? 'cualquiera' : null))
+  const [sumados, setSumados] = useState<number[]>(inicial.sumados)
+  const [recursoPedido, setRecursoId] = useState<string | null>(inicial.recursoId)
+  // Quiénes hacen todo lo elegido. Sin la API (la demo), todos hacen todo.
+  const queHacen = (indices: number[]) => recursos.filter(r => !api || indices.every(i => api.hacen[i]?.includes(r.id)))
+  const principal = servicioIdx === null ? [] : [servicioIdx]
+  const recursosDelTurno = queHacen([...principal, ...sumados])
+  // Con quién se pregunta si el negocio lo pide y hay más de uno que haga el servicio; si no, es el primero libre.
+  // Mira solo el principal: sumar otro servicio no puede cambiar los pasos a mitad de camino.
+  const pideRecurso = api ? api.elige.recurso && queHacen(principal).length > 1 : !simple
+  // Quien estaba elegido puede no hacer el servicio que se eligió después.
+  const recursoVale = recursoPedido === 'cualquiera' || recursosDelTurno.some(r => r.id === recursoPedido)
+  const recursoId = recursoPedido && recursoVale ? recursoPedido : pideRecurso ? null : 'cualquiera'
   const [fecha, setFecha] = useState<Fecha | null>(null)
   const [hora, setHora] = useState<number | null>(null)
   const [datos, setDatos] = useState(DATOS_VACIOS)
@@ -167,8 +187,10 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
   const horariosBase = api ? api.semana : t.horarios
   const agenda = useMemo(() => (recurso ? semanaDeRecurso(recurso, horariosBase) : horariosBase), [recurso, horariosBase])
   const elegido = !!servicio
-  const precio = servicio?.precio ?? 0
-  const duracion = servicio?.duracion ?? 30
+  const delTurno = servicio ? [servicio, ...sumados.map(i => rubro.servicios[i])] : []
+  const nombreServicio = delTurno.map(s => s.nombre).join(' + ')
+  const precio = delTurno.reduce((n, s) => n + s.precio, 0)
+  const duracion = servicio ? delTurno.reduce((n, s) => n + s.duracion, 0) : 30
   // El descuento de bienvenida es para el primer turno con cuenta: vale al crearla, no para quien ya la tenía.
   const descuento = cuenta === 'nueva' && beneficios.bienvenida > 0 ? Math.round((precio * beneficios.bienvenida) / 100) : 0
   const aPagar = precio - descuento
@@ -177,7 +199,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
   const sena = pideSena && aPagar ? senaDe(aPagar, rubro) : 0
 
   // Con la API no hay paso de pago: la seña se paga al terminar (Mercado Pago) o se coordina con el negocio.
-  const pasos: Paso[] = ['servicio', ...(simple ? [] : ['recurso' as Paso]), 'fecha', 'datos', ...(pideSena && !api ? ['pago' as Paso] : [])]
+  const pasos: Paso[] = ['servicio', ...(pideRecurso ? ['recurso' as Paso] : []), 'fecha', 'datos', ...(pideSena && !api ? ['pago' as Paso] : [])]
   const rotuloRecurso = rubro.modo === 'profesional' ? rubro.profesional : 'Espacio'
   const NOMBRE: Record<Paso, string> = { servicio: 'Servicio', recurso: rotuloRecurso, fecha: 'Día y hora', datos: 'Tus datos', pago: 'Seña' }
 
@@ -188,8 +210,9 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
 
   // ── Con la API: los días y los horarios libres de verdad ──
   const servicioId = api && servicioIdx !== null ? api.servicioIds[servicioIdx] ?? null : null
-  const agendasPedidas = api ? (recursoId && recursoId !== 'cualquiera' ? [recursoId] : api.recursos.map(r => r.id)) : []
-  const claveAgenda = servicioId && recursoId ? `${servicioId}|${recursoId}` : null
+  const tambien = api ? sumados.map(i => api.servicioIds[i]) : []
+  const agendasPedidas = api ? (recursoId && recursoId !== 'cualquiera' ? [recursoId] : recursosDelTurno.map(r => r.id)) : []
+  const claveAgenda = servicioId && recursoId ? `${[servicioId, ...tambien].join('+')}|${recursoId}` : null
   const [rango, setRango] = useState<{ clave: string; dias: Map<string, { libres: number; cerrado: boolean }> } | null>(null)
   const [horariosDia, setHorariosDia] = useState<Record<string, HorarioLibre[]>>({})
   const [errorApi, setErrorApi] = useState<string | null>(null)
@@ -197,14 +220,21 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
   const [hecha, setHecha] = useState<ReservaHecha | null>(null)
   const pedirRango = useEffectEvent((c: string) => {
     if (!api || !servicioId) return
-    api.rango(agendasPedidas, servicioId, api.hoy, DIAS_TIRA).then(
-      dias => setRango({ clave: c, dias }),
+    const primeros = Math.min(DIAS_PRIMERO, api.maxDias)
+    api.rango(agendasPedidas, servicioId, api.hoy, primeros, tambien).then(
+      dias => {
+        setRango({ clave: c, dias })
+        if (api.maxDias <= primeros) return
+        // Si el resto no llega, quedan los primeros: se puede reservar igual.
+        api.rango(agendasPedidas, servicioId, isoDe(sumarDias(HOY, primeros)), api.maxDias - primeros, tambien).then(
+          resto => setRango(r => (r?.clave === c ? { clave: c, dias: new Map([...r.dias, ...resto]) } : r)), () => undefined)
+      },
       (e: unknown) => setErrorApi(e instanceof Error && e.message ? e.message : 'No pudimos traer los días.'),
     )
   })
   useEffect(() => { if (claveAgenda && actual === 'fecha' && rango?.clave !== claveAgenda) pedirRango(claveAgenda) }, [claveAgenda, actual, rango?.clave])
   const diasApi: DiaAgenda[] | undefined = api && claveAgenda && rango?.clave === claveAgenda
-    ? Array.from({ length: DIAS_TIRA }, (_, i) => {
+    ? Array.from({ length: Math.max(rango.dias.size, 1) }, (_, i) => {
       const f = sumarDias(HOY, i)
       const r = rango.dias.get(isoDe(f))
       const grilla = (horariosDia[`${claveAgenda}|${isoDe(f)}`] ?? []).map(h => ({ m: h.m, libre: h.libre }))
@@ -217,7 +247,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
   const claveDia = claveAgenda ? `${claveAgenda}|${isoDe(fechaVista)}` : null
   const pedirHorarios = useEffectEvent((c: string, fechaIso: string) => {
     if (!api || !servicioId) return
-    api.horarios(agendasPedidas, servicioId, fechaIso).then(
+    api.horarios(agendasPedidas, servicioId, fechaIso, tambien).then(
       hs => setHorariosDia(h => ({ ...h, [c]: hs })),
       (e: unknown) => setErrorApi(e instanceof Error && e.message ? e.message : 'No pudimos traer los horarios.'),
     )
@@ -230,6 +260,8 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
   const inicioTurno = hora
   const cuando = fechaTurno && inicioTurno !== null ? `${fechaLarga(fechaTurno)} · ${horaTxt(inicioTurno)}` : null
   const nombreRecurso = recursoId === 'cualquiera' ? (rubro.modo === 'profesional' ? 'Cualquiera disponible' : 'El primero libre') : recurso?.nombre
+  // Ya reservado: quién le tocó de verdad.
+  const asignado = hecha?.recursoId ? recursos.find(r => r.id === hecha.recursoId)?.nombre : undefined
 
   const errores = validar(datos, lugar === 'domicilio')
   const puede: Record<Paso, boolean> = { servicio: !!servicio, recurso: !!recursoId, fecha: hora !== null, datos: true, pago: true }
@@ -289,10 +321,11 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
     setEnviando(true); setErrorApi(null)
     try {
       const r = await a.reservar({
-        recursoId: recursoReal, servicioId, fecha: isoDe(fechaVista), inicio: hora, clave: clave ?? claveDeIntento(),
-        nombre: datos.nombre.trim(), telefono: datos.tel.trim() || undefined, email: datos.email.trim() || undefined, notas: notasParaElNegocio(datos, lugar === 'domicilio'),
+        recursoId: recursoReal, servicioId, ...(tambien.length ? { tambien } : {}), fecha: isoDe(fechaVista), inicio: hora, clave: clave ?? claveDeIntento(),
+        nombre: datos.nombre.trim(), telefono: celularParaMandar(datos.tel) || undefined, email: datos.email.trim() || undefined, notas: notasParaElNegocio(datos, lugar === 'domicilio'),
       })
       setHecha(r); setListo(true)
+      anotarTurno(a.slug, { token: r.token, fecha: isoDe(fechaVista), inicio: hora, servicio: nombreServicio }, a.hoy)
       // Con sesión, queda en su cuenta. Va después y aparte: si falla, la reserva ya está hecha.
       void guardarTurno?.(r.token).then(setGuardada)
     } catch (e) {
@@ -311,8 +344,8 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
 
   if (listo && fechaTurno && inicioTurno !== null) {
     return (
-      <Confirmacion rubro={rubro} t={t} servicio={servicio?.nombre ?? ''} fecha={fechaTurno} inicio={inicioTurno} duracion={duracion}
-        recurso={nombreRecurso ? { rotulo: rubro.modo === 'profesional' ? 'Con' : rotuloRecurso, nombre: nombreRecurso, retrato: !api && rubro.modo === 'profesional' && idxRecurso >= 0 ? RETRATOS[idxRecurso % RETRATOS.length] : undefined } : undefined}
+      <Confirmacion rubro={rubro} t={t} servicio={nombreServicio} fecha={fechaTurno} inicio={inicioTurno} duracion={duracion}
+        recurso={nombreRecurso ? { rotulo: rubro.modo === 'profesional' ? 'Con' : rotuloRecurso, nombre: asignado ?? nombreRecurso, retrato: !api && rubro.modo === 'profesional' && idxRecurso >= 0 ? RETRATOS[idxRecurso % RETRATOS.length] : undefined } : undefined}
         nombre={datos.nombre} precio={api ? hecha?.precio ?? aPagar : aPagar} sena={api ? 0 : sena} recordatorio={datos.recordatorio}
         lugar={lugar} domicilio={datos.domicilio} cuenta={cuenta} beneficios={beneficios}
         real={api && hecha ? { codigo: hecha.codigo, senaAPagar: hecha.sena, senaOnline: api.senaOnline, pendiente: hecha.estado === 'PENDIENTE', token: hecha.token, email: datos.email.trim() || undefined, guardada, conMembresia: conMembresiaTxt(hecha.conMembresia, hecha.membresia) } : undefined} />
@@ -338,7 +371,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
 
   // ── Ticket ──
   const filas: FilaTicket[] = [
-    { k: 'Servicio', Icon: Sparkles, v: servicio?.nombre ?? null, clave: `s-${servicioIdx}`, falta: 'Elegí un servicio' },
+    { k: 'Servicio', Icon: Sparkles, v: nombreServicio || null, clave: `s-${servicioIdx}-${sumados.join()}`, falta: 'Elegí un servicio' },
     {
       k: rubro.modo === 'profesional' ? 'Con' : rotuloRecurso, Icon: rubro.modo === 'profesional' ? UserRound : MapPin, clave: `r-${recursoId}`, falta: 'Falta elegir',
       v: nombreRecurso ? (
@@ -355,7 +388,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
   const rebaja = descuento > 0 ? { pct: beneficios.bienvenida, monto: descuento, antes: precio } : undefined
   const donde = lugar === 'local' ? { Icon: MapPin, txt: [t.direccion, t.barrio].filter(Boolean).join(', ') || 'En el local' }
     : { Icon: Home, txt: 'A domicilio' }
-  const resumen = [servicio?.nombre, cuando].filter(Boolean).join(' · ') || falta[actual] || 'Tu reserva'
+  const resumen = [nombreServicio, cuando].filter(Boolean).join(' · ') || falta[actual] || 'Tu reserva'
 
   return (
     <div ref={raiz} className="tur" data-oscuro={t.oscuro} data-mayus={!!t.mayus} data-simple={simple}>
@@ -382,23 +415,32 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
                 sub={!pideSenaRubro(rubro) ? 'Elegí un servicio. El precio que ves es el final.'
                   : api ? `Se pide una seña ${senaTxt(rubro)}, que ${api.senaOnline ? 'pagás con Mercado Pago al reservar' : 'coordinás con el negocio'} y se descuenta del total.${senaDevolucionTxt(api)}`
                     : `Para reservar se pide una seña ${senaTxt(rubro)}, que se descuenta del total.`}>
-                <PasoServicio rubro={rubro} t={t} elegido={servicioIdx} onElegir={i => { setServicioIdx(i); setFecha(null); setHora(null); avanzar() }} />
+                <PasoServicio rubro={rubro} t={t} elegido={servicioIdx} onElegir={i => { setServicioIdx(i); setSumados([]); setFecha(null); setHora(null); avanzar() }} />
               </Bloque>
             )}
 
             {actual === 'recurso' && (
               <Bloque refTitulo={titulo} titulo={rubro.modo === 'profesional' ? '¿Con quién te querés atender?' : '¿Dónde te atendés?'}
-                sub="Si te da lo mismo, dejá la primera opción: es la que tiene más horarios.">
-                <PasoRecurso rubro={rubro} t={t} recursos={recursos} duracion={duracion} elegido={recursoId} onElegir={id => { setRecursoId(id); setFecha(null); setHora(null) }} sinProximos={!!api} />
+                sub={api && !api.elige.cualquiera ? undefined : 'Si te da lo mismo, dejá la primera opción: es la que tiene más horarios.'}>
+                <PasoRecurso rubro={rubro} t={t} recursos={recursosDelTurno} duracion={duracion} elegido={recursoId} onElegir={id => { setRecursoId(id); setFecha(null); setHora(null); avanzar() }} sinProximos={!!api} sinCualquiera={!!api && !api.elige.cualquiera} />
               </Bloque>
             )}
 
             {actual === 'fecha' && servicio && (
               <Bloque refTitulo={titulo} titulo="Elegí día y horario"
-                sub={`${servicio.nombre} · ${duracionTxt(servicio.duracion)}${nombreRecurso ? ` · ${rubro.modo === 'profesional' && recurso ? `con ${recurso.nombre.split(' ')[0]}` : nombreRecurso.toLowerCase()}` : ''}${recurso?.horario ? `, que atiende ${tramosFrase(tramosDe(recurso.horario))}` : ''}`}>
-                <PasoFecha horarios={agenda} duracion={servicio.duracion} fecha={fechaVista} hora={hora} onFecha={f => { setFecha(f); setHora(null) }}
+                sub={`${nombreServicio} · ${duracionTxt(duracion)}${nombreRecurso ? ` · ${rubro.modo === 'profesional' && recurso ? `con ${recurso.nombre.split(' ')[0]}` : nombreRecurso.toLowerCase()}` : ''}${recurso?.horario ? `, que atiende ${tramosFrase(tramosDe(recurso.horario))}` : ''}`}>
+                {api && !esSalud(rubro) && (
+                  <SumarServicio servicios={rubro.servicios} sumados={sumados} onSumados={s => { setSumados(s); setFecha(null); setHora(null) }}
+                    posibles={sumados.length >= MAX_SUMADOS ? [] : rubro.servicios.map((_, i) => i).filter(i => i !== servicioIdx && !sumados.includes(i)
+                      && (recursoId && recursoId !== 'cualquiera' ? api.hacen[i]?.includes(recursoId) : queHacen([servicioIdx!, ...sumados, i]).length > 0))} />
+                )}
+                <PasoFecha horarios={agenda} duracion={duracion} fecha={fechaVista} hora={hora} onFecha={f => { setFecha(f); setHora(null) }}
                   onHora={(f, m) => { setFecha(f); setHora(m); setClave(api ? claveDeIntento() : null); setErrorApi(null); avanzar() }}
-                  dias={diasApi} buscando={!!api && (!diasApi || (!!claveDia && !horariosDia[claveDia]))} />
+                  dias={diasApi} buscando={!!api && (!diasApi || (!!claveDia && !horariosDia[claveDia]))}
+                  espera={api?.listaDeEspera && servicioId && claveDia ? {
+                    de: new Map((horariosDia[claveDia] ?? []).flatMap(h => (h.espera ? [[h.m, h.espera] as const] : []))), nombre: datos.nombre, email: datos.email,
+                    onAnotar: (p, d) => api.esperar({ recursoId: p.recursoId, servicioId, fecha: isoDe(fechaVista), inicio: p.m, ...d }),
+                  } : undefined} />
               </Bloque>
             )}
 

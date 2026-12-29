@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { BellRing, Check, Gift, Home, Info, Lock, MapPin, ShieldCheck, Store, UserRoundCheck, Wallet } from 'lucide-react'
 import { pesos, esSalud, senaTxt, type RubroTurnos } from '@/modules/turnos/datos'
 import { MODALIDAD_TXT, beneficiosTxt, plazoTxt, type BeneficiosCuenta, type Modalidad, type PoliticaReserva } from '@/modules/turnos/datos/negocio'
+import { errorDeCelular, esDeOtroPais } from '@/modules/turnos/datos/telefono'
 import { useSitioReal } from '../piezas'
 import type { TemaNegocio } from '../tema'
 import { teclasRadio } from './acciones'
@@ -34,18 +35,13 @@ export const idCampo = (c: string) => `tur-campo-${c}`
 /** Sellos que ya junta la cuenta de ejemplo (la misma de "Mis turnos"). */
 export const SELLOS_DEMO = 2
 
-/** Celular argentino: 10 dígitos con código de área, sin el 0 ni el 15. */
-const digitosTel = (tel: string) => tel.replace(/\D/g, '').replace(/^0/, '')
-
 export function validar(d: DatosCliente, aDomicilio = false): Errores {
   const e: Errores = {}
   const nombre = d.nombre.trim()
   if (!nombre) e.nombre = 'Escribí tu nombre y apellido.'
   else if (nombre.length < 3) e.nombre = 'Ese nombre es muy corto. Poné nombre y apellido.'
-  const tel = digitosTel(d.tel)
-  if (!tel) e.tel = 'Escribí tu celular, así el negocio puede avisarte.'
-  else if (tel.length < 10) e.tel = `Faltan dígitos: son 10 con el código de área (llevás ${tel.length}).`
-  else if (tel.length > 10) e.tel = 'Sobran dígitos: va sin el 0 del área y sin el 15.'
+  const tel = errorDeCelular(d.tel)
+  if (tel) e.tel = tel
   const email = d.email.trim()
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) e.email = 'Revisá el email: tiene que ser como nombre@mail.com.'
   if (aDomicilio) {
@@ -113,9 +109,9 @@ export function PasoDatos({ rubro, t, datos, onDatos, intento, conSena, onEnviar
       {/* Sin un submit adentro, Enter no envía un formulario de varios campos */}
       <button type="submit" className="tur-sr" tabIndex={-1} aria-hidden>Continuar</button>
 
-      {t.modalidades.length > 1 && (
+      {(t.modalidades.length > 1 || lugar === 'domicilio') && (
         <div className="tur-donde">
-          <div className="tur-rotulo" id="tur-donde-tit">¿Dónde lo hacemos?</div>
+          {t.modalidades.length > 1 && <><div className="tur-rotulo" id="tur-donde-tit">¿Dónde lo hacemos?</div>
           <div role="radiogroup" aria-labelledby="tur-donde-tit" className="tur-donde-ops" onKeyDown={teclasRadio}>
             {t.modalidades.map(m => {
               const Icono = ICONO_LUGAR[m]
@@ -127,7 +123,7 @@ export function PasoDatos({ rubro, t, datos, onDatos, intento, conSena, onEnviar
                 </button>
               )
             })}
-          </div>
+          </div></>}
           {lugar === 'domicilio' && (
             <Campo id={idCampo('domicilio')} label="Tu dirección" valor={datos.domicilio} onChange={v => onDatos({ ...datos, domicilio: v })} onBlur={tocar('domicilio')}
               error={error('domicilio')} ok={!errores.domicilio} autoComplete="street-address" maxLength={120} placeholder="Calle, altura, piso y depto"
@@ -141,8 +137,8 @@ export function PasoDatos({ rubro, t, datos, onDatos, intento, conSena, onEnviar
           error={error('nombre')} ok={!errores.nombre} autoComplete="name" autoCapitalize="words" maxLength={80}
           ayuda={salud ? 'Como figura en tu documento.' : 'Así te anotan en la agenda.'} />
         <Campo id={idCampo('tel')} label="Celular (WhatsApp)" valor={datos.tel} onChange={v => onDatos({ ...datos, tel: v })} onBlur={tocar('tel')}
-          error={error('tel')} ok={!errores.tel} tipo="tel" inputMode="tel" autoComplete="tel-national" prefijo="+54" placeholder="11 5555 5555" maxLength={20}
-          ayuda="Código de área sin el 0 y número sin el 15." />
+          error={error('tel')} ok={!errores.tel} tipo="tel" inputMode="tel" autoComplete="tel" prefijo={esDeOtroPais(datos.tel) ? undefined : '+54'} placeholder="11 5555 5555" maxLength={24}
+          ayuda="Con el código de área. Si es de otro país, empezá con +." />
         <Campo id={idCampo('email')} label="Email" opcional valor={datos.email} onChange={v => onDatos({ ...datos, email: v })} onBlur={tocar('email')}
           error={error('email')} ok={!!datos.email.trim() && !errores.email} tipo="email" inputMode="email" autoComplete="email" autoCapitalize="none" maxLength={120}
           ayuda={real ? 'Ahí te mandamos la confirmación y el link para cambiar el turno.' : 'Para tener la confirmación también en tu correo.'} />

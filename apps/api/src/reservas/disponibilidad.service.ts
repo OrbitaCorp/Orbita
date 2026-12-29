@@ -1,10 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { ReservaConfig, ReservaModulo, ReservaRecurso, ReservaServicio } from '@prisma/client';
+import { Prisma, ReservaConfig, ReservaModulo, ReservaRecurso, ReservaServicio } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReservasCatalogoService, datosAlojamiento } from './reservas-catalogo.service';
 import { franjasDelDia, seguidasDesde, sesionesConCupo, type OcupacionDelDia } from './dominio/disponibilidad';
 import { aperturaDelDia, horarioEfectivo, sesionesDelDia, type HorarioSemanal } from './dominio/horario';
 import { diasEntre, esFecha, fechaYMinutos, instante, MINUTOS_DIA, sumarDias, tramoEnElDia, type Tramo } from './dominio/tiempo';
+import { MAX_SERVICIOS_DE_MAS, nombreJunto, type ParteDeServicio } from './dominio/servicios-juntos';
 import { DisponibilidadDiaDto, DisponibilidadRangoDto, NochesDto, SesionDto, SesionesDto } from './reservas.types';
 
 export type Modo = 'publico' | 'panel';
@@ -13,7 +14,10 @@ export type Modo = 'publico' | 'panel';
 export interface ReglasDelRecurso {
   config: ReservaConfig;
   recurso: ReservaRecurso;
+  /** Con varios servicios juntos: el principal, con el nombre, la duración y el precio de todos. */
   servicio: ReservaServicio | null;
+  /** Los servicios juntos de un turno, el principal primero; null si es uno solo. */
+  partes?: ParteDeServicio[] | null;
   /** Minutos de lo que se reserva (una franja, una sesión, un turno del servicio). */
   duracionBase: number;
   /** Minutos totales pedidos (franjas seguidas de una cancha). */
@@ -45,16 +49,25 @@ export class DisponibilidadService {
    * reemplaza el tope de franjas seguidas del recurso: solo para un turno fijo
    * (dominio/turnos-fijos.ts), nunca con algo que llegó en un pedido.
    */
-  async reglasDe(businessId: string, modulo: ReservaModulo, recursoId: string, servicioId?: string, duracionMinutos?: number, seguidos?: number): Promise<ReglasDelRecurso> {
+  async reglasDe(businessId: string, modulo: ReservaModulo, recursoId: string, servicioId?: string, duracionMinutos?: number, seguidos?: number, tambien?: string[]): Promise<ReglasDelRecurso> {
     const config = await this.catalogo.configOFalla(businessId, modulo);
     const recurso = await this.catalogo.recurso(businessId, recursoId);
     if (recurso.modulo !== modulo) throw new BadRequestException('Ese recurso es de otro módulo.');
     let servicio: ReservaServicio | null = null;
+    let partes: ParteDeServicio[] | null = null;
+    let pasoDelServicio: number | null = null;
     if (servicioId) {
-      servicio = await this.catalogo.servicio(businessId, servicioId);
-      if (servicio.modulo !== modulo) throw new BadRequestException('Ese servicio es de otro módulo.');
-      if (servicio.recursoIds.length > 0 && !servicio.recursoIds.includes(recurso.id)) {
-        throw new BadRequestException(`${recurso.nombre} no hace ${servicio.nombre}.`);
+      servicio = await this.servicioDe(businessId, modulo, recurso, servicioId);
+      const deMas = modulo === 'TURNOS' ? [...new Set(tambien ?? [])].filter((id) => id !== servicioId) : [];
+      if (deMas.length > MAX_SERVICIOS_DE_MAS) throw new BadRequestException(`Se pueden sumar hasta ${MAX_SERVICIOS_DE_MAS} servicios al turno.`);
+      if (deMas.length) {
+        const todos = [servicio, ...(await Promise.all(deMas.map((id) => this.servicioDe(businessId, modulo, recurso, id))))];
+        partes = todos.map((s) => ({ id: s.id, nombre: s.nombre, duracionMinutos: s.duracionMinutos, precio: Number(s.precio) }));
+        pasoDelServicio = servicio.duracionMinutos;
+        servicio = {
+          ...servicio, nombre: nombreJunto(partes), duracionMinutos: partes.reduce((n, p) => n + p.duracionMinutos, 0),
+          precio: new Prisma.Decimal(partes.reduce((n, p) => n + p.precio, 0)), reservableOnline: todos.every((s) => s.reservableOnline),
+        };
       }
     }
     const duracionBase = servicio?.duracionMinutos ?? recurso.duracionMinutos ?? null;
@@ -73,12 +86,21 @@ export class DisponibilidadService {
       duracion = duracionMinutos;
     }
     return {
-      config, recurso, servicio, duracionBase: base, duracion,
-      paso: recurso.pasoMinutos ?? base,
+      config, recurso, servicio, partes, duracionBase: base, duracion,
+      paso: recurso.pasoMinutos ?? pasoDelServicio ?? base,
       margen: DisponibilidadService.margenDe(recurso, config),
       // En Turnos el horario propio va dentro del del negocio; en los demás módulos vale tal cual.
       horario: horarioEfectivo(recurso.tipo, recurso.horario as HorarioSemanal | null, config.horario as HorarioSemanal | null),
     };
+  }
+
+  private async servicioDe(businessId: string, modulo: ReservaModulo, recurso: ReservaRecurso, id: string): Promise<ReservaServicio> {
+    const servicio = await this.catalogo.servicio(businessId, id);
+    if (servicio.modulo !== modulo) throw new BadRequestException('Ese servicio es de otro módulo.');
+    if (servicio.recursoIds.length > 0 && !servicio.recursoIds.includes(recurso.id)) {
+      throw new BadRequestException(`${recurso.nombre} no hace ${servicio.nombre}.`);
+    }
+    return servicio;
   }
 
   /** Los minutos que hay que dejar entre dos reservas de un recurso: el suyo o el del negocio; una clase no lleva. */
@@ -131,9 +153,9 @@ export class DisponibilidadService {
     return { cerrado: apertura.length === 0, franjas };
   }
 
-  async delDia(businessId: string, q: { modulo: ReservaModulo; recursoId: string; fecha: string; servicioId?: string; duracionMinutos?: number; salvo?: string }, modo: Modo, ahora = new Date()): Promise<DisponibilidadDiaDto> {
+  async delDia(businessId: string, q: { modulo: ReservaModulo; recursoId: string; fecha: string; servicioId?: string; tambien?: string[]; duracionMinutos?: number; salvo?: string }, modo: Modo, ahora = new Date()): Promise<DisponibilidadDiaDto> {
     if (!esFecha(q.fecha)) throw new BadRequestException('Esa fecha no existe.');
-    const r = await this.reglasDe(businessId, q.modulo, q.recursoId, q.servicioId, q.duracionMinutos);
+    const r = await this.reglasDe(businessId, q.modulo, q.recursoId, q.servicioId, q.duracionMinutos, undefined, q.tambien);
     if (r.recurso.tipo === 'ALOJAMIENTO') throw new BadRequestException('Un alojamiento se consulta por noches (disponibilidad/noches).');
     const inicioDia = instante(q.fecha, 0);
     const finDia = instante(q.fecha, MINUTOS_DIA);
@@ -156,18 +178,18 @@ export class DisponibilidadService {
   }
 
   /** Por día, cuántas franjas con lugar hay: para pintar el calendario sin pedir día por día. */
-  async rango(businessId: string, q: { modulo: ReservaModulo; recursoId: string; desde: string; hasta: string; servicioId?: string; duracionMinutos?: number }, modo: Modo, ahora = new Date()): Promise<DisponibilidadRangoDto> {
+  async rango(businessId: string, q: { modulo: ReservaModulo; recursoId: string; desde: string; hasta: string; servicioId?: string; tambien?: string[]; duracionMinutos?: number; salvo?: string }, modo: Modo, ahora = new Date()): Promise<DisponibilidadRangoDto> {
     if (!esFecha(q.desde) || !esFecha(q.hasta)) throw new BadRequestException('Esa fecha no existe.');
     const dias = diasEntre(q.desde, q.hasta);
     if (dias < 0) throw new BadRequestException('El fin del rango es anterior al inicio.');
     if (dias >= MAX_DIAS_RANGO) throw new BadRequestException(`Pedí hasta ${MAX_DIAS_RANGO} días por vez.`);
-    const r = await this.reglasDe(businessId, q.modulo, q.recursoId, q.servicioId, q.duracionMinutos);
+    const r = await this.reglasDe(businessId, q.modulo, q.recursoId, q.servicioId, q.duracionMinutos, undefined, q.tambien);
     if (r.recurso.tipo === 'ALOJAMIENTO') throw new BadRequestException('Un alojamiento se consulta por noches (disponibilidad/noches).');
     const inicio = instante(q.desde, 0);
     const fin = instante(q.hasta, MINUTOS_DIA);
     const [bloqueos, ocupadas] = await Promise.all([
       this.bloqueosEntre(businessId, q.modulo, r.recurso.id, inicio, fin),
-      this.ocupadasEntre(businessId, r.recurso.id, new Date(inicio.getTime() - r.margen * 60_000), new Date(fin.getTime() + r.margen * 60_000), ahora),
+      this.ocupadasEntre(businessId, r.recurso.id, new Date(inicio.getTime() - r.margen * 60_000), new Date(fin.getTime() + r.margen * 60_000), ahora, q.salvo),
     ]);
     const salida: DisponibilidadRangoDto['dias'] = [];
     for (let i = 0; i <= dias; i++) {

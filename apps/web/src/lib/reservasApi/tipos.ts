@@ -110,7 +110,11 @@ export interface Servicio {
   activo: boolean
 }
 
-export interface ServicioFoto { id: string; nombre: string; duracionMinutos: number; precio: number }
+export interface ServicioFoto {
+  id: string; nombre: string; duracionMinutos: number; precio: number
+  /** Turnos: si se hacen varios servicios seguidos en el mismo turno, cada uno (el principal primero). Lo de arriba es la suma. */
+  partes?: { id: string; nombre: string; duracionMinutos: number; precio: number }[]
+}
 
 export interface Reserva {
   id: string
@@ -248,6 +252,9 @@ export interface MiReservaEnLista {
   servicio: string | null
   recurso: string
   precio: number
+  /** Para repetirlo. Opcionales: una API anterior no los manda. */
+  recursoId?: string
+  servicioIds?: string[]
 }
 
 /** Las reservas guardadas en la cuenta: las próximas (todas) y las anteriores (por página). */
@@ -428,6 +435,8 @@ export interface Pedido {
   modulo: Modulo
   recursoId: string
   servicioId?: string
+  /** Turnos: otros servicios seguidos, en el mismo turno (hasta 2). */
+  tambien?: string[]
   fecha: string
   /** Minutos de Argentina. Un alojamiento lo ignora. */
   inicioMinutos?: number

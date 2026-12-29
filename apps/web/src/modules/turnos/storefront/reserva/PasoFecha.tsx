@@ -1,10 +1,12 @@
 // Día y hora. Una semana completa (SemanaDias) y, abajo, los horarios del día
 // en una grilla pareja: mañana, tarde y noche. Los ocupados se ven, apagados y
 // sin poder tocarse: muestran que la agenda es real y por qué falta un horario.
+import { useState } from 'react'
 import { ArrowRight, Check } from 'lucide-react'
 import { duracionTxt, horaTxt } from '@/modules/turnos/datos'
 import type { Semana } from '@/modules/turnos/horario'
 import { teclasRadio } from './acciones'
+import { EsperarHorario, type PedidoEspera } from './Agregados'
 import { HOY, esHoy, fechaCortaRelativa, fechaDeIso, fechaLarga, fechaRelativa, gruposDel, isoDe, mismaFecha, primerLibre, proximosDias, type DiaAgenda, type Fecha, type Franja, type GrupoHoras } from './calendario'
 import { SemanaDias } from './SemanaDias'
 
@@ -20,6 +22,8 @@ interface Props {
   dias?: DiaAgenda[]
   /** Con la API: se están trayendo los días o los horarios del día elegido. */
   buscando?: boolean
+  /** Con la API y lista de espera: qué agenda se espera en cada horario ocupado del día, y cómo anotarse. */
+  espera?: { de: Map<number, string>; nombre: string; email: string; onAnotar: (p: PedidoEspera, d: { nombre: string; email: string }) => Promise<{ yaEstaba: boolean; posicion: number | null }> }
 }
 
 /** El primer horario libre entre los días que ya tienen sus horarios. */
@@ -44,7 +48,9 @@ function porMomento(horarios: Semana, fecha: Fecha, grilla: Franja[]): { nombre:
   return out
 }
 
-export function PasoFecha({ horarios, duracion, fecha, hora, onFecha, onHora, dias: diasDados, buscando }: Props) {
+export function PasoFecha({ horarios, duracion, fecha, hora, onFecha, onHora, dias: diasDados, buscando, espera }: Props) {
+  // Vale para el día que se mira: al cambiar de día, se cierra.
+  const [esperando, setEsperando] = useState<(PedidoEspera & { dia: string }) | null>(null)
   // Con la API y sin los días todavía: se ve la semana, sin inventar lugar.
   const sinDias = !!buscando && !diasDados
   const dias = diasDados ?? proximosDias(horarios, duracion)
@@ -92,6 +98,15 @@ export function PasoFecha({ horarios, duracion, fecha, hora, onFecha, onHora, di
                 {g.lista.map(x => {
                   const sel = hora === x.m
                   const primero = x.libre && x.m === masProximo
+                  const agendaEspera = x.libre ? undefined : espera?.de.get(x.m)
+                  if (agendaEspera) {
+                    return (
+                      <button key={x.m} type="button" className="tur-hora" data-espera aria-pressed={esperando?.m === x.m && esperando.dia === isoDe(fecha)}
+                        onClick={() => setEsperando({ m: x.m, recursoId: agendaEspera, dia: isoDe(fecha) })} aria-label={`${horaTxt(x.m)}, ocupado: avisarme si se libera`}>
+                        {horaTxt(x.m)}
+                      </button>
+                    )
+                  }
                   return (
                     <button key={x.m} type="button" role="radio" aria-checked={sel} disabled={!x.libre} className="tur-hora"
                       tabIndex={sel || (hora === null && primero) ? 0 : -1} onClick={() => onHora(fecha, x.m)}
@@ -103,6 +118,9 @@ export function PasoFecha({ horarios, duracion, fecha, hora, onFecha, onHora, di
               </div>
             </div>
           ))}
+          {espera && espera.de.size > 0 && (esperando && esperando.dia === isoDe(fecha)
+            ? <EsperarHorario key={esperando.m} pedido={esperando} nombre={espera.nombre} email={espera.email} onAnotar={espera.onAnotar} onCerrar={() => setEsperando(null)} />
+            : <p className="tur-sin-horas">Los apagados están ocupados: tocá uno y te avisamos si se libera.</p>)}
         </div>
       )}
 

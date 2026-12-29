@@ -24,7 +24,7 @@ import { marcaDe } from './dominio/membresias-turnos';
 import { tieneAvanzadoDeTurnos } from '../subscriptions/limites-turnos';
 import { MisReservasQueryDto, ModuloQueryDto } from './dto/comunes.dto';
 import {
-  AnotarseEnEsperaDto, CancelarDto, ConfirmarRetenidaDto, ConfirmarSenaDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ReprogramarDto, ReservarDto, RetenerDto,
+  AnotarseEnEsperaDto, CambiarMiServicioDto, CancelarDto, ConfirmarRetenidaDto, ConfirmarSenaDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ReprogramarDto, ReservarDto, RetenerDto,
 } from './dto/reservas.dto';
 import { configPublicaDto, recursoDto, reservaDto, servicioDto } from './reservas.types';
 
@@ -120,15 +120,21 @@ export class ReservasPublicoController {
   @Public()
   async disponibilidadDelDia(@Param('slug') slug: string, @Query() q: DisponibilidadQueryDto) {
     const businessId = await this.negocioAbierto(slug);
-    const { salvo: _s, ...resto } = q;
-    return this.disponibilidad.delDia(businessId, resto, 'publico');
+    const { salvo: _s, mi, ...resto } = q;
+    return this.disponibilidad.delDia(businessId, { ...resto, salvo: await this.suTurno(businessId, mi) }, 'publico');
   }
 
   @Get('disponibilidad/rango')
   @Public()
   async disponibilidadRango(@Param('slug') slug: string, @Query() q: DisponibilidadRangoQueryDto) {
     const businessId = await this.negocioAbierto(slug);
-    return this.disponibilidad.rango(businessId, q, 'publico');
+    const { mi, ...resto } = q;
+    return this.disponibilidad.rango(businessId, { ...resto, salvo: await this.suTurno(businessId, mi) }, 'publico');
+  }
+
+  /** El id del turno que la persona está cambiando, solo con su enlace personal: nadie prueba con el id de otro. */
+  private async suTurno(businessId: string, token: string | undefined): Promise<string | undefined> {
+    return token ? (await this.reservas.porTokenOFalla(businessId, this.token(token))).id : undefined;
   }
 
   @Get('disponibilidad/noches')
@@ -295,6 +301,17 @@ export class ReservasPublicoController {
     return { ...reservaDto(r.reserva, { panel: false }), sena: r.sena };
   }
 
+  /** Turnos: avisa que no va cuando ya pasó el plazo para cancelar. El negocio recupera el horario y la seña no vuelve. */
+  @Post('mi/:token/no-voy')
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async noVoy(@Param('slug') slug: string, @Param('token') token: string, @Body() dto: CancelarDto) {
+    const businessId = await this.storefront.resolveBusinessId(slug);
+    const motivo = ['Avisó que no va, con el plazo para cancelar vencido.', dto.motivo].filter(Boolean).join(' ').slice(0, 300);
+    const r = await this.reservas.cancelar(businessId, { token: this.token(token) }, { actor: 'CLIENTE', motivo, version: dto.version, aunqueTarde: true });
+    return { ...reservaDto(r.reserva, { panel: false }), sena: r.sena };
+  }
+
   @Post('mi/:token/reprogramar')
   @Public()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
@@ -302,6 +319,16 @@ export class ReservasPublicoController {
     const businessId = await this.negocioAbierto(slug);
     const { fueraDeHorario: _f, precio: _p, ...cambio } = dto;
     return reservaDto(await this.reservas.reprogramar(businessId, { token: this.token(token) }, cambio, { actor: 'CLIENTE' }), { panel: false });
+  }
+
+  /** Turnos: el mismo turno con otro servicio, a la misma hora. Cuenta como uno de sus cambios. */
+  @Post('mi/:token/servicio')
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async cambiarServicio(@Param('slug') slug: string, @Param('token') token: string, @Body() dto: CambiarMiServicioDto) {
+    const businessId = await this.negocioAbierto(slug);
+    const r = await this.reservas.porTokenOFalla(businessId, this.token(token));
+    return reservaDto(await this.reservas.cambiarServicio(businessId, r.id, dto, null), { panel: false });
   }
 
   // ─── Lista de espera ──────────────────────────────────────────────────────

@@ -187,9 +187,10 @@ export const sitio = (slug: string) => ({
   config: (modulo: Modulo) => delSitio<ConfigPublica>(slug, `/config${query({ modulo })}`),
   recursos: (modulo: Modulo) => delSitio<Recurso[]>(slug, `/recursos${query({ modulo })}`),
   servicios: (modulo: Modulo) => delSitio<Servicio[]>(slug, `/servicios${query({ modulo })}`),
-  disponibilidad: (p: { modulo: Modulo; recursoId: string; fecha: string; servicioId?: string; duracionMinutos?: number }) =>
+  // `tambien`: otros servicios seguidos, separados por coma. `mi`: el token del turno que se está cambiando (el suyo no cuenta como ocupado).
+  disponibilidad: (p: { modulo: Modulo; recursoId: string; fecha: string; servicioId?: string; tambien?: string; mi?: string; duracionMinutos?: number }) =>
     delSitio<DisponibilidadDia>(slug, `/disponibilidad${query(p)}`),
-  disponibilidadRango: (p: { modulo: Modulo; recursoId: string; desde: string; hasta: string; servicioId?: string; duracionMinutos?: number }) =>
+  disponibilidadRango: (p: { modulo: Modulo; recursoId: string; desde: string; hasta: string; servicioId?: string; tambien?: string; mi?: string; duracionMinutos?: number }) =>
     delSitio<DisponibilidadRango>(slug, `/disponibilidad/rango${query(p)}`),
   noches: (p: { modulo: Modulo; recursoId: string; desde: string; hasta: string }) => delSitio<Noches>(slug, `/disponibilidad/noches${query(p)}`),
 
@@ -203,6 +204,10 @@ export const sitio = (slug: string) => ({
   miReserva: (token: string) => delSitio<MiReserva>(slug, `/mi/${token}`),
   cancelar: (token: string, datos: Cancelar = {}) => delSitio<Cancelada>(slug, `/mi/${token}/cancelar`, json(datos)),
   reprogramar: (token: string, datos: Reprogramar) => delSitio<Reserva>(slug, `/mi/${token}/reprogramar`, json(datos)),
+  /** Turnos: avisa que no va aunque ya pasó el plazo para cancelar. El horario queda libre; la seña no vuelve. */
+  noVoy: (token: string) => delSitio<Cancelada>(slug, `/mi/${token}/no-voy`, json({})),
+  /** Turnos: el mismo turno, a la misma hora, con otro servicio. */
+  cambiarServicio: (token: string, datos: { servicioId: string; version?: number }) => delSitio<Reserva>(slug, `/mi/${token}/servicio`, json(datos)),
   /** El link de Mercado Pago para pagar lo que falta de la seña (vuelve al enlace personal con ?sena=mp). */
   pagarSena: (token: string) => delSitio<{ url: string; monto: number }>(slug, `/mi/${token}/sena`, json({})),
   /** Al volver de Mercado Pago, con el id del pago de la URL: lo acredita si MP dice que está aprobado. */

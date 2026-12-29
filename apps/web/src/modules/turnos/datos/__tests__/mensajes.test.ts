@@ -30,7 +30,9 @@ describe('el número para WhatsApp', () => {
   })
 
   it('si no se puede saber cuál es, no inventa: sin código de área, con el 15, de otro país o vacío', () => {
-    for (const tel of ['5555-0101', '011 15 5555 0101', '+1 415 555 0101', '', null, undefined, 'Sin teléfono']) expect(numeroWhatsApp(tel), String(tel)).toBeNull()
+    expect(numeroWhatsApp('011 15 5555 0101')).toBe('5491155550101')
+    expect(numeroWhatsApp('+1 415 555 0101')).toBe('14155550101')
+    for (const tel of ['5555-0101', '', null, undefined, 'Sin teléfono']) expect(numeroWhatsApp(tel), String(tel)).toBeNull()
   })
 
   it('el link lleva el texto codificado; sin número, abre WhatsApp para elegir el contacto', () => {

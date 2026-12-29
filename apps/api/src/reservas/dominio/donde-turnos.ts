@@ -4,6 +4,12 @@
 /** Cómo empieza la nota de un turno a domicilio: la escribe el sitio (apps/web, turnos/storefront/reserva/PasoDatos.tsx). */
 export const NOTA_A_DOMICILIO = 'A domicilio: ';
 
+/** Atiende solo a domicilio: ahí todo turno necesita la dirección de quien reserva. */
+export const soloADomicilio = (n: { operatesPhysical?: boolean | null; operatesOnline?: boolean | null } | null | undefined): boolean => !!n?.operatesOnline && !n.operatesPhysical;
+
+/** La nota de un turno a domicilio sacado por WhatsApp sin la dirección: se la pide el chat y la lee el negocio. */
+export const DOMICILIO_POR_WHATSAPP = `${NOTA_A_DOMICILIO}la dirección se la pedimos por WhatsApp`;
+
 export type Donde = { tipo: 'local'; direccion: string } | { tipo: 'domicilio' };
 
 /**

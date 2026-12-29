@@ -131,6 +131,39 @@ describe('ReservasService · cambiarServicio', () => {
     await expect(armar({ servicio: { recursoIds: ['r-otro'] } }).cambiar()).rejects.toThrow(/Juan no hace/);
   });
 
+  describe('lo cambia quien reservó, desde su enlace', () => {
+    const SITIO = { reservableOnline: true };
+    const cliente = (a: ReturnType<typeof armar>) => a.svc.cambiarServicio(BIZ, 't-1', { servicioId: 's-barba' }, null, AHORA);
+    const conPolitica = (a: ReturnType<typeof armar>, politica: Record<string, unknown>) => jest.spyOn(a.svc, 'politica').mockReturnValue({ puedeReprogramar: true, motivo: null, ...politica } as never);
+
+    it('cuenta como uno de sus cambios, queda a su nombre y se le avisa al negocio', async () => {
+      const a = armar({ servicio: SITIO });
+      (a.avisos as Record<string, unknown>).alNegocio = jest.fn();
+      conPolitica(a, {});
+      await cliente(a);
+      expect(a.guardado().data).toMatchObject({ servicioId: 's-barba', reprogramaciones: { increment: 1 } });
+      expect((a.prisma.reservaHistorial as { create: jest.Mock }).create.mock.calls[0][0].data).toMatchObject({ quien: 'CLIENTE', memberId: null });
+      expect((a.avisos as unknown as { alNegocio: jest.Mock }).alNegocio).toHaveBeenCalledTimes(1);
+      expect(a.avisos.alEquipo).not.toHaveBeenCalled();
+      expect(a.audit.registrar).not.toHaveBeenCalled();
+    });
+
+    it('con el plazo vencido o un servicio que no se reserva online, no', async () => {
+      const tarde = armar({ servicio: SITIO });
+      conPolitica(tarde, { puedeReprogramar: false, motivo: 'Se podía reprogramar hasta 24 horas antes.' });
+      await expect(cliente(tarde)).rejects.toThrow(/24 horas antes/);
+      const oculto = armar({ servicio: { reservableOnline: false } });
+      conPolitica(oculto, {});
+      await expect(cliente(oculto)).rejects.toThrow(/solo por el negocio/);
+    });
+
+    it('si no entra a esa hora, le dice que cambie el horario', async () => {
+      const a = armar({ servicio: SITIO, ocupadas: [{ cantidad: 1 }] });
+      conPolitica(a, {});
+      await expect(cliente(a)).rejects.toThrow(/Cambiá primero el horario/);
+    });
+  });
+
   it('el mismo servicio no hace nada', async () => {
     const a = armar();
     await a.cambiar({ servicioId: 's-corte' });

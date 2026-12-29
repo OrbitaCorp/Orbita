@@ -11,6 +11,7 @@
 // (apps/api/src/whatsapp/mensajes-turnos.ts). Los de antes los cubre el
 // recordatorio automático.
 import type { EstadoTurno } from './index'
+import { digitosDelCelular, esDeOtroPais } from './telefono'
 
 export type Plantilla = 'pendiente' | 'confirmado' | 'completado' | 'ausente' | 'cancelado'
 export type Plantillas = Record<Plantilla, string>
@@ -61,19 +62,16 @@ export function leerPlantillas(x: unknown): Partial<Plantillas> | undefined {
 
 /**
  * El número para WhatsApp (wa.me) de un teléfono de Argentina como lo carga
- * la gente: "11 5555-0101", "0376 154 123456" no, "+54 9 11 5555 0101".
- * Un celular va como 549 + código de área + número (10 cifras). Si no se
- * puede saber cuál es (le falta el código de área, trae el 15 en el medio, es
- * de otro país), null: es mejor que el dueño elija el contacto en WhatsApp a
+ * la gente: "11 5555-0101", "0376 15 4123456", "+54 9 11 5555 0101".
+ * Un celular va como 549 + código de área + número (10 cifras); uno de otro
+ * país, con su código si se escribió con el + adelante. Si no se
+ * puede saber cuál es (le falta el código de área), null: es mejor que el dueño elija el contacto en WhatsApp a
  * escribirle a un número equivocado.
  */
 export function numeroWhatsApp(telefono?: string | null): string | null {
-  const d = (telefono ?? '').replace(/\D/g, '')
-  if (d.length === 13 && d.startsWith('549')) return d
-  if (d.length === 12 && d.startsWith('54') && d[2] !== '9') return `549${d.slice(2)}`
-  const local = d.startsWith('0') ? d.slice(1) : d
-  if (local.length === 10 && !local.startsWith('54')) return `549${local}`
-  return null
+  const n = digitosDelCelular(telefono ?? '')
+  if (esDeOtroPais(telefono ?? '')) return n.length >= 8 && n.length <= 15 ? n : null
+  return n.length === 10 ? `549${n}` : null
 }
 
 /** El link que abre WhatsApp con el mensaje: al número del cliente o, si no se puede leer, para elegir el contacto. */

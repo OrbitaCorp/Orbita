@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { rubroPorKey } from '@/modules/turnos/datos'
 
 const api = {
-  config: vi.fn(), servicios: vi.fn(), recursos: vi.fn(), disponibilidad: vi.fn(), disponibilidadRango: vi.fn(), retener: vi.fn(), confirmar: vi.fn(),
+  config: vi.fn(), servicios: vi.fn(), recursos: vi.fn(), disponibilidad: vi.fn(), disponibilidadRango: vi.fn(), retener: vi.fn(), confirmar: vi.fn(), anotarseEnEspera: vi.fn(),
 }
 vi.mock('@/lib/reservasApi/cliente', () => ({ sitio: () => api }))
 const { cargarSitio } = await import('../origenSitio')
@@ -46,6 +46,29 @@ describe('el sitio con la API', () => {
     expect(await s.horarios(['r1', 'r2'], 'a', '2026-11-26')).toEqual([
       { m: 540, libre: true, recursoId: 'r2' }, { m: 600, libre: true, recursoId: 'r1' },
     ])
+  })
+
+  it('dice quién hace cada servicio, si se elige con quién y hasta cuándo se reserva', async () => {
+    api.servicios.mockResolvedValue([servicio('a', 0), servicio('b', 1, { recursoIds: ['r2'] })])
+    const s = await cargarSitio('turnos-prueba', barberia)
+    expect(s.hacen).toEqual([['r1', 'r2'], ['r2']])
+    expect(s.elige).toEqual({ recurso: true, cualquiera: true })
+    expect(s.maxDias).toBe(61)
+    api.config.mockResolvedValueOnce({ ...(await api.config()), anticipacionMaximaDias: 365, publico: { elegirRecurso: false, cualquiera: false } })
+    const otro = await cargarSitio('turnos-prueba', barberia)
+    expect(otro.elige).toEqual({ recurso: false, cualquiera: false })
+    expect(otro.maxDias).toBe(90)
+  })
+
+  it('un horario ocupado se puede esperar solo si el negocio tiene lista y no sigue libre con otra persona', async () => {
+    const s = await cargarSitio('turnos-prueba', barberia)
+    api.disponibilidad.mockImplementation(async ({ recursoId }: { recursoId: string }) => ({
+      recursoId, franjas: [{ inicioMinutos: 540, finMinutos: 570, libres: 0, cupo: 1 }, { inicioMinutos: 600, finMinutos: 630, libres: recursoId === 'r2' ? 1 : 0, cupo: 1 }],
+    }))
+    expect(await s.horarios(['r1', 'r2'], 'a', '2026-11-26')).toEqual([{ m: 540, libre: false, recursoId: null, espera: 'r1' }, { m: 600, libre: true, recursoId: 'r2' }])
+    // Con dos servicios juntos no se espera: la lista guarda uno solo.
+    expect((await s.horarios(['r1'], 'a', '2026-11-26', ['b']))[0]).toEqual({ m: 540, libre: false, recursoId: null })
+    expect(api.disponibilidad).toHaveBeenLastCalledWith(expect.objectContaining({ tambien: 'b' }))
   })
 
   it('reservar retiene con la clave y confirma con los datos', async () => {
