@@ -2,7 +2,7 @@
 // momento. Qué dice cada uno y cuándo sale: datos/avisos.ts (y la API, reservas/turnos-avisos.service.ts).
 import { useState } from 'react'
 import { Check } from 'lucide-react'
-import { AVISOS_DE_FABRICA, gruposDeAvisos, type AvisosGuardados, type AvisoTurnos } from '@/modules/turnos/datos/avisos'
+import { AVISOS_DE_FABRICA, conAviso, gruposDeAvisos, type AvisosGuardados, type AvisoTurnos } from '@/modules/turnos/datos/avisos'
 import type { Voz } from './datos'
 
 const CSS = `
@@ -31,7 +31,7 @@ export default function QueAvisa({ voz, conEquipo, avisos, onGuardar, avisar }: 
     if (enCurso) return // de a uno: cada guardado parte de lo último guardado
     setEnCurso({ [id]: on })
     try {
-      await onGuardar({ ...avisos, [id]: on })
+      await onGuardar(conAviso(avisos, id, on))
     } catch (e) {
       avisar('No se guardó el cambio', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.')
     } finally { setEnCurso(null) }

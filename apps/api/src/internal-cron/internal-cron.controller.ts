@@ -24,6 +24,7 @@ import { AlquileresSeriesService } from '../alquileres/alquileres-series.service
 import { WhatsappRecordatoriosService } from '../whatsapp/whatsapp-recordatorios.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { TurnosAvisosService } from '../reservas/turnos-avisos.service';
+import { TurnosPendientesService } from '../reservas/turnos-pendientes.service';
 import { ReservasPuntosService } from '../reservas/reservas-puntos.service';
 import { ReservasMembresiasService } from '../reservas/reservas-membresias.service';
 import { ReservasAvisosService } from '../reservas/reservas-avisos.service';
@@ -141,6 +142,8 @@ export class InternalCronController {
     private readonly puntos?: ReservasPuntosService,
     // El aviso de membresías por vencer de Turnos.
     private readonly membresias?: ReservasMembresiasService,
+    // Los turnos sin confirmar y las señas sin pagar de Turnos.
+    private readonly turnosPendientes?: TurnosPendientesService,
   ) {}
 
   // Antes: @Cron(EVERY_DAY_AT_3AM) + @Cron(EVERY_DAY_AT_4AM), por separado.
@@ -313,6 +316,13 @@ export class InternalCronController {
       recordatorios = await this.reservasRecordatorios?.enviarPendientes();
     } catch (e) {
       this.logger.error(`Recordatorios de reservas: no se pudo correr — ${describeError(e)}`);
+    }
+    // Turnos: los que siguen sin confirmar y las señas que no entraron. Va después de los recordatorios: ese correo ya dice
+    // que falta la seña.
+    try {
+      await this.turnosPendientes?.revisar();
+    } catch (e) {
+      this.logger.error(`Turnos pendientes: no se pudo correr — ${describeError(e)}`);
     }
     // Primero se pregunta a Meta por las plantillas en revisión, así una que se aprobó ya se usa en esta corrida.
     let plantillas: { revisadas: number; cambiaron: number } | undefined;

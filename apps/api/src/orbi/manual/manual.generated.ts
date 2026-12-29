@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "d8023cf30ab13836",
+  "version": "263492ceb09d91f4",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1323,8 +1323,8 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "id": "turnos.que-avisa-orbita",
           "capitulo": "Reservas",
           "titulo": "Qué correos manda Órbita y cómo apagarlos",
-          "pista": "emails automáticos, avisos al dueño, avisos al barbero, resumen de la semana, turnos de hoy, gracias por venir",
-          "texto": "En Recordatorios y mensajes, al costado del chat (abajo en el celular), están los correos que salen solos, sin costo, agrupados según quién los recibe. Tocá uno para prenderlo o apagarlo: se guarda en el momento.\n\n- A tus clientes, siempre: Cuando reservan, cuando se confirma, cuando cambia el horario, cuando se cancela, cuando les toca un lugar de la lista de espera y cuando pagan la seña con Mercado Pago. Estos no se apagan.\n- A tus clientes, si querés: Gracias por venir, al día siguiente, con el link para sacar otro turno. Te esperábamos, a quien faltó: viene apagado. Si ese mensaje ya sale solo por tu WhatsApp, no se repite por correo.\n- A vos: Cada turno que alguien saca, cancela o cambia por su cuenta, las señas que se pagan, los turnos de hoy a las 7 de la mañana y, los lunes, cómo fue la semana.\n- A tu equipo: A cada persona, solo lo suyo: los turnos de su agenda, sus turnos de hoy, los pagos y adelantos que le registrás en Ganancias y su semana.\n\nDato: Al equipo le llegan recién cuando entró con su cuenta (Equipo → invitar). Al email escrito en una ficha sin cuenta no se le manda nada.\n\nDato: Quien tiene la app en el celular recibe también una notificación de cada turno. Si su rol solo ve su agenda, le llegan únicamente los suyos."
+          "pista": "emails automáticos, avisos al dueño, avisos al barbero, muchos correos, turno sin confirmar, resumen de la semana, turnos de hoy, gracias por venir",
+          "texto": "En Recordatorios y mensajes, al costado del chat (abajo en el celular), están los correos que salen solos, sin costo, agrupados según quién los recibe. Tocá uno para prenderlo o apagarlo: se guarda en el momento.\n\n- A tus clientes, siempre: Cuando reservan, cuando se confirma, cuando cambia el horario, cuando se cancela, cuando les toca un lugar de la lista de espera, cuando pagan la seña con Mercado Pago y, una sola vez, si la seña no entró. Si faltan 2 horas y nadie les confirmó el turno, les decimos que se comuniquen antes de ir. Estos no se apagan. La confirmación y el recordatorio llevan tu dirección con el mapa y un link para guardar el turno en Google Calendar: la dirección se carga en Configuración, en los datos del negocio.\n- A tus clientes, si querés: Gracias por venir, al día siguiente, con el link para sacar otro turno. Te esperábamos, a quien faltó: viene apagado. Si ese mensaje ya sale solo por tu WhatsApp, no se repite por correo.\n- A vos: Por confirmar, cancelados y cambiados es lo que necesita que hagas algo: si un turno pasa 3 horas sin confirmar, te lo recordamos. Turnos ya confirmados son los que entran confirmados y las señas que te pagan: si tenés muchos por día, podés apagar solo ese. Además, los turnos de hoy a las 7 de la mañana y, los lunes, cómo fue la semana.\n- A tu equipo: A cada persona, solo lo suyo: los turnos de su agenda, sus turnos de hoy, los pagos y adelantos que le registrás en Ganancias y su semana.\n\nDato: Al equipo le llegan recién cuando entró con su cuenta (Equipo → invitar). Al email escrito en una ficha sin cuenta no se le manda nada.\n\nDato: Quien tiene la app en el celular recibe también una notificación de cada turno. Si su rol solo ve su agenda, le llegan únicamente los suyos."
         },
         {
           "id": "turnos.costo-de-whatsapp",

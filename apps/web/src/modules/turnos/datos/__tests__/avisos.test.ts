@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { AVISOS_DE_FABRICA, gruposDeAvisos, leerAvisos } from '../avisos'
+import { AVISOS_DE_FABRICA, conAviso, gruposDeAvisos, leerAvisos } from '../avisos'
 import { conCambios, leerDatos } from '../origen/datosConfig'
 
 const voz = { turno: 'turno', turnos: 'turnos', cliente: 'cliente', clientes: 'clientes' }
@@ -24,5 +24,12 @@ describe('avisos de Turnos', () => {
     expect(leerDatos(datos).turnos).toEqual({ grilla: 15, avisos: { duenoDia: false } })
     expect(leerAvisos({ duenoDia: 'no', otro: true, equipoDia: false })).toEqual({ equipoDia: false })
     expect(leerAvisos(null)).toBeUndefined()
+  })
+
+  it('los dos del dueño: quien ya había apagado el de antes no recibe los confirmados, y ahora se apagan por separado', () => {
+    expect(leerAvisos({ duenoTurnos: false })).toEqual({ duenoTurnos: false, duenoConfirmados: false })
+    expect(leerAvisos({ duenoTurnos: false, duenoConfirmados: true })).toEqual({ duenoTurnos: false, duenoConfirmados: true })
+    expect(leerAvisos(conAviso({}, 'duenoTurnos', false))).toEqual({ duenoTurnos: false, duenoConfirmados: true })
+    expect(leerAvisos(conAviso({ duenoDia: false }, 'duenoConfirmados', false))).toEqual({ duenoDia: false, duenoTurnos: true, duenoConfirmados: false })
   })
 })

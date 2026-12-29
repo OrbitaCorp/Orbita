@@ -19,6 +19,7 @@ import { ReservasAvanzadoService } from './reservas-avanzado.service';
 import { ReservasPuntosService } from './reservas-puntos.service';
 import { ReservasMembresiasService } from './reservas-membresias.service';
 import { TurnosMostradorService } from './turnos-mostrador.service';
+import { ReservasAvisosService } from './reservas-avisos.service';
 import { marcaDe } from './dominio/membresias-turnos';
 import { tieneAvanzadoDeTurnos } from '../subscriptions/limites-turnos';
 import { MisReservasQueryDto, ModuloQueryDto } from './dto/comunes.dto';
@@ -53,6 +54,8 @@ export class ReservasPublicoController {
     @Optional() private readonly puntos?: ReservasPuntosService,
     @Optional() private readonly membresias?: ReservasMembresiasService,
     @Optional() private readonly mostrador?: TurnosMostradorService,
+    // Dónde es el turno: lo mismo que dicen los correos.
+    @Optional() private readonly avisos?: ReservasAvisosService,
   ) {}
 
   /** El negocio del slug, si existe y está publicado y sin pausar. */
@@ -226,16 +229,19 @@ export class ReservasPublicoController {
   async miReserva(@Param('slug') slug: string, @Param('token') token: string) {
     const businessId = await this.storefront.resolveBusinessId(slug);
     const r = await this.reservas.porTokenOFalla(businessId, this.token(token));
-    const [config, recurso, negocio] = await Promise.all([
+    const [config, recurso, negocio, donde] = await Promise.all([
       this.catalogo.configOFalla(businessId, r.modulo),
       this.prisma.reservaRecurso.findFirst({ where: { id: r.recursoId, businessId }, select: { id: true, nombre: true, tipo: true } }),
       this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true } }),
+      r.modulo === 'TURNOS' ? this.avisos?.donde(r) : null,
     ]);
     return {
       reserva: reservaDto(r, { panel: false }),
       politica: this.reservas.politica(r, config, new Date()),
       recurso,
       negocio: { nombre: negocio?.name ?? '' },
+      // Turnos: la dirección del local, para llegar y para el calendario. null si es a domicilio o no la cargó.
+      direccion: donde?.tipo === 'local' ? donde.direccion : null,
       // Si alguna cuenta la guardó (nunca cuál): el enlace lo abre cualquiera que lo tenga.
       guardada: !!r.cuentaId,
       // Si se puede pagar la seña online desde acá (y cuánto falta).

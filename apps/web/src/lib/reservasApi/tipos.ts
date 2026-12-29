@@ -181,6 +181,8 @@ export interface MiReserva {
   politica: Politica
   recurso: { id: string; nombre: string; tipo: TipoRecurso } | null
   negocio: { nombre: string }
+  /** Turnos: la dirección del local. null si es a domicilio o no la cargó. Opcional: una API anterior no la manda. */
+  direccion?: string | null
   /** Si alguna cuenta la guardó en "Mis turnos" (no dice cuál). Opcional: una API anterior no lo manda. */
   guardada?: boolean
   /** Si la seña que falta se puede pagar online desde acá. Opcional: una API anterior no lo manda. */

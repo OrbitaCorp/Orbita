@@ -26,7 +26,7 @@ it('el recordatorio apagado se ve apagado', () => {
 })
 it('los correos: cada uno prendido o apagado, a la vista', () => {
   const h = ver({ real })
-  expect(h.match(/class="tuc-aviso" aria-pressed="true"/g)).toHaveLength(7)
+  expect(h.match(/class="tuc-aviso" aria-pressed="true"/g)).toHaveLength(8)
   expect(h.match(/class="tuc-aviso" aria-pressed="false"/g)).toHaveLength(2)
 })
 it('hasta tocar un globo no hay nada para completar; hoy, solo si falta confirmar', () => {

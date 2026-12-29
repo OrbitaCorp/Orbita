@@ -15,7 +15,7 @@
 // Va con un marco propio y simple (el kit de reservas): no depende de la
 // portada de Turnos, que todavía no tiene sus rutas de producción.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { BookmarkPlus, CalendarClock, Gift, Repeat, Stamp, Star, X } from 'lucide-react'
+import { BookmarkPlus, CalendarClock, CalendarPlus, Gift, Navigation, Repeat, Stamp, Star, X } from 'lucide-react'
 import { ReservasApiError, sitio } from '@/lib/reservasApi/cliente'
 import type { Estado, MiReserva, PuntosDeReserva, SenaAlCancelar, TarjetaDeReserva } from '@/lib/reservasApi/tipos'
 import { fechaLarga, hhmm, sumarDias, type ISO } from '@/lib/reservas/fechas'
@@ -27,7 +27,8 @@ import { ahoraArgentina } from '@/modules/turnos/datos/origen/mapear'
 import { recordarPorGuardar, rutaIngresar, useCuenta } from './cuenta'
 import { conMembresiaTxt } from './MembresiasSitio'
 import { rutaDelNegocio } from './piezas'
-import { teclasRadio } from './reserva/acciones'
+import { descargarICS, linkMapa, teclasRadio } from './reserva/acciones'
+import { fechaDeIso } from './reserva/calendario'
 import { CSS_AGENDA } from './reserva/estilo'
 import { PagarSena } from '@/design-system/reservas/PagarSena'
 import { SemanaDias } from './reserva/SemanaDias'
@@ -128,6 +129,18 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
         {fechaLarga(r.fecha)} · <span className="rv-num">{hhmm(r.inicioMinutos)}</span>
         {recurso ? <> · con {recurso.nombre}</> : null}
       </p>
+      {estado.datos.direccion && <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--color-muted)', overflowWrap: 'anywhere' }}>{estado.datos.direccion}</p>}
+      {activo && (estado.datos.direccion || r.estado === 'CONFIRMADA') && (
+        <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {estado.datos.direccion && <a className="rv-btn" style={{ minHeight: 44 }} href={linkMapa(estado.datos.direccion, '')} target="_blank" rel="noopener noreferrer"><Navigation size={16} aria-hidden /> Cómo llegar</a>}
+          {r.estado === 'CONFIRMADA' && (
+            <button type="button" className="rv-btn" style={{ minHeight: 44 }} onClick={() => descargarICS({
+              titulo: `${r.servicio?.nombre ?? 'Turno'} en ${negocio.nombre}`, fecha: fechaDeIso(r.fecha), inicio: r.inicioMinutos, duracion: r.finMinutos - r.inicioMinutos,
+              lugar: estado.datos?.direccion ?? negocio.nombre, codigo: r.codigo,
+            })}><CalendarPlus size={16} aria-hidden /> Agregar al calendario</button>
+          )}
+        </div>
+      )}
 
       <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 16px', margin: '20px 0 0', fontSize: 14 }}>
         <dt style={{ color: 'var(--color-muted)' }}>Precio</dt><dd className="rv-num" style={{ margin: 0 }}>{r.precio > 0 ? pesos(r.precio) : 'Sin cargo'}{conMembresia && <span style={{ display: 'block', fontSize: 13, color: 'var(--color-muted)' }}>{conMembresia}</span>}</dd>

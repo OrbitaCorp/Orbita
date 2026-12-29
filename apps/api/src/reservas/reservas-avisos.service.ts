@@ -6,7 +6,10 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { escaparHtml } from '../common/utils/html';
 import { fmtPesos } from '../common/utils/pesos';
 import { describeError } from '../common/utils/describe-error.util';
+import { whereSucursalPrincipal } from '../common/utils/sucursal-principal';
+import { numeroWhatsApp } from '../whatsapp/plantillas';
 import { cuandoEs, fechaYMinutos, momentoEs, sumarDias } from './dominio/tiempo';
+import { dondeEs, linkGoogleCalendar, linkMapa, type Donde } from './dominio/donde-turnos';
 import { avisosDe } from './dominio/avisos-turnos';
 import { avisoAlNegocio, rutaDeLaReserva, type EventoDeReserva } from './avisos-al-negocio';
 import { ROLES_PROPIETARIO } from '../notifications/notification-events';
@@ -69,6 +72,8 @@ interface Negocio {
   id: string; name: string; subdomain: string; industry: string; subrubros: string[];
   /** De la config del módulo de la reserva: si la seña se devuelve al cancelar a tiempo y hasta cuántas horas antes. */
   config: { senaReembolsable: boolean; cancelacionHastaHoras: number; senaOnline?: boolean } | null
+  /** Turnos: dónde es (donde-turnos.ts). null si no se sabe, y en los otros módulos. */
+  donde: Donde | null
 }
 
 @Injectable()
@@ -183,12 +188,42 @@ export class ReservasAvisosService {
     return cuandoEs(r);
   }
 
-  private async negocio(r: Pick<Reserva, 'businessId' | 'modulo'>): Promise<Negocio | null> {
-    const [b, config] = await Promise.all([
+  private async negocio(r: Pick<Reserva, 'businessId' | 'modulo'> & Partial<Pick<Reserva, 'notas'>>): Promise<Negocio | null> {
+    const [b, config, donde] = await Promise.all([
       this.prisma.business.findUnique({ where: { id: r.businessId }, select: { id: true, name: true, subdomain: true, industry: true, subrubros: true } }),
       this.prisma.reservaConfig.findUnique({ where: { businessId_modulo: { businessId: r.businessId, modulo: r.modulo } }, select: { senaReembolsable: true, cancelacionHastaHoras: true, senaOnline: true } }),
+      r.modulo === 'TURNOS' ? this.donde(r) : null,
     ]);
-    return b ? { ...b, subrubros: b.subrubros ?? [], config } : null;
+    return b ? { ...b, subrubros: b.subrubros ?? [], config, donde } : null;
+  }
+
+  /** Dónde es el turno. Si no se puede leer, el correo sale igual, sin la dirección. */
+  async donde(r: Pick<Reserva, 'businessId'> & Partial<Pick<Reserva, 'notas'>>): Promise<Donde | null> {
+    try {
+      const [b, sucursal] = await Promise.all([
+        this.prisma.business.findUnique({ where: { id: r.businessId }, select: { operatesPhysical: true } }),
+        this.prisma.branch.findFirst({ where: whereSucursalPrincipal(r.businessId), select: { address: true } }),
+      ]);
+      return b ? dondeEs({ ...b, direccion: sucursal?.address }, r.notas) : null;
+    } catch (e) {
+      this.logger.warn(`No se pudo leer dónde atiende el negocio ${r.businessId}: ${describeError(e)}`);
+      return null;
+    }
+  }
+
+  /** Turnos: la dirección con el mapa, y el link para guardarlo en el calendario. */
+  private comoLlegar(r: Reserva, recursoNombre: string, n: Negocio): string {
+    if (r.modulo !== 'TURNOS') return '';
+    const reservado = n.subrubros.some((s) => SERVICIO_RESERVADO.has(s));
+    const servicio = r.servicio && typeof r.servicio === 'object' ? (r.servicio as { nombre?: string }).nombre : undefined;
+    const calendario = linkGoogleCalendar({
+      titulo: `${reservado || !servicio ? 'Turno' : servicio} en ${n.name}`, inicio: r.inicio, fin: r.fin,
+      ...(n.donde?.tipo === 'local' ? { lugar: n.donde.direccion } : {}),
+      detalle: [recursoNombre ? `Con ${recursoNombre}` : '', `Código ${r.codigo}`].filter(Boolean).join('. '),
+    });
+    const donde = !n.donde ? '' : n.donde.tipo === 'domicilio' ? '<p>Es a domicilio, en la dirección que nos pasaste.</p>'
+      : `<p>${escaparHtml(n.donde.direccion)}<br><a href="${escaparHtml(linkMapa(n.donde.direccion))}">Cómo llegar</a></p>`;
+    return `${donde}<p><a href="${escaparHtml(calendario)}">Agregar a Google Calendar</a></p>`;
   }
 
   /** Qué se reservó: el servicio con quién atiende, o solo quién atiende donde el servicio no se nombra. */
@@ -242,6 +277,7 @@ export class ReservasAvisosService {
       (n, link) =>
         `<p>Hola ${this.nombre(r)}, te esperamos en <strong>${escaparHtml(n.name)}</strong>.</p>` +
         `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
+        this.comoLlegar(r, recursoNombre, n) +
         this.plata(r, n) +
         this.pie(link, r.codigo, r.modulo),
     );
@@ -272,6 +308,39 @@ export class ReservasAvisosService {
         `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
         this.plata(r, n) +
         `<p>Te guardamos el lugar hasta el <strong>${escaparHtml(hasta)}</strong>. Después se libera. En el enlace de tu reserva está cómo pagarla; si ya la pagaste, avisale al negocio.</p>` +
+        this.pie(link, r.codigo, r.modulo),
+    );
+  }
+
+  /** Turnos: pasó un rato desde que reservó y la seña no entró (TurnosPendientesService). El turno no se libera solo. */
+  async faltaLaSenaDelTurno(r: Reserva, recursoNombre: string): Promise<void> {
+    await this.mandar(r,
+      (n) => `Falta la seña de tu turno en ${n.name}`,
+      (n, link) =>
+        `<p>Hola ${this.nombre(r)}, <strong>${escaparHtml(n.name)}</strong> todavía no registró la seña de tu turno.</p>` +
+        `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
+        this.plata(r, n) +
+        '<p>Si ya la pagaste, avisale al negocio.</p>' +
+        this.pie(link, r.codigo, r.modulo),
+    );
+  }
+
+  /** Turnos: falta poco y el negocio no lo confirmó (TurnosPendientesService). No se cancela: que se comunique antes de ir. */
+  async nadieConfirmo(r: Reserva, recursoNombre: string): Promise<void> {
+    if (!r.clienteEmail) return;
+    let whatsapp: string | null = null;
+    try {
+      const c = await this.prisma.businessConfig.findUnique({ where: { businessId: r.businessId }, select: { whatsapp: true } });
+      whatsapp = numeroWhatsApp(c?.whatsapp);
+    } catch (e) {
+      this.logger.warn(`No se pudo leer el WhatsApp del negocio ${r.businessId}: ${describeError(e)}`);
+    }
+    await this.mandar(r,
+      (n) => `Tu turno en ${n.name} sigue sin confirmar`,
+      (n, link) =>
+        `<p>Hola ${this.nombre(r)}, <strong>${escaparHtml(n.name)}</strong> todavía no confirmó tu turno. Antes de ir, comunicate para saber si te esperan.</p>` +
+        `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
+        (whatsapp ? `<p><a href="https://wa.me/${whatsapp}">Escribirle por WhatsApp</a></p>` : '') +
         this.pie(link, r.codigo, r.modulo),
     );
   }
@@ -309,6 +378,7 @@ export class ReservasAvisosService {
         `<p>Hola ${this.nombre(r)}, tu ${QUE[r.modulo]} en <strong>${escaparHtml(n.name)}</strong> pasó de ` +
         `${escaparHtml(ReservasAvisosService.cuando(antes))} a <strong>${escaparHtml(ReservasAvisosService.cuando(r))}</strong>.</p>` +
         `<p>${escaparHtml(this.queEs(r, recursoNombre, n))}</p>` +
+        (r.estado === 'CONFIRMADA' ? this.comoLlegar(r, recursoNombre, n) : '') +
         this.pie(link, r.codigo, r.modulo),
     );
   }
@@ -330,6 +400,7 @@ export class ReservasAvisosService {
       (n, link) =>
         `<p>Hola ${this.nombre(r)}, te recordamos tu ${QUE[r.modulo]} en <strong>${escaparHtml(n.name)}</strong>.</p>` +
         `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
+        this.comoLlegar(r, recursoNombre, n) +
         this.plata(r, n) +
         `<p>Si no podés ir, cancelalo o cambialo desde el enlace: así el lugar le queda a otra persona.</p>` +
         this.pie(link, r.codigo, r.modulo),
@@ -431,6 +502,7 @@ export class ReservasAvisosService {
       (n, link) =>
         `<p>Hola ${this.nombre(r)}, estabas en la lista de espera y se liberó un lugar: ya es tuyo.</p>` +
         `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))} en ${escaparHtml(n.name)}</p>` +
+        this.comoLlegar(r, recursoNombre, n) +
         `<p>Si no podés ir, cancelalo para que pase al siguiente.</p>` +
         this.pie(link, r.codigo, r.modulo),
     );

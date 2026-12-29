@@ -3,8 +3,8 @@
 // apps/web/src/modules/turnos/datos/avisos.ts: si cambia acá, cambia allá (lo cuida su test).
 //
 // Los que no están en la lista salen siempre, porque quien reservó los necesita: reservó, quedó por confirmar, se
-// confirmó, cambió de horario, se canceló, le tocó un lugar de la lista de espera y pagó la seña. El recordatorio
-// tiene su propio ajuste (ReservaConfig.recordatorioCanal).
+// confirmó, cambió de horario, se canceló, le tocó un lugar de la lista de espera, pagó la seña o le falta pagarla, y
+// si nadie se lo confirmó. El recordatorio tiene su propio ajuste (ReservaConfig.recordatorioCanal).
 
 /** Cada aviso con lo que vale mientras el negocio no lo tocó. */
 export const AVISOS_TURNOS = {
@@ -12,8 +12,10 @@ export const AVISOS_TURNOS = {
   clienteGracias: true,
   /** Al cliente que no vino, al día siguiente. Apagado: es una conversación que muchos prefieren tener ellos. */
   clienteNoVino: false,
-  /** Al dueño: cada turno que alguien saca, cancela o cambia desde el sitio o por WhatsApp, y cada seña que se paga. */
+  /** Al dueño, lo que necesita que haga algo: un turno por confirmar (y si sigue así), uno que se cancela o cambia. */
   duenoTurnos: true,
+  /** Al dueño: los turnos que entran ya confirmados y las señas que se pagan. Aparte: con muchos por día, cansa. */
+  duenoConfirmados: true,
   /** Al dueño, a la mañana: los turnos de hoy. */
   duenoDia: true,
   /** Al dueño, los lunes: cómo fue la semana. */
@@ -32,7 +34,9 @@ export type AvisoTurnos = keyof typeof AVISOS_TURNOS;
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
 
 export function avisosDe(datos: unknown): Record<AvisoTurnos, boolean> {
-  const guardado = obj(obj(obj(datos).turnos).avisos);
+  const guardado = { ...obj(obj(obj(datos).turnos).avisos) };
+  // Hasta el 29/12 los dos del dueño eran uno solo: quien ya lo había apagado no empieza a recibir los confirmados.
+  if (guardado.duenoTurnos === false) guardado.duenoConfirmados ??= false;
   return Object.fromEntries(Object.entries(AVISOS_TURNOS).map(([id, def]) => [id, typeof guardado[id] === 'boolean' ? guardado[id] : def])) as Record<AvisoTurnos, boolean>;
 }
 

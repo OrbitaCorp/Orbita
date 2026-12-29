@@ -4761,6 +4761,9 @@ model Reserva {
   reprogramaciones  Int           @default(0)
   /// Cuándo salió el recordatorio automático (ReservasRecordatoriosService). Al reprogramar vuelve a null.
   recordatorioEnviadoEn DateTime? @map("recordatorio_enviado_en")
+  /// Turnos (TurnosPendientesService): cuándo se le recordó al negocio que sigue sin confirmar, y la seña a quien reservó.
+  avisoSinConfirmarEn DateTime? @map("aviso_sin_confirmar_en")
+  avisoSenaEn         DateTime? @map("aviso_sena_en")
 
   /// La manda quien reserva (un uuid por intento): repetir el pedido devuelve la misma reserva.
   claveIdempotencia String?  @map("clave_idempotencia") @db.VarChar(80)
