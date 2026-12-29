@@ -12,7 +12,7 @@ import { platformApi, type AltaModuloFila } from '@/lib/platform/api'
 import { useFetch, Card, Loader, ErrorBox, date } from './ui'
 
 const NOMBRE: Record<AltaModuloFila['modulo'], string> = {
-  tienda: 'Tienda online', turnos: 'Turnos', alquileres: 'Alquileres', gimnasio: 'Gimnasio',
+  tienda: 'Tienda online', turnos: 'Turnos', alquileres: 'Alquileres', gimnasio: 'Gimnasio', pos: 'Punto de venta',
 }
 
 export function AltaModulos() {

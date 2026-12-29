@@ -12,7 +12,7 @@ import type { Modulo } from './modelo'
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
 
 type Abiertos = Record<Modulo, boolean>
-const DE_FABRICA: Abiertos = { tienda: true, turnos: false, alquileres: false, gimnasio: false }
+const DE_FABRICA: Abiertos = { tienda: true, turnos: false, alquileres: false, gimnasio: false, pos: false }
 
 let estado: { abiertos: Abiertos; cargado: boolean } = { abiertos: DE_FABRICA, cargado: false }
 let pedido: Promise<void> | null = null

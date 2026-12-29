@@ -54,6 +54,7 @@ import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { fmt } from '@/modules/landing/components/v2/planesDatos'
 import { MODO_LABEL, RUBROS_TURNOS } from '@/modules/turnos/datos'
 import { useRubroDemo } from '@/modules/turnos/demo/BarraDemo'
+import { nombreDe } from '@/modules/pos/datos/subrubros'
 import { useNegocioDemo } from '@/modules/turnos/datos/negocio'
 import { EstiloTurnos } from '@/modules/turnos/_shared/orbita/estilo'
 import type { AltaAlquiler } from '@/modules/alquileres/onboarding/pasos'
@@ -69,6 +70,7 @@ import { BotonTutorialAlta } from './TutorialAlta'
 import { OrbiAlta } from './OrbiAlta'
 import { ICONO_MODULO, PasoModulo } from './PasoModulo'
 import { PasoTipo } from './PasoTipo'
+import { PasoMostrador } from './PasoMostrador'
 import { PasoRubro } from './PasoRubro'
 import { PasoServicios } from './PasoServicios'
 import { PasoNegocio } from './PasoNegocio'
@@ -91,7 +93,7 @@ const CON_PREVIA: PasoId[] = ['pagina']
 
 // Cómo se llama cada paso en el embudo (analytics): los mismos nombres que usaba
 // el alta anterior, para que los gráficos sigan comparando lo mismo.
-const NOMBRE_EMBUDO: Partial<Record<PasoId, string>> = { modulo: 'rubro', tipo: 'subrubros', negocio: 'tu-negocio', ubicacion: 'ubicacion', cuenta: 'cuenta' }
+const NOMBRE_EMBUDO: Partial<Record<PasoId, string>> = { modulo: 'rubro', tipo: 'subrubros', mostrador: 'subrubros', negocio: 'tu-negocio', ubicacion: 'ubicacion', cuenta: 'cuenta' }
 // Cómo se llama cada campo en la analítica de Orbi (los nombres del alta anterior): los gráficos siguen comparando lo mismo.
 const NOMBRE_ORBI: Record<string, string> = { negocio: 'nombre', slug: 'subdominio' }
 // El pago es el de siempre: la pantalla de plan de Tienda.
@@ -245,12 +247,13 @@ export default function Alta({ real = false, modulo: pedido }: {
   useEffect(() => {
     if (!real || !wizardListo || !router.isReady || retomado.current) return
     retomado.current = true
-    if (router.query.paso !== 'cuenta' || datos.modulo || wizard.rubro !== 'tienda' || !wizard.nombre) return
-    const cuenta = pasosDe('tienda').findIndex(p => p.id === 'cuenta')
+    const modulo = wizard.rubro === 'tienda' || wizard.rubro === 'pos' ? wizard.rubro : null
+    if (router.query.paso !== 'cuenta' || datos.modulo || !modulo || !wizard.nombre) return
+    const cuenta = pasosDe(modulo).findIndex(p => p.id === 'cuenta')
     cambiar(e => ({
       ...e, paso: cuenta, alcanzado: cuenta,
       datos: {
-        ...e.datos, modulo: 'tienda', tipos: wizard.subrubros, modoVenta: wizard.modoVenta || 'ecommerce',
+        ...e.datos, modulo, ...(modulo === 'pos' ? { mostradores: wizard.subrubros } : { tipos: wizard.subrubros }), modoVenta: wizard.modoVenta || 'ecommerce',
         negocio: wizard.nombre, descripcion: wizard.descripcion, telefono: wizard.telefono, slug: wizard.subdominio,
         modalidades: [...(wizard.operatesPhysical ? ['local' as const] : []), ...(wizard.operatesOnline ? ['domicilio' as const] : [])],
         direccion: wizard.direccion, latLng: wizard.latLng, nombre: wizard.ownerName, email: wizard.ownerEmail, acepta: true,
@@ -391,6 +394,7 @@ export default function Alta({ real = false, modulo: pedido }: {
       // "turnos", el de Turnos (barberia…) va en subrubros y la agenda en `turnos`.
       ...(turnos && rubro
         ? { rubro: 'turnos', subrubros: [rubro.key], modoVenta: '' as const, turnos }
+        : datos.modulo === 'pos' ? { rubro: 'pos', subrubros: datos.mostradores, modoVenta: '' as const, turnos: undefined }
         : { rubro: 'tienda', subrubros: datos.tipos, modoVenta: datos.modoVenta, turnos: undefined }),
       nombre: datos.negocio.trim(), descripcion: datos.descripcion.trim(), telefono: datos.telefono.trim(),
       subdominio, logoDataUrl: datos.logo ?? '',
@@ -398,7 +402,7 @@ export default function Alta({ real = false, modulo: pedido }: {
       latLng: datos.latLng, operatesPhysical: conLocal, operatesOnline: modalidades.includes('domicilio'),
       ownerName: datos.nombre.trim(), ownerEmail: email, ownerPassword: datos.clave,
     })
-    track('wizard_complete', { step: paso, stepName: 'cuenta', rubro: turnos ? 'turnos' : 'tienda' })
+    track('wizard_complete', { step: paso, stepName: 'cuenta', rubro: turnos ? 'turnos' : datos.modulo === 'pos' ? 'pos' : 'tienda' })
     flushAnalitica()
     void router.push(PANTALLA_DE_PAGO)
   }
@@ -456,6 +460,7 @@ export default function Alta({ real = false, modulo: pedido }: {
   const pista: Partial<Record<PasoId, string>> = {
     modulo: textos ? `${textos.nombre} · ${n} pasos` : 'Elegí un módulo para seguir',
     tipo: datos.tipos.length ? `${datos.tipos.length} rubro${datos.tipos.length === 1 ? '' : 's'} elegido${datos.tipos.length === 1 ? '' : 's'}` : 'Elegí qué vendés para seguir',
+    mostrador: datos.mostradores.length ? nombreDe(datos.mostradores) : 'Elegí qué negocio tenés para seguir',
     rubro: rubro ? `${rubro.label} · ${MODO_LABEL[rubro.modo].toLowerCase()}${rubro.sena ? ` · seña sugerida ${rubro.sena}%` : ''}` : 'Elegí tu rubro para seguir',
     servicios: `${servicios.length} servicio${servicios.length === 1 ? '' : 's'} · ${sena ? `seña del ${sena}%` : 'sin seña'}`,
   }
@@ -504,6 +509,7 @@ export default function Alta({ real = false, modulo: pedido }: {
               <p className="tuob-ya-cuenta">¿Ya tenés cuenta? <Link href="/login">Iniciá sesión</Link></p>
             )}
             {id === 'tipo' && <PasoTipo elegidos={datos.tipos} onCambio={v => poner('tipos', v)} error={intentado ? errores.tipos : undefined} />}
+            {id === 'mostrador' && <PasoMostrador elegidos={datos.mostradores} onCambio={v => poner('mostradores', v)} error={intentado ? errores.mostradores : undefined} />}
             {id === 'rubro' && <PasoRubro elegido={rubro} onElegir={r => setRubroDemo(r.key)} error={intentado ? errores.rubro : undefined} />}
             {id === 'servicios' && rubro && (
               <PasoServicios rubro={rubro} tamano={datos.tamano} onTamano={p => poner('tamano', p)} servicios={servicios} onCambio={cambiarServicios} sena={sena}

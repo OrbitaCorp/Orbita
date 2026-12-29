@@ -70,20 +70,20 @@ describe('PlatformService — negocios de prueba', () => {
 
   it('separa por módulo: cada fila dice el suyo, se filtra y se cuenta cuántos hay de cada uno', async () => {
     const prisma = makePrisma();
-    const fila = (modulos: string[]) => ({
+    const fila = (modulos: string[], pos = false) => ({
       id: 'b', name: 'n', subdomain: 's', industry: 'i', mode: 'FULL', isActive: true, isPaused: false, createdAt: new Date(),
-      isTest: false, isDemo: false, subscription: null, members: [], customDomains: [], reservasConfig: modulos.map((modulo) => ({ modulo })),
+      isTest: false, isDemo: false, subscription: null, members: [], customDomains: [], reservasConfig: modulos.map((modulo) => ({ modulo })), posConfig: pos ? { businessId: 'b' } : null,
       _count: { products: 0, orders: 0, customers: 0 },
     });
-    prisma.business.findMany.mockResolvedValue([fila([]), fila(['TURNOS']), fila(['ALQUILERES']), fila(['GIMNASIO'])]);
+    prisma.business.findMany.mockResolvedValue([fila([]), fila(['TURNOS']), fila(['ALQUILERES']), fila(['GIMNASIO']), fila([], true)]);
     prisma.business.count
       .mockResolvedValueOnce(4).mockResolvedValueOnce(40).mockResolvedValueOnce(5)
-      .mockResolvedValueOnce(30).mockResolvedValueOnce(6).mockResolvedValueOnce(3).mockResolvedValueOnce(1);
+      .mockResolvedValueOnce(30).mockResolvedValueOnce(6).mockResolvedValueOnce(3).mockResolvedValueOnce(1).mockResolvedValueOnce(2);
     const res = await servicio(prisma).listBusinesses({});
-    expect(res.data.map((r) => r.modulo)).toEqual(['TIENDA', 'TURNOS', 'ALQUILERES', 'GIMNASIO']);
-    expect(res.modulos).toEqual({ TIENDA: 30, TURNOS: 6, ALQUILERES: 3, GIMNASIO: 1, POS: 0 });
+    expect(res.data.map((r) => r.modulo)).toEqual(['TIENDA', 'TURNOS', 'ALQUILERES', 'GIMNASIO', 'POS']);
+    expect(res.modulos).toEqual({ TIENDA: 30, TURNOS: 6, ALQUILERES: 3, GIMNASIO: 1, POS: 2 });
     // Los conteos por módulo respetan el tipo (acá, solo reales).
-    expect(prisma.business.count.mock.calls[3][0].where).toEqual({ AND: [SOLO_REALES, { reservasConfig: { none: {} } }] });
+    expect(prisma.business.count.mock.calls[3][0].where).toEqual({ AND: [SOLO_REALES, { reservasConfig: { none: {} }, posConfig: { is: null } }] });
 
     prisma.business.findMany.mockClear();
     await servicio(prisma).listBusinesses({ modulo: 'TURNOS', search: 'x' });
@@ -92,7 +92,7 @@ describe('PlatformService — negocios de prueba', () => {
 
     prisma.business.findMany.mockClear();
     await servicio(prisma).listBusinesses({ modulo: 'POS' });
-    expect(prisma.business.findMany.mock.calls[0][0].where).toMatchObject({ id: { in: [] } });
+    expect(prisma.business.findMany.mock.calls[0][0].where).toMatchObject({ posConfig: { isNot: null } });
   });
 
   it('las series, suscripciones, dominios y dueños salen solo de reales', async () => {

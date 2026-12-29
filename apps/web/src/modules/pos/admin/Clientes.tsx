@@ -1,0 +1,201 @@
+// Los clientes que tienen cuenta: a quién se le fía, cuánto debe y sus pagos.
+import { useEffect, useRef, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { Campo, Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
+import { Cargando } from '@/design-system/reservas/Cargando'
+import { PosApiError, posApi } from '../datos/api'
+import { nuevoId } from '../datos/motor'
+import { MEDIOS, leerImporte, nombreMedio, paraCampo, pesos, sumar } from '../datos/plata'
+import type { Cliente, Cuenta, Metodo } from '../datos/tipos'
+import { Importe } from './Importe'
+import { usePos } from './usePos'
+
+const plano = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const cuando = (iso: string) => new Date(iso).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+const coincide = (c: Cliente, q: string) => plano(`${c.nombre} ${c.telefono ?? ''}`).includes(plano(q.trim()))
+
+/** Elegir a quién se le vende, o anotarlo si es nuevo. Anda sin internet. */
+export function ElegirCliente({ onCerrar, onElegir, encima, soloConNombre }: { onCerrar: () => void; onElegir: (id: string | null) => void; encima?: boolean; soloConNombre?: boolean }) {
+  const { base, mostrador } = usePos()
+  const [q, setQ] = useState('')
+  const [nuevo, setNuevo] = useState(false)
+  const campo = useRef<HTMLInputElement>(null)
+  if (nuevo) return <NuevoCliente encima={encima} nombre={q.trim()} onCerrar={() => setNuevo(false)} onListo={onElegir} />
+  const lista = base.clientes.filter(c => coincide(c, q)).slice(0, 50)
+  return (
+    <Modal titulo="Cliente" onCerrar={onCerrar} encima={encima} foco={campo} onEnviar={() => { if (lista.length === 1) onElegir(lista[0].id); else if (!lista.length && q.trim()) setNuevo(true) }}
+      pie={<>
+        {!soloConNombre && mostrador.ticket.clienteId && <button type="button" className="rv-btn rv-modal-izq" onClick={() => onElegir(null)}>Consumidor final</button>}
+        <button type="button" className="rv-btn" onClick={() => setNuevo(true)}><Plus size={16} aria-hidden /> Cliente nuevo</button>
+      </>}>
+      <div className="pos-pila">
+        <input ref={campo} className="rv-input" value={q} onChange={e => setQ(e.target.value)} placeholder="Nombre o teléfono" aria-label="Buscar un cliente" autoComplete="off" />
+        <div className="rv-lista">
+          {lista.map(c => (
+            <button key={c.id} type="button" className="pos-fila" onClick={() => onElegir(c.id)}>
+              <b>{c.nombre}</b><small>{c.telefono || 'Sin teléfono'}</small>{c.saldo > 0 && <span className="pos-der pos-n">Debe {pesos(c.saldo)}</span>}
+            </button>
+          ))}
+        </div>
+        {!lista.length && <p className="rv-bajada" style={{ margin: 0 }}>{q.trim() ? `No hay nadie con “${q.trim()}”.` : 'Todavía no anotaste clientes.'}</p>}
+      </div>
+    </Modal>
+  )
+}
+
+function NuevoCliente({ nombre: inicial, onCerrar, onListo, encima }: { nombre: string; onCerrar: () => void; onListo: (id: string) => void; encima?: boolean }) {
+  const { hacer } = usePos()
+  const esTelefono = /^[\d\s+()-]{6,}$/.test(inicial)
+  const [nombre, setNombre] = useState(esTelefono ? '' : inicial)
+  const [telefono, setTelefono] = useState(esTelefono ? inicial : '')
+  const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const guardar = async () => {
+    if (guardando) return
+    if (!nombre.trim()) { setError('Poné el nombre.'); return }
+    setGuardando(true)
+    const op = await hacer({ tipo: 'cliente', id: nuevoId(), nombre: nombre.trim(), telefono: telefono.trim() || null })
+    setGuardando(false)
+    if (op) onListo(op.id)
+  }
+  return (
+    <Modal titulo="Cliente nuevo" onCerrar={onCerrar} encima={encima} onEnviar={() => void guardar()} ancho={420} pie={<button type="submit" className="rv-btn rv-btn--primario" disabled={guardando}>Guardar</button>}>
+      <div className="pos-pila">
+        <Campo label="Nombre" value={nombre} onChange={v => { setNombre(v); setError('') }} error={error || undefined} maxLength={80} autoComplete="off" />
+        <Campo label="Teléfono (opcional)" value={telefono} onChange={setTelefono} maxLength={30} inputMode="tel" autoComplete="off" />
+      </div>
+    </Modal>
+  )
+}
+
+export default function Fiado() {
+  const { base } = usePos()
+  const [q, setQ] = useState('')
+  const [abierto, setAbierto] = useState<string | null>(null)
+  const [nuevo, setNuevo] = useState(false)
+  const deben = base.clientes.filter(c => c.saldo > 0)
+  const total = sumar(...deben.map(c => c.saldo))
+  const lista = base.clientes.filter(c => coincide(c, q)).sort((a, b) => b.saldo - a.saldo || a.nombre.localeCompare(b.nombre, 'es'))
+  const cliente = base.clientes.find(c => c.id === abierto)
+  return (
+    <div className="rv-pagina rv-pagina--form">
+      <Encabezado titulo="Fiado" bajada={deben.length ? `Te deben ${pesos(total)} entre ${deben.length} ${deben.length === 1 ? 'cliente' : 'clientes'}.` : 'Nadie te debe nada.'} acciones={<button type="button" className="rv-btn rv-btn--primario" onClick={() => setNuevo(true)}><Plus size={16} aria-hidden /> Cliente nuevo</button>} />
+      {base.clientes.length === 0
+        ? <Vacio titulo="Todavía no hay clientes" texto="Anotá a quienes les fiás. También los podés anotar al cobrar una venta." />
+        : <section className="rv-card rv-card--pad">
+          <input className="rv-input" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nombre o teléfono" aria-label="Buscar un cliente" autoComplete="off" />
+          <div className="rv-lista" style={{ marginTop: 8 }}>
+            {lista.slice(0, 200).map(c => (
+              <button key={c.id} type="button" className="pos-fila" onClick={() => setAbierto(c.id)}>
+                <b>{c.nombre}</b><small>{[c.telefono, c.ultimo && `Último movimiento: ${cuando(c.ultimo)}`].filter(Boolean).join(' · ') || 'Sin movimientos'}</small>
+                <span className="pos-der pos-n">{c.saldo > 0 ? pesos(c.saldo) : c.saldo < 0 ? `A favor ${pesos(-c.saldo)}` : 'Al día'}</span>
+              </button>
+            ))}
+            {!lista.length && <p className="rv-bajada" style={{ padding: '14px 4px', margin: 0 }}>No hay nadie con “{q.trim()}”.</p>}
+          </div>
+        </section>}
+      {cliente && <CuentaDelCliente cliente={cliente} onCerrar={() => setAbierto(null)} />}
+      {nuevo && <NuevoCliente nombre="" onCerrar={() => setNuevo(false)} onListo={id => { setNuevo(false); setAbierto(id) }} />}
+    </div>
+  )
+}
+
+function CuentaDelCliente({ cliente, onCerrar }: { cliente: Cliente; onCerrar: () => void }) {
+  const { gestiona, estado } = usePos()
+  const [cuenta, setCuenta] = useState<Cuenta | { error: string } | null>(null)
+  const [ventana, setVentana] = useState<'cobrar' | 'editar' | null>(null)
+  const sinMandar = estado.cola.length
+  // Con cada cambio del saldo (un pago recién cobrado) y cuando la cola se vacía, se vuelve a pedir.
+  useEffect(() => {
+    let vigente = true
+    posApi.cuenta(cliente.id).then(c => { if (vigente) setCuenta(c) }, (e: PosApiError) => { if (vigente) setCuenta({ error: e.status === 404 ? 'Todavía no se guardó: aparece cuando vuelva internet.' : 'Los movimientos se ven con internet.' }) })
+    return () => { vigente = false }
+  }, [cliente.id, cliente.saldo, sinMandar])
+  return (
+    <>
+      <Modal titulo={cliente.nombre} bajada={cliente.telefono ?? undefined} onCerrar={onCerrar} pie={<>
+        {gestiona && <button type="button" className="rv-btn rv-modal-izq" onClick={() => setVentana('editar')}>Editar</button>}
+        <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana('cobrar')}>Anotar un pago</button>
+      </>}>
+        <div className="pos-pila">
+          <div>
+            <div className="rv-muted" style={{ fontSize: 14 }}>{cliente.saldo < 0 ? 'Tiene a favor' : 'Debe'}{cliente.limite !== null && ` · límite ${pesos(cliente.limite)}`}</div>
+            <div className="pos-grande pos-n">{pesos(Math.abs(cliente.saldo))}</div>
+          </div>
+          {!cuenta ? <Cargando texto="Buscando sus movimientos…" /> : 'error' in cuenta ? <p className="rv-bajada" style={{ margin: 0 }}>{cuenta.error}</p> : !cuenta.movimientos.length ? <p className="rv-bajada" style={{ margin: 0 }}>Todavía no tiene movimientos.</p> : (
+            <div className="rv-lista">
+              {cuenta.movimientos.map(m => (
+                <div key={m.id} className="pos-fila">
+                  <b>{m.tipo === 'PAGO' ? `Pagó${m.metodo ? ` con ${nombreMedio(m.metodo).toLowerCase()}` : ''}` : m.tipo === 'ANULACION' ? 'Venta anulada' : `Se llevó fiado${m.venta ? ` · Nº ${m.venta.numero}` : ''}`}</b>
+                  <small>{[cuando(m.fecha), m.quien, m.venta?.detalle, m.nota].filter(Boolean).join(' · ')}</small>
+                  <span className="pos-der pos-n" style={m.monto < 0 ? { color: 'var(--chip-success-fg)' } : undefined}>{m.monto > 0 ? `+${pesos(m.monto)}` : pesos(m.monto)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Modal>
+      {ventana === 'cobrar' && <CobrarFiado cliente={cliente} onCerrar={() => setVentana(null)} />}
+      {ventana === 'editar' && <EditarCliente cliente={cliente} onCerrar={() => setVentana(null)} />}
+    </>
+  )
+}
+
+function CobrarFiado({ cliente, onCerrar }: { cliente: Cliente; onCerrar: () => void }) {
+  const { base, hacer, avisar } = usePos()
+  const [texto, setTexto] = useState(cliente.saldo > 0 ? paraCampo(cliente.saldo) : '')
+  const [metodo, setMetodo] = useState<Metodo>('CASH')
+  const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const campo = useRef<HTMLInputElement>(null)
+  const monto = leerImporte(texto)
+  const guardar = async () => {
+    if (guardando) return
+    if (!monto) { setError('Poné cuánto pagó.'); return }
+    setGuardando(true)
+    const op = await hacer({ tipo: 'cobro_fiado', id: nuevoId(), cajaId: base.caja?.id ?? null, clienteId: cliente.id, monto, metodo, nota: null })
+    setGuardando(false)
+    if (op) { avisar('Pago anotado', `${cliente.nombre} pagó ${pesos(monto)}.`); onCerrar() }
+  }
+  return (
+    <Modal titulo={`Pago de ${cliente.nombre}`} onCerrar={onCerrar} encima onEnviar={() => void guardar()} foco={campo} ancho={440} pie={<button type="submit" className="rv-btn rv-btn--primario rv-btn--lg rv-btn--ancho" disabled={guardando}>Anotar el pago</button>}>
+      <div className="pos-pila">
+        <Importe ref={campo} label="Cuánto paga" value={texto} onChange={v => { setTexto(v); setError('') }} error={error} />
+        <div className="pos-opciones" role="group" aria-label="Medio de pago">{MEDIOS.map(m => <button key={m.id} type="button" className="rv-btn" aria-pressed={metodo === m.id} onClick={() => setMetodo(m.id)}>{m.nombre}</button>)}</div>
+        {monto !== null && monto > 0 && <div className="pos-total"><span>{sumar(cliente.saldo, -monto) < 0 ? 'Le queda a favor' : 'Queda debiendo'}</span><strong className="pos-n" style={{ fontSize: 24 }}>{pesos(Math.abs(sumar(cliente.saldo, -monto)))}</strong></div>}
+        {!base.caja && metodo === 'CASH' && <p className="rv-bajada" style={{ margin: 0 }}>La caja está cerrada: este efectivo no se va a sumar a ninguna.</p>}
+      </div>
+    </Modal>
+  )
+}
+
+function EditarCliente({ cliente, onCerrar }: { cliente: Cliente; onCerrar: () => void }) {
+  const { motor, avisar } = usePos()
+  const [nombre, setNombre] = useState(cliente.nombre)
+  const [telefono, setTelefono] = useState(cliente.telefono ?? '')
+  const [limite, setLimite] = useState(cliente.limite === null ? '' : paraCampo(cliente.limite))
+  const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const guardar = async () => {
+    const l = limite.trim() ? leerImporte(limite) : null
+    if (limite.trim() && l === null) { setError('El límite no es un importe.'); return }
+    if (!nombre.trim()) { setError('Poné el nombre.'); return }
+    setGuardando(true)
+    try {
+      await posApi.cambiarCliente(cliente.id, { nombre: nombre.trim(), telefono: telefono.trim() || null, limite: l })
+      void motor.refrescar()
+      avisar('Cliente guardado')
+      onCerrar()
+    } catch (e) { setError((e as Error).message); setGuardando(false) }
+  }
+  return (
+    <Modal titulo="Editar cliente" onCerrar={onCerrar} encima onEnviar={() => void guardar()} ancho={440} pie={<button type="submit" className="rv-btn rv-btn--primario" disabled={guardando}>Guardar</button>}>
+      <div className="pos-pila">
+        <Campo label="Nombre" value={nombre} onChange={setNombre} maxLength={80} autoComplete="off" />
+        <Campo label="Teléfono" value={telefono} onChange={setTelefono} maxLength={30} inputMode="tel" autoComplete="off" />
+        <Importe grande={false} label="Hasta cuánto se le fía" value={limite} onChange={setLimite} placeholder="Sin límite" ayuda="Si se pasa, la caja avisa pero deja vender." />
+        {error && <p className="rv-error" role="alert" style={{ margin: 0 }}>{error}</p>}
+      </div>
+    </Modal>
+  )
+}

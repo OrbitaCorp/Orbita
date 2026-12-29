@@ -9,7 +9,7 @@
 // para el día que se decida usarlo.
 import { botonesDel, textoDeBloque, textosCrudos, type Bloque } from './bloques'
 
-export type ModuloConManual = 'turnos' | 'alquileres' | 'gimnasio'
+export type ModuloConManual = 'turnos' | 'alquileres' | 'gimnasio' | 'pos'
 
 export interface TemaDeModulo {
     /** Único dentro del módulo. En el artefacto va con el módulo adelante: "gimnasio.clases-del-dia". */

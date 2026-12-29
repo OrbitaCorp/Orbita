@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/router'
 import { Check, AlertTriangle, ArrowRight } from 'lucide-react'
 import { tenantUrl, sesionViajaASubdominios } from '@/lib/tenant'
+import { esDePos } from '@/lib/reservas/destinoPanel'
 import { useOnboardingStore } from '@/modules/onboarding/useOnboardingStore'
 import { borrarAlta } from '@/modules/onboarding/alta/estadoAlta'
 import { pixelEvento } from '@/lib/analytics/metaPixel'
@@ -38,6 +39,7 @@ export default function PagoRetornoPage() {
   // Los días gratis del alta (sin código): la pantalla dice hasta cuándo, no que hubo un código.
   const [prueba, setPrueba] = useState<{ dias: number; vence: string } | null>(null)
   const [businessId, setBusinessId] = useState('')
+  const [esPos, setEsPos] = useState(false)
   // La confirmación borra el PendingSignup al consumirlo — un segundo llamado
   // con el mismo preapprovalId ya no encuentra nada que confirmar y devuelve
   // "no activado", que se vería como que el pago "no se confirma nunca". Este
@@ -107,6 +109,8 @@ export default function PagoRetornoPage() {
           setEstado('ok')
           // Alta completa: la conversión que miran los anuncios (metaPixel.ts).
           pixelEvento('CompleteRegistration', preapprovalId)
+          const { rubro, subrubros } = useOnboardingStore.getState().wizard
+          setEsPos(esDePos(rubro, subrubros))
           // Recién ACÁ, con el pago confirmado de verdad y la cuenta ya
           // creada, se limpia el wizard — antes se limpiaba en plan.tsx justo
           // antes de salir a MercadoPago (optimista, sin saber si iba a
@@ -156,7 +160,7 @@ export default function PagoRetornoPage() {
       window.location.href = tenantUrl(subdominio, '/panel')
       return
     }
-    window.location.href = businessId ? `/admin/${businessId}/ventas/dashboard` : '/admin'
+    window.location.href = esPos ? '/panel/pos' : businessId ? `/admin/${businessId}/ventas/dashboard` : '/admin'
   }
 
   return (
@@ -218,7 +222,7 @@ export default function PagoRetornoPage() {
             </h1>
             <p style={{ fontSize: 14, color: 'var(--color-muted)', margin: '0 0 28px', lineHeight: 1.5 }}>
               {prueba
-                ? `Ya está publicado. Tenés ${prueba.dias} días gratis, hasta el ${new Date(prueba.vence).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}. Antes te avisamos por mail.`
+                ? `${esPos ? 'Ya podés abrir la caja.' : 'Ya está publicado.'} Tenés ${prueba.dias} días gratis, hasta el ${new Date(prueba.vence).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}. Antes te avisamos por mail.`
                 : gratis
                 ? 'Ya está publicado. Con tu código no se cobra nada, así que no hay ningún débito agendado.'
                 : 'Tu espacio ya está publicado y el débito automático quedó configurado.'}

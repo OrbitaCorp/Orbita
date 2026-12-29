@@ -261,6 +261,7 @@ export async function completeOnboarding(
   if (wizard.rubro === 'turnos' && wizard.turnos) {
     await request('/onboarding/turnos', { method: 'POST', body: JSON.stringify(wizard.turnos) })
   }
+  if (wizard.rubro === 'pos') await request('/onboarding/pos', { method: 'POST', body: JSON.stringify({ subrubros: wizard.subrubros }) })
 
   return result
 }

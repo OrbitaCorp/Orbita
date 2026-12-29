@@ -1,0 +1,140 @@
+import { useEffect, useState } from 'react'
+import { House, NotebookPen, Package, Receipt, ScanBarcode, Settings, Users, Wallet } from 'lucide-react'
+import LayoutPanel, { type ItemNav } from '@/design-system/reservas/LayoutPanel'
+import { Modal } from '@/design-system/reservas/piezas'
+import { EspaciosEnReservas } from '@/components/cuenta/EspaciosEnReservas'
+import { urlDelLoginDelPanel } from '@/lib/auth/volverAlPanel'
+import { conProblema, pendientes } from '../datos/motor'
+import { pesos, sumar } from '../datos/plata'
+import { nombreDe } from '../datos/subrubros'
+import type { Modulo } from '../datos/subrubros'
+import type { Base, Operacion } from '../datos/tipos'
+import Caja from './Caja'
+import Fiado from './Clientes'
+import Configuracion from './Configuracion'
+import Equipo from './Equipo'
+import { ESTILO_POS } from './estilo'
+import Inicio from './Inicio'
+import Productos, { leFalta } from './Productos'
+import Vender from './Vender'
+import Ventas from './VentasHechas'
+import { usePos } from './usePos'
+
+const VISTAS = { inicio: Inicio, vender: Vender, ventas: Ventas, caja: Caja, productos: Productos, fiado: Fiado, equipo: Equipo, configuracion: Configuracion }
+type Vista = keyof typeof VISTAS
+/** La de la dirección, o null: la primera de quien entra. */
+const vistaDe = (search: string): Vista | null => { const v = new URLSearchParams(search).get('vista'); return v && Object.hasOwn(VISTAS, v) ? (v as Vista) : null }
+
+/**
+ * Las secciones de cada quien: dependen de si administra y de las funciones de su rubro. Una función nueva con pantalla
+ * propia se suma acá, con su `tiene('…')`. Fiado sigue a la vista mientras alguien deba, aunque la función esté apagada.
+ */
+export function seccionesDe({ base, gestiona, tiene, rol }: { base: Base; gestiona: boolean; tiene: (m: Modulo) => boolean; rol: string }): ItemNav[] {
+  const faltan = base.productos.filter(leFalta).length
+  return [
+    ...(gestiona ? [{ id: 'inicio', label: 'Inicio', Icon: House }] : []),
+    { id: 'vender', label: 'Vender', Icon: ScanBarcode },
+    { id: 'ventas', label: 'Ventas', Icon: Receipt },
+    { id: 'caja', label: 'Caja', Icon: Wallet },
+    { id: 'productos', label: 'Productos', Icon: Package, badge: gestiona && faltan ? faltan : undefined },
+    ...(tiene('fiado') || base.clientes.some(c => c.saldo > 0) ? [{ id: 'fiado', label: 'Fiado', Icon: NotebookPen }] : []),
+    ...(rol === 'owner' || rol === 'admin' ? [{ id: 'equipo', label: 'Equipo', Icon: Users }] : []),
+    ...(gestiona ? [{ id: 'configuracion', label: 'Configuración', Icon: Settings }] : []),
+  ]
+}
+
+export default function Panel({ alSalir }: { alSalir: () => Promise<void> }) {
+  const { base, quien, gestiona, tiene, estado, avisar } = usePos()
+  const [pedida, setVista] = useState<Vista | null>(() => vistaDe(window.location.search))
+  const [verEstado, setVerEstado] = useState(false)
+  const items = seccionesDe({ base, gestiona, tiene, rol: quien.rol })
+  const primera = items[0].id as Vista
+  const vista = pedida && items.some(i => i.id === pedida) ? pedida : primera
+
+  // Con el historial del navegador y no con el router de Next: su navegación le pregunta algo al servidor, y sin internet
+  // termina recargando la página. Las entradas van sin la marca de Next (__N), así él no las toma como suyas.
+  useEffect(() => {
+    window.history.replaceState({ pos: true }, '')
+    const atras = () => setVista(vistaDe(window.location.search))
+    window.addEventListener('popstate', atras)
+    return () => window.removeEventListener('popstate', atras)
+  }, [])
+  const ir = (id: string) => {
+    if (id === vista) return
+    window.history.pushState({ pos: true }, '', id === primera ? window.location.pathname : `${window.location.pathname}?vista=${id}`)
+    setVista(id as Vista)
+  }
+
+  const Pantalla = VISTAS[vista]
+  const sinMandar = pendientes(estado.cola).length
+  const conFalla = conProblema(estado.cola).length
+  const antesDeSalir = async () => {
+    if (estado.cola.length) {
+      avisar('Todavía no podés cerrar sesión', 'Hay cosas guardadas en este dispositivo que no se mandaron. Tocá el estado, arriba, para verlas.', 'error')
+      return false
+    }
+    // Al salir se borra lo guardado en este dispositivo, y sin internet no se puede volver a entrar.
+    if (estado.conexion === 'sin_internet') {
+      avisar('Sin internet no se puede cerrar sesión', 'No ibas a poder volver a entrar. Probá cuando vuelva.', 'error')
+      return false
+    }
+    await alSalir()
+    return true
+  }
+  const [tono, rotulo] = conFalla ? ['error', `${conFalla} sin guardar`] as const
+    : estado.conexion === 'sin_sesion' ? ['aviso', 'Entrá de nuevo'] as const
+      : estado.conexion === 'sin_internet' ? ['aviso', sinMandar ? `Sin internet · ${sinMandar} por mandar` : 'Sin internet'] as const
+        : sinMandar ? ['ok', 'Guardando…'] as const : ['ok', 'Todo guardado'] as const
+
+  return (
+    <LayoutPanel producto="Punto de venta" negocio={base.negocio.nombre || quien.negocio} rubro={nombreDe(base.negocio.subrubros)} items={items} activo={vista} onIr={ir} sinTira mostrador antesDeSalir={antesDeSalir}
+      usuario={{ id: quien.miembroId, nombre: quien.nombre, rol: quien.rol === 'owner' ? 'Propietario' : quien.rol, color: 'var(--color-primary)' }} pieCuenta={estado.conexion === 'conectada' ? <EspaciosEnReservas /> : undefined}
+      accion={<button type="button" className="pos-estado" data-tono={tono} onClick={() => setVerEstado(true)} aria-label={`Estado: ${rotulo}`}><span role="status">{rotulo}</span></button>}>
+      <style>{ESTILO_POS}</style>
+      <Pantalla ir={ir} />
+      {verEstado && <EstadoDeLaCaja onCerrar={() => setVerEstado(false)} />}
+    </LayoutPanel>
+  )
+}
+
+const hora = (iso: string) => new Date(iso).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+function contar(op: Operacion): { que: string; monto: number | null } {
+  switch (op.tipo) {
+    case 'venta': return { que: `Venta: ${op.renglones.map(r => r.nombre).join(', ')}`, monto: sumar(op.fiado, ...op.pagos.map(p => p.monto)) }
+    case 'abrir_caja': return { que: 'Apertura de caja', monto: op.montoInicial }
+    case 'cerrar_caja': return { que: 'Cierre de caja', monto: op.contado }
+    case 'movimiento': return { que: op.concepto, monto: op.clase === 'INGRESO' ? op.monto : -op.monto }
+    case 'cobro_fiado': return { que: 'Pago de fiado', monto: op.monto }
+    case 'cliente': return { que: `Cliente nuevo: ${op.nombre}`, monto: null }
+  }
+}
+
+function EstadoDeLaCaja({ onCerrar }: { onCerrar: () => void }) {
+  const { estado, motor } = usePos()
+  const [borrar, setBorrar] = useState<number | null>(null)
+  const espera = pendientes(estado.cola)
+  const fallas = conProblema(estado.cola)
+  const texto = estado.conexion === 'sin_sesion' ? 'Tu sesión venció. Podés seguir vendiendo: lo que hagas queda guardado acá y se manda cuando entres de nuevo.'
+    : estado.conexion === 'sin_internet' ? 'Podés seguir vendiendo como siempre. Todo queda guardado en este dispositivo y se manda solo cuando vuelva internet.'
+      : espera.length ? 'Se está mandando lo último.' : fallas.length ? 'Lo demás está guardado.' : 'No queda nada por mandar.'
+  return (
+    <Modal titulo={estado.conexion === 'sin_sesion' ? 'Entrá de nuevo' : estado.conexion === 'sin_internet' ? 'Sin internet' : fallas.length ? 'Hay algo sin guardar' : 'Todo guardado'} onCerrar={onCerrar}
+      pie={estado.conexion === 'conectada' ? undefined : estado.conexion === 'sin_sesion'
+        ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => { window.location.href = urlDelLoginDelPanel() }}>Entrar</button>
+        : <button type="button" className="rv-btn rv-btn--primario" onClick={() => motor.probarAhora()}>Probar ahora</button>}>
+      <div className="pos-pila">
+        <p className="rv-bajada" style={{ margin: 0 }}>{texto}</p>
+        {fallas.length > 0 && <div><h3 className="rv-h3">No se pudo guardar</h3>
+          <div className="rv-lista">{fallas.map(x => { const o = contar(x.op); return (
+            <div key={x.seq} style={{ padding: '6px 0 12px' }}>
+              <div className="pos-fila"><b>{o.que}</b><small>{hora(x.op.fecha)} · {x.problema}</small>{o.monto !== null && <span className="pos-der pos-n">{pesos(o.monto)}</span>}</div>
+              <div className="rv-fila">{borrar === x.seq
+                ? <><span style={{ fontSize: 13.5 }}>¿Borrarla? No va a quedar en ningún lado.</span><button type="button" className="rv-btn rv-btn--sm" onClick={() => setBorrar(null)}>No</button><button type="button" className="rv-btn rv-btn--sm rv-btn--peligro" onClick={() => void motor.descartar(x.seq)}>Sí, borrar</button></>
+                : <><button type="button" className="rv-btn rv-btn--sm" onClick={() => void motor.reintentar(x.seq)}>Probar de nuevo</button><button type="button" className="rv-btn rv-btn--sm rv-btn--fantasma" onClick={() => setBorrar(x.seq)}>Borrar</button></>}</div>
+            </div>) })}</div></div>}
+        {espera.length > 0 && <div><h3 className="rv-h3">Por mandar</h3>
+          <div className="rv-lista">{espera.map(x => { const o = contar(x.op); return <div key={x.seq} className="pos-fila"><b>{o.que}</b><small>{hora(x.op.fecha)}</small>{o.monto !== null && <span className="pos-der pos-n">{pesos(o.monto)}</span>}</div> })}</div></div>}
+      </div>
+    </Modal>
+  )
+}

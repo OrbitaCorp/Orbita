@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { destinoDelPanel, esDeAlquileres, esDeGimnasio, sitioConReserva, sitioDelNegocio } from '../destinoPanel'
+import { destinoDelPanel, esDeAlquileres, esDeGimnasio, esDePos, sitioConReserva, sitioDelNegocio } from '../destinoPanel'
 
 describe('a dónde lleva /panel', () => {
   it('un negocio de Tienda (o sin rubro en la sesión) va al panel de Tienda, como siempre', () => {
@@ -64,6 +64,17 @@ describe('qué muestra la portada del sitio del negocio', () => {
     expect(sitioDelNegocio('gimnasio', ['crossfit'])).toBe('gimnasio')
     expect(sitioDelNegocio('gimnasio')).toBe('tienda')
     expect(sitioDelNegocio('gimnasio', ['deportes'])).toBe('tienda')
+  })
+})
+
+describe('un negocio de mostrador (POS)', () => {
+  it('va a su caja y no muestra una tienda; con "pos" escrito a mano en el rubro de una tienda, sigue siendo la tienda', () => {
+    expect(esDePos('pos', ['kiosco'])).toBe(true)
+    expect(destinoDelPanel('pos', '?a=1', ['almacen'])).toBe('/panel/pos?a=1')
+    expect(sitioDelNegocio('pos', ['kiosco'])).toBe('pos')
+    expect(sitioConReserva('pos', ['kiosco'])).toBe(false)
+    expect(sitioDelNegocio('pos')).toBe('tienda')
+    expect(destinoDelPanel('pos', '', ['indumentaria'])).toBe('/admin/ventas/dashboard')
   })
 })
 

@@ -1,0 +1,69 @@
+import type { ConfigPos, Metodo, Negocio, PorMedio, RenglonVendido } from './tipos'
+import { nombreMedio, pesos, sumar } from './plata'
+import { totalRenglon } from './ticket'
+
+export interface DatosDelPapel {
+  numero: number | null
+  fecha: string
+  vendedor: string | null
+  cliente: string | null
+  renglones: RenglonVendido[]
+  descuento: number
+  total: number
+  pagos: PorMedio[]
+  fiado: number
+  recibido: number | null
+  /** Lo que debe el cliente después de esta venta, si se llevó algo fiado. */
+  saldo?: number | null
+  anulada?: boolean
+}
+
+export const vueltoDe = (d: Pick<DatosDelPapel, 'pagos' | 'recibido'>): number => {
+  const efectivo = sumar(...d.pagos.filter(p => p.metodo === ('CASH' satisfies Metodo)).map(p => p.monto))
+  return d.recibido === null ? 0 : Math.max(0, sumar(d.recibido, -efectivo))
+}
+
+const e = (t: string) => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+const fila = (a: string, b: string, clase = '') => `<div class="f ${clase}"><span>${e(a)}</span><span>${e(b)}</span></div>`
+
+/**
+ * El ticket como una página suelta: lo mismo que se ve es lo que se imprime. Va con la impresora de tickets instalada en
+ * la computadora (la que sea), por la ventana de imprimir del navegador. Un renglón por producto y sin colores: esas
+ * impresoras solo tienen negro. El papel de 58 mm imprime 48 y el de 80, 72.
+ */
+export function htmlDelPapel(d: DatosDelPapel, negocio: Negocio, config: ConfigPos): string {
+  const angosto = config.anchoTicket === 58
+  const cuando = new Date(d.fecha).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+  const vuelto = vueltoDe(d)
+  const datos = [negocio.direccion, negocio.telefono, negocio.cuit && `CUIT ${negocio.cuit}`].filter((x): x is string => !!x)
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Ticket${d.numero ? ` ${d.numero}` : ''}</title><style>
+@page{size:${angosto ? 58 : 80}mm auto;margin:0}
+*{box-sizing:border-box}
+html{background:#fff}
+body{margin:0 auto;padding:12px 10px 16px;width:100%;max-width:${angosto ? 48 : 72}mm;color:#000;font:${angosto ? 11 : 12.5}px/1.45 ui-monospace,Consolas,"Courier New",monospace}
+@media print{body{padding:2mm 0 8mm}}
+h1{margin:0;font-size:1.35em;text-align:center;overflow-wrap:anywhere}
+p{margin:0;text-align:center;overflow-wrap:anywhere}
+hr{border:0;border-top:1px dashed #000;margin:7px 0}
+.f{display:flex;justify-content:space-between;gap:8px}.f span:first-child{min-width:0;overflow-wrap:anywhere}.f span:last-child{white-space:nowrap}
+.t{font-size:1.4em;font-weight:700}.s{padding-left:1.2em}
+</style></head><body>
+<h1>${e(negocio.nombre)}</h1>${datos.map(x => `<p>${e(x)}</p>`).join('')}
+<hr>
+${fila(cuando, d.numero ? `Nº ${d.numero}` : 'Sin número')}
+${d.vendedor ? fila('Atendió', d.vendedor) : ''}${d.cliente ? fila('Cliente', d.cliente) : ''}
+${d.anulada ? '<p><b>VENTA ANULADA</b></p>' : ''}
+<hr>
+${d.renglones.map(r => fila(`${r.nombre}${r.detalle ? ` ${r.detalle}` : ''}`, pesos(totalRenglon(r))) + (r.cantidad > 1 ? `<div class="s">${r.cantidad} x ${e(pesos(r.precio))}</div>` : '')).join('')}
+<hr>
+${d.descuento > 0 ? fila('Subtotal', pesos(sumar(d.total, d.descuento))) + fila('Descuento', pesos(-d.descuento)) : ''}
+${fila('TOTAL', pesos(d.total), 't')}
+<hr>
+${d.pagos.map(p => fila(nombreMedio(p.metodo), pesos(p.metodo === 'CASH' && vuelto > 0 && d.recibido !== null ? d.recibido : p.monto))).join('')}
+${vuelto > 0 ? fila('Vuelto', pesos(vuelto)) : ''}
+${d.fiado > 0 ? fila('Queda fiado', pesos(d.fiado)) : ''}${d.saldo != null ? fila('Debe en total', pesos(d.saldo)) : ''}
+<hr>
+${config.leyendaTicket ? `<p>${e(config.leyendaTicket).replace(/\n/g, '<br>')}</p>` : ''}
+<p>No válido como factura</p>
+</body></html>`
+}

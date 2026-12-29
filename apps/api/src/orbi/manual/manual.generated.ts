@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "8e381cbf71a9189d",
+  "version": "3e6c5d9f7eb11011",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1632,6 +1632,68 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "titulo": "El enlace de cada reserva (Mi clase)",
           "pista": "enlace personal, mi clase, cancelar desde el sitio, el email de la reserva, salir de la lista de espera, cambiar de clase",
           "texto": "Cada reserva hecha desde el sitio tiene su enlace personal, \"Mi clase\": llega en el email de la confirmación y aparece al terminar de reservar (\"Ver o cancelar tu lugar\"), también para quien no dejó email. Ahí la persona ve su clase, el día, la hora, la sala, el profe y su código.\n\n- Cancelar: Con \"Cancelar mi lugar\" lo libera, hasta las horas de anticipación de Reglas de reserva (\"Cancelación sin cargo\"). Después de eso, el enlace le dice que ya no se puede y le ofrece escribirte por WhatsApp.\n- Cambiar de clase: No se mueve una reserva desde el sitio: para cambiar de clase, la persona cancela su lugar y reserva otro. Desde el panel sí la podés mover vos.\n- Lista de espera: Quien se anotó en la lista de espera recibe su enlace al anotarse: ahí ve en qué lugar de la lista está y puede salir. Si se libera un lugar y pasa a tener el suyo, el enlace se lo dice.\n- Sin cuenta: El enlace es la única llave: no hace falta registrarse, y nadie llega a la reserva de otro con su nombre o su celular."
+        }
+      ]
+    },
+    {
+      "modulo": "pos",
+      "nombre": "Punto de venta",
+      "temas": [
+        {
+          "id": "pos.secciones",
+          "capitulo": "Empezar",
+          "titulo": "Las secciones del panel",
+          "pista": "dónde está cada cosa",
+          "texto": "- Inicio: Lo que se vendió hoy, cómo está la caja, qué hay que reponer y quién debe. Mientras falte algo para empezar, muestra los primeros pasos.\n- Vender: La caja: se lee o se busca el producto y se cobra.\n- Ventas: Las ventas de cada día, para verlas, reimprimir el ticket o anularlas.\n- Caja: Abrirla, anotar la plata que entra y sale, y cerrarla contando el efectivo.\n- Productos: Precios, códigos, categorías y stock.\n- Fiado: Lo que debe cada cliente y sus pagos.\n- Equipo: Quién entra a la caja con su cuenta.\n- Configuración: Los datos del negocio, el rubro, las funciones y el ticket.\n\nDato: Quien es cajero entra directo a Vender y no ve Inicio, Equipo ni Configuración."
+        },
+        {
+          "id": "pos.rubros-y-funciones",
+          "capitulo": "Empezar",
+          "titulo": "El rubro y las funciones",
+          "pista": "cambiar de rubro, vendo dos cosas distintas, prender o apagar una función",
+          "texto": "En Configuración, en Qué vendés, se elige uno o varios rubros. Cada uno prende las funciones que usa: un kiosco trae el fiado, por ejemplo. Al sacar un rubro se apagan solo las que nada más usaba ese.\n\nAhí mismo se elige cómo se ven los productos al vender: \"En lista\", cómodo con lector, o \"En botones\", para lo que se toca con el dedo.\n\nEn Funciones cada una se prende o se apaga con su interruptor. Las que dicen En camino para tu rubro todavía no se pueden usar. Los cambios se guardan con \"Guardar cambios\".\n\nDato: Apagar el fiado no borra nada: mientras alguien deba, la sección sigue en el menú para poder cobrarle."
+        },
+        {
+          "id": "pos.cobrar-una-venta",
+          "capitulo": "Vender",
+          "titulo": "Cobrar una venta",
+          "pista": "cómo vendo, pagar con dos medios, dar vuelto",
+          "texto": "1. Cargá lo que lleva: Leé el código con el lector, o escribí parte del nombre y tocá el producto. Para llevar varios, escribí la cantidad antes: 3*gaseosa.\n2. Cobrá: Tocá \"Cobrar\", o la tecla F2.\n3. Elegí cómo paga: En efectivo, poné con cuánto paga y te dice el vuelto. Si paga con dos medios, poné la parte del primero y seguí con el otro.\n\nLo que no está cargado se cobra con \"Importe libre\". Si se lee un código que no está, se puede \"Cargar el producto\" en el momento.\n\nCon \"En espera\" se guarda la venta a medio armar para atender a otra persona y retomarla después.\n\nDato: Sin internet se vende igual: las ventas quedan guardadas en ese dispositivo y se mandan solas cuando vuelve."
+        },
+        {
+          "id": "pos.anular-venta",
+          "capitulo": "Vender",
+          "titulo": "Anular una venta",
+          "pista": "me equivoqué al cobrar, devolver la plata",
+          "texto": "En Ventas, abrí la venta y tocá \"Anular venta\". Los productos vuelven al stock, lo fiado se descuenta de la cuenta del cliente y el efectivo sale de la caja abierta. Lo pagado con tarjeta, QR o transferencia hay que devolverlo por ese medio. No se puede deshacer.\n\nDesde el mismo lugar se puede volver a \"Imprimir ticket\"."
+        },
+        {
+          "id": "pos.abrir-y-cerrar",
+          "capitulo": "Caja",
+          "titulo": "Abrir y cerrar la caja",
+          "pista": "arqueo, me falta plata, saqué plata para pagar",
+          "texto": "Se abre con \"Abrir caja\", poniendo el cambio con el que se empieza. Durante el día, \"Poner plata\" y \"Sacar plata\" anotan lo que entra y sale sin ser una venta, como un pago al proveedor.\n\nPara cerrarla, tocá \"Cerrar caja\", contá el efectivo y escribí cuánto hay. Recién ahí dice si está justo, si sobra o si falta."
+        },
+        {
+          "id": "pos.cargar-producto",
+          "capitulo": "Productos",
+          "titulo": "Cargar un producto",
+          "pista": "agregar mercadería, cambiar el precio, stock",
+          "texto": "En Productos, tocá \"Producto nuevo\". Con el nombre y el precio alcanza; el código se lee con el lector y la categoría se elige o se escribe una nueva. Para cambiar un precio, tocá el producto.\n\nEl stock es opcional: se prende con Llevar el stock y baja solo con cada venta. Cuando llega mercadería se usa \"Sumar\"; para corregirlo, \"Contar de nuevo\"."
+        },
+        {
+          "id": "pos.fiar-y-cobrar",
+          "capitulo": "Fiado",
+          "titulo": "Fiar y cobrar lo que deben",
+          "pista": "cuenta corriente, libreta, pago a cuenta, límite",
+          "texto": "Al cobrar una venta, elegí \"Fiado\" y a quién. Si no está, se anota ahí mismo con \"Cliente nuevo\".\n\nCuando paga, abrí su cuenta en la sección Fiado y tocá \"Anotar un pago\"; puede ser una parte. Con \"Editar\" se le pone un límite: si se pasa, la caja avisa pero deja vender."
+        },
+        {
+          "id": "pos.sumar-cajero",
+          "capitulo": "Equipo",
+          "titulo": "Sumar a un cajero",
+          "pista": "empleado, contraseña, que otro use la caja",
+          "texto": "En Equipo, tocá \"Sumar a alguien\" y poné su nombre y su email. Aparece su contraseña para pasársela: sirve por 24 horas y al entrar elige la suya.\n\nUn cajero vende, fía y maneja la caja. No cambia precios, no ve costos y no anula ventas. Tocando su nombre se le puede dar otra contraseña con \"Darle otra contraseña\" o \"Sacar\" del equipo."
         }
       ]
     }

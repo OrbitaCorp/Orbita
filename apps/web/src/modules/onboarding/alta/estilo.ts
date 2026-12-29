@@ -635,8 +635,16 @@ export const CSS_ONBOARDING = `
     .tuob-serv .tuob-quitar { margin-top: 1px; }
   }
   @media (min-width: 1101px) {
-    /* Los cuatro módulos en una fila. */
-    .tuob-modulos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    /* Los cinco módulos en una fila: angostos, así que el ícono va arriba del título y la tilde, en la esquina. */
+    .tuob-modulos { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    .tuob-modulo-cuerpo { padding: 20px 18px; }
+    .tuob-modulo-cab { flex-direction: column; gap: 14px; }
+    .tuob-modulo-cab > .tuob-marca-opcion { position: absolute; top: 20px; right: 18px; }
+    .tuob-modulo-pie { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; }
+  }
+  @media (min-width: 721px) and (max-width: 1100px) {
+    /* De a dos: el quinto ocupa la fila entera en vez de dejar un hueco. */
+    .tuob-modulo:last-child:nth-child(odd) { grid-column: 1 / -1; }
   }
   /* Encabezado, lista y pie alineados entre tarjetas: cada tarjeta ocupa tres
      filas de la grilla de afuera (subgrid), así la línea de la lista y la del

@@ -44,6 +44,10 @@ export const PERMISSIONS: Array<{ group: string; code: string; label: string }> 
   { group: 'Reservas', code: 'reservas.view', label: 'Ver reservas' },
   { group: 'Reservas', code: 'reservas.manage', label: 'Gestionar reservas' },
   { group: 'Reservas', code: 'reservas.config', label: 'Configurar reservas' },
+  // Punto de venta (28/12/2026): vender y manejar la caja; y gestionar productos, precios, anulaciones y cierres.
+  // Los negocios existentes los reciben por la migración 20261228200000_pos_base.
+  { group: 'Punto de venta', code: 'pos.sell', label: 'Vender en el mostrador' },
+  { group: 'Punto de venta', code: 'pos.manage', label: 'Gestionar el punto de venta' },
 ];
 
 // Los códigos solos: lo que recibe el dueño, que pasa por todo (ver PermissionsGuard).

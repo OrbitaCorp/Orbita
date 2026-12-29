@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client';
 import { describeError } from '../../common/utils/describe-error.util';
 import type { CanalDeLaCharla } from '../../marketing/whatsapp-ventas/aviso-al-telefono';
 import { mismoNumero } from '../../marketing/whatsapp-ventas/whatsapp-ventas.service';
+import { SOLO_TIENDAS } from '../../platform/modulos-negocio';
 import { SOLO_REALES } from '../../platform/platform.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { ResultadoEnvio } from '../../weekly-reports/weekly-reports.service';
@@ -37,7 +38,7 @@ export const tiendasDelReporte = (empresa: string | null) =>
     deletedAt: null,
     cancelledAt: null,
     isTest: false,
-    reservasConfig: { none: {} },
+    ...SOLO_TIENDAS,
     ...(empresa ? { id: { not: empresa } } : {}),
   }) satisfies Prisma.BusinessWhereInput;
 

@@ -11,6 +11,7 @@ import { OnboardingService } from './onboarding.service';
 import { RegisterBusinessDto } from './dto/register-business.dto';
 import { UpdateOnboardingBusinessDto } from './dto/update-onboarding-business.dto';
 import { AltaTurnosDto } from './dto/alta-turnos.dto';
+import { AltaPosDto } from './dto/alta-pos.dto';
 
 // El alta de verdad pasa por el pago: POST /subscription/checkout guarda los
 // datos y SubscriptionsService.confirmAndCreate crea la cuenta recién cuando
@@ -97,5 +98,13 @@ export class OnboardingController {
     if (!registroDirectoHabilitado()) throw new NotFoundException();
     const member = assertMemberContext(ctx);
     return this.onboardingService.sembrarTurnos(member.businessId, member.memberId, dto);
+  }
+
+  /** Lo mismo para el punto de venta: el atajo de desarrollo del alta. */
+  @Post('pos')
+  @Roles('owner')
+  sembrarPos(@CurrentBusiness() ctx: AuthContext, @Body() dto: AltaPosDto) {
+    if (!registroDirectoHabilitado()) throw new NotFoundException();
+    return this.onboardingService.sembrarPos(assertMemberContext(ctx).businessId, dto.subrubros);
   }
 }

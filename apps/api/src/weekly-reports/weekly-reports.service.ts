@@ -16,6 +16,7 @@ import {
   numeroWhatsApp,
   plantillaReporteSemanal,
 } from '../whatsapp/plantillas';
+import { SOLO_TIENDAS } from '../platform/modulos-negocio';
 import { ROLES_PROPIETARIO } from '../notifications/notification-events';
 import type { ProductoDelReporte, ReporteSemanalData } from './reporte-semanal.types';
 import { mejorasPara, revisarTienda } from './mejoras-de-la-tienda';
@@ -114,7 +115,7 @@ export class WeeklyReportsService {
         // Solo tiendas: el reporte habla de productos vistos, pedidos y visitas a la
         // tienda. Un negocio de Turnos, Alquileres o Gimnasio (tiene su ReservaConfig)
         // lo recibiría vacío. Cuando esos módulos tengan su propio reporte, va aparte.
-        reservasConfig: { none: {} },
+        ...SOLO_TIENDAS,
         ...(empresa ? { id: { not: empresa } } : {}),
       },
       select: {

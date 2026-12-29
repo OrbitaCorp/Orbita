@@ -29,7 +29,7 @@ import { ABIERTO_DE_FABRICA, LISTO, MODULOS_ALTA, esModuloAlta, leerModulosAlta 
 import { CLAVE_AVANZADO_INDEPENDIENTE, CLAVE_AVANZADO_TURNOS, claveTurnos, errorDePreciosTurnos, GRUPOS_TURNOS, PLANES_TURNOS, PRECIOS_TURNOS_POR_DEFECTO, type PreciosTurnos } from '../subscriptions/planes-turnos';
 import { SubscriptionsService, type PlanKey } from '../subscriptions/subscriptions.service';
 import { PlatformAdminLogService } from './platform-admin-log.service';
-import { filtroDeModulo, moduloDe } from './modulos-negocio';
+import { filtroDeModulo, moduloDe, type ModuloNegocio } from './modulos-negocio';
 
 // Negocios que cuentan como clientes en las métricas del superadmin. Los de
 // prueba del equipo (Business.isTest) y la demo pública (isDemo) siguen
@@ -192,9 +192,9 @@ export class PlatformService {
     const filtro: Prisma.BusinessWhereInput = tipo === 'pruebas' ? { AND: [where, SOLO_DE_PRUEBA] } : where;
     // Cuántos hay de cada módulo dentro del tipo elegido (reales o de prueba), sin el buscador ni el filtro de módulo.
     const delTipo: Prisma.BusinessWhereInput = tipo === 'reales' ? SOLO_REALES : tipo === 'pruebas' ? SOLO_DE_PRUEBA : {};
-    const deModulo = (m: 'TIENDA' | 'TURNOS' | 'ALQUILERES' | 'GIMNASIO') => this.prisma.business.count({ where: { AND: [delTipo, filtroDeModulo(m)] } });
+    const deModulo = (m: ModuloNegocio) => this.prisma.business.count({ where: { AND: [delTipo, filtroDeModulo(m)] } });
 
-    const [rows, total, reales, pruebas, tiendas, turnos, alquileres, gimnasios] = await this.prisma.$transaction([
+    const [rows, total, reales, pruebas, tiendas, turnos, alquileres, gimnasios, pos] = await this.prisma.$transaction([
       this.prisma.business.findMany({
         where: filtro,
         orderBy: { createdAt: 'desc' },
@@ -209,6 +209,7 @@ export class PlatformService {
           },
           customDomains: { select: { domain: true, status: true, source: true } },
           reservasConfig: { select: { modulo: true } },
+          posConfig: { select: { businessId: true } },
           _count: { select: { products: true, orders: true, customers: true } },
         },
       }),
@@ -219,6 +220,7 @@ export class PlatformService {
       deModulo('TURNOS'),
       deModulo('ALQUILERES'),
       deModulo('GIMNASIO'),
+      deModulo('POS'),
     ]);
 
     return {
@@ -226,7 +228,7 @@ export class PlatformService {
         id: b.id,
         name: b.name,
         esPrueba: b.isTest || b.isDemo,
-        modulo: moduloDe(b.reservasConfig),
+        modulo: moduloDe(b.reservasConfig, b.posConfig),
         subdomain: b.subdomain,
         industry: b.industry,
         mode: b.mode,
@@ -249,7 +251,7 @@ export class PlatformService {
       page,
       limit,
       tipos: { reales, pruebas },
-      modulos: { TIENDA: tiendas, TURNOS: turnos, ALQUILERES: alquileres, GIMNASIO: gimnasios, POS: 0 },
+      modulos: { TIENDA: tiendas, TURNOS: turnos, ALQUILERES: alquileres, GIMNASIO: gimnasios, POS: pos },
     };
   }
 

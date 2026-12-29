@@ -76,6 +76,7 @@ import { ImageStudioModule } from './image-studio/image-studio.module';
 import { ArcaModule } from './arca/arca.module';
 import { ReservasModule } from './reservas/reservas.module';
 import { GimnasioModule } from './gimnasio/gimnasio.module';
+import { PosModule } from './pos/pos.module';
 import { AlquileresModule } from './alquileres/alquileres.module';
 
 @Module({
@@ -152,6 +153,8 @@ import { AlquileresModule } from './alquileres/alquileres.module';
     ReservasModule,
     // Gimnasio: lo que no es una reserva (planes, alumnos y el plan de cada alumno), al lado del motor (24/11/2026).
     GimnasioModule,
+    // Punto de venta: la caja de un comercio, también sin internet (28/12/2026).
+    PosModule,
     // Alquileres: lo que un alojamiento cobró afuera (las ganancias de Airbnb), al lado del motor (26/11/2026).
     AlquileresModule,
   ],

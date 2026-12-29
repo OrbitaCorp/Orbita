@@ -21,6 +21,7 @@ const MODULO: Readonly<Record<ModuloAlta | 'turismo', string>> = {
   turnos: 'Turnos',
   alquileres: 'Alquileres',
   gimnasio: 'Gimnasio',
+  pos: 'Punto de venta',
   turismo: 'Turismo',
 };
 

@@ -281,10 +281,14 @@ interface Props {
   cargando?: boolean
   /** El panel de un negocio real: arriba no está la tira de la demo, así que no se le guarda lugar (--rv-tope: 0). */
   sinTira?: boolean
+  /** La caja de un negocio (POS): fondo liso, sin cielo animado, detalle de temporada ni campanita. Está todo el día abierta y a veces sin internet. */
+  mostrador?: boolean
+  /** Antes de cerrar sesión: si devuelve false, no se cierra (en la caja, si quedan ventas sin mandar). */
+  antesDeSalir?: () => Promise<boolean>
   children: ReactNode
 }
 
-export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio, fecha, items, activo, tab, onIr, sitio, sitioDetalle, accion, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, pieCuenta, franja, cargando = false, sinTira = false, children }: Props) {
+export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio, fecha, items, activo, tab, onIr, sitio, sitioDetalle, accion, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, pieCuenta, franja, cargando = false, sinTira = false, mostrador = false, antesDeSalir, children }: Props) {
   const { isDark, setTema } = useDarkMode()
   const idLateral = useId()
   const idBusqueda = useId()
@@ -356,6 +360,7 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
   const [saliendo, setSaliendo] = useState(false)
   const salir = async () => {
     if (!auth || saliendo) return
+    if (antesDeSalir && !(await antesDeSalir())) { setVerCuentas(false); return }
     setSaliendo(true)
     await auth.logout()
     // Con recarga completa, como en el panel de Tienda (Header.tsx): es la vuelta
@@ -551,7 +556,7 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
         <header className="rvp-header">
           {/* Con una temática de fiesta puesta en orbita.site (Navidad, Año Nuevo): una tirita de esferas
               y estrellas en el borde de arriba, quieta. No ocupa lugar ni recibe clics. */}
-          <DetalleDeTemporada />
+          {!mostrador && <DetalleDeTemporada />}
           <button ref={botonMenu} type="button" className="ds-hover rvp-ico rvp-menu" onClick={() => setAbierto(true)} aria-label="Abrir menú" aria-expanded={abierto} aria-controls={idLateral}><Menu size={18} strokeWidth={1.8} /></button>
 
           {/* Miga completa — solo escritorio */}
@@ -593,13 +598,13 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
             <button type="button" className="ds-hover rvp-ico rvp-tema" onClick={() => conFundidoDeTema(!isDark, () => setTema(isDark ? 'light' : 'dark'))} aria-label={isDark ? 'Pasar a modo claro' : 'Pasar a modo oscuro'}>
               {isDark ? <Sun size={17} strokeWidth={1.5} /> : <Moon size={17} strokeWidth={1.5} />}
             </button>
-            <button
+            {!mostrador && <button
               ref={campana} type="button" className="ds-hover rvp-ico" onClick={() => { setVerAvisos(v => !v); setVerCuentas(false); cerrarBusqueda() }}
               aria-haspopup="dialog" aria-expanded={verAvisos} aria-label={sinLeer.length ? `Notificaciones: ${sinLeer.length} sin leer` : 'Notificaciones'}
             >
               <Bell size={17} strokeWidth={1.5} />
               {sinLeer.length > 0 && <span className="rvp-contador" aria-hidden>{sinLeer.length}</span>}
-            </button>
+            </button>}
             {quien && (
               <button
                 ref={botonCuenta} type="button" className="rvp-usuario" onClick={() => { setVerCuentas(v => !v); setVerAvisos(false); cerrarBusqueda() }}
@@ -612,11 +617,11 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
         </header>
         {franja}
         <div className="rvp-zona">
-          <div className="rvp-cielo" aria-hidden>
+          {!mostrador && <div className="rvp-cielo" aria-hidden>
             {isDark
               ? <EscenaEspacial planeta={false} oscuro contenedor />
               : <EscenaEspacial planeta oscuro={false} paleta="panelClaro" contenedor satelite />}
-          </div>
+          </div>}
           <main ref={principal} className="rvp-main admin-main" aria-busy={cargando || undefined}>
             {/* key: cada sección (y el paso de la silueta al contenido) vuelve a montar el envoltorio y dispara la entrada. */}
             <div key={`${activo}:${subActual?.id ?? ''}:${cargando ? 'carga' : 'listo'}`} className="rvp-vista">{children}</div>

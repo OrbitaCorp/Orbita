@@ -36,6 +36,7 @@ import { MailService } from '../mail/mail.service';
 import { describeError } from '../common/utils/describe-error.util';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { leerModulosAlta, moduloDelRubro } from '../onboarding/modulos-alta';
+import { esSubrubroPos } from '../pos/dominio/subrubros';
 import { clasificarOrigen } from '../wizard-analytics/origen';
 import {
   avanzadoIncluido, CLAVE_AVANZADO_INDEPENDIENTE, CLAVE_AVANZADO_TURNOS, copiarPrecios, esPlanTurnos, grupoDeRubro, leerClaveTurnos, montoDeTurnos, NOMBRE_PLAN_TURNOS,
@@ -696,6 +697,12 @@ export class SubscriptionsService implements OnModuleInit {
     if (dto.wizard?.rubro === 'turnos' && !dto.prueba) {
       throw new BadRequestException('Los negocios de Turnos empiezan con los días gratis.');
     }
+    if (modulo === 'pos') {
+      // Todavía no tiene precio propio: pagar el primer mes cobraría el de la tienda.
+      if (!dto.prueba) throw new BadRequestException('El punto de venta empieza con los días gratis.');
+      const subrubros = dto.wizard?.subrubros ?? [];
+      if (!subrubros.length || !subrubros.every(esSubrubroPos)) throw new BadRequestException('Elegí qué vende tu negocio.');
+    }
     const { available, cuentaExistente } = (await this.onboardingService.checkEmail(dto.account.email)) as { available: boolean; cuentaExistente?: boolean };
     // Con un email que ya tiene cuenta, el espacio se le suma: hace falta la contraseña de siempre, no una nueva.
     const cuenta = !available && cuentaExistente
@@ -1241,6 +1248,10 @@ export class SubscriptionsService implements OnModuleInit {
       tareas.push(this.onboardingService.sembrarTurnos(business.id, memberId, wizard.turnos));
       nombres.push('sembrarTurnos');
     }
+    if (wizard.rubro === 'pos') {
+      tareas.push(this.onboardingService.sembrarPos(business.id, wizard.subrubros ?? []));
+      nombres.push('sembrarPos');
+    }
     const resultados = await Promise.allSettled(tareas);
     resultados.forEach((r, i) => {
       if (r.status === 'rejected') {
@@ -1572,7 +1583,7 @@ export class SubscriptionsService implements OnModuleInit {
    */
   private async verificarPruebaDelRubro(email: string, rubro: string): Promise<void> {
     // El rubro de una tienda se puede escribir a mano en Configuración: es tienda todo lo que no es de otro módulo.
-    const otrosModulos = ['turnos', 'alquileres', 'gimnasio'];
+    const otrosModulos = ['turnos', 'alquileres', 'gimnasio', 'pos'];
     const industry = otrosModulos.includes(rubro) ? rubro : { notIn: otrosModulos };
     const yaProbo = await this.prisma.subscription.findFirst({
       where: { esPrueba: true, business: { industry, members: { some: { email, role: { name: 'owner' } } } } },

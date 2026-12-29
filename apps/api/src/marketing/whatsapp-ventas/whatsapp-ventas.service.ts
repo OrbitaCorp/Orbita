@@ -47,6 +47,7 @@ import {
   NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
   plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
 } from '../../whatsapp/plantillas';
+import { SOLO_TIENDAS } from '../../platform/modulos-negocio';
 import { diaYHoraArgentina } from '../../common/utils/hora-argentina';
 
 // Orbi en el WhatsApp de la EMPRESA (Superadmin → Marketing → WhatsApp). El número sigue en la app WhatsApp Business
@@ -587,7 +588,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   private async destinatariosDelAviso(empresa: string): Promise<{ numero: string; tiendas: string[] }[]> {
     const [negocios, conexiones] = await Promise.all([
       this.prisma.business.findMany({
-        where: { isActive: true, isPaused: false, isDemo: false, deletedAt: null, cancelledAt: null, reservasConfig: { none: {} }, id: { not: empresa } },
+        where: { isActive: true, isPaused: false, isDemo: false, deletedAt: null, cancelledAt: null, ...SOLO_TIENDAS, id: { not: empresa } },
         orderBy: { createdAt: 'asc' },
         select: { name: true, businessConfig: { select: { whatsapp: true } } },
       }),

@@ -17,6 +17,7 @@ import { AltaTurnosDto } from './dto/alta-turnos.dto';
 import { errorDeHorario } from '../reservas/dominio/horario';
 import { motivoSubdominioInvalido } from '../common/utils/subdominio';
 import { PERMISSIONS } from '../common/permisos/catalogo';
+import { esSubrubroPos, modulosDe } from '../pos/dominio/subrubros';
 import * as argon2 from 'argon2';
 
 // Plazo para verificar el email desde "Mi perfil" del panel. Vive acá porque
@@ -138,6 +139,8 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     'messages.view', 'messages.manage',
     // Reservas: el empleado (recepción) da, mueve y cancela turnos; configurar queda para el dueño.
     'reservas.view', 'reservas.manage',
+    // Mostrador: el empleado vende, cobra fiado y abre y cierra la caja; anular, precios y costos quedan para el dueño.
+    'pos.sell',
   ],
 };
 
@@ -531,5 +534,15 @@ export class OnboardingService {
       });
       return { creado: true };
     });
+  }
+
+  // ── Alta del punto de venta ──────────────────────────────────────────────
+  // Un negocio es de POS cuando tiene su PosConfig: sin ella todo /pos contesta 404. Nace con las funciones de sus
+  // subrubros. Una sola vez: un reintento no pisa lo que el dueño ya haya cambiado.
+  async sembrarPos(businessId: string, subrubros: readonly string[]): Promise<{ creado: boolean }> {
+    const validos = subrubros.filter(esSubrubroPos);
+    if (!validos.length) throw new BadRequestException('Elegí qué vende tu negocio.');
+    const { count } = await this.prisma.posConfig.createMany({ data: [{ businessId, modulos: modulosDe(validos) }], skipDuplicates: true });
+    return { creado: count === 1 };
   }
 }

@@ -658,7 +658,7 @@ export interface PriceCampaignList {
   campaigns: PriceCampaignRow[]
 }
 /** Un módulo en el alta: si se puede crear y si su alta ya crea el negocio de verdad (listo). */
-export interface AltaModuloFila { modulo: 'tienda' | 'turnos' | 'alquileres' | 'gimnasio'; activo: boolean; listo: boolean; deFabrica: boolean; updatedAt: string | null }
+export interface AltaModuloFila { modulo: 'tienda' | 'turnos' | 'alquileres' | 'gimnasio' | 'pos'; activo: boolean; listo: boolean; deFabrica: boolean; updatedAt: string | null }
 export type PlanPriceKey = 'mensual' | 'semestral' | 'anual' | 'mensualAvanzado' | 'semestralAvanzado' | 'anualAvanzado'
 export type PlanPricesInput = Record<PlanPriceKey, number>
 export interface PriceCampaignInput {

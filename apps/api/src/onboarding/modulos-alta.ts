@@ -11,16 +11,16 @@
 // rechaza y el superadmin muestra el interruptor bloqueado con el motivo).
 import type { PrismaService } from '../prisma/prisma.service';
 
-export const MODULOS_ALTA = ['tienda', 'turnos', 'alquileres', 'gimnasio'] as const;
+export const MODULOS_ALTA = ['tienda', 'turnos', 'alquileres', 'gimnasio', 'pos'] as const;
 export type ModuloAlta = (typeof MODULOS_ALTA)[number];
 
-export const ABIERTO_DE_FABRICA: Record<ModuloAlta, boolean> = { tienda: true, turnos: false, alquileres: false, gimnasio: false };
-export const LISTO: Record<ModuloAlta, boolean> = { tienda: true, turnos: true, alquileres: false, gimnasio: false };
+export const ABIERTO_DE_FABRICA: Record<ModuloAlta, boolean> = { tienda: true, turnos: false, alquileres: false, gimnasio: false, pos: false };
+export const LISTO: Record<ModuloAlta, boolean> = { tienda: true, turnos: true, alquileres: false, gimnasio: false, pos: true };
 
 export const esModuloAlta = (v: unknown): v is ModuloAlta => typeof v === 'string' && (MODULOS_ALTA as readonly string[]).includes(v);
 
 /** Qué módulo crea un alta, según el rubro que manda el wizard. */
-export const moduloDelRubro = (rubro: string | null | undefined): ModuloAlta => (rubro === 'turnos' ? 'turnos' : 'tienda');
+export const moduloDelRubro = (rubro: string | null | undefined): ModuloAlta => (rubro === 'turnos' || rubro === 'pos' ? rubro : 'tienda');
 
 export async function leerModulosAlta(prisma: PrismaService): Promise<Record<ModuloAlta, boolean>> {
   // Los specs que arman los services con un prisma parcial no tienen la tabla.

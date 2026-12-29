@@ -55,21 +55,32 @@ export const RUBROS_DE_GIMNASIO: readonly string[] = ['gym', 'crossfit', 'funcio
 export const esDeGimnasio = (industry: Rubro, subrubros: Subrubros): boolean =>
   industry === 'gimnasio' && (subrubros ?? []).some(s => RUBROS_DE_GIMNASIO.includes(s))
 
+/** Los subrubros del punto de venta. La lista con todo lo demás es modules/pos/datos/subrubros.ts (un test cuida que coincidan). */
+export const RUBROS_DE_POS: readonly string[] = [
+  'kiosco', 'almacen', 'super', 'carniceria', 'verduleria', 'fiambreria', 'panaderia', 'bebidas', 'ferreteria', 'libreria', 'ropa', 'petshop', 'celulares',
+]
+
+/** Un negocio que vende en el mostrador: rubro principal "pos" y uno de sus subrubros. Mismo criterio que Gimnasio. */
+export const esDePos = (industry: Rubro, subrubros: Subrubros): boolean =>
+  industry === 'pos' && (subrubros ?? []).some(s => RUBROS_DE_POS.includes(s))
+
 /** `query` es `window.location.search` ("" o "?a=b"): viaja entera. */
 export function destinoDelPanel(industry: Rubro, query: string, subrubros?: Subrubros): string {
   if (esDeAlquileres(industry)) return `/panel/alquileres${query}`
   if (esDeTurnos(industry, subrubros)) return `/panel/turnos${query}`
   if (esDeGimnasio(industry, subrubros)) return `/panel/gimnasio${query}`
+  if (esDePos(industry, subrubros)) return `/panel/pos${query}`
   return `/admin/ventas/dashboard${query}`
 }
 
 /** Qué se muestra en la portada del sitio del negocio: su tienda (lo de siempre) o su sitio de reservas. */
-export function sitioDelNegocio(industry: Rubro, subrubros?: Subrubros): 'tienda' | 'alquileres' | 'gimnasio' | 'turnos' {
+export function sitioDelNegocio(industry: Rubro, subrubros?: Subrubros): 'tienda' | 'alquileres' | 'gimnasio' | 'turnos' | 'pos' {
   if (esDeAlquileres(industry)) return 'alquileres'
   if (esDeTurnos(industry, subrubros)) return 'turnos'
   if (esDeGimnasio(industry, subrubros)) return 'gimnasio'
+  if (esDePos(industry, subrubros)) return 'pos'
   return 'tienda'
 }
 
-/** Si el sitio del negocio tiene la página /reserva: los que reservan sí; en una tienda es un 404. */
-export const sitioConReserva = (industry: Rubro, subrubros?: Subrubros): boolean => sitioDelNegocio(industry, subrubros) !== 'tienda'
+/** Si el sitio del negocio tiene la página /reserva: los que reservan sí; en una tienda o un mostrador es un 404. */
+export const sitioConReserva = (industry: Rubro, subrubros?: Subrubros): boolean => !['tienda', 'pos'].includes(sitioDelNegocio(industry, subrubros))
