@@ -1,5 +1,6 @@
 import type { ConfigPos, Metodo, Negocio, PorMedio, RenglonVendido } from './tipos'
 import { nombreMedio, pesos, sumar } from './plata'
+import type { PromoHecha } from './promos'
 import { totalRenglon } from './ticket'
 
 export interface DatosDelPapel {
@@ -8,6 +9,7 @@ export interface DatosDelPapel {
   vendedor: string | null
   cliente: string | null
   renglones: RenglonVendido[]
+  promos?: PromoHecha[]
   descuento: number
   total: number
   pagos: PorMedio[]
@@ -35,6 +37,7 @@ export function htmlDelPapel(d: DatosDelPapel, negocio: Negocio, config: ConfigP
   const angosto = config.anchoTicket === 58
   const cuando = new Date(d.fecha).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
   const vuelto = vueltoDe(d)
+  const promos = d.promos ?? []
   const datos = [negocio.direccion, negocio.telefono, negocio.cuit && `CUIT ${negocio.cuit}`].filter((x): x is string => !!x)
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Ticket${d.numero ? ` ${d.numero}` : ''}</title><style>
 @page{size:${angosto ? 58 : 80}mm auto;margin:0}
@@ -56,7 +59,8 @@ ${d.anulada ? '<p><b>VENTA ANULADA</b></p>' : ''}
 <hr>
 ${d.renglones.map(r => fila(`${r.nombre}${r.detalle ? ` ${r.detalle}` : ''}`, pesos(totalRenglon(r))) + (r.cantidad > 1 ? `<div class="s">${r.cantidad} x ${e(pesos(r.precio))}</div>` : '')).join('')}
 <hr>
-${d.descuento > 0 ? fila('Subtotal', pesos(sumar(d.total, d.descuento))) + fila('Descuento', pesos(-d.descuento)) : ''}
+${d.descuento > 0 || promos.length ? fila('Subtotal', pesos(sumar(d.total, d.descuento, ...promos.map(p => p.monto)))) : ''}
+${promos.map(p => fila(p.nombre, pesos(-p.monto))).join('')}${d.descuento > 0 ? fila('Descuento', pesos(-d.descuento)) : ''}
 ${fila('TOTAL', pesos(d.total), 't')}
 <hr>
 ${d.pagos.map(p => fila(nombreMedio(p.metodo), pesos(p.metodo === 'CASH' && vuelto > 0 && d.recibido !== null ? d.recibido : p.monto))).join('')}

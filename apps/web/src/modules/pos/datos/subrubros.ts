@@ -37,7 +37,7 @@ export type Modulo = keyof typeof MODULOS
 export const MODULOS_ORDEN = Object.keys(MODULOS) as Modulo[]
 
 /** Las funciones que ya andan. Las demás se muestran como «En camino» y no se pueden prender. */
-export const CONSTRUIDAS: ReadonlySet<Modulo> = new Set<Modulo>(['fiado'])
+export const CONSTRUIDAS: ReadonlySet<Modulo> = new Set<Modulo>(['fiado', 'promos'])
 
 export type Vista = 'lista' | 'botones'
 export interface Subrubro {

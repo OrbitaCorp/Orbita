@@ -7,7 +7,8 @@ import { assertMemberContext } from '../common/utils/assert-member-context';
 import { PosService } from './pos.service';
 import { PosOperacionesService } from './pos-operaciones.service';
 import { PosProductosService } from './pos-productos.service';
-import { AjustarStockDto, CambiarClienteDto, GuardarConfigDto, GuardarNegocioDto, GuardarProductoDto, SincronizarDto, VerVentasDto } from './dto/pos.dto';
+import { PosPromosService } from './pos-promos.service';
+import { AjustarStockDto, CambiarClienteDto, GuardarConfigDto, GuardarNegocioDto, GuardarProductoDto, GuardarPromoDto, SincronizarDto, VerVentasDto } from './dto/pos.dto';
 
 // El punto de venta. Dos permisos:
 // - pos.sell: vender y manejar la caja (cualquiera del equipo).
@@ -21,6 +22,7 @@ export class PosController {
     private readonly pos: PosService,
     private readonly operaciones: PosOperacionesService,
     private readonly productos: PosProductosService,
+    private readonly promos: PosPromosService,
   ) {}
 
   @Get('arranque')
@@ -98,6 +100,26 @@ export class PosController {
   @RequirePermission('pos.manage')
   borrar(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string) {
     return this.productos.borrar(assertMemberContext(ctx), id);
+  }
+
+  // ─── Promociones ──────────────────────────────────────────────────────────
+
+  @Post('promos')
+  @RequirePermission('pos.manage')
+  crearPromo(@CurrentBusiness() ctx: AuthContext, @Body() dto: GuardarPromoDto) {
+    return this.promos.guardar(assertMemberContext(ctx), null, dto);
+  }
+
+  @Put('promos/:id')
+  @RequirePermission('pos.manage')
+  cambiarPromo(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string, @Body() dto: GuardarPromoDto) {
+    return this.promos.guardar(assertMemberContext(ctx), id, dto);
+  }
+
+  @Delete('promos/:id')
+  @RequirePermission('pos.manage')
+  borrarPromo(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string) {
+    return this.promos.borrar(assertMemberContext(ctx), id);
   }
 
   // ─── Configuración ────────────────────────────────────────────────────────

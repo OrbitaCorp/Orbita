@@ -4,6 +4,7 @@ import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { base, producto } from '../../datos/__tests__/base'
+import type { Promo } from '../../datos/promos'
 import { VACIO, agregar } from '../../datos/ticket'
 import type { Base, Caja as TipoCaja } from '../../datos/tipos'
 import Caja, { AbrirCaja, textoDiferencia } from '../Caja'
@@ -11,6 +12,7 @@ import Fiado, { ElegirCliente } from '../Clientes'
 import { Cobrar, VentaHecha } from '../Cobrar'
 import Configuracion from '../Configuracion'
 import Productos, { FormProducto } from '../Productos'
+import Promociones, { FormPromo } from '../Promociones'
 import Vender from '../Vender'
 import Ventas from '../VentasHechas'
 import Equipo, { nombreRol } from '../Equipo'
@@ -35,6 +37,32 @@ function dibujar(pantalla: ReactElement, cambio: Partial<Base> = {}, otro: Parti
   return renderToStaticMarkup(<Contexto.Provider value={pos}>{pantalla}</Contexto.Provider>)
 }
 const conVenta = { mostrador: { ticket: agregar(VACIO, producto('gaseosa', { nombre: 'Gaseosa', precio: 1500 }), 2), espera: [] } } as Partial<Pos>
+
+const dosPorUno: Promo = { id: 'p1', nombre: '2x1 en Gaseosa', lleva: 2, paga: 1, descuento: 100, combina: false, variantes: ['gaseosa'], categorias: [], desde: null, hasta: null, dias: [], activa: true }
+
+describe('promociones', () => {
+  it('en Vender se ven en el producto, en el renglón y en el total', () => {
+    const h = dibujar(<Vender />, { promos: [dosPorUno] }, conVenta)
+    for (const t of ['<em>2x1</em>', '2x1 en Gaseosa', '−$1.500', 'Subtotal', '$3.000']) expect(h, t).toContain(t)
+    expect(dibujar(<Cobrar onCerrar={nada} onListo={nada} />, { promos: [dosPorUno] }, conVenta)).toContain('Cobrar $1.500')
+  })
+  it('pausada o con la función apagada no descuenta', () => {
+    const cobrar = (cambio: Partial<Base>) => dibujar(<Cobrar onCerrar={nada} onListo={nada} />, cambio, conVenta)
+    expect(cobrar({ promos: [{ ...dosPorUno, activa: false }] })).toContain('Cobrar $3.000')
+    expect(cobrar({ promos: [dosPorUno], config: { anchoTicket: 80, leyendaTicket: null, modulos: ['fiado'] } })).toContain('Cobrar $3.000')
+    expect(cobrar({})).toContain('Cobrar $3.000')
+  })
+  it('la lista del dueño, vacía y con una', () => {
+    expect(dibujar(<Promociones />)).toContain('Todavía no hay promociones')
+    const h = dibujar(<Promociones />, { promos: [dosPorUno, { ...dosPorUno, id: 'p2', nombre: 'Vieja', activa: false, variantes: ['borrado'] }] })
+    for (const t of ['2x1 en Gaseosa', 'Activa', 'Producto gaseosa', 'Pausada', 'Lo que tenía ya no está']) expect(h, t).toContain(t)
+  })
+  it('el formulario muestra cuánto se cobra con lo elegido', () => {
+    const h = dibujar(<FormPromo promo={dosPorUno} onCerrar={nada} />)
+    for (const t of ['Editar promoción', 'Sacar Producto gaseosa', '$1.500', 'en lugar de $3.000', 'Categorías enteras']) expect(h, t).toContain(t)
+    expect(dibujar(<FormPromo onCerrar={nada} />)).not.toContain('en lugar de')
+  })
+})
 
 describe('Vender', () => {
   it('muestra los productos con precio y stock, y el total de lo que se lleva', () => {
@@ -74,7 +102,7 @@ describe('lo del dueño', () => {
   })
   it('configuración: los 13 rubros, lo que se prende y lo que está en camino', () => {
     const h = dibujar(<Configuracion />)
-    for (const t of ['Verdulería', 'Ferretería', 'En lista', 'Fiado', 'En camino para tu rubro', 'Promociones', 'Suscripción']) expect(h, t).toContain(t)
+    for (const t of ['Verdulería', 'Ferretería', 'En lista', 'Fiado', 'En camino para tu rubro', 'Vencimientos', 'Promociones', 'Suscripción']) expect(h, t).toContain(t)
     expect(h).not.toContain('Desposte')
   })
   it('equipo se dibuja mientras busca, y los roles tienen nombre', () => {

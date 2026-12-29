@@ -14,6 +14,7 @@ const hoy = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.
 const AVISOS: Record<string, string> = {
   stock: 'Se vendió más de lo que había en stock', precio: 'Se cobró con un precio distinto del actual', descuento: 'Tiene un descuento de alguien sin permiso para hacerlo',
   caja: 'Se vendió sin caja abierta', producto: 'Tiene un producto que ya no está cargado', limite: 'El cliente pasó su límite de fiado',
+  promo: 'Descontó más de lo que dan las promociones cargadas ahora',
 }
 const comoPago = (v: Venta) => [...v.pagos.map(p => nombreMedio(p.metodo)), ...(v.fiado > 0 ? ['Fiado'] : [])].join(' + ')
 

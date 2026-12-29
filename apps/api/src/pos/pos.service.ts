@@ -7,6 +7,8 @@ import { buscarSucursalPrincipal } from '../common/utils/sucursal-principal';
 import { fechaArgentina, inicioDeDiaArgentina } from '../common/utils/hora-argentina';
 import type { MemberContext } from '../common/types/auth-context.type';
 import { resumirCaja } from './dominio/caja';
+import { sumar } from './dominio/plata';
+import type { Promo, PromoHecha } from './dominio/promos';
 import type { CambiarClienteDto, GuardarConfigDto, GuardarNegocioDto } from './dto/pos.dto';
 
 const DIA = 24 * 60 * 60 * 1000;
@@ -36,7 +38,7 @@ export class PosService {
   async arranque(m: MemberContext) {
     const { businessId } = m;
     const { config, branchId } = await this.contexto(businessId);
-    const [negocio, sucursal, variantes, categorias, clientes, vendidos, caja] = await Promise.all([
+    const [negocio, sucursal, variantes, categorias, clientes, vendidos, caja, promos] = await Promise.all([
       this.prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { name: true, subrubros: true, businessConfig: { select: { cuit: true, legalName: true, whatsapp: true } } } }),
       this.prisma.branch.findUniqueOrThrow({ where: { id: branchId }, select: { address: true } }),
       this.prisma.productVariant.findMany({
@@ -59,6 +61,7 @@ export class PosService {
         take: 16,
       }),
       this.cajaAbierta(businessId, branchId),
+      this.promos(businessId),
     ]);
     const gestiona = this.puede(m, 'pos.manage');
     return {
@@ -80,7 +83,18 @@ export class PosService {
       masVendidos: vendidos.map((v) => v.variantId),
       clientes,
       caja,
+      promos,
     };
+  }
+
+  /** Todas, también las pausadas y las que no empezaron: la caja decide con su fecha, aunque pase la medianoche sin internet. */
+  async promos(businessId: string): Promise<Promo[]> {
+    const dia = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
+    const filas = await this.prisma.posPromo.findMany({ where: { businessId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+    return filas.map((p) => ({
+      id: p.id, nombre: p.nombre, lleva: p.lleva, paga: p.paga, descuento: p.descuento, combina: p.combina, variantes: p.variantes, categorias: p.categorias,
+      desde: dia(p.desde), hasta: dia(p.hasta), dias: p.dias, activa: p.activa,
+    }));
   }
 
   puede(m: MemberContext, permiso: string): boolean {
@@ -223,15 +237,18 @@ export class PosService {
         ventas: vigentes._count._all, total: n(vigentes._sum.total), fiado: n(fiado._sum.fiado),
         porMedio: medios.map((x) => ({ metodo: x.method, monto: n(x._sum.amount) })).sort((a, b) => b.monto - a.monto),
       },
-      ventas: filas.map((v) => ({
-        id: v.id, numero: v.order.orderNumber, fecha: v.fecha, quien: v.member?.name ?? null, sinConexion: v.sinConexion, avisos: v.avisos,
-        cliente: v.order.customer ? { id: v.order.customer.id, nombre: [v.order.customer.firstName, v.order.customer.lastName].filter(Boolean).join(' ') } : null,
-        subtotal: n(v.order.subtotal), descuento: n(v.order.discountTotal), total: n(v.order.total), fiado: n(v.fiado),
-        recibido: v.recibido === null ? null : n(v.recibido),
-        renglones: v.order.items.map((i) => ({ varianteId: i.isConcept ? null : i.variantId, nombre: i.productName, detalle: i.variantLabel, cantidad: i.quantity, precio: n(i.unitPrice) })),
-        pagos: v.order.payments.map((p) => ({ metodo: p.method, monto: n(p.amount) })),
-        anulada: v.anuladaEn ? { fecha: v.anuladaEn, quien: v.anuladaPor?.name ?? null } : null,
-      })),
+      ventas: filas.map((v) => {
+        const promos = v.promos as unknown as PromoHecha[];
+        return {
+          id: v.id, numero: v.order.orderNumber, fecha: v.fecha, quien: v.member?.name ?? null, sinConexion: v.sinConexion, avisos: v.avisos,
+          cliente: v.order.customer ? { id: v.order.customer.id, nombre: [v.order.customer.firstName, v.order.customer.lastName].filter(Boolean).join(' ') } : null,
+          subtotal: n(v.order.subtotal), promos, descuento: sumar(n(v.order.discountTotal), ...promos.map((p) => -p.monto)), total: n(v.order.total), fiado: n(v.fiado),
+          recibido: v.recibido === null ? null : n(v.recibido),
+          renglones: v.order.items.map((i) => ({ varianteId: i.isConcept ? null : i.variantId, nombre: i.productName, detalle: i.variantLabel, cantidad: i.quantity, precio: n(i.unitPrice) })),
+          pagos: v.order.payments.map((p) => ({ metodo: p.method, monto: n(p.amount) })),
+          anulada: v.anuladaEn ? { fecha: v.anuladaEn, quien: v.anuladaPor?.name ?? null } : null,
+        };
+      }),
     };
   }
 

@@ -47,6 +47,21 @@ no**: es un solo camino. De ahí salen las reglas:
 - Una operación mal armada vuelve `rechazada` con su motivo y las demás siguen; si falla algo nuestro vuelve
   `reintentar` y el lote se corta ahí, porque lo que sigue puede depender de esa.
 
+## Promociones
+
+2x1, 3x2 y segunda unidad con descuento (`pos_promos`): de cada `lleva` unidades se pagan enteras `paga` y las demás llevan
+`descuento`%. **Las calcula la caja**, que vende sin internet; la API repite la cuenta (`dominio/promos.ts`, copia de
+`datos/promos.ts` de la web) solo para avisar si una venta descontó más de lo que dan las cargadas (aviso `promo`). Las dos
+copias corren los mismos casos: `dominio/promos.casos.json`.
+
+- Una unidad entra en una sola promoción; si le tocan varias, primero la que más descuenta. En cada grupo el descuento va en
+  la unidad más barata.
+- Cada renglón manda lo que le descontaron (`promo`) y la venta, el resumen por promoción (`promos`): tienen que sumar lo
+  mismo. Van aparte del `descuento` hecho a mano, que es el único que deja el aviso `descuento`.
+- Se guardan en `OrderItem.discountAmount` y en `pos_ventas.promos` (con el nombre, por si después se borra), y su suma está
+  adentro de `Order.discountTotal`.
+- No usa `Discount`, el de la tienda online: no tiene la segunda unidad y se calcula en el servidor.
+
 ## Dónde queda cada cosa
 
 La venta es un `Order` (canal POS, completado) con sus renglones y pagos; `pos_ventas` agrega la caja, lo recibido y lo

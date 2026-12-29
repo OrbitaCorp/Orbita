@@ -40,6 +40,22 @@ describe('leerOperacion: ventas', () => {
   ])('rechaza: %s', (_n, o) => {
     expect(() => venta(o)).toThrow(OperacionInvalida);
   });
+  const conPromo = (promo: number, monto: number, over = {}) => ({ renglones: [{ varianteId: B, nombre: 'Cola', cantidad: 2, precio: 1000, promo }], promos: [{ id: B, nombre: '2x1', monto }], pagos: [{ metodo: 'CASH', monto: 2000 - promo }], ...over });
+  it('las promociones se restan aparte del descuento a mano', () => {
+    expect(venta(conPromo(1000, 1000))).toMatchObject({ subtotal: 2000, descuento: 0, total: 1000, promos: [{ id: B, nombre: '2x1', monto: 1000 }] });
+    expect(venta(conPromo(1000, 1000, { descuento: 100, pagos: [{ metodo: 'QR', monto: 900 }] }))).toMatchObject({ descuento: 100, total: 900 });
+  });
+  it('sin promociones (una caja con la versión anterior) es una venta común', () => {
+    expect(venta()).toMatchObject({ promos: [], renglones: [{ promo: 0 }] });
+  });
+  it.each([
+    ['la promoción no coincide con los renglones', conPromo(1000, 900)],
+    ['la promoción vale más que el producto', conPromo(2500, 2500, { pagos: [] })],
+    ['la promoción y el descuento juntos pasan la venta', conPromo(1500, 1500, { descuento: 600, pagos: [] })],
+    ['una promoción sin id', conPromo(1000, 1000, { promos: [{ nombre: '2x1', monto: 1000 }] })],
+  ])('rechaza: %s', (_n, o) => {
+    expect(() => venta(o)).toThrow(OperacionInvalida);
+  });
   it('lo recibido solo se guarda si hubo efectivo', () => {
     expect(venta({ recibido: 5000 }).recibido).toBe(5000);
     expect(venta({ recibido: 5000, pagos: [{ metodo: 'QR', monto: 3001 }] }).recibido).toBeNull();

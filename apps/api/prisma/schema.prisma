@@ -186,6 +186,7 @@ model Business {
   posCajas             PosCaja[]
   posCajaMovimientos   PosCajaMovimiento[]
   posVentas            PosVenta[]
+  posPromos            PosPromo[]
   posFiadoCuentas      PosFiadoCuenta[]
   posFiadoMovimientos  PosFiadoMovimiento[]
 
@@ -5592,8 +5593,11 @@ model PosVenta {
   /// La parte del total que quedó fiada.
   fiado           Decimal   @default(0) @db.Decimal(12, 2)
   /// Lo que conviene revisar: "stock" (se vendió sin tener), "precio" (salió a otro precio que el del catálogo),
-  /// "descuento" (lo hizo alguien sin permiso), "caja" (no había caja abierta).
+  /// "descuento" (lo hizo alguien sin permiso), "caja" (no había caja abierta), "promo" (descontó más de lo que dan las
+  /// promociones cargadas).
   avisos          String[]  @default([])
+  /// Las promociones que entraron, como estaban: [{ id, nombre, monto }]. Su suma está adentro de Order.discountTotal.
+  promos          Json      @default("[]")
   anuladaEn       DateTime? @map("anulada_en")
   anuladaPorId    String?   @map("anulada_por_id")
   /// En qué caja se devolvió la plata: si no es la de la venta, la devolución sale como un retiro de esa.
@@ -5610,6 +5614,35 @@ model PosVenta {
   @@index([businessId, fecha(sort: Desc)])
   @@index([cajaId])
   @@map("pos_ventas")
+}
+
+/// Una promoción por cantidad: de cada `lleva` unidades se pagan enteras `paga` y las demás llevan `descuento`% (100 =
+/// gratis: 2x1, 3x2; 50 = la segunda a mitad de precio). La cuenta la hace la caja: src/pos/dominio/promos.ts. No usa
+/// Discount, que es de la tienda online: no tiene la segunda unidad y se calcula en el servidor.
+model PosPromo {
+  id         String    @id @default(uuid())
+  businessId String    @map("business_id")
+  nombre     String    @db.VarChar(60)
+  lleva      Int
+  paga       Int
+  descuento  Int       @default(100)
+  /// Si los productos elegidos se cuentan juntos (una de cola y una de lima hacen dos).
+  combina    Boolean   @default(false)
+  /// Ids de ProductVariant y de Category. Uno que se borró no hace nada.
+  variantes  String[]  @default([])
+  categorias String[]  @default([])
+  desde      DateTime? @db.Date
+  hasta      DateTime? @db.Date
+  /// 0 = domingo … 6 = sábado. Vacío = todos.
+  dias       Int[]     @default([])
+  activa     Boolean   @default(true)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@map("pos_promos")
 }
 
 /// Hasta cuánto se le fía a un cliente. Sin fila, o con limite null, no tiene tope.

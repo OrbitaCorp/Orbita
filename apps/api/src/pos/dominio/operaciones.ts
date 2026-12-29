@@ -1,4 +1,5 @@
 import { aCentavos, aPesos } from './plata';
+import type { PromoHecha } from './promos';
 
 // Lo que la caja le manda a la API. Todo pasa por acá, haya internet o no: la caja guarda cada operación en el
 // navegador y la manda apenas puede, en el orden en que se hicieron. Con un solo camino, vender sin conexión no es un
@@ -17,6 +18,8 @@ export interface Renglon {
   detalle: string | null;
   cantidad: number;
   precio: number;
+  /** Lo que le descontaron las promociones a este renglón, en pesos. */
+  promo: number;
 }
 
 interface Base {
@@ -37,7 +40,9 @@ export interface OpVenta extends Base {
   cajaId: string | null;
   clienteId: string | null;
   renglones: Renglon[];
-  /** Descuento sobre el total, en pesos. */
+  /** Las promociones que entraron y cuánto descontó cada una. Suman lo mismo que `promo` de los renglones. */
+  promos: PromoHecha[];
+  /** Descuento sobre el total hecho a mano, en pesos. Va aparte de las promociones. */
   descuento: number;
   pagos: { metodo: Metodo; monto: number }[];
   fiado: number;
@@ -87,18 +92,29 @@ function venta(c: Crudo, base: Base): OpVenta {
     const x = (r ?? {}) as Crudo;
     const cantidad = x.cantidad;
     if (typeof cantidad !== 'number' || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > 99_999) falla('Hay una cantidad que no es válida.');
+    const precio = plata(x.precio, 'Precio');
+    const promo = plata(x.promo ?? 0, 'Promoción');
+    if (aCentavos(promo) > aCentavos(precio) * (cantidad as number)) falla('Una promoción descuenta más de lo que vale el producto.');
     return {
       varianteId: idOpcional(x.varianteId, 'el producto'),
       nombre: texto(x.nombre, 'el nombre de un producto', 160),
       detalle: textoOpcional(x.detalle, 120),
       cantidad: cantidad as number,
-      precio: plata(x.precio, 'Precio'),
+      precio,
+      promo,
     };
   });
   const subtotal = renglones.reduce((t, r) => t + aCentavos(r.precio) * r.cantidad, 0);
+  // Una caja con la versión anterior no manda promociones: es una venta sin ninguna.
+  const promos = (Array.isArray(c.promos) ? c.promos : []).slice(0, 100).map((p): PromoHecha => {
+    const x = (p ?? {}) as Crudo;
+    return { id: id(x.id, 'la promoción'), nombre: texto(x.nombre, 'el nombre de la promoción', 60), monto: plata(x.monto, 'Promoción', 0.01) };
+  });
+  const enPromos = promos.reduce((t, p) => t + aCentavos(p.monto), 0);
+  if (enPromos !== renglones.reduce((t, r) => t + aCentavos(r.promo), 0)) falla('Las promociones no coinciden con los productos.');
   const descuento = aCentavos(plata(c.descuento ?? 0, 'Descuento'));
-  if (descuento > subtotal) falla('El descuento es mayor que la venta.');
-  const total = subtotal - descuento;
+  if (descuento > subtotal - enPromos) falla('El descuento es mayor que la venta.');
+  const total = subtotal - enPromos - descuento;
 
   const pagos = (Array.isArray(c.pagos) ? c.pagos : []).map((p) => {
     const x = (p ?? {}) as Crudo;
@@ -115,7 +131,7 @@ function venta(c: Crudo, base: Base): OpVenta {
   if (recibido !== null && aCentavos(recibido) < efectivo) falla('El efectivo recibido no alcanza.');
 
   return {
-    ...base, tipo: 'venta', cajaId: idOpcional(c.cajaId, 'la caja'), clienteId, renglones, pagos, fiado,
+    ...base, tipo: 'venta', cajaId: idOpcional(c.cajaId, 'la caja'), clienteId, renglones, promos, pagos, fiado,
     recibido: efectivo > 0 ? recibido : null,
     descuento: aPesos(descuento), subtotal: aPesos(subtotal), total: aPesos(total),
   };

@@ -28,7 +28,7 @@ describe('la venta', () => {
   it('leer dos veces lo mismo suma, no agrega otro renglón', () => {
     const t = agregar(agregar(VACIO, coca), coca, 3)
     expect(t.renglones).toHaveLength(1)
-    expect(totales(t)).toEqual({ subtotal: 6000, descuento: 0, total: 6000, unidades: 4 })
+    expect(totales(t)).toMatchObject({ subtotal: 6000, promos: [], descuento: 0, total: 6000, unidades: 4 })
   })
   it('si el precio cambió mientras se vendía, va en otro renglón', () => {
     expect(agregar(agregar(VACIO, coca), { ...coca, precio: 1600 }).renglones).toHaveLength(2)

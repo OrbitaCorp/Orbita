@@ -2,7 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { MemberContext } from '../common/types/auth-context.type';
-import { aCentavos } from './dominio/plata';
+import { diaYHoraArgentina, fechaArgentina } from '../common/utils/hora-argentina';
+import { aCentavos, sumar } from './dominio/plata';
+import { aplicarPromos, estaVigente } from './dominio/promos';
 import { leerOperacion, OperacionInvalida, type OpAbrirCaja, type OpCerrarCaja, type OpCliente, type OpCobroFiado, type OpMovimiento, type OpVenta, type Operacion } from './dominio/operaciones';
 import { PosService } from './pos.service';
 
@@ -182,11 +184,12 @@ export class PosOperacionesService {
     if (op.clienteId) await this.clientePropio(c, op.clienteId);
 
     const ids = [...new Set(op.renglones.flatMap((r) => (r.varianteId ? [r.varianteId] : [])))].sort();
-    const [cajaId, variantes, stock, cuenta] = await Promise.all([
+    const [cajaId, variantes, stock, cuenta, promos] = await Promise.all([
       this.cajaPara(c, op.cajaId),
-      this.prisma.productVariant.findMany({ where: { id: { in: ids }, product: { businessId } }, select: { id: true, price: true } }),
+      this.prisma.productVariant.findMany({ where: { id: { in: ids }, product: { businessId } }, select: { id: true, price: true, product: { select: { categoryId: true } } } }),
       this.prisma.variantStock.findMany({ where: { branchId: c.branchId, variantId: { in: ids }, variant: { product: { businessId } } }, select: { variantId: true, quantity: true } }),
       op.fiado > 0 && op.clienteId ? this.cuentaDe(businessId, op.clienteId) : null,
+      op.promos.length ? this.pos.promos(businessId) : [],
     ]);
     const precio = new Map(variantes.map((v) => [v.id, Number(v.price)]));
     const hay = new Map(stock.map((s) => [s.variantId, s.quantity]));
@@ -200,6 +203,12 @@ export class PosOperacionesService {
     if (op.renglones.some((r) => r.varianteId && precio.has(r.varianteId) && aCentavos(precio.get(r.varianteId)!) !== aCentavos(r.precio))) avisos.add('precio');
     if (op.renglones.some((r) => r.varianteId && !precio.has(r.varianteId))) avisos.add('producto');
     if (op.descuento > 0 && !this.pos.puede(c.m, 'pos.manage')) avisos.add('descuento');
+    if (op.promos.length) {
+      const dia = { fecha: fechaArgentina(op.fecha), semana: diaYHoraArgentina(op.fecha).dia };
+      const categoria = new Map(variantes.map((v) => [v.id, v.product.categoryId]));
+      const daria = aplicarPromos(op.renglones, promos.filter((p) => estaVigente(p, dia)), (id) => categoria.get(id) ?? null);
+      if (sumar(...op.promos.map((p) => p.monto)) > sumar(...daria.promos.map((p) => p.monto))) avisos.add('promo');
+    }
     if (cuenta && cuenta.limite !== null && aCentavos(cuenta.saldo) + aCentavos(op.fiado) > aCentavos(cuenta.limite)) avisos.add('limite');
 
     // OrderItem necesita una variante: los renglones libres (y los de un producto que ya no está) usan la escondida.
@@ -217,16 +226,16 @@ export class PosOperacionesService {
           const orden = await tx.order.create({
             data: {
               businessId, branchId: c.branchId, customerId: op.clienteId, orderNumber: numero, channel: 'POS', origin: 'MANUAL', status: 'COMPLETED',
-              subtotal: op.subtotal, discountTotal: op.descuento, total: op.total, createdAt: op.fecha,
+              subtotal: op.subtotal, discountTotal: sumar(op.descuento, ...op.promos.map((p) => p.monto)), total: op.total, createdAt: op.fecha,
               items: {
                 create: op.renglones.map((r) => {
                   const propia = r.varianteId && precio.has(r.varianteId) ? r.varianteId : null;
-                  return { variantId: propia ?? libre!, productName: r.nombre, variantLabel: r.detalle, quantity: r.cantidad, unitPrice: r.precio, isConcept: !propia };
+                  return { variantId: propia ?? libre!, productName: r.nombre, variantLabel: r.detalle, quantity: r.cantidad, unitPrice: r.precio, discountAmount: r.promo, isConcept: !propia };
                 }),
               },
               payments: { create: op.pagos.map((p) => ({ businessId, method: p.metodo, status: 'APPROVED' as const, amount: p.monto, channel: 'POS' as const, paidAt: op.fecha, verifiedBy: memberId, verifiedAt: op.fecha })) },
               statusHistory: { create: { status: 'COMPLETED', createdAt: op.fecha } },
-              posVenta: { create: { id: op.id, businessId, cajaId, memberId, fecha: op.fecha, sinConexion: op.sinConexion, recibido: op.recibido, fiado: op.fiado, avisos: [...avisos] } },
+              posVenta: { create: { id: op.id, businessId, cajaId, memberId, fecha: op.fecha, sinConexion: op.sinConexion, recibido: op.recibido, fiado: op.fiado, avisos: [...avisos], promos: op.promos.map((p) => ({ ...p })) } },
             },
             select: { id: true },
           });

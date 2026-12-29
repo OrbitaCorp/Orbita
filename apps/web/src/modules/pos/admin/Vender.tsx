@@ -3,7 +3,8 @@ import { ArrowLeft, ChevronRight, Minus, Plus, Search, Trash2, User } from 'luci
 import { Modal, Segmentado } from '@/design-system/reservas/piezas'
 import { nuevoId } from '../datos/motor'
 import { leerImporte, paraCampo, pesos } from '../datos/plata'
-import { VACIO, agregar, agregarLibre, buscar, buscarCodigo, cambiarCantidad, indexar, leerEntrada, pareceCodigo, quitar, totales, totalRenglon, type Renglon } from '../datos/ticket'
+import { VACIO, agregar, agregarLibre, buscar, buscarCodigo, cambiarCantidad, indexar, leerEntrada, pareceCodigo, quitar, totalRenglon, type Renglon } from '../datos/ticket'
+import { terminosDe, type Promo } from '../datos/promos'
 import type { OpVenta, Producto } from '../datos/tipos'
 import { AbrirCaja } from './Caja'
 import { ElegirCliente } from './Clientes'
@@ -22,7 +23,7 @@ type Ventana =
   | { es: 'hecha'; venta: OpVenta } | { es: 'desconocido'; codigo: string; cantidad: number } | { es: 'producto'; codigo: string; cantidad: number }
 
 export default function Vender() {
-  const { base, gestiona, vista, mostrador, setMostrador, setTicket, avisar } = usePos()
+  const { base, gestiona, vista, mostrador, setMostrador, setTicket, avisar, cuentaDe, promosDe } = usePos()
   const { ticket, espera } = mostrador
   const [texto, setTexto] = useState('')
   const [categoria, setCategoria] = useState<string | null>(null)
@@ -43,7 +44,7 @@ export default function Vender() {
   const hallados = buscando ? buscar(indice, entrada.texto, A_LA_VISTA + 1) : ordenados.filter(p => !categoria || p.categoriaId === categoria)
   const visibles = hallados.slice(0, A_LA_VISTA)
   const conProductos = new Set(base.productos.map(p => p.categoriaId))
-  const { total, subtotal, descuento, unidades } = totales(ticket)
+  const { total, subtotal, promos, porRenglon, descuento, unidades } = cuentaDe(ticket)
   const cliente = base.clientes.find(c => c.id === ticket.clienteId) ?? null
 
   const volver = () => { if (conTeclado()) campo.current?.focus() }
@@ -135,7 +136,7 @@ export default function Vender() {
               <li key={p.id}>
                 <button type="button" className="pos-prod" data-cursor={buscando && i === cursor} onClick={() => { sumar(p, entrada.cantidad); volver() }}>
                   <b>{p.nombre}</b><strong className="pos-n">{pesos(p.precio)}</strong>
-                  <small>{[p.detalle, p.stock === null ? null : p.stock > 0 ? `Quedan ${p.stock}` : 'Sin stock'].filter(Boolean).join(' · ') || ' '}</small>
+                  <small>{promosDe(p.id).map(x => <em key={x.id}>{terminosDe(x)}</em>)}{[p.detalle, p.stock === null ? null : p.stock > 0 ? `Quedan ${p.stock}` : 'Sin stock'].filter(Boolean).join(' · ') || ' '}</small>
                 </button>
               </li>
             ))}
@@ -158,7 +159,7 @@ export default function Vender() {
           </header>
           {ticket.renglones.length ? (
             <ul ref={listaRenglones} className="pos-renglones">
-              {ticket.renglones.map(r => <FilaRenglon key={`${r.clave}:${ultimo?.clave === r.clave ? ultimo.vez : 0}`} r={r} nuevo={ultimo?.clave === r.clave}
+              {ticket.renglones.map((r, i) => <FilaRenglon key={`${r.clave}:${ultimo?.clave === r.clave ? ultimo.vez : 0}`} r={r} promo={porRenglon[i]} promos={r.varianteId ? promosDe(r.varianteId) : []} nuevo={ultimo?.clave === r.clave}
                 onCantidad={n => setTicket(t => cambiarCantidad(t, r.clave, n))} onQuitar={() => { setTicket(t => quitar(t, r.clave)); volver() }} />)}
             </ul>
           ) : (
@@ -168,10 +169,11 @@ export default function Vender() {
             </div>
           )}
           <footer>
-            {descuento > 0 && <>
+            {(descuento > 0 || promos.length > 0) && <div className="pos-lineas">
               <div className="pos-linea"><span>Subtotal</span><span className="pos-n">{pesos(subtotal)}</span></div>
-              <div className="pos-linea"><span>Descuento</span><span className="pos-n">{pesos(-descuento)}</span></div>
-            </>}
+              {promos.map(p => <div key={p.id} className="pos-linea"><span>{p.nombre}</span><span className="pos-n">{pesos(-p.monto)}</span></div>)}
+              {descuento > 0 && <div className="pos-linea"><span>Descuento</span><span className="pos-n">{pesos(-descuento)}</span></div>}
+            </div>}
             <div className="pos-total"><span>Total</span><strong className="pos-n">{pesos(total)}</strong></div>
             <button type="button" className="rv-btn rv-btn--primario rv-btn--ancho pos-cobrar" disabled={!ticket.renglones.length} onClick={irACobrar}>Cobrar <kbd>F2</kbd></button>
             <div className="pos-acciones">
@@ -193,7 +195,7 @@ export default function Vender() {
         <Modal titulo="Ventas en espera" onCerrar={cerrar}>
           <div className="rv-lista">
             {espera.map(e => {
-              const t = totales(e.ticket)
+              const t = cuentaDe(e.ticket)
               return <button key={e.id} type="button" className="pos-fila" onClick={() => retomar(e.id)}><b>{e.nombre || e.ticket.renglones.map(r => r.nombre).join(', ')}</b><small>{hora(e.desde)} · {t.unidades} {t.unidades === 1 ? 'producto' : 'productos'}</small><span className="pos-der pos-n">{pesos(t.total)}</span></button>
             })}
           </div>
@@ -212,13 +214,13 @@ export default function Vender() {
   )
 }
 
-function FilaRenglon({ r, nuevo, onCantidad, onQuitar }: { r: Renglon; nuevo: boolean; onCantidad: (n: number) => void; onQuitar: () => void }) {
+function FilaRenglon({ r, promo, promos, nuevo, onCantidad, onQuitar }: { r: Renglon; promo: number; promos: Promo[]; nuevo: boolean; onCantidad: (n: number) => void; onQuitar: () => void }) {
   const [texto, setTexto] = useState<string | null>(null)
   const aceptar = () => { const n = Number(texto); if (texto !== null && texto !== '' && Number.isInteger(n) && n > 0) onCantidad(n); setTexto(null) }
   return (
     <li data-nuevo={nuevo}>
-      <div><b>{r.nombre}</b><small>{[r.detalle, `${pesos(r.precio)} c/u`].filter(Boolean).join(' · ')}</small></div>
-      <span className="pos-importe pos-n">{pesos(totalRenglon(r))}</span>
+      <div><b>{r.nombre}</b><small>{promos.map(x => <em key={x.id}>{terminosDe(x)}</em>)}{[r.detalle, `${pesos(r.precio)} c/u`].filter(Boolean).join(' · ')}</small></div>
+      <span className="pos-importe pos-n">{pesos(totalRenglon(r))}{promo > 0 && <small>{pesos(-promo)}</small>}</span>
       <div className="pos-cant">
         <button type="button" aria-label={r.cantidad > 1 ? `Uno menos de ${r.nombre}` : `Quitar ${r.nombre}`} onClick={() => (r.cantidad > 1 ? onCantidad(r.cantidad - 1) : onQuitar())}>{r.cantidad > 1 ? <Minus size={17} /> : <Trash2 size={16} />}</button>
         <input inputMode="numeric" aria-label={`Cantidad de ${r.nombre}`} value={texto ?? String(r.cantidad)} maxLength={4} onFocus={e => e.target.select()}
@@ -247,15 +249,15 @@ function ImporteLibre({ nombre: inicial, onCerrar, onListo }: { nombre: string; 
 }
 
 function Descuento({ onCerrar }: { onCerrar: () => void }) {
-  const { mostrador, setTicket } = usePos()
+  const { mostrador, setTicket, cuentaDe } = usePos()
   const actual = mostrador.ticket.descuento
-  const { subtotal } = totales(mostrador.ticket)
+  const { conPromos } = cuentaDe(mostrador.ticket)
   const [tipo, setTipo] = useState<'porciento' | 'monto'>(actual?.tipo ?? 'porciento')
   const [texto, setTexto] = useState(actual ? paraCampo(actual.valor) : '')
   const campo = useRef<HTMLInputElement>(null)
   const n = leerImporte(texto)
-  const mal = n !== null && n > (tipo === 'porciento' ? 100 : subtotal)
-  const queda = totales({ ...mostrador.ticket, descuento: n && !mal ? { tipo, valor: n } : null })
+  const mal = n !== null && n > (tipo === 'porciento' ? 100 : conPromos)
+  const queda = cuentaDe({ ...mostrador.ticket, descuento: n && !mal ? { tipo, valor: n } : null })
   return (
     <Modal titulo="Descuento" onCerrar={onCerrar} foco={campo} ancho={420} onEnviar={() => { if (mal) return; setTicket(t => ({ ...t, descuento: n ? { tipo, valor: n } : null })); onCerrar() }}
       pie={<>

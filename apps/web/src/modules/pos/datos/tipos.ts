@@ -1,5 +1,6 @@
 // Lo que la caja sabe y lo que hace. El contrato de la API: apps/api/src/pos (README.md y dominio/operaciones.ts).
 
+import type { Promo, PromoHecha } from './promos'
 import type { Modulo, Vista } from './subrubros'
 
 export type Metodo = 'CASH' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'TRANSFER' | 'QR'
@@ -63,14 +64,16 @@ export interface Base {
   masVendidos: string[]
   clientes: Cliente[]
   caja: Caja | null
+  /** Sin esto (guardado en el navegador antes de que existieran): ninguna. */
+  promos?: Promo[]
 }
 
 // ─── Lo que hace la caja ───
 
-export interface RenglonVendido { varianteId: string | null; nombre: string; detalle: string | null; cantidad: number; precio: number }
+export interface RenglonVendido { varianteId: string | null; nombre: string; detalle: string | null; cantidad: number; precio: number; /** Lo que le descontaron las promociones. */ promo?: number }
 
 interface OpBase { id: string; fecha: string; miembroId: string | null; sinConexion: boolean }
-export interface OpVenta extends OpBase { tipo: 'venta'; cajaId: string | null; clienteId: string | null; renglones: RenglonVendido[]; descuento: number; pagos: PorMedio[]; fiado: number; recibido: number | null }
+export interface OpVenta extends OpBase { tipo: 'venta'; cajaId: string | null; clienteId: string | null; renglones: RenglonVendido[]; promos?: PromoHecha[]; descuento: number; pagos: PorMedio[]; fiado: number; recibido: number | null }
 export interface OpAbrirCaja extends OpBase { tipo: 'abrir_caja'; montoInicial: number }
 export interface OpCerrarCaja extends OpBase { tipo: 'cerrar_caja'; cajaId: string; contado: number; nota: string | null }
 export interface OpMovimiento extends OpBase { tipo: 'movimiento'; cajaId: string | null; clase: 'INGRESO' | 'RETIRO'; monto: number; concepto: string }
@@ -103,6 +106,8 @@ export interface Venta {
   avisos: string[]
   cliente: { id: string; nombre: string } | null
   subtotal: number
+  promos: PromoHecha[]
+  /** El hecho a mano, sin las promociones. */
   descuento: number
   total: number
   fiado: number

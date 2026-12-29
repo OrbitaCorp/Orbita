@@ -62,6 +62,8 @@ export const ESTILO_POS = `
   @keyframes posNuevo { from { background: var(--color-primary-bg); } }
   .pos-renglones b { font-size: 14.5px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
   .pos-renglones small { display: block; font-size: 13px; color: var(--color-muted); }
+  .pos-vender small > em { margin-right: 6px; font-style: normal; font-weight: 600; color: var(--chip-primary-fg); }
+  .pos-renglones .pos-importe small { font-weight: 500; }
   .pos-renglones .pos-importe { font-size: 15px; font-weight: 600; text-align: right; padding-right: 6px; }
   .pos-cant { display: inline-flex; align-items: center; }
   .pos-cant button { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 9px; background: transparent; color: var(--color-body); cursor: pointer; }
@@ -75,6 +77,9 @@ export const ESTILO_POS = `
   .pos-total strong { font-size: 34px; font-weight: 700; line-height: 1; letter-spacing: -0.03em; color: var(--color-text); }
   .pos-linea { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--color-body); }
   .pos-linea > button { border: 0; background: transparent; padding: 0; font: inherit; color: var(--chip-primary-fg); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .pos-lineas { display: grid; gap: 4px; }
+  .pos-linea > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .pos-linea > .pos-n { white-space: nowrap; }
   .pos-acciones { display: flex; gap: 6px; }
   .pos-acciones .rv-btn { flex: 1; padding: 0 8px; min-height: 44px; }
   .pos-cobrar { min-height: 58px; font-size: 18px; border-radius: 12px; }
@@ -139,6 +144,14 @@ export const ESTILO_POS = `
   .pos-camino li { display: grid; gap: 2px; }
   .pos-camino b { font-weight: 500; color: var(--color-text); }
   .pos-camino span { font-size: 13px; line-height: 1.45; color: var(--color-muted); }
+  .pos-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .pos-elegir { display: grid; gap: 8px; margin-top: 8px; }
+  .pos-elegir ul { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; }
+  .pos-elegir li { display: inline-flex; align-items: center; min-height: 44px; padding-left: 12px; border: 1px solid var(--color-border); border-radius: 10px; font-size: 13.5px; color: var(--color-text); }
+  .pos-elegir li button { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--color-muted); cursor: pointer; }
+  .pos-elegir li button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+  .pos-elegir .pos-fila { min-height: 48px; }
+  .pos-elegir .pos-fila > .pos-der { grid-row: 1; }
   .pos-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
   .pos-form > .pos-entero { grid-column: 1 / -1; }
   @media (max-width: 520px) { .pos-form { grid-template-columns: minmax(0, 1fr); } .pos-estado { padding: 0 8px; } }

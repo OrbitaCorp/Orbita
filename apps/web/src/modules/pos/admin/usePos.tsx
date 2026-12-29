@@ -4,7 +4,8 @@ import { useAviso } from '@/design-system/reservas/piezas'
 import type { Local, Mostrador } from '../datos/local'
 import { Motor, pendientes, type Estado } from '../datos/motor'
 import { posApi } from '../datos/api'
-import { VACIO, type Ticket } from '../datos/ticket'
+import { alcanza, diaDeHoy, estaVigente, type Promo } from '../datos/promos'
+import { VACIO, totales, type Ticket, type Totales } from '../datos/ticket'
 import { CONSTRUIDAS, modulosDe, vistaDe, type Modulo, type Vista } from '../datos/subrubros'
 import type { Base, Operacion, OperacionNueva, Quien } from '../datos/tipos'
 
@@ -19,6 +20,10 @@ export interface Pos {
   /** Si una función está prendida y ya anda. Es el punto de enganche de cada módulo: lo suyo se dibuja solo con esto. */
   tiene: (m: Modulo) => boolean
   vista: Vista
+  /** Lo que da la venta, con las promociones que valen en este momento. */
+  cuentaDe: (t: Pick<Ticket, 'renglones' | 'descuento'>) => Totales
+  /** Las que valen ahora para un producto. */
+  promosDe: (varianteId: string) => Promo[]
   motor: Motor
   hacer: (op: OperacionNueva) => Promise<Operacion | null>
   mostrador: Mostrador
@@ -29,10 +34,18 @@ export interface Pos {
 /** Se exporta para las pruebas: las pantallas usan `usePos`. */
 export const Contexto = createContext<Pos | null>(null)
 /** Lo que cambia de un negocio a otro según sus subrubros. */
-export function funcionesDe(base: Base): Pick<Pos, 'modulos' | 'tiene' | 'vista'> {
+export function funcionesDe(base: Base): Pick<Pos, 'modulos' | 'tiene' | 'vista' | 'cuentaDe' | 'promosDe'> {
   const { negocio: { subrubros }, config } = base
   const modulos = config.modulos ?? modulosDe(subrubros)
-  return { modulos, tiene: m => CONSTRUIDAS.has(m) && modulos.includes(m), vista: config.vista ?? vistaDe(subrubros) }
+  const tiene = (m: Modulo) => CONSTRUIDAS.has(m) && modulos.includes(m)
+  const hoy = diaDeHoy()
+  const promos = tiene('promos') ? (base.promos ?? []).filter(p => estaVigente(p, hoy)) : []
+  const categorias = new Map(promos.length ? base.productos.map(p => [p.id, p.categoriaId]) : [])
+  const categoriaDe = (id: string) => categorias.get(id) ?? null
+  return {
+    modulos, tiene, vista: config.vista ?? vistaDe(subrubros),
+    cuentaDe: t => totales(t, promos, categoriaDe), promosDe: id => promos.filter(p => alcanza(p, id, categoriaDe(id))),
+  }
 }
 export function usePos(): Pos {
   const p = useContext(Contexto)

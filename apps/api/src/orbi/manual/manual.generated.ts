@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "3e6c5d9f7eb11011",
+  "version": "bd0b01d60163b8a7",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1644,7 +1644,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Empezar",
           "titulo": "Las secciones del panel",
           "pista": "dónde está cada cosa",
-          "texto": "- Inicio: Lo que se vendió hoy, cómo está la caja, qué hay que reponer y quién debe. Mientras falte algo para empezar, muestra los primeros pasos.\n- Vender: La caja: se lee o se busca el producto y se cobra.\n- Ventas: Las ventas de cada día, para verlas, reimprimir el ticket o anularlas.\n- Caja: Abrirla, anotar la plata que entra y sale, y cerrarla contando el efectivo.\n- Productos: Precios, códigos, categorías y stock.\n- Fiado: Lo que debe cada cliente y sus pagos.\n- Equipo: Quién entra a la caja con su cuenta.\n- Configuración: Los datos del negocio, el rubro, las funciones y el ticket.\n\nDato: Quien es cajero entra directo a Vender y no ve Inicio, Equipo ni Configuración."
+          "texto": "- Inicio: Lo que se vendió hoy, cómo está la caja, qué hay que reponer y quién debe. Mientras falte algo para empezar, muestra los primeros pasos.\n- Vender: La caja: se lee o se busca el producto y se cobra.\n- Ventas: Las ventas de cada día, para verlas, reimprimir el ticket o anularlas.\n- Caja: Abrirla, anotar la plata que entra y sale, y cerrarla contando el efectivo.\n- Productos: Precios, códigos, categorías y stock.\n- Promociones: El 2x1, el 3x2 y la segunda unidad con descuento. Está en los rubros que las usan.\n- Fiado: Lo que debe cada cliente y sus pagos.\n- Equipo: Quién entra a la caja con su cuenta.\n- Configuración: Los datos del negocio, el rubro, las funciones y el ticket.\n\nDato: Quien es cajero entra directo a Vender y no ve Inicio, Promociones, Equipo ni Configuración."
         },
         {
           "id": "pos.rubros-y-funciones",
@@ -1680,6 +1680,13 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "titulo": "Cargar un producto",
           "pista": "agregar mercadería, cambiar el precio, stock",
           "texto": "En Productos, tocá \"Producto nuevo\". Con el nombre y el precio alcanza; el código se lee con el lector y la categoría se elige o se escribe una nueva. Para cambiar un precio, tocá el producto.\n\nEl stock es opcional: se prende con Llevar el stock y baja solo con cada venta. Cuando llega mercadería se usa \"Sumar\"; para corregirlo, \"Contar de nuevo\"."
+        },
+        {
+          "id": "pos.armar-promocion",
+          "capitulo": "Promociones",
+          "titulo": "Armar una promoción",
+          "pista": "2x1, 3x2, segunda unidad al 50%, oferta por unos días",
+          "texto": "1. Elegí de qué tipo: En Promociones, tocá \"Promoción nueva\". Con \"2x1, 3x2…\" ponés cuántas lleva y cuántas paga; con \"Segunda unidad\", qué porcentaje se descuenta en la segunda.\n2. Elegí en qué vale: Buscá los \"Productos\" o leelos con el lector, o marcá \"Categorías enteras\": ahí entran también los que cargues después.\n3. Guardala: Tocá \"Guardar\". El nombre es el que sale en el ticket; si lo dejás vacío se arma solo.\n\nLa caja la aplica sola al llegar a la cantidad, también sin internet. En Vender, cada producto con promoción lo dice al lado, y el descuento se ve en el total y en el ticket.\n\nCon Se pueden mezclar prendido, una gaseosa de cola y una de lima cuentan como dos, y el descuento va en la más barata. Apagado, tiene que llevar dos de la misma. Con Solo algunos días se le pone fecha de inicio, de fin o días de la semana.\n\nPara frenarla por un tiempo, abrila y apagá Activa. Si un producto entra en dos promociones, se aplica la que más descuenta: no se suman. El descuento hecho a mano se calcula sobre lo que queda."
         },
         {
           "id": "pos.fiar-y-cobrar",

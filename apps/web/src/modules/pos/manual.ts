@@ -18,11 +18,12 @@ export const MANUAL_POS: ManualDeModulo = {
               { label: 'Ventas', texto: 'Las ventas de cada día, para verlas, reimprimir el ticket o anularlas.' },
               { label: 'Caja', texto: 'Abrirla, anotar la plata que entra y sale, y cerrarla contando el efectivo.' },
               { label: 'Productos', texto: 'Precios, códigos, categorías y stock.' },
+              { label: 'Promociones', texto: 'El 2x1, el 3x2 y la segunda unidad con descuento. Está en los rubros que las usan.' },
               { label: 'Fiado', texto: 'Lo que debe cada cliente y sus pagos.' },
               { label: 'Equipo', texto: 'Quién entra a la caja con su cuenta.' },
               { label: 'Configuración', texto: 'Los datos del negocio, el rubro, las funciones y el ticket.' },
             ] },
-            { tipo: 'nota', variante: 'dato', texto: 'Quien es cajero entra directo a Vender y no ve Inicio, Equipo ni Configuración.' },
+            { tipo: 'nota', variante: 'dato', texto: 'Quien es cajero entra directo a Vender y no ve Inicio, Promociones, Equipo ni Configuración.' },
           ],
         },
         {
@@ -81,6 +82,24 @@ export const MANUAL_POS: ManualDeModulo = {
           bloques: [
             { tipo: 'parrafo', texto: 'En Productos, tocá [[Producto nuevo]]. Con el nombre y el precio alcanza; el código se lee con el lector y la categoría se elige o se escribe una nueva. Para cambiar un precio, tocá el producto.' },
             { tipo: 'parrafo', texto: 'El stock es opcional: se prende con **Llevar el stock** y baja solo con cada venta. Cuando llega mercadería se usa [[Sumar]]; para corregirlo, [[Contar de nuevo]].' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'promociones', titulo: 'Promociones', resumen: 'Armar un 2x1 o la segunda unidad con descuento.',
+      temas: [
+        {
+          id: 'armar-promocion', titulo: 'Armar una promoción', pista: '2x1, 3x2, segunda unidad al 50%, oferta por unos días',
+          bloques: [
+            { tipo: 'pasos', items: [
+              { titulo: 'Elegí de qué tipo', texto: 'En Promociones, tocá [[Promoción nueva]]. Con [[2x1, 3x2…]] ponés cuántas lleva y cuántas paga; con [[Segunda unidad]], qué porcentaje se descuenta en la segunda.' },
+              { titulo: 'Elegí en qué vale', texto: 'Buscá los [[Productos]] o leelos con el lector, o marcá [[Categorías enteras]]: ahí entran también los que cargues después.' },
+              { titulo: 'Guardala', texto: 'Tocá [[Guardar]]. El nombre es el que sale en el ticket; si lo dejás vacío se arma solo.' },
+            ] },
+            { tipo: 'parrafo', texto: 'La caja la aplica sola al llegar a la cantidad, también sin internet. En Vender, cada producto con promoción lo dice al lado, y el descuento se ve en el total y en el ticket.' },
+            { tipo: 'parrafo', texto: 'Con **Se pueden mezclar** prendido, una gaseosa de cola y una de lima cuentan como dos, y el descuento va en la más barata. Apagado, tiene que llevar dos de la misma. Con **Solo algunos días** se le pone fecha de inicio, de fin o días de la semana.' },
+            { tipo: 'parrafo', texto: 'Para frenarla por un tiempo, abrila y apagá **Activa**. Si un producto entra en dos promociones, se aplica la que más descuenta: no se suman. El descuento hecho a mano se calcula sobre lo que queda.' },
           ],
         },
       ],

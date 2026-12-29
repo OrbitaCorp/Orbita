@@ -1,5 +1,6 @@
 import type { Producto, RenglonVendido } from './tipos'
-import { aCentavos, aPesos } from './plata'
+import { aCentavos, aPesos, sumar } from './plata'
+import { aplicarPromos, type Promo, type PromoHecha } from './promos'
 
 // La venta que se está armando y el buscador. Todo puro: la pantalla solo lo dibuja.
 
@@ -13,12 +14,32 @@ export const CANTIDAD_MAXIMA = 9999
 
 export const totalRenglon = (r: { cantidad: number; precio: number }): number => aPesos(aCentavos(r.precio) * r.cantidad)
 
-export function totales(t: Pick<Ticket, 'renglones' | 'descuento'>): { subtotal: number; descuento: number; total: number; unidades: number } {
-  const subtotal = t.renglones.reduce((s, r) => s + aCentavos(r.precio) * r.cantidad, 0)
-  const pedido = !t.descuento ? 0 : t.descuento.tipo === 'monto' ? aCentavos(t.descuento.valor) : Math.round((subtotal * t.descuento.valor) / 100)
-  const descuento = Math.min(Math.max(0, pedido), subtotal)
-  return { subtotal: aPesos(subtotal), descuento: aPesos(descuento), total: aPesos(subtotal - descuento), unidades: t.renglones.reduce((s, r) => s + r.cantidad, 0) }
+export interface Totales {
+  subtotal: number
+  promos: PromoHecha[]
+  /** Lo que las promociones le descuentan a cada renglón, en el mismo orden. */
+  porRenglon: number[]
+  /** Lo que queda después de las promociones: sobre esto va el descuento a mano. */
+  conPromos: number
+  descuento: number
+  total: number
+  unidades: number
 }
+/** `promos`: las que valen hoy. Las pantallas usan `cuentaDe` de usePos, que ya las trae. */
+export function totales(t: Pick<Ticket, 'renglones' | 'descuento'>, promos: Promo[] = [], categoriaDe: (varianteId: string) => string | null = () => null): Totales {
+  const subtotal = t.renglones.reduce((s, r) => s + aCentavos(r.precio) * r.cantidad, 0)
+  const enPromo = aplicarPromos(t.renglones, promos, categoriaDe)
+  const conPromos = subtotal - enPromo.promos.reduce((s, p) => s + aCentavos(p.monto), 0)
+  const pedido = !t.descuento ? 0 : t.descuento.tipo === 'monto' ? aCentavos(t.descuento.valor) : Math.round((conPromos * t.descuento.valor) / 100)
+  const descuento = Math.min(Math.max(0, pedido), conPromos)
+  return {
+    subtotal: aPesos(subtotal), ...enPromo, conPromos: aPesos(conPromos), descuento: aPesos(descuento), total: aPesos(conPromos - descuento),
+    unidades: t.renglones.reduce((s, r) => s + r.cantidad, 0),
+  }
+}
+/** El total de una venta ya hecha: sale de lo que quedó anotado, no de las promociones de ahora. */
+export const totalVendido = (v: { renglones: { cantidad: number; precio: number }[]; promos?: PromoHecha[]; descuento: number }): number =>
+  sumar(...v.renglones.map(totalRenglon), ...(v.promos ?? []).map(p => -p.monto), -v.descuento)
 
 const acotar = (n: number) => Math.min(CANTIDAD_MAXIMA, Math.max(1, Math.trunc(n)))
 

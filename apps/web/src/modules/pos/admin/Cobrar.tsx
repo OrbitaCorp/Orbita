@@ -5,7 +5,7 @@ import { SIN_COBRAR, cobrar, falta, quitarPago, type Cobro, type MedioDeCobro } 
 import { nuevoId } from '../datos/motor'
 import { vueltoDe } from '../datos/papel'
 import { MEDIOS, billetes, leerImporte, nombreMedio, paraCampo, pesos, sumar } from '../datos/plata'
-import { VACIO, totales } from '../datos/ticket'
+import { VACIO, totalVendido } from '../datos/ticket'
 import type { OpVenta } from '../datos/tipos'
 import { ElegirCliente } from './Clientes'
 import { Importe } from './Importe'
@@ -15,9 +15,10 @@ import { usePos } from './usePos'
 const rotulo = (m: MedioDeCobro) => (m === 'FIADO' ? 'Fiado' : nombreMedio(m))
 
 export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (v: OpVenta) => void }) {
-  const { base, estado, tiene, mostrador, setTicket, hacer } = usePos()
+  const { base, estado, tiene, mostrador, setTicket, hacer, cuentaDe } = usePos()
   const { ticket } = mostrador
-  const { total, descuento } = totales(ticket)
+  // Fija mientras se cobra: si justo cambia una promoción (o el día), no se mueve el total con un pago ya anotado.
+  const [{ total, descuento, promos, porRenglon }] = useState(() => cuentaDe(ticket))
   const [cobro, setCobro] = useState<Cobro>(SIN_COBRAR)
   const [medio, setMedio] = useState<MedioDeCobro>('CASH')
   const [texto, setTexto] = useState('')
@@ -47,8 +48,8 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
     setGuardando(true)
     const op = await hacer({
       tipo: 'venta', id: nuevoId(), cajaId: base.caja?.id ?? null, clienteId: ticket.clienteId,
-      renglones: ticket.renglones.map(({ varianteId, nombre, detalle, cantidad, precio }) => ({ varianteId, nombre, detalle, cantidad, precio })),
-      descuento, pagos: r.cobro.pagos, fiado: r.cobro.fiado, recibido: r.cobro.recibido,
+      renglones: ticket.renglones.map(({ varianteId, nombre, detalle, cantidad, precio }, i) => ({ varianteId, nombre, detalle, cantidad, precio, promo: porRenglon[i] })),
+      promos, descuento, pagos: r.cobro.pagos, fiado: r.cobro.fiado, recibido: r.cobro.recibido,
     })
     setGuardando(false)
     if (!op) return
@@ -112,7 +113,7 @@ export function VentaHecha({ venta, onCerrar }: { venta: OpVenta; onCerrar: () =
   const { base, estado, quien } = usePos()
   const papel = useRef<PapelRef>(null)
   const seguir = useRef<HTMLButtonElement>(null)
-  const { total } = totales({ renglones: venta.renglones.map(r => ({ ...r, clave: '' })), descuento: { tipo: 'monto', valor: venta.descuento } })
+  const total = totalVendido(venta)
   const vuelto = vueltoDe(venta)
   const cliente = base.clientes.find(c => c.id === venta.clienteId) ?? null
   const numero = estado.numeros[venta.id] ?? null

@@ -1,6 +1,6 @@
 import type { Base, Caja, Metodo, Operacion, PorMedio } from './tipos'
 import { sumar } from './plata'
-import { totales } from './ticket'
+import { totalVendido } from './ticket'
 
 // Lo que se ve en la caja es lo último que mandó la API más lo que se hizo acá y todavía no llegó. Esta función suma una
 // operación: se usa para mostrar lo pendiente y, cuando la API la confirma, para dejarla sumada hasta el próximo refresco.
@@ -49,7 +49,7 @@ export function aplicar(b: Base, op: Operacion, quien: string | null = null): Ba
       }
     }
     case 'venta': {
-      const { total } = totales({ renglones: op.renglones.map(r => ({ ...r, clave: '' })), descuento: { tipo: 'monto', valor: op.descuento } })
+      const total = totalVendido(op)
       const salen = new Map<string, number>()
       for (const r of op.renglones) if (r.varianteId) salen.set(r.varianteId, (salen.get(r.varianteId) ?? 0) + r.cantidad)
       const efectivo = sumar(...op.pagos.filter(p => p.metodo === 'CASH').map(p => p.monto))

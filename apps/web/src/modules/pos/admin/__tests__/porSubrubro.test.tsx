@@ -12,11 +12,12 @@ const secciones = (b: Base, rol = 'owner', gestiona = true) => seccionesDe({ bas
 const sinDeuda = { clientes: [] }
 
 describe('según el subrubro', () => {
-  it('los 13 tienen un panel completo, con Fiado solo donde se usa', () => {
+  it('los 13 tienen un panel completo, con Promociones y Fiado solo donde se usan', () => {
     expect(CLAVES_SUBRUBROS).toHaveLength(13)
     for (const s of CLAVES_SUBRUBROS) {
       const b = de([s], sinDeuda)
-      const esperadas = ['inicio', 'vender', 'ventas', 'caja', 'productos', ...((SUBRUBROS[s].modulos as readonly string[]).includes('fiado') ? ['fiado'] : []), 'equipo', 'configuracion']
+      const usa = (m: string) => ((SUBRUBROS[s].modulos as readonly string[]).includes(m) ? [m] : [])
+      const esperadas = ['inicio', 'vender', 'ventas', 'caja', 'productos', ...usa('promos'), ...usa('fiado'), 'equipo', 'configuracion']
       expect(secciones(b), s).toEqual(esperadas)
       expect(funcionesDe(b).vista, s).toBe(SUBRUBROS[s].vista)
     }
@@ -32,6 +33,7 @@ describe('según el subrubro', () => {
   })
   it('quien solo vende entra a Vender y no ve lo del dueño', () => {
     expect(secciones(de(['ropa'], sinDeuda), 'empleado', false)).toEqual(['vender', 'ventas', 'caja', 'productos'])
+    expect(secciones(de(['kiosco']), 'empleado', false)).not.toContain('promos')
     expect(secciones(de(['ropa'], sinDeuda), 'encargada', true)).not.toContain('equipo')
   })
 })

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { House, NotebookPen, Package, Receipt, ScanBarcode, Settings, Users, Wallet } from 'lucide-react'
+import { House, NotebookPen, Package, Tag, Receipt, ScanBarcode, Settings, Users, Wallet } from 'lucide-react'
 import LayoutPanel, { type ItemNav } from '@/design-system/reservas/LayoutPanel'
 import { Modal } from '@/design-system/reservas/piezas'
 import { EspaciosEnReservas } from '@/components/cuenta/EspaciosEnReservas'
@@ -16,11 +16,12 @@ import Equipo from './Equipo'
 import { ESTILO_POS } from './estilo'
 import Inicio from './Inicio'
 import Productos, { leFalta } from './Productos'
+import Promociones from './Promociones'
 import Vender from './Vender'
 import Ventas from './VentasHechas'
 import { usePos } from './usePos'
 
-const VISTAS = { inicio: Inicio, vender: Vender, ventas: Ventas, caja: Caja, productos: Productos, fiado: Fiado, equipo: Equipo, configuracion: Configuracion }
+const VISTAS = { inicio: Inicio, vender: Vender, ventas: Ventas, caja: Caja, productos: Productos, promos: Promociones, fiado: Fiado, equipo: Equipo, configuracion: Configuracion }
 type Vista = keyof typeof VISTAS
 /** La de la dirección, o null: la primera de quien entra. */
 const vistaDe = (search: string): Vista | null => { const v = new URLSearchParams(search).get('vista'); return v && Object.hasOwn(VISTAS, v) ? (v as Vista) : null }
@@ -37,6 +38,7 @@ export function seccionesDe({ base, gestiona, tiene, rol }: { base: Base; gestio
     { id: 'ventas', label: 'Ventas', Icon: Receipt },
     { id: 'caja', label: 'Caja', Icon: Wallet },
     { id: 'productos', label: 'Productos', Icon: Package, badge: gestiona && faltan ? faltan : undefined },
+    ...(gestiona && tiene('promos') ? [{ id: 'promos', label: 'Promociones', Icon: Tag }] : []),
     ...(tiene('fiado') || base.clientes.some(c => c.saldo > 0) ? [{ id: 'fiado', label: 'Fiado', Icon: NotebookPen }] : []),
     ...(rol === 'owner' || rol === 'admin' ? [{ id: 'equipo', label: 'Equipo', Icon: Users }] : []),
     ...(gestiona ? [{ id: 'configuracion', label: 'Configuración', Icon: Settings }] : []),

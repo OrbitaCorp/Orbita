@@ -1,5 +1,6 @@
 import { authedFetch } from '@/lib/auth/authClient'
 import { mensajeDeError } from '@/lib/api'
+import type { Promo } from './promos'
 import type { Base, Caja, Cliente, ConfigPos, Cuenta, Operacion, Resultado, VentasDelDia } from './tipos'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
@@ -44,6 +45,9 @@ export const posApi = {
   cambiarProducto: (id: string, d: DatosProducto) => llamar<{ id: string }>(`/productos/${id}`, 'PUT', d),
   ajustarStock: (id: string, d: { accion: 'sumar' | 'contar' | 'dejar'; cantidad?: number }) => llamar<{ stock: number | null }>(`/productos/${id}/stock`, 'POST', d),
   borrarProducto: (id: string) => llamar<{ id: string }>(`/productos/${id}`, 'DELETE'),
+  crearPromo: (d: Omit<Promo, 'id'>) => llamar<{ id: string }>('/promos', 'POST', d),
+  cambiarPromo: (id: string, d: Omit<Promo, 'id'>) => llamar<{ id: string }>(`/promos/${id}`, 'PUT', d),
+  borrarPromo: (id: string) => llamar<{ id: string }>(`/promos/${id}`, 'DELETE'),
   guardarNegocio: (d: { nombre: string; direccion: string | null; telefono: string | null }) => llamar<{ ok: true }>('/negocio', 'PUT', d),
   guardarConfig: (d: ConfigPos & { subrubros: string[] }) => llamar<ConfigPos>('/config', 'PUT', d),
 }

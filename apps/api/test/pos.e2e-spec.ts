@@ -67,6 +67,7 @@ describe('Punto de venta (e2e)', () => {
       await prisma.posFiadoMovimiento.deleteMany({ where: { businessId, customerId: { in: ids } } });
       await prisma.stockMovement.deleteMany({ where: { businessId, OR: [{ orderId: { in: orderIds } }, { variantId: { in: Object.values(productos) } }] } });
       await prisma.order.deleteMany({ where: { businessId, id: { in: orderIds } } });
+      await prisma.posPromo.deleteMany({ where: { businessId, nombre: { startsWith: '[e2e]' } } });
       await prisma.posCaja.deleteMany({ where: { businessId } });
       await prisma.customer.deleteMany({ where: { businessId, id: { in: ids } } });
       const libre = (await prisma.posConfig.findUnique({ where: { businessId } }))?.varianteLibreId;
@@ -133,6 +134,47 @@ describe('Punto de venta (e2e)', () => {
     expect(r.estado).toBe('ok');
     expect([...r.avisos!].sort()).toEqual(['descuento', 'precio', 'stock']);
     expect(await stock('Alfajor')).toBe(-2);
+  }, LARGO);
+
+  it('las promociones: se cargan, viajan a la caja y la venta guarda qué descontó cada una', async () => {
+    const cuerpo = { nombre: ' [e2e] 2x1 ', lleva: 2, paga: 1, descuento: 100, combina: false, variantes: [productos.Gaseosa, uuid()], categorias: [], desde: null, hasta: null, dias: [], activa: true };
+    const guardar = (over: object = {}, token = ownerToken) => http().post(`${POS}/promos`).set(con(token)).send({ ...cuerpo, ...over });
+    await guardar({}, employeeToken).expect(403);
+    await guardar({ paga: 2 }).expect(400);
+    await guardar({ variantes: [uuid()] }).expect(400);
+    await guardar({ desde: '2027-02-31' }).expect(400);
+    await guardar({ desde: '2027-01-10', hasta: '2027-01-09' }).expect(400);
+    const { id } = (await guardar().expect(201)).body;
+    try {
+      const mia = async () => (await arranque(employeeToken)).promos.find((p: { id: string }) => p.id === id);
+      // El producto que no existe se descarta.
+      expect(await mia()).toMatchObject({ nombre: '[e2e] 2x1', variantes: [productos.Gaseosa], desde: null, activa: true });
+
+      const vender = async (cantidad: number, promo: number, over: object = {}) => {
+        const v = venta([['Gaseosa', cantidad, 1000]], { pagos: [{ metodo: 'CASH', monto: cantidad * 1000 - promo }], promos: [{ id, nombre: '2x1', monto: promo }], ...over });
+        Object.assign(v.renglones[0], { promo });
+        const [r] = await mandar([v], employeeToken);
+        return { v, r };
+      };
+      const { v, r } = await vender(3, 1000);
+      // Quien solo vende no hace descuentos, pero una promoción no es un descuento suyo.
+      expect(r).toMatchObject({ estado: 'ok', avisos: [] });
+      const orden = await prisma.order.findFirst({ where: { posVenta: { id: v.id } }, include: { items: true } });
+      expect([Number(orden!.subtotal), Number(orden!.discountTotal), Number(orden!.total), Number(orden!.items[0].discountAmount)]).toEqual([3000, 1000, 2000, 1000]);
+      const { body } = await http().get(`${POS}/ventas`).set(con(ownerToken)).expect(200);
+      expect(body.ventas.find((x: { id: string }) => x.id === v.id)).toMatchObject({ subtotal: 3000, descuento: 0, total: 2000, promos: [{ id, nombre: '2x1', monto: 1000 }] });
+
+      // Más de lo que da la promoción: entra igual, con aviso.
+      expect((await vender(3, 2000)).r).toMatchObject({ estado: 'ok', avisos: ['promo'] });
+      await http().put(`${POS}/promos/${id}`).set(con(ownerToken)).send({ ...cuerpo, desde: '2027-01-01', hasta: '2027-01-31', dias: [6, 0], activa: false }).expect(200);
+      expect(await mia()).toMatchObject({ desde: '2027-01-01', hasta: '2027-01-31', dias: [0, 6], activa: false });
+      expect((await vender(2, 1000)).r).toMatchObject({ estado: 'ok', avisos: ['promo'] });
+      await http().put(`${POS}/promos/${uuid()}`).set(con(ownerToken)).send(cuerpo).expect(404);
+      await http().delete(`${POS}/promos/${id}`).set(con(employeeToken)).expect(403);
+    } finally {
+      await http().delete(`${POS}/promos/${id}`).set(con(ownerToken)).expect(200);
+    }
+    expect((await arranque()).promos.some((p: { id: string }) => p.id === id)).toBe(false);
   }, LARGO);
 
   it('un importe libre y un producto que ya no existe entran igual, sin tocar stock', async () => {
