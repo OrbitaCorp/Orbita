@@ -3,16 +3,22 @@
 // "Conectar" simulado), el depósito de garantía del salón y qué pasa con la
 // seña cuando cancelan. El plazo de cancelación está en Reglas de reserva.
 import { useState } from 'react'
-import { ArrowRight, CircleCheck, PlugZap, Unplug, Wallet } from 'lucide-react'
+import { ArrowRight, PlugZap, Unplug } from 'lucide-react'
 import { pesos, senaDe } from '@/lib/reservas/precio'
-import { BarraGuardar, Campo, Chip, FilaSwitch, Nota, Seccion, Selector } from '@/design-system/reservas/piezas'
-import { FORMAS_PAGO, TIPOS, palabrasDe, type FormaPago, type NegocioAlquiler } from '../../datos'
+import { BarraGuardar, Campo, FilaSwitch, Seccion } from '@/design-system/reservas/piezas'
+import { FORMAS_PAGO, palabrasDe, type FormaPago, type NegocioAlquiler } from '../../datos'
 import type { Vista } from '../navegacion'
-import { PaginaForm, igual, CampoNumero, type Form } from './comun'
+import { Frase, Hueco, HuecoNumero } from './frase'
+import { PaginaForm, igual, type Form } from './comun'
 import { BotonConfirmar } from '../piezas'
 import { SENA_A_TIEMPO as A_TIEMPO, SENA_TARDE as TARDE } from '../../datos/textos'
 import { plazoTxt } from './Reglas'
 import CobroOnline from './CobroOnline'
+
+const CSS = `
+  .pag-billete { display: flex; gap: 0; margin-bottom: 10px; } .pag-billete span { flex: 1 1 0; min-width: 0; padding: 16px 14px; font-size: 14.5px; line-height: 1.3; background: #12275A; color: #DCE8FF; } .pag-billete b { display: block; font-size: clamp(19px, 5.6vw, 25px); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+  .pag-billete span[data-ya='true'] { background: #FFC83D; color: #2E1D00; } .pag-billete span:first-child { border-radius: 14px 0 0 14px; } .pag-billete span:last-child { border-radius: 0 14px 14px 0; } .pag-billete span:only-child { border-radius: 14px; } .pag-billete span + span { border-left: 4px dashed var(--color-bg); }
+`
 
 const de = (n: NegocioAlquiler) => ({ senaPct: n.senaPct, pagos: n.pagos, telefono: n.telefono, depositos: Object.fromEntries(n.salones.map(s => [s.id, s.deposito])) as Record<string, number> })
 
@@ -35,8 +41,9 @@ export default function Pagos({ negocio, onGuardar, onIr, real = false }: Form &
 
   // Conectar o desconectar Mercado Pago se guarda al instante (es un paso aparte del formulario), y el borrador lo sigue.
   const conectar = (on: boolean) => {
-    setPagos({ mpConectado: on })
-    onGuardar({ pagos: { ...negocio.pagos, mpConectado: on } }, on ? 'Mercado Pago conectado' : 'Mercado Pago desconectado', on ? 'Demo: no se conectó ninguna cuenta real.' : 'Mientras tanto la seña se registra a mano.')
+    const formas = (f: FormaPago[]) => (on && !f.includes('mercadopago') ? [...f, 'mercadopago' as const] : f)
+    setPagos({ mpConectado: on, formas: formas(v.pagos.formas) })
+    onGuardar({ pagos: { ...negocio.pagos, mpConectado: on, formas: formas(negocio.pagos.formas) } }, on ? 'Mercado Pago conectado' : 'Mercado Pago desconectado', on ? 'Demo: no se conectó ninguna cuenta real.' : 'Mientras tanto la seña se registra a mano.')
   }
 
   // Un ejemplo con los precios del negocio, para ver cuánto es la seña.
@@ -50,21 +57,26 @@ export default function Pagos({ negocio, onGuardar, onIr, real = false }: Form &
 
   const guardar = () => onGuardar({ senaPct: v.senaPct, pagos: v.pagos, ...(real ? { telefono: v.telefono } : {}), ...(tipo === 'bloque' ? { salones: negocio.salones.map(s => ({ ...s, deposito: v.depositos[s.id] ?? s.deposito })) } : {}) }, 'Pagos guardados')
 
+  // Sin efectivo, el resto no se cobra en el mostrador.
+  const enLugar = real || tiene('efectivo') ? 'en el lugar' : 'el resto, después'
+  const lugar = Math.max(0, ejemplo.total - senaEjemplo)
   return (
-    <PaginaForm rotulo={TIPOS[tipo].label} titulo="Pagos y señas" bajada={real ? 'Cuánto se paga al reservar, cómo te la hacen llegar y qué pasa con la seña si cancelan.' : 'Cuánto se paga al reservar, cómo te pagan y qué pasa con la seña si cancelan.'}>
+    <PaginaForm titulo="Pagos y señas" conclusion={v.senaPct === 0 ? 'No pedís seña' : v.senaPct === 100 ? 'Te pagan todo al reservar' : `Te adelantan el ${v.senaPct}%`} bajada={v.senaPct === 0 ? 'La reserva queda confirmada en el momento y se paga en el lugar.' : undefined}>
+      <style>{CSS}</style>
       <div className="rv-pila">
-        <Seccion titulo="Seña" bajada="Lo que se paga al reservar. El resto, en el lugar.">
-          <div className="rv-dos">
-            <Selector label="Seña al reservar" valor={v.senaPct} onChange={x => setV({ ...v, senaPct: x })} opciones={[0, 20, 30, 50, 100].map(p => ({ id: p, label: p === 0 ? 'Sin seña' : p === 100 ? 'Se paga todo' : `${p}%` }))} />
-            {!real && <Selector label="Se calcula sobre" valor={v.pagos.senaSobre} onChange={x => setPagos({ senaSobre: x })} opciones={[{ id: 'total' as const, label: 'El total, con todo' }, { id: 'base' as const, label: baseTxt }]} />}
-          </div>
-          <p className="ala-pie-nota">{v.senaPct === 0 ? 'Sin seña: la reserva queda confirmada en el momento y todo se paga en el lugar.' : `Por ejemplo, ${ejemplo.que}: total ${pesos(ejemplo.total)}, seña ${pesos(senaEjemplo)}${senaEjemplo < ejemplo.total ? ` y ${pesos(ejemplo.total - senaEjemplo)} en el lugar` : ''}.`}</p>
-        </Seccion>
+        <section className="rv-card rv-card--pad" aria-label="Seña">
+          {/* El billete partido: lo que entra al reservar y lo que se paga en el lugar. */}
+          {ejemplo.total > 0 && <>
+          <p className="res-sub" style={{ margin: '0 0 10px', fontSize: 15 }}>Por ejemplo, {ejemplo.que}: <b>{pesos(ejemplo.total)}</b></p>
+          <div className="pag-billete" role="img" aria-label={`Seña ${pesos(senaEjemplo)}, ${enLugar} ${pesos(lugar)}`}>{senaEjemplo > 0 && <span data-ya="true" style={{ flexGrow: Math.max(0.34, senaEjemplo / Math.max(1, ejemplo.total)) }}><b>{pesos(senaEjemplo)}</b>al reservar</span>}{lugar > 0 && <span style={{ flexGrow: Math.max(0.34, lugar / Math.max(1, ejemplo.total)) }}><b>{pesos(lugar)}</b>{enLugar}</span>}</div>
+          </>}
+          <Frase>Al reservar se paga <Hueco label="Cuánto se paga al reservar" valor={v.senaPct} onChange={x => setV({ ...v, senaPct: x })} opciones={[...new Set([0, 20, 30, 50, 100, v.senaPct])].sort((x, y) => x - y).map(p => ({ id: p, label: p === 0 ? 'Sin seña' : p === 100 ? 'Todo' : `${p}% de seña`, dice: p === 0 ? 'nada' : p === 100 ? 'todo' : `el ${p}%` }))} />{!real && v.senaPct > 0 && v.senaPct < 100 && <> de <Hueco label="Sobre qué se calcula" valor={v.pagos.senaSobre} onChange={x => setPagos({ senaSobre: x })} opciones={[{ id: 'total' as const, label: 'El total, con todo', dice: 'el total' }, { id: 'base' as const, label: baseTxt, dice: baseTxt.toLowerCase().replace(/ \(.*/, '') }]} /></>}</Frase>
+        </section>
 
         {real && <CobroOnline pideSena={negocio.senaPct > 0} />}
 
         {real && (
-          <Seccion titulo="Seña por transferencia" bajada="Quien reserva en tu sitio ve estos datos para escribirte y transferirte. Vos confirmás la reserva cuando llega la plata.">
+          <Seccion titulo="Seña por transferencia" bajada="Quien reserva ve estos datos. Vos confirmás cuando llega la plata.">
             <Campo label="WhatsApp para reservas" value={v.telefono} onChange={x => setV({ ...v, telefono: x })} inputMode="tel" autoComplete="tel" placeholder="Con código de área" ayuda="Tu sitio ofrece escribirte acá, con el código de la reserva ya armado." />
             <div className="rv-dos" style={{ marginTop: 14 }}>
               <Campo label="Alias para transferir" value={v.pagos.alias} onChange={x => setPagos({ alias: x })} autoComplete="off" ayuda="Opcional. Sin alias, el sitio pide que te escriban." />
@@ -73,7 +85,7 @@ export default function Pagos({ negocio, onGuardar, onIr, real = false }: Form &
           </Seccion>
         )}
 
-        {!real && <Seccion titulo="Formas de pago" bajada="Se muestran al reservar, para que lleguen sabiendo cómo pagar.">
+        {!real && <Seccion titulo="Formas de pago">
           <FilaSwitch titulo={FORMAS_PAGO.efectivo.label} ayuda={FORMAS_PAGO.efectivo.ayuda} on={tiene('efectivo')} onChange={x => forma('efectivo', x)} />
           <FilaSwitch titulo={FORMAS_PAGO.transferencia.label} ayuda={FORMAS_PAGO.transferencia.ayuda} on={tiene('transferencia')} onChange={x => forma('transferencia', x)} />
           {tiene('transferencia') && (
@@ -82,37 +94,28 @@ export default function Pagos({ negocio, onGuardar, onIr, real = false }: Form &
               <Campo label="Titular" value={v.pagos.titular} onChange={x => setPagos({ titular: x })} />
             </div>
           )}
-          <FilaSwitch titulo={FORMAS_PAGO.mercadopago.label} ayuda={FORMAS_PAGO.mercadopago.ayuda} on={tiene('mercadopago')} onChange={x => forma('mercadopago', x)} />
-          {tiene('mercadopago') && (
-            <div className="alc-mp" style={{ marginTop: 2 }}>
-              <span className="rv-kpi-ico" aria-hidden><Wallet size={16} strokeWidth={1.6} /></span>
-              <span className="rv-item-cuerpo">
-                <span className="rv-item-titulo" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', whiteSpace: 'normal' }}>{v.pagos.mpConectado ? negocio.nombre : 'Conectá tu cuenta'} {v.pagos.mpConectado ? <Chip tono="ok"><CircleCheck size={12} aria-hidden /> Conectada</Chip> : <Chip tono="aviso">Sin conectar</Chip>}</span>
-                <span className="rv-item-sub">{v.pagos.mpConectado ? 'La seña se cobra online al reservar y va directo a tu cuenta.' : 'Te lleva a Mercado Pago, aceptás y volvés. Hasta entonces, la seña se registra a mano.'}</span>
-              </span>
-              {v.pagos.mpConectado
-                ? <BotonConfirmar pregunta="¿Desconectar? Las señas se van a registrar a mano." si="Sí, desconectar" onConfirmar={() => conectar(false)}><Unplug size={14} aria-hidden /> Desconectar</BotonConfirmar>
-                : <button type="button" className="rv-btn rv-btn--primario" onClick={() => conectar(true)}><PlugZap size={15} aria-hidden /> Conectar Mercado Pago</button>}
-            </div>
-          )}
+          {v.pagos.mpConectado && <FilaSwitch titulo={FORMAS_PAGO.mercadopago.label} ayuda={FORMAS_PAGO.mercadopago.ayuda} on={tiene('mercadopago')} onChange={x => forma('mercadopago', x)} />}
+          {/* Sin una cuenta conectada no cobra nada: no se muestra prendido. */}
+          <div className="alc-mp" style={{ marginTop: 10 }}>
+            <span className="rv-item-cuerpo"><span className="rv-item-titulo" style={{ whiteSpace: 'normal' }}>{v.pagos.mpConectado ? `Cuenta: ${negocio.nombre}` : 'Mercado Pago, sin conectar'}</span>{!v.pagos.mpConectado && <span className="rv-item-sub" style={{ whiteSpace: 'normal' }}>Conectalo y la seña se cobra sola al reservar.</span>}</span>
+            {v.pagos.mpConectado
+              ? <BotonConfirmar pregunta="¿Desconectar? Las señas se van a registrar a mano." si="Sí, desconectar" onConfirmar={() => conectar(false)}><Unplug size={16} aria-hidden /> Desconectar</BotonConfirmar>
+              : <button type="button" className="rv-btn rv-btn--primario" onClick={() => conectar(true)}><PlugZap size={17} aria-hidden /> Conectar</button>}
+          </div>
           {v.pagos.formas.length === 0 && <p className="rv-error" style={{ margin: '10px 0 0' }}>Dejá al menos una forma de pago.</p>}
         </Seccion>}
 
         {tipo === 'bloque' && (
-          <Seccion titulo="Depósito de garantía" bajada={`Se entrega el día del evento y se devuelve al terminar. Solo se registra: no se cobra desde Órbita.${negocio.salones.length > 1 ? ` Cada ${palabras.unidad} tiene el suyo.` : ''}`}>
-            <div className="rv-dos">
-              {negocio.salones.map(s => <CampoNumero key={s.id} label={negocio.salones.length > 1 ? s.nombre : 'Depósito'} valor={v.depositos[s.id] ?? 0} plata onValor={n => setV({ ...v, depositos: { ...v.depositos, [s.id]: n } })} ayuda="0 = no se pide." />)}
-            </div>
-          </Seccion>
+          <section className="rv-card rv-card--pad" aria-label="Depósito de garantía">
+            {negocio.salones.map(s => { const d = v.depositos[s.id] ?? 0; return <Frase key={s.id}>{negocio.salones.length > 1 ? `En ${s.nombre}, el` : 'El'} día del evento dejan <HuecoNumero label={`Depósito de garantía${negocio.salones.length > 1 ? ` de ${s.nombre}` : ''}`} plata valor={d} dice={d ? `${pesos(d)} de depósito` : 'nada de depósito'} onChange={n => setV({ ...v, depositos: { ...v.depositos, [s.id]: n } })} ayuda="Se devuelve al terminar. Solo se registra. 0 si no se pide." /></Frase> })}
+          </section>
         )}
 
-        <Seccion titulo="Cancelaciones" bajada={`Se cancela sin cargo hasta ${plazoTxt(negocio.cancelaHastaHoras)} antes (el plazo se cambia en Reglas de reserva).`}>
-          <div className="rv-dos">
-            <Selector label="Si cancelan a tiempo" valor={v.pagos.cancelaATiempo} onChange={x => setPagos({ cancelaATiempo: x })} opciones={real ? [{ id: 'devolver' as const, label: 'Se devuelve la seña' }, { id: 'pierde' as const, label: 'No se devuelve' }] : [{ id: 'devolver' as const, label: 'Se devuelve la seña' }, { id: 'credito' as const, label: 'Queda como crédito' }]} />
-            {!real && <Selector label="Si cancelan tarde" valor={v.pagos.cancelaTarde} onChange={x => setPagos({ cancelaTarde: x })} opciones={[{ id: 'pierde' as const, label: 'Se pierde la seña' }, { id: 'mitad' as const, label: 'Se devuelve la mitad' }, { id: 'credito' as const, label: 'Queda como crédito' }]} />}
-          </div>
-          <Nota tono="info"><span style={{ flex: 1, minWidth: 0 }}>Así lo lee el cliente: “Si cancelás hasta {plazoTxt(negocio.cancelaHastaHoras)} antes, {A_TIEMPO[v.pagos.cancelaATiempo]}. Después, {TARDE[v.pagos.cancelaTarde]}.”</span><button type="button" className="rv-btn rv-btn--sm" onClick={() => onIr('reglas')}>Reglas de reserva <ArrowRight size={14} aria-hidden /></button></Nota>
-        </Seccion>
+        <section className="rv-card rv-card--pad" aria-label="Si cancelan">
+          <Frase>Si cancelan hasta <button type="button" className="fra-hueco" onClick={() => onIr('reglas')}>{plazoTxt(negocio.cancelaHastaHoras)} antes<ArrowRight size={18} aria-hidden /></button>, <Hueco label="Si cancelan a tiempo" valor={v.pagos.cancelaATiempo} onChange={x => setPagos({ cancelaATiempo: x })} opciones={real ? [{ id: 'devolver' as const, label: 'Se devuelve la seña', dice: 'la seña se devuelve' }, { id: 'pierde' as const, label: 'No se devuelve', dice: 'la seña no se devuelve' }] : [{ id: 'devolver' as const, label: 'Se devuelve la seña', dice: 'la seña se devuelve' }, { id: 'credito' as const, label: 'Queda como crédito', dice: 'la seña queda como crédito' }]} /></Frase>
+          {!real && <Frase>Si cancelan más tarde, <Hueco label="Si cancelan tarde" valor={v.pagos.cancelaTarde} onChange={x => setPagos({ cancelaTarde: x })} opciones={[{ id: 'pierde' as const, label: 'Se pierde la seña', dice: 'la pierden' }, { id: 'mitad' as const, label: 'Se devuelve la mitad', dice: 'se devuelve la mitad' }, { id: 'credito' as const, label: 'Queda como crédito', dice: 'queda como crédito' }]} /></Frase>}
+          <p className="ala-pie-nota">Así lo lee el cliente: «Si cancelás hasta {plazoTxt(negocio.cancelaHastaHoras)} antes, {A_TIEMPO[v.pagos.cancelaATiempo]}. Después, {TARDE[v.pagos.cancelaTarde]}.»</p>
+        </section>
       </div>
       <BarraGuardar cambiado={cambiado} motivo={v.pagos.formas.length === 0 ? 'Dejá al menos una forma de pago.' : undefined} onDescartar={() => setV(de(negocio))} onGuardar={guardar} />
     </PaginaForm>

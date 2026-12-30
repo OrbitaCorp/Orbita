@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { Vacio } from '@/design-system/reservas/piezas'
 import type { Palabras } from '../datos'
+import { CSS_LLAVERO } from './LlaveDibujo'
 
 export const CSS_PANEL = `
   /* Una fila de la lista con su rótulo y su acción a la derecha. */
@@ -27,7 +28,7 @@ export const CSS_PANEL = `
   @media (max-width: 768px) { .rv-modal-pie > .ala-ultimo { order: 99; flex: 1 1 100%; margin-right: 0; } }
 `
 
-export const EstiloPanelAlquileres = () => <style>{CSS_PANEL}</style>
+export const EstiloPanelAlquileres = () => <style>{CSS_PANEL + CSS_LLAVERO}</style>
 
 /** El panel sin nada cargado todavía: qué falta, con el botón que lleva a cargarlo. */
 export function SinUnidades({ palabras, onCargar }: { palabras: Pick<Palabras, 'unidad' | 'genero'>; onCargar: () => void }) {

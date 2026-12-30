@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import {
-  ArrowLeft, AtSign, Check, ChevronLeft, ChevronRight, Copy, ExternalLink,
-  MessageCircle, Search, Send,
-} from 'lucide-react'
+import { AtSign, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, MessageCircle, Send } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { Toast, type ToastVariant } from '@/design-system/components/Toast'
 import {
@@ -29,9 +26,12 @@ import {
   type TipoGuionTienda,
 } from './leadsMensajes'
 import {
-  useFetch, Card, Chip, Empty, ErrorBox, Field, Grid, Loader, ModalShell, OrbitLogo,
+  useFetch, Buscador, Card, Chip, Empty, ErrorBox, Field, Loader, ModalShell, OrbitLogo, Table,
   btnGhost, btnGhostSm, btnPrimary, inputStyle,
 } from './ui'
+import { Avance, Numero } from './contenidoUi'
+import { numero } from '@/modules/ventas/panel/difusion/formato'
+import { ESTILO } from './estilo'
 
 type Aviso = { variant: ToastVariant; title: string; description?: string }
 type FiltroCanal = 'TODOS' | 'AMBOS' | 'WPP' | 'IG'
@@ -62,20 +62,17 @@ export function TandasTiendaPage() {
 
   if (!esSuperadmin) {
     return (
-      <main style={{ minHeight: '100vh', background: 'var(--color-bg)', display: 'grid', placeItems: 'center', padding: 24 }}>
-        <div style={{ width: 'min(460px, 100%)', border: '1px solid var(--color-border)', borderRadius: 16, padding: 24, background: 'var(--color-bg)', boxShadow: 'var(--shadow-card)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="sa-panel">
+        <style dangerouslySetInnerHTML={{ __html: ESTILO }} />
+        <main className="mk-restringido">
           <OrbitLogo />
-          <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--color-text)' }}>Acceso restringido</h1>
-          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-body)', lineHeight: 1.5 }}>
-            Esta vista es exclusiva para superadministradores.
-          </p>
-          <div>
-            <Link href="/superadmin" style={{ ...btnGhost, textDecoration: 'none' }}>
-              Volver al panel
-            </Link>
-          </div>
-        </div>
-      </main>
+          <h1>Acceso restringido</h1>
+          <p>Esta vista es exclusiva para superadministradores.</p>
+          <Link href="/superadmin" className="ds-hover" style={{ ...btnGhost, textDecoration: 'none' }}>
+            Volver al panel
+          </Link>
+        </main>
+      </div>
     )
   }
 
@@ -198,213 +195,106 @@ function ContenidoTandasTienda() {
   }
 
   return (
-    <main style={{ minHeight: '100vh', background: 'var(--color-bg)', padding: '24px 20px 56px' }}>
-      <style>{`
-        .tt-wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
-        .tt-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-        .tt-chip-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-body); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-        .tt-chip-btn[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-primary-bg); color: var(--color-primary); }
-        .tt-subtabs { display: flex; gap: 8px; flex-wrap: wrap; }
-        .tt-subtab { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-body); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-        .tt-subtab[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-primary-bg); color: var(--color-primary); }
-        .tt-wa { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--color-success-bg); color: var(--chip-success-fg); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
-        .tt-wa:hover { filter: brightness(0.95); }
-        .tt-ig { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--color-primary-bg); color: var(--chip-primary-fg); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
-        .tt-ig:hover { filter: brightness(0.95); }
-        .tt-select { height: 36px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-text); font: inherit; font-size: 13px; }
-      `}</style>
+    <div className="sa-panel">
+      <style dangerouslySetInnerHTML={{ __html: ESTILO }} />
+      <main className="sa-contenido mk-tandas">
+        <Link href="/superadmin?seccion=marketing" className="mk-al-panel"><ChevronLeft size={17} strokeWidth={2} aria-hidden="true" />Volver al panel</Link>
 
-      <div className="tt-wrap">
-        {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <OrbitLogo />
+        <div className="sa-pantalla">
+          <div className="mk-cab">
             <div>
-              <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--color-text)', letterSpacing: '-0.02em' }}>
-                Tandas · Tiendas Online
-              </h1>
-              <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--color-muted)' }}>
-                Mensajes por bloques listos para enviar de a 10 por día y registrar el seguimiento.
-              </p>
+              <h1>Tandas · Tiendas Online</h1>
             </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <Link href="/superadmin?seccion=marketing" className="ds-hover" style={{ ...btnGhost, textDecoration: 'none' }}>
-              <ArrowLeft size={14} /> Volver al panel
-            </Link>
-            <button
-              type="button"
-              disabled={tandaDelDia.length === 0}
-              onClick={() => abrirMensajes(tandaDelDia.map((l) => l.id))}
-              style={{
-                ...btnPrimary,
-                opacity: tandaDelDia.length === 0 ? 0.5 : 1,
-                cursor: tandaDelDia.length === 0 ? 'not-allowed' : 'pointer',
-              }}
-            >
-              <Send size={14} /> Arrancar tanda del día ({tandaDelDia.length})
+            <button type="button" className="mk-flota" disabled={tandaDelDia.length === 0} onClick={() => abrirMensajes(tandaDelDia.map((l) => l.id))} style={btnPrimary}>
+              <Send size={15} aria-hidden="true" /> Arrancar tanda del día ({tandaDelDia.length})
             </button>
           </div>
-        </div>
 
-        {/* KPIs */}
-        <Grid small>
-          <KpiMini label="Sin contactar (con canal)" value={`${stats.pendientes}`} accent />
-          <KpiMini label="Contactados" value={`${stats.contactados}`} />
-          <KpiMini label="WPP + IG" value={`${stats.ambos}`} />
-          <KpiMini label="Potenciales Iguazú" value={`${stats.iguazu}`} />
-        </Grid>
+          <Avance pct={leadsConCanal.length > 0 ? (stats.contactados / leadsConCanal.length) * 100 : 0}>
+            <Numero principal etiqueta="Sin contactar (con canal)" valor={numero(stats.pendientes)} />
+            <Numero etiqueta="Contactados" valor={numero(stats.contactados)} />
+            <Numero etiqueta="WPP + IG" valor={numero(stats.ambos)} />
+            <Numero etiqueta="Potenciales Iguazú" valor={numero(stats.iguazu)} />
+          </Avance>
 
-        {/* Listado y filtros */}
-        {loading && !data ? (
-          <Card title="Tiendas listas para contactar"><Loader /></Card>
-        ) : error || !data ? (
-          <ErrorBox
-            msg="No se pudieron cargar los leads de tiendas."
-            action={<button type="button" onClick={() => setTick((n) => n + 1)} style={btnGhostSm}>Reintentar</button>}
-          />
-        ) : (
-          <Card
-            title={`Tiendas filtradas (${visibles.length})`}
-            subtitle="Usá el buscador por fecha DD/MM (ej. 01/12) para encontrar los seguimientos que tocan hoy."
-            noPad
-          >
-            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: 380 }}>
-                  <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-muted)', pointerEvents: 'none' }} />
-                  <input
-                    value={busqueda}
-                    onChange={(e) => setBusqueda(e.target.value)}
-                    placeholder="Buscar negocio, localidad, @ig o fecha (ej. 01/12)…"
-                    aria-label="Buscar tiendas"
-                    style={{ ...inputStyle, width: '100%', height: 36, paddingLeft: 36, fontSize: 13 }}
-                  />
-                </div>
-
-                <select aria-label="Filtrar por localidad" value={localidadFiltro} onChange={(e) => setLocalidadFiltro(e.target.value)} className="tt-select">
-                  <option value="TODAS">Todas las localidades ({leadsConCanal.length})</option>
-                  {localidadesDisponibles.map(([loc, n]) => (
-                    <option key={loc} value={loc}>{loc} ({n})</option>
+          {loading && !data ? (
+            <Loader />
+          ) : error || !data ? (
+            <ErrorBox
+              msg="No se pudieron cargar los leads de tiendas."
+              action={<button type="button" onClick={() => setTick((n) => n + 1)} className="ds-hover" style={btnGhostSm}>Reintentar</button>}
+            />
+          ) : (
+            <>
+              <div className="sa-filtros">
+                <div role="group" aria-label="Avance" className="sa-solapas">
+                  {([
+                    ['PENDIENTE', 'Sin contactar'],
+                    ['CONTACTADO', 'Contactados'],
+                    ['ACTIVO', 'Respondió / Demo'],
+                    ['TODOS', 'Todos'],
+                  ] as const).map(([id, txt]) => (
+                    <button key={id} type="button" aria-pressed={avanceFiltro === id} onClick={() => setAvanceFiltro(id)}>{txt}</button>
                   ))}
-                </select>
-              </div>
-
-              <div className="tt-chips">
-                <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--color-muted)', marginRight: 4 }}>Tipo:</span>
-                {([
-                  ['TODOS', 'Todos'],
-                  ['POTENCIAL_LOCAL', 'Potenciales Iguazú'],
-                  ['LEAD', 'Resto de Misiones'],
-                ] as const).map(([id, txt]) => (
-                  <button key={id} type="button" className="tt-chip-btn" aria-pressed={tipoFiltro === id} onClick={() => setTipoFiltro(id)}>{txt}</button>
-                ))}
-
-                <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--color-muted)', marginLeft: 8, marginRight: 4 }}>Canal:</span>
-                {([
-                  ['TODOS', 'Todos'],
-                  ['AMBOS', 'WPP + IG'],
-                  ['WPP', 'Solo WhatsApp'],
-                  ['IG', 'Solo IG'],
-                ] as const).map(([id, txt]) => (
-                  <button key={id} type="button" className="tt-chip-btn" aria-pressed={canalFiltro === id} onClick={() => setCanalFiltro(id)}>{txt}</button>
-                ))}
-
-                <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--color-muted)', marginLeft: 8, marginRight: 4 }}>Avance:</span>
-                {([
-                  ['PENDIENTE', 'Sin contactar'],
-                  ['CONTACTADO', 'Contactados'],
-                  ['ACTIVO', 'Respondió / Demo'],
-                  ['TODOS', 'Todos'],
-                ] as const).map(([id, txt]) => (
-                  <button key={id} type="button" className="tt-chip-btn" aria-pressed={avanceFiltro === id} onClick={() => setAvanceFiltro(id)}>{txt}</button>
-                ))}
-              </div>
-            </div>
-
-            {visibles.length === 0 ? (
-              <Empty text="No hay tiendas con esos filtros. Probá cambiar el filtro de avance o limpiar la búsqueda." />
-            ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                  <thead>
-                    <tr>
-                      {['Negocio', 'Localidad', 'Canales', 'Nota / seguimiento', 'Estado', ''].map((h, i) => (
-                        <th key={i} style={{
-                          textAlign: 'left',
-                          padding: '11px 14px',
-                          fontSize: 11.5,
-                          fontWeight: 600,
-                          color: 'var(--color-muted)',
-                          background: 'var(--color-surface)',
-                          whiteSpace: 'nowrap',
-                          borderBottom: '1px solid var(--color-border)',
-                        }}>{h}</th>
+                </div>
+                <div className="sa-herramientas sa-con-aire">
+                  <Buscador valor={busqueda} onCambiar={setBusqueda} placeholder="Negocio, localidad, @ig o fecha" etiqueta="Buscar tiendas" />
+                  <div className="mk-tira">
+                    <select aria-label="Filtrar por tipo" value={tipoFiltro} onChange={(e) => setTipoFiltro(e.target.value as typeof tipoFiltro)} className="ds-field" style={inputStyle}>
+                      <option value="TODOS">Todo tipo</option>
+                      <option value="POTENCIAL_LOCAL">Potenciales Iguazú</option>
+                      <option value="LEAD">Resto de Misiones</option>
+                    </select>
+                    <select aria-label="Filtrar por canal" value={canalFiltro} onChange={(e) => setCanalFiltro(e.target.value as FiltroCanal)} className="ds-field" style={inputStyle}>
+                      <option value="TODOS">Todo canal</option>
+                      <option value="AMBOS">WPP + IG</option>
+                      <option value="WPP">Solo WhatsApp</option>
+                      <option value="IG">Solo IG</option>
+                    </select>
+                    <select aria-label="Filtrar por localidad" value={localidadFiltro} onChange={(e) => setLocalidadFiltro(e.target.value)} className="ds-field" style={inputStyle}>
+                      <option value="TODAS">Todas las localidades ({leadsConCanal.length})</option>
+                      {localidadesDisponibles.map(([loc, n]) => (
+                        <option key={loc} value={loc}>{loc} ({n})</option>
                       ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibles.map((l) => {
-                      const igClean = l.instagram?.replace(/^@/, '')
-                      return (
-                        <tr key={l.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                          <td style={{ padding: '11px 14px', minWidth: 200 }}>
-                            <div style={{ fontWeight: 700, color: 'var(--color-text)' }}>{l.negocio}</div>
-                            <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>{l.subrubro}</div>
-                          </td>
-                          <td style={{ padding: '11px 14px', whiteSpace: 'nowrap' }}>
-                            <div style={{ fontWeight: esIguazuLead(l.localidad) ? 600 : 400, color: 'var(--color-text)' }}>{l.localidad}</div>
-                            <div style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>{l.departamento}</div>
-                          </td>
-                          <td style={{ padding: '11px 14px', minWidth: 200 }}>
-                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                              {l.whatsappUrl && (
-                                <a href={l.whatsappUrl} target="_blank" rel="noreferrer" className="tt-wa">
-                                  <MessageCircle size={13} />
-                                  <span>{l.telefono ?? 'WhatsApp'}</span>
-                                </a>
-                              )}
-                              {igClean && (
-                                <a href={`https://www.instagram.com/${igClean}/`} target="_blank" rel="noreferrer" className="tt-ig">
-                                  <AtSign size={13} />
-                                  <span>{l.instagram}</span>
-                                </a>
-                              )}
-                            </div>
-                          </td>
-                          <td style={{ padding: '11px 14px', maxWidth: 240 }}>
-                            <span style={{ fontSize: 12, color: l.notas ? 'var(--color-body)' : 'var(--color-muted)', whiteSpace: 'pre-line' }}>
-                              {l.notas || '—'}
-                            </span>
-                          </td>
-                          <td style={{ padding: '11px 14px', whiteSpace: 'nowrap' }}>
-                            <Chip
-                              text={l.contactado ? 'Contactado' : 'Sin contactar'}
-                              tone={l.contactado ? 'green' : 'gray'}
-                              dot
-                            />
-                          </td>
-                          <td style={{ padding: '11px 14px', whiteSpace: 'nowrap', textAlign: 'right' }}>
-                            <button
-                              type="button"
-                              onClick={() => abrirMensajes([l.id])}
-                              className="ds-hover"
-                              style={{ ...btnGhostSm, color: 'var(--color-primary)', borderColor: 'var(--color-primary)' }}
-                            >
-                              <Send size={13} /> Mensajes
-                            </button>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+                    </select>
+                  </div>
+                </div>
               </div>
-            )}
-          </Card>
-        )}
-      </div>
+              <p className="sa-nota"><b>Tiendas filtradas ({visibles.length}).</b> Usá el buscador por fecha DD/MM (ej. 01/12) para encontrar los seguimientos que tocan hoy.</p>
+
+              <Card noPad>
+                {visibles.length === 0 ? (
+                  <Empty text="No hay tiendas con esos filtros. Probá cambiar el filtro de avance o limpiar la búsqueda." />
+                ) : (
+                  <Table
+                    head={['Negocio', 'Localidad', 'Canales', 'Nota / seguimiento', 'Estado', '']}
+                    alignRight={[5]}
+                    rows={visibles.map((l) => {
+                      const estado = <Chip text={l.contactado ? 'Contactado' : 'Sin contactar'} tone={l.contactado ? 'green' : 'gray'} dot />
+                      const mensajes = <button type="button" onClick={() => abrirMensajes([l.id])} className="ds-hover" style={btnGhostSm}>Mensajes</button>
+                      return {
+                        key: l.id,
+                        cells: [
+                          <div key="n" className="mk-negocio"><b>{l.negocio}</b><small>{l.subrubro}</small></div>,
+                          <div key="l" className="mk-negocio mk-corta"><span>{l.localidad}</span><small>{l.departamento}</small></div>,
+                          <div key="c" className="mk-contacto"><Canales lead={l} /></div>,
+                          <span key="s" className="mk-nota-fila">{l.notas || '—'}</span>,
+                          estado,
+                          mensajes,
+                        ],
+                        movil: {
+                          titulo: l.negocio,
+                          detalle: [`${l.subrubro} · ${l.localidad}`, ...(l.notas ? [l.notas] : [])],
+                          pie: <>{mensajes}<span className="mk-canales"><Canales lead={l} /></span>{estado}</>,
+                        },
+                      }
+                    })}
+                  />
+                )}
+              </Card>
+            </>
+          )}
+        </div>
 
       {colaLeads.length > 0 && (
         <ModalMensajesLead
@@ -428,24 +318,23 @@ function ContenidoTandasTienda() {
           onClose={() => setAviso(null)}
         />
       )}
-    </main>
+      </main>
+    </div>
   )
 }
 
-function KpiMini({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+/** Por dónde se le puede escribir: WhatsApp e Instagram, cada uno abre su chat. */
+function Canales({ lead: l }: { lead: MarketingLead }) {
+  const igClean = l.instagram?.replace(/^@/, '')
   return (
-    <div style={{
-      background: 'var(--color-bg)',
-      border: `1px solid ${accent ? 'var(--color-primary)' : 'var(--color-border)'}`,
-      borderRadius: 12,
-      padding: '12px 15px',
-      boxShadow: 'var(--shadow-card)',
-    }}>
-      <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--color-muted)', marginBottom: 6 }}>{label}</div>
-      <div style={{ fontSize: 22, fontWeight: 700, color: accent ? 'var(--color-primary)' : 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>
-        {value}
-      </div>
-    </div>
+    <>
+      {l.whatsappUrl && (
+        <a href={l.whatsappUrl} target="_blank" rel="noreferrer"><MessageCircle size={14} aria-hidden="true" /><span>{l.telefono ?? 'WhatsApp'}</span></a>
+      )}
+      {igClean && (
+        <a href={`https://www.instagram.com/${igClean}/`} target="_blank" rel="noreferrer"><AtSign size={14} aria-hidden="true" /><span>{l.instagram}</span></a>
+      )}
+    </>
   )
 }
 
@@ -638,194 +527,87 @@ function CuerpoMensajeLead({
         : 'Guardar y marcar contactado'
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'flex-start',
-        gap: 12,
-        flexWrap: 'wrap',
-        padding: '12px 14px',
-        borderRadius: 12,
-        border: '1px solid var(--color-border)',
-        background: 'var(--color-surface)',
-      }}>
-        <div style={{ minWidth: 0, flex: '1 1 260px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: 15, color: 'var(--color-text)' }}>{lead.negocio}</strong>
+    <div className="sa-formulario mk-tanda">
+      <div className="mk-tanda-quien">
+        <div>
+          <span className="sa-varios">
+            <strong>{lead.negocio}</strong>
             {esIguazuLead(lead.localidad) && <Chip text="Potencial · Iguazú" tone="green" dot />}
             {lead.contactado && <Chip text="Contactado" tone="green" />}
-          </div>
-          <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 4 }}>
-            {lead.subrubro} · {lead.localidad}{lead.resenas ? ` · ${lead.resenas}` : ''}
-          </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-            {lead.whatsappUrl && (
-              <a href={lead.whatsappUrl} target="_blank" rel="noreferrer" className="tt-wa">
-                <MessageCircle size={13} />
-                <span>{lead.telefono ?? 'WhatsApp'}</span>
-              </a>
-            )}
-            {igClean && (
-              <a href={`https://www.instagram.com/${igClean}/`} target="_blank" rel="noreferrer" className="tt-ig">
-                <AtSign size={13} />
-                <span>{lead.instagram}</span>
-              </a>
-            )}
-          </div>
+          </span>
+          <p className="sa-nota">{lead.subrubro} · {lead.localidad}{lead.resenas ? ` · ${lead.resenas}` : ''}</p>
+          <div className="mk-contacto mk-contacto-pie"><Canales lead={lead} /></div>
         </div>
 
         {total > 1 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <button
-              type="button"
-              disabled={indice === 0 || guardando}
-              onClick={() => onCambiarIndice(indice - 1)}
-              aria-label="Lead anterior"
-              style={{ ...btnGhostSm, padding: '0 8px', opacity: indice === 0 ? 0.45 : 1 }}
-            >
-              <ChevronLeft size={14} />
-            </button>
-            <span style={{ fontFamily: '"Geist Mono", monospace', fontSize: 12.5, fontWeight: 700, color: 'var(--color-text)', minWidth: 52, textAlign: 'center' }}>
-              {indice + 1} / {total}
-            </span>
-            <button
-              type="button"
-              disabled={indice + 1 >= total || guardando}
-              onClick={() => onCambiarIndice(indice + 1)}
-              aria-label="Lead siguiente"
-              style={{ ...btnGhostSm, padding: '0 8px', opacity: indice + 1 >= total ? 0.45 : 1 }}
-            >
-              <ChevronRight size={14} />
-            </button>
+          <div className="mk-pasos">
+            <button type="button" className="mk-icono" disabled={indice === 0 || guardando} onClick={() => onCambiarIndice(indice - 1)} aria-label="Lead anterior"><ChevronLeft size={18} /></button>
+            <span>{indice + 1} / {total}</span>
+            <button type="button" className="mk-icono" disabled={indice + 1 >= total || guardando} onClick={() => onCambiarIndice(indice + 1)} aria-label="Lead siguiente"><ChevronRight size={18} /></button>
           </div>
         )}
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div className="tt-subtabs" role="group" aria-label="Etapa del mensaje">
+      <div className="mk-guiones">
+        <div className="sa-segmentos" role="group" aria-label="Etapa del mensaje">
           {CATEGORIAS_GUION.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              className="tt-subtab"
-              aria-pressed={guion.categoria === c.id}
-              onClick={() => cambiarCategoria(c.id)}
-            >
-              {c.label}
-            </button>
+            <button key={c.id} type="button" aria-pressed={guion.categoria === c.id} onClick={() => cambiarCategoria(c.id)}>{c.label}</button>
           ))}
         </div>
 
-        <div className="tt-chips" role="group" aria-label="Variante de guion">
+        <div className="mk-variantes" role="group" aria-label="Variante de guion">
           {opcionesCategoria.map((opt) => (
-            <button
-              key={opt.tipo}
-              type="button"
-              className="tt-chip-btn"
-              aria-pressed={tipoGuion === opt.tipo}
-              onClick={() => cambiarGuion(opt.tipo)}
-            >
-              {opt.etiqueta}
-            </button>
+            <button key={opt.tipo} type="button" aria-pressed={tipoGuion === opt.tipo} onClick={() => cambiarGuion(opt.tipo)}>{opt.etiqueta}</button>
           ))}
         </div>
 
-        <div style={{ fontSize: 12, color: 'var(--color-muted)' }}>
-          {guion.descripcion}
-        </div>
+        <p className="sa-nota">{guion.descripcion}</p>
       </div>
 
       {tipoGuion === 'RESP_EJEMPLO' && (
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
-          <div style={{ flex: '1 1 260px', minWidth: 0 }}>
-            <Field label="Tienda para mostrar">
-              <select
-                value={ejemplo?.url ?? ''}
-                onChange={(e) => cambiarEjemplo(e.target.value)}
-                className="tt-select"
-                style={{ width: '100%' }}
-              >
-                <option value="">Todas (orbita.site/tiendas)</option>
-                {tiendas.map((t) => (
-                  <option key={t.url} value={t.url}>{t.nombre}</option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <a
-            href={ejemplo?.url ?? TIENDAS_ORBITA}
-            target="_blank"
-            rel="noreferrer"
-            className="ds-hover"
-            style={{ ...btnGhostSm, height: 36, textDecoration: 'none' }}
-          >
-            <ExternalLink size={13} /> {ejemplo ? 'Ver tienda' : 'Ver tiendas'}
+        <div className="mk-ejemplo">
+          <Field label="Tienda para mostrar">
+            <select value={ejemplo?.url ?? ''} onChange={(e) => cambiarEjemplo(e.target.value)} className="ds-field" style={{ ...inputStyle, width: '100%' }}>
+              <option value="">Todas (orbita.site/tiendas)</option>
+              {tiendas.map((t) => (
+                <option key={t.url} value={t.url}>{t.nombre}</option>
+              ))}
+            </select>
+          </Field>
+          <a href={ejemplo?.url ?? TIENDAS_ORBITA} target="_blank" rel="noreferrer" className="ds-hover" style={{ ...btnGhost, textDecoration: 'none' }}>
+            {ejemplo ? 'Ver tienda' : 'Ver tiendas'}<ExternalLink size={14} aria-hidden="true" />
           </a>
         </div>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {bloques.map((texto, idx) => (
-          <div
-            key={`${tipoGuion}-${idx}`}
-            style={{
-              border: '1px solid var(--color-border)',
-              borderRadius: 12,
-              padding: 12,
-              background: 'var(--color-bg)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--color-muted)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                Bloque {idx + 1}
-              </span>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                {idx === 0 && guion.canalSugerido === 'WPP' && wppBloque1 && (
-                  <a href={wppBloque1} target="_blank" rel="noreferrer" className="tt-wa">
-                    <ExternalLink size={12} />
-                    <span>Abrir WhatsApp con Bloque 1</span>
-                  </a>
-                )}
-                {idx === 0 && guion.canalSugerido === 'IG' && igClean && (
-                  <a href={`https://www.instagram.com/${igClean}/`} target="_blank" rel="noreferrer" className="tt-ig">
-                    <ExternalLink size={12} />
-                    <span>Abrir Instagram ({lead.instagram})</span>
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void copiarBloque(idx, texto)}
-                  className="ds-hover"
-                  style={{
-                    ...btnGhostSm,
-                    height: 30,
-                    padding: '0 10px',
-                    borderColor: copiadoIdx === idx ? '#10b981' : 'var(--color-border)',
-                    color: copiadoIdx === idx ? '#10b981' : 'var(--color-body)',
-                  }}
-                >
-                  {copiadoIdx === idx ? <Check size={13} /> : <Copy size={13} />}
-                  <span>{copiadoIdx === idx ? 'Copiado' : 'Copiar'}</span>
-                </button>
-              </div>
-            </div>
-            <textarea
-              value={texto}
-              onChange={(e) => {
-                const val = e.target.value
-                setBloques((prev) => prev.map((item, i) => (i === idx ? val : item)))
-              }}
-              rows={filasDeTexto(texto)}
-              aria-label={`Texto del bloque ${idx + 1}`}
-              style={{ ...inputStyle, height: 'auto', padding: '9px 11px', lineHeight: 1.45, fontSize: 13 }}
-            />
+      {bloques.map((texto, idx) => (
+        <div key={`${tipoGuion}-${idx}`} className="mk-bloque">
+          <div>
+            <b>Bloque {idx + 1}</b>
+            {idx === 0 && guion.canalSugerido === 'WPP' && wppBloque1 && (
+              <a href={wppBloque1} target="_blank" rel="noreferrer" className="sa-link mk-ir">Abrir WhatsApp con Bloque 1<ExternalLink size={13} aria-hidden="true" /></a>
+            )}
+            {idx === 0 && guion.canalSugerido === 'IG' && igClean && (
+              <a href={`https://www.instagram.com/${igClean}/`} target="_blank" rel="noreferrer" className="sa-link mk-ir">Abrir Instagram ({lead.instagram})<ExternalLink size={13} aria-hidden="true" /></a>
+            )}
+            <button type="button" onClick={() => void copiarBloque(idx, texto)} className="mk-texto" data-copiado={copiadoIdx === idx ? '' : undefined}>
+              {copiadoIdx === idx ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+              <span>{copiadoIdx === idx ? 'Copiado' : 'Copiar'}</span>
+            </button>
           </div>
-        ))}
-      </div>
+          <textarea
+            value={texto}
+            onChange={(e) => {
+              const val = e.target.value
+              setBloques((prev) => prev.map((item, i) => (i === idx ? val : item)))
+            }}
+            rows={filasDeTexto(texto)}
+            aria-label={`Texto del bloque ${idx + 1}`}
+            className="ds-field"
+            style={{ ...inputStyle, height: 'auto', width: '100%', padding: '10px 13px', lineHeight: 1.5 }}
+          />
+        </div>
+      ))}
 
       <Field label="Nota a guardar (buscable por fecha DD/MM)" hint="Por defecto guarda la fecha del próximo seguimiento para filtrarla desde el buscador.">
         <textarea
@@ -835,28 +617,15 @@ function CuerpoMensajeLead({
             setNotaEditada(true)
           }}
           rows={2}
-          style={{ ...inputStyle, height: 'auto', padding: '9px 11px', lineHeight: 1.45, fontSize: 12.5 }}
+          className="ds-field"
+          style={{ ...inputStyle, height: 'auto', padding: '10px 13px', lineHeight: 1.5 }}
         />
       </Field>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" onClick={onClose} disabled={guardando} className="ds-hover" style={btnGhost}>
-            Cerrar
-          </button>
-          {total > 1 && (
-            <button type="button" onClick={avanzarOSalir} disabled={guardando} className="ds-hover" style={btnGhost}>
-              Saltar
-            </button>
-          )}
-        </div>
-
-        <button
-          type="button"
-          disabled={guardando}
-          onClick={() => void confirmarYGuardar()}
-          style={{ ...btnPrimary, opacity: guardando ? 0.6 : 1 }}
-        >
+      <div className="sa-acciones">
+        <button type="button" onClick={onClose} disabled={guardando} className="ds-hover" style={btnGhost}>Cerrar</button>
+        {total > 1 && <button type="button" onClick={avanzarOSalir} disabled={guardando} className="ds-hover" style={btnGhost}>Saltar</button>}
+        <button type="button" disabled={guardando} onClick={() => void confirmarYGuardar()} style={btnPrimary}>
           {guardando ? 'Guardando…' : etiquetaAccion}
         </button>
       </div>

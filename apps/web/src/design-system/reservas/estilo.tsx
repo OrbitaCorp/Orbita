@@ -249,7 +249,12 @@ export const CSS_RESERVAS = `
   .rv-cal-celda[data-rango='solo'], .rv-cal-celda[aria-pressed='true'] { background: var(--color-primary); color: var(--color-on-primary); }
   /* La entrada y la salida elegidas nunca van tachadas: la salida puede caer en un día ocupado
      (esa noche no se duerme) y sigue siendo la salida. */
-  .rv-cal-celda[data-rango] { text-decoration: none; }
+  .rv-cal-celda[data-rango], .rv-cal-celda[data-previa] { text-decoration: none; }
+  /* Lo que se marcaría si se elige el día que está bajo el mouse: la salida va en contorno porque todavía no está elegida. */
+  .rv-cal-celda[data-previa='inicio'] { border-radius: var(--rv-r-sm) 0 0 var(--rv-r-sm); }
+  .rv-cal-celda[data-previa='medio'] { background: var(--color-primary-bg); color: var(--color-text); border-radius: 0; }
+  .rv-cal-dias .rv-cal-celda[data-previa='fin'] { background: var(--color-primary-bg) !important; color: var(--color-text); border-radius: 0 var(--rv-r-sm) var(--rv-r-sm) 0; box-shadow: inset 0 0 0 2px var(--color-primary); }
+  .rv-cal-celda[data-previa='fin']::before { content: attr(data-noches); position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 3; padding: 4px 9px; border-radius: 8px; background: var(--color-text); color: var(--color-bg); font-size: 12.5px; font-weight: 600; white-space: nowrap; pointer-events: none; }
   .rv-cal-celda[data-rango='inicio']::after, .rv-cal-celda[data-rango='fin']::after, .rv-cal-celda[aria-pressed='true']::after { background: var(--color-on-primary); }
   /* Sobre el fondo del acento, un anillo del acento no se ve: el foco va con el color del texto. */
   .rv-cal-celda[aria-pressed='true']:focus-visible, .rv-cal-celda[data-rango='inicio']:focus-visible, .rv-cal-celda[data-rango='fin']:focus-visible, .rv-cal-celda[data-rango='solo']:focus-visible { outline: 2px solid var(--color-text); outline-offset: 1px; z-index: 1; }
@@ -276,6 +281,9 @@ export const CSS_RESERVAS = `
   /* Solo el texto se estira (.rv-modal-cab-txt): un ícono o un avatar antes del título conserva su tamaño. */
   .rv-modal-cab > * { flex-shrink: 0; }
   .rv-modal-cab-txt { flex: 1; min-width: 0; }
+  .rv-modal-propia { position: relative; flex-shrink: 0; z-index: 1; }
+  .rv-modal-cruz { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--color-bg); color: var(--color-text); box-shadow: 0 0 0 1px var(--color-border); cursor: pointer; }
+  .rv-modal-cruz:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
   /* Con onEnviar, el cuerpo y el pie van adentro de un <form>: hereda la columna del modal para que el cuerpo scrollee. */
   .rv-modal-form { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0; }
   /* Un modal apilado sobre otro (encima) va por delante del primero. */

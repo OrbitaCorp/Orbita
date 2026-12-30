@@ -25,20 +25,36 @@ describe('POST /onboarding/register-business', () => {
   const envOriginal = { ...process.env };
   afterEach(() => { process.env = { ...envOriginal }; });
 
-  it('en producción responde 404 y no crea nada', () => {
+  it('en producción responde 404 y no crea nada', async () => {
     process.env.NODE_ENV = 'production';
     delete process.env.PERMITIR_REGISTRO_DIRECTO;
     const service = { registerBusiness: jest.fn() };
     const controller = new OnboardingController(service as any);
-    expect(() => controller.register(dto)).toThrow(NotFoundException);
+    await expect(controller.register(dto)).rejects.toThrow(NotFoundException);
     expect(service.registerBusiness).not.toHaveBeenCalled();
   });
 
-  it('fuera de producción sigue creando la cuenta', () => {
+  it('fuera de producción sigue creando la cuenta', async () => {
     process.env.NODE_ENV = 'test';
     const service = { registerBusiness: jest.fn().mockReturnValue('ok') };
     const controller = new OnboardingController(service as any);
-    expect(controller.register(dto)).toBe('ok');
+    await expect(controller.register(dto)).resolves.toBe('ok');
+  });
+
+  it('le avisa al equipo en el teléfono, después de crearla', async () => {
+    process.env.NODE_ENV = 'test';
+    const alta = { token: 't', business: { id: 'b1', name: 'Tienda' } };
+    const avisos: unknown[] = [];
+    const equipo = { avisar: jest.fn(async (armar: () => unknown) => { avisos.push(armar()); }) };
+    const crear = jest.fn().mockResolvedValue(alta);
+    await expect(new OnboardingController({ registerBusiness: crear } as any, equipo as any).register(dto)).resolves.toBe(alta);
+    expect(avisos).toEqual([
+      { evento: 'negocio_nuevo', titulo: 'Negocio nuevo: Tienda', cuerpo: 'Se creó con el registro directo, sin pasar por el pago.', negocioId: 'b1', asunto: 'alta:b1' },
+    ]);
+
+    crear.mockRejectedValue(new Error('ese correo ya está'));
+    await expect(new OnboardingController({ registerBusiness: crear } as any, equipo as any).register(dto)).rejects.toThrow('ya está');
+    expect(avisos).toHaveLength(1);
   });
 });
 

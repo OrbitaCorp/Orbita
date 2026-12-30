@@ -1,4 +1,5 @@
-import { IsBoolean, IsEmail, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsEmail, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
+import { MAX_NEGOCIOS_POR_PEDIDO } from './a-negocios';
 
 export class UpsertCasillaDto {
   @IsEmail({}, { message: 'El email de la casilla no es válido' })
@@ -55,6 +56,44 @@ export class EnviarCorreoDto {
   @IsString()
   @Length(3, 2000, { message: 'Escribí al menos un email de destino' })
   to!: string;
+
+  @IsString()
+  @Length(3, 200, { message: 'El asunto tiene que tener entre 3 y 200 caracteres' })
+  subject!: string;
+
+  @IsString()
+  @Length(10, 20000, { message: 'El mensaje tiene que tener entre 10 y 20.000 caracteres' })
+  body!: string;
+}
+
+// Escribirle a los negocios de la cartera (ver a-negocios.ts). Viajan ids de negocios, nunca direcciones: a quién se
+// le escribe lo resuelve el servidor.
+export class VistaPreviaANegocioDto {
+  @IsUUID()
+  senderId!: string;
+
+  @IsUUID()
+  businessId!: string;
+
+  @IsString()
+  @Length(0, 200)
+  subject!: string;
+
+  @IsString()
+  @Length(0, 20000)
+  body!: string;
+}
+
+export class EnviarANegociosDto {
+  @IsUUID()
+  senderId!: string;
+
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Elegí al menos un negocio' })
+  @ArrayMaxSize(MAX_NEGOCIOS_POR_PEDIDO, { message: `Van hasta ${MAX_NEGOCIOS_POR_PEDIDO} negocios por pedido` })
+  @ArrayUnique()
+  @IsUUID('all', { each: true })
+  businessIds!: string[];
 
   @IsString()
   @Length(3, 200, { message: 'El asunto tiene que tener entre 3 y 200 caracteres' })

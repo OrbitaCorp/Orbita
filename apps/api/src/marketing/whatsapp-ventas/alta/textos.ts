@@ -155,7 +155,8 @@ export const CREANDO_TURNOS = 'Perfecto, estoy creando tu página de reservas...
 export const SABE_DE_TURISMO =
   'Esta persona trabaja en turismo o traslados: tiene una agencia, un taxi, un remís o una combi, o hace excursiones. Para ese rubro Órbita no arma una tienda con carrito: ' +
   'arma una página con sus destinos y traslados (fotos, qué incluye y la tarifa, o "a consultar"), sus vehículos (foto, cuántos pasajeros entran y si tiene aire), un botón para que lo llamen o le consulten por WhatsApp, ' +
-  'opiniones de pasajeros, una sección Sobre nosotros, una sección opcional de Choferes y 10 diseños para elegir. ' +
+  'testimonios de pasajeros, un blog, una sección Sobre nosotros, una sección opcional de Choferes y 10 diseños para elegir. ' +
+  'No tiene cobro de viajes ni de señas, agenda de viajes ni venta de asientos: el viaje lo coordina con su pasajero. ' +
   'Los días gratis y los precios son los mismos. Hablale de "tu página" y "tus destinos", nunca de productos, stock, carrito ni pedidos. ' +
   'No le ofrezcas la tienda de ejemplo: es de ropa. Si quiere arrancar, que escriba "crear mi página".';
 

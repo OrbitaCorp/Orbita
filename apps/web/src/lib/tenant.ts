@@ -141,6 +141,17 @@ export function apexUrl(path = '/'): string {
 }
 
 /**
+ * Lo mismo que apexUrl, pero sin cambiar de origen si la página ya es de la
+ * plataforma. En producción orbita.site redirige a www.orbita.site: desde www,
+ * pasar por el apex es un pedido de más en cada salto (0,4 s en un teléfono,
+ * medidos el 28/12/2026 al abrir la app).
+ */
+export function urlEnLaPlataforma(path = '/'): string {
+  if (typeof window === 'undefined' || !esHostDePlataforma(window.location.host)) return apexUrl(path)
+  return `${window.location.origin}${path.startsWith('/') ? path : `/${path}`}`
+}
+
+/**
  * Ruta al panel admin de un negocio. Bajo el subdominio de la tienda —donde
  * vive el panel real— el slug ya está en el host, así que la URL no lo repite:
  * '/admin/ventas/dashboard'. Fuera del subdominio (apex/dev, acceso legacy

@@ -3,7 +3,7 @@ import { NEGOCIOS_DEMO, TIPOS_ORDEN } from '../../index'
 import { clientesDelDemo, negocioDe, reservasDelDemo, type DemoAlquiler } from '../../negocio'
 import { datosDemo, origenDemo } from '../demo'
 
-const VACIO: DemoAlquiler = { negocios: {}, reservas: {}, cambios: {}, clientes: [], alta: null }
+const VACIO: DemoAlquiler = { negocios: {}, reservas: {}, cambios: {}, clientes: [], alta: null, ejemplos: {}, registros: {} }
 
 describe('origen de la demo', () => {
   it('es el origen de tipo demo', () => {

@@ -50,6 +50,7 @@ import { ProspeccionModule } from './marketing/prospeccion/prospeccion.module';
 import { MessageTemplatesModule } from './message-templates/message-templates.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { NotificacionesAppModule } from './notificaciones-app/notificaciones-app.module';
+import { SistemaModule } from './notificaciones-app/sistema/sistema.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { TestimonialsModule } from './testimonials/testimonials.module';
 import { BlogModule } from './blog/blog.module';
@@ -126,6 +127,7 @@ import { AlquileresModule } from './alquileres/alquileres.module';
     MessageTemplatesModule,
     NotificationsModule,
     NotificacionesAppModule,
+    SistemaModule,
     ReviewsModule,
     TestimonialsModule,
     BlogModule,

@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { platformApi, type ModuloTutorial, type TutorialDeLaLista, type TutorialEstado, type ResponsableTutorial } from '@/lib/platform/api'
 import type { ToastVariant } from '@/design-system/components/Toast'
 import { Play } from 'lucide-react'
-import { useFetch, Card, Chip, Loader, ErrorBox, Empty, ModalShell, btnGhostSm, btnPrimary, inputStyle } from './ui'
+import { numero } from '@/modules/ventas/panel/difusion/formato'
+import { useFetch, Chip, Loader, ErrorBox, Empty, ModalShell, btnGhost, btnGhostSm, btnPrimary, inputStyle } from './ui'
+import { Avance, Numero } from './contenidoUi'
 
 // La lista de tutoriales: qué hay y qué falta. La actualiza el Claude de cada persona por el conector (marca «en proceso» al
 // empezar uno y carga el link de YouTube cuando el video está subido, que lo deja «hecho»: sin cola, aprobación ni correo).
@@ -17,10 +19,11 @@ type Aviso = { variant: ToastVariant; title: string; description?: string }
 // «En revisión» no se elige a mano: sale solo al registrar el video de ese tutorial.
 type EstadoManual = Exclude<TutorialEstado, 'EN_REVISION'>
 
+// Azul: alguien lo está haciendo. Ámbar: espera a que lo miren. Lo hecho no lleva color.
 const ESTADO: Record<TutorialEstado, { texto: string; tono: 'gray' | 'amber' | 'blue' | 'green' }> = {
   FALTA: { texto: 'Falta', tono: 'gray' },
-  EN_PROCESO: { texto: 'En proceso', tono: 'amber' },
-  EN_REVISION: { texto: 'En revisión', tono: 'blue' },
+  EN_PROCESO: { texto: 'En proceso', tono: 'blue' },
+  EN_REVISION: { texto: 'En revisión', tono: 'amber' },
   HECHO: { texto: 'Hecho', tono: 'green' },
 }
 const OPCIONES: { id: EstadoManual; texto: string }[] = [
@@ -47,7 +50,6 @@ type FiltroModulo = ModuloTutorial | 'TODOS'
 // La API de antes de los módulos no manda el módulo: todo lo que había era de Tienda.
 const moduloDe = (t: TutorialDeLaLista): ModuloTutorial => t.modulo ?? 'tienda'
 
-const casilla = { width: 17, height: 17, margin: 0, flexShrink: 0, cursor: 'pointer', accentColor: 'var(--color-primary)' } as const
 // Un clic en un control de la fila (el selector, la casilla) no debe contar como clic en la fila.
 const esControl = (el: EventTarget) => !!(el as HTMLElement).closest('select, input, button, a, label')
 
@@ -189,44 +191,19 @@ export function ListaDeTutoriales({ puedeEditar, setAviso }: { puedeEditar: bool
   }
 
   return (
-    <Card
-      title="Lista de tutoriales"
-      subtitle="Qué hay y qué falta, dividido entre los tres. Los videos están en YouTube: el link lo carga el Claude de cada uno por el conector."
-      action={(
-        <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" onClick={() => { setSoloFaltan((v) => !v) }} aria-pressed={soloFaltan} className="ds-hover" style={{ ...btnGhostSm, height: 34 }}>{soloFaltan ? 'Ver todos' : 'Ver solo lo que falta'}</button>
-          <button type="button" onClick={recargar} className="ds-hover" style={{ ...btnGhostSm, height: 34 }}>{loading && data ? 'Actualizando…' : 'Actualizar'}</button>
-        </span>
-      )}
-    >
+    <div className="sa-columna mk-tutoriales">
       {/* Filtro por módulo: la lista y el resumen de abajo pasan a ser de ese módulo (se piden de nuevo al servidor). Queda
           afuera de la carga para que se pueda cambiar de módulo mientras llega la lista, o si la de un módulo no se pudo leer. */}
-      <div role="group" aria-label="Filtrar por módulo" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
-        <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-muted)', marginRight: 2 }}>Módulo:</span>
-        {(['TODOS', ...MODULOS] as const).map((id) => {
-          const activo = modulo === id
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setModulo(id)}
-              aria-pressed={activo}
-              className="ds-hover"
-              style={{
-                ...btnGhostSm,
-                height: 28,
-                fontSize: 12,
-                padding: '0 10px',
-                borderRadius: 999,
-                background: activo ? 'var(--color-primary-bg)' : undefined,
-                color: activo ? 'var(--color-primary)' : 'var(--color-text)',
-                fontWeight: activo ? 600 : 400,
-              }}
-            >
-              {id === 'TODOS' ? 'Todos' : NOMBRE_MODULO[id]}
-            </button>
-          )
-        })}
+      <div className="sa-herramientas">
+        <div role="group" aria-label="Filtrar por módulo" className="sa-segmentos mk-desliza">
+          {(['TODOS', ...MODULOS] as const).map((id) => (
+            <button key={id} type="button" onClick={() => setModulo(id)} aria-pressed={modulo === id}>{id === 'TODOS' ? 'Todos' : NOMBRE_MODULO[id]}</button>
+          ))}
+        </div>
+        <div className="sa-varios sa-empuja mk-acciones-lista">
+          <button type="button" onClick={() => { setSoloFaltan((v) => !v) }} aria-pressed={soloFaltan} className="ds-hover" style={btnGhost}>{soloFaltan ? 'Ver todos' : 'Ver solo lo que falta'}</button>
+          <button type="button" onClick={recargar} className="ds-hover" style={btnGhost}>{loading && data ? 'Actualizando…' : 'Actualizar'}</button>
+        </div>
       </div>
 
       {/* Mientras no hay lista de este módulo se ve el Loader: en la primera carga y al cambiar de módulo (ahí hay un render con
@@ -237,92 +214,31 @@ export function ListaDeTutoriales({ puedeEditar, setAviso }: { puedeEditar: bool
       ) : (
         <>
           {r && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
-              <strong style={{ fontSize: 14, color: 'var(--color-text)' }}>{r.hechos} de {r.total} hechos</strong>
-              <span style={{ fontSize: 13, color: 'var(--color-muted)' }}>· {conVideo} con video</span>
-              {r.enRevision > 0 && <Chip text={`${r.enRevision} en revisión`} tone="blue" />}
-              <Chip text={`${r.enProceso} en proceso`} tone="amber" />
-              <Chip text={`${r.faltan} faltan`} tone="gray" />
-              {puedeEditar && seleccionables.length > 1 && (
-                <label style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: 'var(--color-text)', cursor: 'pointer' }}>
-                  <input type="checkbox" checked={todosElegidos} onChange={() => alternarVarios(seleccionables)} style={casilla} />
-                  {todosElegidos ? 'Quitar la selección' : `Seleccionar todos (${seleccionables.length})`}
-                </label>
-              )}
-            </div>
+            <Avance pct={r.total > 0 ? (r.hechos / r.total) * 100 : 0}>
+              <Numero principal etiqueta="Hechos" valor={numero(r.hechos)} de={r.total} />
+              <Numero etiqueta="Faltan" valor={numero(r.faltan)} />
+              <Numero etiqueta="En proceso" valor={numero(r.enProceso)} />
+              {r.enRevision > 0 && <Numero etiqueta="En revisión" valor={numero(r.enRevision)} />}
+              <Numero etiqueta="Con video" valor={numero(conVideo)} />
+            </Avance>
           )}
 
           {/* Filtro por responsable (División equitativa 13 / 13 / 13) */}
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16, alignItems: 'center' }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-muted)', marginRight: 2 }}>Filtrar por:</span>
-            <button
-              type="button"
-              onClick={() => setFiltroResponsable('TODOS')}
-              className="ds-hover"
-              style={{
-                ...btnGhostSm,
-                height: 28,
-                fontSize: 12,
-                padding: '0 10px',
-                borderRadius: 999,
-                background: filtroResponsable === 'TODOS' ? 'var(--color-primary-bg)' : undefined,
-                color: filtroResponsable === 'TODOS' ? 'var(--color-primary)' : 'var(--color-text)',
-                fontWeight: filtroResponsable === 'TODOS' ? 600 : 400,
-              }}
-            >
-              Todos ({todosTutoriales.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFiltroResponsable('ALAN')}
-              className="ds-hover"
-              style={{
-                ...btnGhostSm,
-                height: 28,
-                fontSize: 12,
-                padding: '0 10px',
-                borderRadius: 999,
-                background: filtroResponsable === 'ALAN' ? 'var(--color-primary-bg)' : undefined,
-                color: filtroResponsable === 'ALAN' ? 'var(--color-primary)' : 'var(--color-text)',
-                fontWeight: filtroResponsable === 'ALAN' ? 600 : 400,
-              }}
-            >
-              Alan · CTO ({alanHechos}/{alanTutoriales.length} hechos)
-            </button>
-            <button
-              type="button"
-              onClick={() => setFiltroResponsable('MATEO')}
-              className="ds-hover"
-              style={{
-                ...btnGhostSm,
-                height: 28,
-                fontSize: 12,
-                padding: '0 10px',
-                borderRadius: 999,
-                background: filtroResponsable === 'MATEO' ? 'var(--color-primary-bg)' : undefined,
-                color: filtroResponsable === 'MATEO' ? 'var(--color-primary)' : 'var(--color-text)',
-                fontWeight: filtroResponsable === 'MATEO' ? 600 : 400,
-              }}
-            >
-              Mateo · CEO ({mateoHechos}/{mateoTutoriales.length} hechos)
-            </button>
-            <button
-              type="button"
-              onClick={() => setFiltroResponsable('ALE')}
-              className="ds-hover"
-              style={{
-                ...btnGhostSm,
-                height: 28,
-                fontSize: 12,
-                padding: '0 10px',
-                borderRadius: 999,
-                background: filtroResponsable === 'ALE' ? 'var(--color-primary-bg)' : undefined,
-                color: filtroResponsable === 'ALE' ? 'var(--color-primary)' : 'var(--color-text)',
-                fontWeight: filtroResponsable === 'ALE' ? 600 : 400,
-              }}
-            >
-              Ale · CPO ({aleHechos}/{aleTutoriales.length} hechos)
-            </button>
+          <div className="mk-de-quien">
+            <div role="group" aria-label="Filtrar por responsable" className="sa-solapas">
+              <button type="button" onClick={() => setFiltroResponsable('TODOS')} aria-pressed={filtroResponsable === 'TODOS'}>Todos<em>{todosTutoriales.length}</em></button>
+              {([['ALAN', alanHechos, alanTutoriales.length], ['MATEO', mateoHechos, mateoTutoriales.length], ['ALE', aleHechos, aleTutoriales.length]] as const).map(([id, hechos, total]) => (
+                <button key={id} type="button" onClick={() => setFiltroResponsable(id)} aria-pressed={filtroResponsable === id}>
+                  {RESPONSABLES[id].nombre} · {RESPONSABLES[id].rol}<em>{hechos}/{total} hechos</em>
+                </button>
+              ))}
+            </div>
+            {puedeEditar && seleccionables.length > 1 && (
+              <label className="mk-todos">
+                <input type="checkbox" checked={todosElegidos} onChange={() => alternarVarios(seleccionables)} className="mk-casilla" />
+                {todosElegidos ? 'Quitar la selección' : `Seleccionar todos (${seleccionables.length})`}
+              </label>
+            )}
           </div>
 
           {grupos.size === 0 ? (
@@ -332,7 +248,7 @@ export function ListaDeTutoriales({ puedeEditar, setAviso }: { puedeEditar: bool
                 : 'No hay tutoriales para mostrar con los filtros aplicados.'}
             />
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div className="mk-grupos">
               {[...grupos.entries()].map(([clave, items]) => {
                 const grupo = items[0].grupo
                 const delModulo = moduloDe(items[0])
@@ -347,102 +263,99 @@ export function ListaDeTutoriales({ puedeEditar, setAviso }: { puedeEditar: bool
                 const todosOpcionales = entero.every((t) => t.opcional)
                 return (
                   <section key={clave} aria-label={nombre}>
-                    <h3 style={{ margin: '0 0 6px', padding: '0 10px', display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>
+                    <h3>
                       {puedeEditar && delGrupo.length > 0 && (
-                        <input type="checkbox" checked={grupoCompleto} onChange={() => alternarVarios(items)} aria-label={`Seleccionar todo «${nombre}»`} style={casilla} />
+                        <input type="checkbox" checked={grupoCompleto} onChange={() => alternarVarios(items)} aria-label={`Seleccionar todo «${nombre}»`} className="mk-casilla" />
                       )}
                       <span>
                         {grupo}
-                        {todosPrioridad && <span style={{ marginLeft: 8, fontWeight: 400, color: 'var(--color-muted)' }}>· prioridad alta</span>}
-                        {todosOpcionales && <span style={{ marginLeft: 8, fontWeight: 400, color: 'var(--color-muted)' }}>· opcionales (sirven también como promo)</span>}
+                        {todosPrioridad && <small>prioridad alta</small>}
+                        {todosOpcionales && <small>opcionales (sirven también como promo)</small>}
                       </span>
                     </h3>
-                    {items.map((t) => {
-                      const elegible = puedeEditar && t.estado !== 'EN_REVISION'
-                      const marcado = seleccion.has(t.id) && elegible
-                      const respInfo = t.asignadoA ? RESPONSABLES[t.asignadoA] : null
-                      return (
-                        <div
-                          key={t.id}
-                          // El velo de «ds-hover» marca la fila bajo el mouse; la fila tildada lleva el color de selección.
-                          className="ds-hover"
-                          data-selected={marcado ? 'true' : undefined}
-                          onClick={elegible ? (e) => { if (!esControl(e.target)) alternar(t.id) } : undefined}
-                          style={{
-                            display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
-                            padding: '9px 10px', borderTop: '1px solid var(--color-border)',
-                            background: marcado ? 'var(--color-primary-bg)' : undefined,
-                            cursor: elegible ? 'pointer' : 'default',
-                          }}
-                        >
-                          <div style={{ display: 'flex', gap: 10, alignItems: 'center', minWidth: 0, flex: '1 1 260px' }}>
+                    <div className="mk-grupo">
+                      {items.map((t) => {
+                        const elegible = puedeEditar && t.estado !== 'EN_REVISION'
+                        const marcado = seleccion.has(t.id) && elegible
+                        const respInfo = t.asignadoA ? RESPONSABLES[t.asignadoA] : null
+                        const etiquetas = [
+                          // Solo cuando en el grupo no lo son todos: si lo son, ya lo dice el encabezado.
+                          t.prioridadAlta && !todosPrioridad && <Chip key="p" text="prioridad alta" tone="amber" dot />,
+                          t.opcional && !todosOpcionales && <Chip key="o" text="opcional" tone="gray" dot />,
+                          // De qué módulo es: solo en los que no son de Tienda, que es lo que había siempre.
+                          moduloDe(t) !== 'tienda' && <Chip key="m" text={NOMBRE_MODULO[moduloDe(t)]} tone="gray" dot />,
+                        ].filter(Boolean)
+                        return (
+                          <div
+                            key={t.id}
+                            // El velo de «ds-hover» marca la fila bajo el mouse; la fila tildada lleva el color de selección.
+                            className="ds-hover mk-tut"
+                            data-selected={marcado ? 'true' : undefined}
+                            onClick={elegible ? (e) => { if (!esControl(e.target)) alternar(t.id) } : undefined}
+                            style={{ cursor: elegible ? 'pointer' : 'default' }}
+                          >
                             {puedeEditar && (
                               <input
                                 type="checkbox" checked={marcado} disabled={!elegible} onChange={() => alternar(t.id)}
-                                aria-label={`Seleccionar «${t.titulo}»`} style={{ ...casilla, opacity: elegible ? 1 : 0.35, cursor: elegible ? 'pointer' : 'default' }}
+                                aria-label={`Seleccionar «${t.titulo}»`} className="mk-casilla"
                               />
                             )}
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontSize: 13.5, color: 'var(--color-text)' }}>{t.titulo}</div>
-                              {t.notas && <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 2, overflowWrap: 'anywhere' }}>{t.notas}</div>}
+                            <div className="mk-tut-texto">
+                              <b>{t.titulo}</b>
+                              {t.notas && <small>{t.notas}</small>}
+                              {etiquetas.length > 0 && <span className="sa-varios">{etiquetas}</span>}
+                              {/* En el teléfono, de quién es y cómo va; los selectores aparecen al tocar la fila. */}
+                              <small className="sa-solo-celu mk-tut-linea"><Chip text={ESTADO[t.estado].texto} tone={ESTADO[t.estado].tono} dot /> {respInfo ? respInfo.nombre : 'Sin asignar'}</small>
                             </div>
-                          </div>
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                            {/* Solo cuando en el grupo no lo son todos: si lo son, ya lo dice el encabezado. */}
-                            {t.prioridadAlta && !todosPrioridad && <Chip text="prioridad alta" tone="red" />}
-                            {t.opcional && !todosOpcionales && <Chip text="opcional" tone="gray" />}
-                            {/* De qué módulo es: solo en los que no son de Tienda, que es lo que había siempre. */}
-                            {moduloDe(t) !== 'tienda' && <Chip text={NOMBRE_MODULO[moduloDe(t)]} tone="violet" />}
-                            {t.youtubeId && (
-                              <button type="button" onClick={() => setViendo(t)} className="ds-hover" style={{ ...btnGhostSm, height: 32 }}>
-                                <Play size={13} aria-hidden="true" /> Ver video
+                            {t.youtubeId ? (
+                              <button type="button" onClick={() => setViendo(t)} className="ds-hover mk-ver" style={btnGhostSm}>
+                                <Play size={13} aria-hidden="true" /><span>Ver video</span>
                               </button>
-                            )}
-                            {/* Responsable */}
-                            {respInfo ? (
-                              <Chip text={respInfo.etiqueta} tone={respInfo.tono} />
-                            ) : (
-                              <Chip text="Sin asignar" tone="gray" />
-                            )}
-                            {puedeEditar && (
-                              <select
-                                aria-label={`Responsable de ${t.titulo}`}
-                                value={t.asignadoA ?? ''}
-                                disabled={guardando.has(t.id) || aplicando}
-                                onChange={(e) => cambiarAsignado(t, (e.target.value || null) as ResponsableTutorial | null)}
-                                style={{ ...inputStyle, height: 32, fontSize: 12, padding: '0 8px' }}
-                              >
-                                <option value="">Sin asignar</option>
-                                {OPCIONES_RESPONSABLE.map((o) => <option key={o.id} value={o.id}>{o.texto}</option>)}
-                              </select>
-                            )}
-
-                            {/* Estado */}
-                            <Chip text={ESTADO[t.estado].texto} tone={ESTADO[t.estado].tono} dot />
-                            {puedeEditar && t.estado !== 'EN_REVISION' && (
-                              <select
-                                aria-label={`Estado de ${t.titulo}`} value={t.estado} disabled={guardando.has(t.id) || aplicando}
-                                onChange={(e) => cambiar(t, e.target.value as EstadoManual)}
-                                style={{ ...inputStyle, height: 32, fontSize: 12.5, padding: '0 8px' }}
-                              >
-                                {OPCIONES.map((o) => <option key={o.id} value={o.id}>{o.texto}</option>)}
-                              </select>
-                            )}
+                            ) : <span />}
+                            <span className="mk-tut-control">
+                              {puedeEditar ? (
+                                <select
+                                  aria-label={`Responsable de ${t.titulo}`}
+                                  value={t.asignadoA ?? ''}
+                                  disabled={guardando.has(t.id) || aplicando}
+                                  onChange={(e) => cambiarAsignado(t, (e.target.value || null) as ResponsableTutorial | null)}
+                                  className="mk-select"
+                                >
+                                  <option value="">Sin asignar</option>
+                                  {OPCIONES_RESPONSABLE.map((o) => <option key={o.id} value={o.id}>{o.texto}</option>)}
+                                </select>
+                              ) : respInfo ? respInfo.etiqueta : 'Sin asignar'}
+                            </span>
+                            <span className="mk-tut-control">
+                              {elegible ? (
+                                <>
+                                  <i aria-hidden="true" className="sa-punto" data-tono={ESTADO[t.estado].tono} />
+                                  <select
+                                    aria-label={`Estado de ${t.titulo}`} value={t.estado} disabled={guardando.has(t.id) || aplicando}
+                                    onChange={(e) => cambiar(t, e.target.value as EstadoManual)}
+                                    className="mk-select"
+                                  >
+                                    {OPCIONES.map((o) => <option key={o.id} value={o.id}>{o.texto}</option>)}
+                                  </select>
+                                </>
+                              ) : <Chip text={ESTADO[t.estado].texto} tone={ESTADO[t.estado].tono} dot />}
+                            </span>
                           </div>
-                        </div>
-                      )
-                    })}
+                        )
+                      })}
+                    </div>
                   </section>
                 )
               })}
             </div>
           )}
+          <p className="sa-nota">Los videos están en YouTube: el link lo carga el Claude de cada uno por el conector.</p>
         </>
       )}
 
       {viendo?.youtubeId && (
         <ModalShell title={viendo.titulo} onClose={() => setViendo(null)} ancho={880}>
-          <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', borderRadius: 10, overflow: 'hidden', background: '#000' }}>
+          <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', borderRadius: 12, overflow: 'hidden', background: '#000' }}>
             <iframe
               src={`https://www.youtube-nocookie.com/embed/${viendo.youtubeId}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
               title={viendo.titulo}
@@ -452,9 +365,9 @@ export function ListaDeTutoriales({ puedeEditar, setAviso }: { puedeEditar: bool
               style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }}
             />
           </div>
-          <p style={{ margin: '12px 0 0', fontSize: 13, color: 'var(--color-muted)' }}>
+          <p className="sa-nota" style={{ marginTop: 12 }}>
             {viendo.pantallas.length > 0 ? `En el panel se ofrece en: ${viendo.pantallas.join(', ')}.` : 'Todavía no tiene pantalla del panel: no se ofrece en «Ver tutorial».'}{' '}
-            <a href={`https://youtu.be/${viendo.youtubeId}`} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)' }}>Abrir en YouTube</a>
+            <a href={`https://youtu.be/${viendo.youtubeId}`} target="_blank" rel="noreferrer" className="sa-link">Abrir en YouTube</a>
           </p>
         </ModalShell>
       )}
@@ -463,42 +376,34 @@ export function ListaDeTutoriales({ puedeEditar, setAviso }: { puedeEditar: bool
       {puedeEditar && elegidos.length > 0 && (
         <div
           role="region" aria-label="Cambiar el estado de los tutoriales seleccionados"
-          style={{
-            position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 40,
-            width: 'max-content', maxWidth: 'calc(100vw - 32px)',
-            display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'center',
-            padding: '10px 14px', borderRadius: 14, border: '1px solid var(--color-border-strong)',
-            background: 'var(--color-surface)', boxShadow: '0 10px 30px rgba(0,0,0,0.25)',
-          }}
+          className="mk-barra"
         >
-          <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>
-            {elegidos.length} {elegidos.length === 1 ? 'seleccionado' : 'seleccionados'}
-          </span>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--color-body)' }}>
-            Asignar a
+          <b>{elegidos.length} {elegidos.length === 1 ? 'seleccionado' : 'seleccionados'}</b>
+          <label>
+            <span>Asignar a</span>
             <select
               value={destinoResponsable} onChange={(e) => setDestinoResponsable(e.target.value as ResponsableTutorial | 'SIN_CAMBIOS')} disabled={aplicando}
-              style={{ ...inputStyle, height: 34, fontSize: 13, padding: '0 8px' }}
+              className="ds-field" style={inputStyle}
             >
               <option value="SIN_CAMBIOS">(Sin cambiar)</option>
               {OPCIONES_RESPONSABLE.map((o) => <option key={o.id} value={o.id}>{o.texto}</option>)}
             </select>
           </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--color-body)' }}>
-            Pasar a
+          <label>
+            <span>Pasar a</span>
             <select
               value={destino} onChange={(e) => setDestino(e.target.value as EstadoManual)} disabled={aplicando}
-              style={{ ...inputStyle, height: 34, fontSize: 13, padding: '0 8px' }}
+              className="ds-field" style={inputStyle}
             >
               {OPCIONES.map((o) => <option key={o.id} value={o.id}>{o.texto}</option>)}
             </select>
           </label>
-          <button type="button" onClick={() => setSeleccion(new Set())} disabled={aplicando} className="ds-hover" style={{ ...btnGhostSm, height: 36, opacity: aplicando ? 0.6 : 1 }}>Cancelar</button>
-          <button type="button" onClick={confirmar} disabled={aplicando} style={{ ...btnPrimary, height: 36, opacity: aplicando ? 0.6 : 1 }}>
+          <button type="button" onClick={() => setSeleccion(new Set())} disabled={aplicando} className="ds-hover" style={btnGhost}>Cancelar</button>
+          <button type="button" onClick={confirmar} disabled={aplicando} style={btnPrimary}>
             {aplicando ? 'Guardando…' : 'Confirmar'}
           </button>
         </div>
       )}
-    </Card>
+    </div>
   )
 }

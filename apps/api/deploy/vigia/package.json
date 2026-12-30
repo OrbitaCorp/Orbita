@@ -1,0 +1,7 @@
+{
+  "name": "orbita-vigia",
+  "version": "1.0.0",
+  "description": "Mira desde afuera si la API y la web de Orbita responden, y le avisa al telefono del equipo cuando algo se cae y cuando vuelve. Lo despierta Cloud Scheduler cada 2 minutos.",
+  "main": "index.js",
+  "engines": { "node": ">=22" }
+}

@@ -123,16 +123,20 @@ App del gobierno: no. Funciones financieras: ninguna. Salud: ninguna. Noticias: 
 | Ícono de Play | 512 × 512, PNG | sale de `assets/icon.png` |
 | Gráfico de funciones de Play | 1024 × 500 | falta |
 | Capturas de teléfono (Play) | de 2 a 8, vertical | faltan |
-| Capturas de iPhone de 6,9" (App Store) | 1320 × 2868 | faltan |
-| Capturas de iPad de 13" (App Store) | 2064 × 2752 (la app admite iPad: `supportsTablet`) | faltan |
+| Capturas de iPhone de 6,9" (App Store) | 1320 × 2868 | App Store Connect |
+| Capturas de iPad de 13" (App Store) | 2064 × 2752 (la app admite iPad: `supportsTablet`) | App Store Connect |
 
 Las capturas se sacan de la cuenta de demostración: datos de ejemplo, nunca de clientes.
 
-## Estado al 23/12/2026
+## Estado al 30/12/2026
 
-- **Google Play:** la app está creada en la consola (paquete `site.orbita.app`). La prueba
-  cerrada «Alpha» tiene los testers (la lista «pase») y los países. Falta subir el `.aab`, la
-  ficha, las declaraciones y la cuenta de demostración. Por ser una cuenta personal, Google exige
-  la prueba cerrada con 12 testers durante 14 días seguidos antes de dejar publicar.
-- **App Store:** la compilación y la subida las hace Codemagic (`codemagic.yaml`). Falta la ficha,
-  las capturas y mandar a revisión.
+- **App Store:** está publicada como «Órbita Equipo», en la 1.0.2 (compilación 6). La **1.0.3 (compilación 7)**,
+  con el arranque animado, se envió a revisión el 30/12 a las 03:31 y se publica sola cuando Apple la apruebe
+  (hasta 48 horas). Para la siguiente: subir el número en `app.json` y `package.json`, sumar su entrada en el
+  cartel de novedades (README, § Compilar y publicar), mirarla en el iPhone simulado (README, § Cómo se prueba),
+  correr `orbita-ios` en Codemagic sobre `main` (5 minutos) y, en App Store Connect, versión nueva, «Novedades»,
+  elegir esa compilación, «Añadir a revisión» y «Enviar a revisión». Las capturas y los datos para la revisión
+  pasan solos de una versión a la otra.
+- **Google Play:** la 1.0.0 (2) está en la prueba cerrada «Alpha». Google exige 12 testers durante 14 días
+  seguidos antes de dejar publicar; sin notificaciones en Android por decisión de Ale. La 1.0.3 (3) está
+  compilada en EAS (perfil `production`) y falta subirla: el `.aab` lo sube Ale a mano.

@@ -1,19 +1,18 @@
 // Datos inventados de la muestra interna de Traslados (/traslados-demo). El negocio, los testimonios y el teléfono no son
-// de nadie. Las fotos de los vehículos están solo en la máquina de quien la armó (public/muestra-traslados, fuera de git).
+// de nadie. El auto lleva una foto de uso libre y los otros dos van sin foto.
 import type { NotaPublica, PublicTestimonial, StorefrontConfigResponse } from '@/lib/storefront/api'
 import type { Producto } from '@/lib/storefront/types'
 import type { DestinoDetalle } from './storefront/DestinoPagina'
 
 const P = '/plantillas-turismo/'
-const V = '/muestra-traslados/'
 
 export const NUMERO_DEMO = '5493757000000'
 export const NEGOCIO_DEMO = 'Traslados del Iguazú'
 
 const FLOTA: Record<string, Record<string, string>> = {
-  turismoVehiculo_0: { id: 'auto', nombre: 'Chevrolet Prisma', foto: `${V}auto.jpg`, pasajeros: '4', valijas: '2', aire: 'true', detalle: 'Para parejas y familias chicas.' },
-  turismoVehiculo_1: { id: 'spin', nombre: 'Chevrolet Spin', foto: `${V}spin.jpg`, pasajeros: '6', valijas: '4', aire: 'true', detalle: 'Más lugar para las valijas del aeropuerto.' },
-  turismoVehiculo_2: { id: 'minivan', nombre: 'Citroën Jumpy', foto: `${V}minivan.jpg`, foto2: `${V}minivan-asientos.jpg`, pasajeros: '8', valijas: '8', aire: 'true', detalle: 'Para grupos que quieren viajar juntos.' },
+  turismoVehiculo_0: { id: 'auto', nombre: 'Chevrolet Prisma', foto: `${P}traslado-ejecutivo.jpg`, pasajeros: '4', valijas: '2', aire: 'true', detalle: 'Para parejas y familias chicas.' },
+  turismoVehiculo_1: { id: 'spin', nombre: 'Chevrolet Spin', pasajeros: '6', valijas: '4', aire: 'true', detalle: 'Más lugar para las valijas del aeropuerto.' },
+  turismoVehiculo_2: { id: 'minivan', nombre: 'Citroën Jumpy', pasajeros: '8', valijas: '8', aire: 'true', detalle: 'Para grupos que quieren viajar juntos.' },
 }
 
 /** `vehiculos` recorta la flota: así se ve cómo queda con uno solo, que es el caso de casi todos. */

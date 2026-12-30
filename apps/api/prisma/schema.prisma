@@ -181,6 +181,7 @@ model Business {
   // Alquileres: lo que se cobró afuera (Airbnb) y con qué propiedad va cada aviso, ver el bloque al final de reservas.
   alquileresIngresosExternos AlquilerIngresoExterno[]
   alquileresAvisosExternos AlquilerAvisoExterno[]
+  alquileresRegistros AlquilerRegistro[]
   // Gimnasio: lo que no es una reserva (planes, alumnos y el plan de cada alumno), ver el bloque al final.
   gimnasioPlanes       GimnasioPlan[]
   gimnasioAlumnos      GimnasioAlumno[]
@@ -3194,6 +3195,8 @@ model PlatformAdmin {
   supportMessages      SupportMessage[]
   outboundMails        PlatformOutboundMail[]
   dispositivos         DispositivoEquipo[]
+  avisosApagados       AvisoEquipoApagado[]
+  avisosRecibidos      AvisoEquipoRecibido[]
 
   @@map("platform_admins")
 }
@@ -3224,6 +3227,65 @@ model DispositivoEquipo {
   @@index([platformAdminId])
   @@index([refreshTokenId])
   @@map("dispositivos_equipo")
+}
+
+// Lo que cada persona del equipo apagó en «Notificaciones», al pie del menú del
+// superadmin: un tipo de aviso (TIPOS_DE_AVISO, src/notificaciones-app/avisos-del-equipo.ts)
+// o 'detalle', los montos y los mensajes a la vista. Se guarda lo apagado: sin
+// fila, está prendido. Así un tipo nuevo le llega a todos.
+model AvisoEquipoApagado {
+  platformAdminId String   @map("platform_admin_id")
+  tipo            String
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  admin PlatformAdmin @relation(fields: [platformAdminId], references: [id], onDelete: Cascade)
+
+  @@id([platformAdminId, tipo])
+  @@map("avisos_equipo_apagados")
+}
+
+// Los avisos que le salieron a cada persona del equipo, para encontrar uno que
+// borró sin querer. Es lo que decía el aviso, con los correos y los teléfonos ya
+// tapados. A los 30 días se borran.
+model AvisoEquipoRecibido {
+  id              String   @id @default(uuid())
+  platformAdminId String   @map("platform_admin_id")
+  evento          String
+  titulo          String
+  cuerpo          String
+  // La pantalla del superadmin que abre, para el rol que tenía esa persona.
+  ir              String
+  // De qué se trata. Uno que junta varios («5 mensajes nuevos») es una sola fila, que se actualiza.
+  asunto          String?
+  enviadoEn       DateTime @map("enviado_en")
+
+  admin PlatformAdmin @relation(fields: [platformAdminId], references: [id], onDelete: Cascade)
+
+  @@index([platformAdminId, enviadoEn])
+  @@map("avisos_equipo_recibidos")
+}
+
+// Cuándo salió el último aviso de cada asunto que no se repite (una charla de
+// WhatsApp, el pago rechazado de un negocio) y cuántas novedades junta. La clave
+// única hace que, con dos pedidos a la vez, mande uno solo. A los 90 días se
+// borran, al mandar otro. Ver NotificacionesEquipoService.toca().
+model AvisoEquipoEnviado {
+  asunto    String   @id
+  enviadoEn DateTime @map("enviado_en")
+  veces     Int      @default(1)
+
+  @@map("avisos_equipo_enviados")
+}
+
+// Lo que los chequeos automáticos se acuerdan de una corrida a la otra, para
+// avisar cuando algo cambia y no cada vez que miran: la última calidad del número
+// de WhatsApp, desde cuándo no responde la web, los dispositivos ya vistos.
+model AvisoEquipoEstado {
+  clave         String   @id
+  valor         Json
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  @@map("avisos_equipo_estado")
 }
 
 // ─── Correo del super panel (super admin → Correo) ───────────────────────────
@@ -4675,6 +4737,7 @@ model ReservaRecurso {
   icalExportadas  ReservaIcalExportada[]
   ingresosExternos AlquilerIngresoExterno[]
   avisosExternos  AlquilerAvisoExterno[]
+  alquileresRegistros AlquilerRegistro[]
 
   @@index([businessId, modulo])
   @@map("reservas_recursos")
@@ -4777,6 +4840,7 @@ model Reserva {
   cuenta    Customer?          @relation("ReservaCuenta", fields: [cuentaId], references: [id], onDelete: SetNull)
   historial ReservaHistorial[]
   arcaComprobantes ArcaComprobante[]
+  alquileresRegistros AlquilerRegistro[]
 
   @@unique([businessId, codigo])
   @@unique([businessId, claveIdempotencia])
@@ -5059,6 +5123,40 @@ model AlquilerAvisoExterno {
 
   @@unique([businessId, canal, nombreExterno])
   @@map("alquileres_avisos_externos")
+}
+
+// Lo que anotan los módulos de cada subrubro (un consumo, una entrada, un contrato, un turno fijo): un renglón por
+// cosa. `datos` depende de `tipo` y lo valida src/alquileres/dominio/registros.ts, que dice lo mismo que
+// apps/web/src/modules/alquileres/datos/registros.ts. La plata de una reserva sigue en la reserva.
+model AlquilerRegistro {
+  id                String   @id @default(uuid())
+  businessId        String   @map("business_id")
+  tipo              String   @db.VarChar(20)
+  estado            String   @db.VarChar(20)
+  recursoId         String?  @map("recurso_id")
+  reservaId         String?  @map("reserva_id")
+  /// AAAA-MM-DD, si es de un día (un gasto, una entrada, una limpieza).
+  fecha             String?  @db.VarChar(10)
+  /// Los que hay uno solo por reserva o por unidad: la reserva, la unidad, o la unidad y el día. La arma el servidor; null = puede haber varios.
+  clave             String?  @db.VarChar(80)
+  datos             Json
+  /// Sube en cada cambio: guardar sobre una versión vieja es 409.
+  version           Int      @default(1)
+  creadoPorMemberId String?  @map("creado_por_member_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+  /// En una serie activa, además, cuándo se revisó por última vez si le faltan semanas (alquileres-series.service.ts).
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  business Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  recurso  ReservaRecurso? @relation(fields: [recursoId], references: [id], onDelete: SetNull)
+  reserva  Reserva?        @relation(fields: [reservaId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, tipo, clave])
+  @@index([businessId, fecha])
+  @@index([reservaId])
+  @@index([recursoId])
+  @@index([tipo, estado, updatedAt])
+  @@map("alquileres_registros")
 }
 
 // ─── Gimnasio ────────────────────────────────────────────────────────────────

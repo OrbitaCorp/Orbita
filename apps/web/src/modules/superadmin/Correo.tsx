@@ -2,14 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pencil, Plus, RefreshCw, Send, Trash2 } from 'lucide-react'
 import { platformApi, type CasillaCorreo, type CasillaCorreoInput, type CorreoEnviado, type CorreoRecibido } from '@/lib/platform/api'
 import { Toast, type ToastVariant } from '@/design-system/components/Toast'
+import { fechaRelativa, hhmm } from '@/modules/ventas/panel/configuracion/SoporteComun'
 import {
-  useFetch, Card, Table, Chip, Loader, ErrorBox, Empty, PageHeader, ModalShell, Field, dateTime,
+  useFetch, Avatar, Card, Table, Chip, Loader, ErrorBox, Empty, PageHeader, ModalShell, Field, Renglon, dateTime,
   btnGhost, btnGhostSm, btnPrimary, inputStyle,
 } from './ui'
 
 // Correo: escribirle a alguien de afuera (un proveedor, un hotel, un posible
 // cliente) con la plantilla de Órbita, desde una de las casillas del equipo y
-// con su firma. No es para campañas: un destinatario por correo.
+// con su firma. No es para campañas: un destinatario por correo. A los
+// negocios de Órbita se les escribe desde la cartera, sin copiar direcciones y a
+// cada uno por separado (EscribirANegocios.tsx); acá queda dicho, con el atajo.
 //
 // El cuerpo se escribe como texto. Una línea en blanco separa párrafos, las
 // líneas que arrancan con "- " arman una lista y **así** va en negrita (ver
@@ -50,11 +53,48 @@ function extraerDestinatarios(raw: string): string[] {
   }
   return lista
 }
-const textarea: React.CSSProperties = { ...inputStyle, height: 'auto', minHeight: 300, padding: '11px 13px', lineHeight: 1.6, resize: 'vertical', width: '100%' }
+
+/** «hoy 22:16», «ayer 17:34», «14 dic 10:05»: corta para una lista y con la hora. Entera va en el title y al abrirlo. */
+const cuando = (iso: string) => {
+  const dia = fechaRelativa(iso)
+  return dia.startsWith('hoy') ? dia : `${dia} ${hhmm(new Date(iso))}`
+}
+
+/** Quién escribe, como lo muestra un programa de correo: iniciales, nombre, dirección y abajo lo demás. */
+function DeQuien({ nombre, email, children }: { nombre: string; email: string; children?: React.ReactNode }) {
+  return (
+    <div className="me-de">
+      <Avatar nombre={nombre} persona size={36} />
+      <div>
+        <div className="me-nombre"><b>{nombre}</b>{email !== nombre && <span>{email}</span>}</div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** El correo como lo abre quien lo recibe: el asunto, quién escribe y el mensaje, en una sola ventana. La usa también Seguimiento. */
+export function VentanaDeCorreo({ asunto, nombre, email, para, children }: { asunto: string; nombre: string; email: string; para: string; children: React.ReactNode }) {
+  return (
+    <div className="me-mail">
+      <div className="me-mail-cab">
+        <strong data-vacio={asunto ? undefined : ''}>{asunto || '(sin asunto)'}</strong>
+        <DeQuien nombre={nombre} email={email}>{para && <div>para {para}</div>}</DeQuien>
+      </div>
+      {children}
+    </div>
+  )
+}
 
 const CORREOS_CEO = new Set(['ceo@orbita-corp.com', 'ceo@orbita.site', 'mateo@orbita.site', 'mateo@orbita-corp.com'])
 
-export function TabCorreo({ puedeEnviar, puedeEditarCasillas, adminEmail }: { puedeEnviar: boolean; puedeEditarCasillas: boolean; adminEmail?: string }) {
+export function TabCorreo({ puedeEnviar, puedeEditarCasillas, adminEmail, onIrACartera }: {
+  puedeEnviar: boolean
+  puedeEditarCasillas: boolean
+  adminEmail?: string
+  /** Si esa persona ve la cartera, cómo ir: desde ahí se les escribe a los negocios. */
+  onIrACartera?: () => void
+}) {
   const esCeo = !!adminEmail && CORREOS_CEO.has(adminEmail.trim().toLowerCase())
   const [tickRecibidos, setTickRecibidos] = useState(0)
   const { data: recibidos, error: errorRecibidos, loading: cargandoRecibidos } = useFetch(
@@ -198,55 +238,71 @@ export function TabCorreo({ puedeEnviar, puedeEditarCasillas, adminEmail }: { pu
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  if (errorCasillas) return <ErrorBox msg="No se pudo cargar Correo. Si la API se desplegó hace poco, puede que todavía no tenga esta sección." />
-  if (!casillas) return <Loader />
+  if (errorCasillas || !casillas) {
+    return (
+      <div className="sa-pantalla">
+        <PageHeader title="Correo" />
+        {errorCasillas ? (
+          <ErrorBox msg="No se pudo cargar Correo. Si la API se desplegó hace poco, puede que todavía no tenga esta sección." />
+        ) : (
+          <div className="sa-correo">
+            <Card title="Redactar"><Loader /></Card>
+            <Card title="Vista previa"><Loader /></Card>
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div className="sa-pantalla">
       <PageHeader
         title="Correo"
-        subtitle="Escribile a alguien de afuera con la plantilla de Órbita, desde una de las casillas del equipo y con su firma. Las respuestas llegan a esa casilla."
+        accion="barra"
+        subtitle="Las respuestas llegan a la casilla desde la que escribís."
         action={<button onClick={() => setGestionando(true)} className="ds-hover" style={btnGhost}>Casillas y firmas</button>}
       />
 
-      <div className="sa-correo" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 20, alignItems: 'start' }}>
-        <style>{`@media (max-width: 1040px) { .sa-correo { grid-template-columns: minmax(0,1fr) !important; } }`}</style>
-
+      <div className="sa-correo">
         <Card title="Redactar">
           {casillas.length === 0 ? (
             <Empty text="Todavía no hay ninguna casilla. Agregá una en «Casillas y firmas» para empezar a escribir." />
           ) : (
-            <form onSubmit={revisar} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <Field label="De" hint={casilla?.verified === false ? undefined : 'Sale desde esta casilla y con su firma.'}>
-                <select value={senderId} onChange={(e) => setElegida(e.target.value)} className="ds-field" style={{ ...inputStyle, width: '100%' }}>
+            <form onSubmit={revisar} className="sa-redactar">
+              <label className="sa-redactar-fila">
+                <span>De</span>
+                <select value={senderId} onChange={(e) => setElegida(e.target.value)}>
                   {casillas.map((c) => <option key={c.id} value={c.id}>{c.name} &lt;{c.email}&gt;</option>)}
                 </select>
-              </Field>
-              {casilla?.verified === false && (
-                <p role="status" style={{ margin: '-6px 0 0', fontSize: 12, color: 'var(--color-warning)', lineHeight: 1.5 }}>
-                  El dominio {dominioDe(casilla.email)} no está verificado en Resend: hasta verificarlo, lo que mandes desde esta casilla va a ser rechazado.
+                {casilla?.verified === false && (
+                  <small role="status" data-tono="amber">
+                    El dominio {dominioDe(casilla.email)} no está verificado en Resend: hasta verificarlo, lo que mandes desde esta casilla va a ser rechazado.
+                  </small>
+                )}
+              </label>
+              <label className="sa-redactar-fila">
+                <span>Para</span>
+                <input type="text" inputMode="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="nombre@empresa.com, otro@empresa.com" autoComplete="off" />
+              </label>
+              {puedeEnviar && onIrACartera && (
+                <p className="sa-nota me-a-cartera">
+                  ¿Es para negocios de Órbita? No hace falta copiar sus direcciones: <button type="button" className="cl-texto" onClick={onIrACartera}>elegilos en Clientes</button> y le llega a cada uno por separado.
                 </p>
               )}
+              <label className="sa-redactar-fila">
+                <span>Asunto</span>
+                <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} />
+              </label>
+              <textarea aria-label="Mensaje" value={body} onChange={(e) => setBody(e.target.value)} maxLength={20000} placeholder="Escribí el mensaje. La firma se agrega sola." />
 
-              <Field label="Para" hint="Si son varios, separalos con coma.">
-                <input type="text" inputMode="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="nombre@empresa.com, otro@empresa.com" autoComplete="off" className="ds-field" style={{ ...inputStyle, width: '100%' }} />
-              </Field>
+              {error && <p role="alert" className="sa-error me-antes">{error}</p>}
 
-              <Field label="Asunto">
-                <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} className="ds-field" style={{ ...inputStyle, width: '100%' }} />
-              </Field>
-
-              <Field label="Mensaje" hint="Una línea en blanco separa párrafos. Las líneas que empiezan con «- » arman una lista y **así** queda en negrita. La firma se agrega sola.">
-                <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={20000} className="ds-field" style={textarea} />
-              </Field>
-
-              {error && <p role="alert" style={{ margin: 0, fontSize: 12.5, color: 'var(--color-error)' }}>{error}</p>}
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12, color: 'var(--color-muted)' }}>
+              <div className="sa-redactar-pie">
+                <p className="sa-nota">
+                  Una línea en blanco separa párrafos, «- » arma una lista y **así** queda en negrita.{' '}
                   {puedeEnviar ? 'El borrador se guarda solo en este navegador.' : 'Solo un super administrador puede enviar.'}
-                </span>
-                <button type="submit" disabled={!puedeEnviar} className="ds-hover" style={{ ...btnPrimary, ...(puedeEnviar ? {} : { opacity: 0.5, cursor: 'default' }) }}>
+                </p>
+                <button type="submit" disabled={!puedeEnviar} className="ds-hover" style={btnPrimary}>
                   <Send size={15} strokeWidth={2} /> Enviar
                 </button>
               </div>
@@ -254,114 +310,120 @@ export function TabCorreo({ puedeEnviar, puedeEditarCasillas, adminEmail }: { pu
           )}
         </Card>
 
-        <Card title="Vista previa" subtitle={subject.trim() ? `Asunto: ${subject.trim()}` : 'Así le llega a quien lo recibe'}>
-          {!senderId ? (
+        <Card title="Vista previa">
+          {!casilla ? (
             <Empty text="Elegí una casilla para ver cómo queda." />
-          ) : html === null ? (
-            <Loader />
           ) : (
-            <iframe
-              title="Vista previa del correo"
-              srcDoc={html}
-              sandbox=""
-              style={{ width: '100%', height: 640, border: '1px solid var(--color-border)', borderRadius: 12, display: 'block', background: '#fff' }}
-            />
+            <VentanaDeCorreo asunto={subject.trim()} nombre={casilla.name} email={casilla.email} para={extraerDestinatarios(to).join(', ')}>
+              {html === null ? (
+                <Loader />
+              ) : (
+                <iframe
+                  title="Vista previa del correo"
+                  srcDoc={html}
+                  sandbox=""
+                  className="sa-hoja"
+                />
+              )}
+            </VentanaDeCorreo>
           )}
         </Card>
       </div>
 
       {esCeo && (
-        errorRecibidos ? (
-          <ErrorBox msg="No se pudieron cargar los correos recibidos." />
-        ) : !recibidos ? (
-          <Loader />
-        ) : (
-          <Card
-            title="Recibidos (CEO)"
-            subtitle="Bandeja de entrada de mateo@orbita.site / ceo@orbita.site — visible solo desde tu cuenta de CEO"
-            action={(
-              <button
-                type="button"
-                onClick={() => setTickRecibidos((k) => k + 1)}
-                disabled={cargandoRecibidos}
-                className="ds-hover"
-                style={{ ...btnGhostSm, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                <RefreshCw size={13} /> {cargandoRecibidos ? 'Actualizando…' : 'Actualizar'}
-              </button>
-            )}
-            noPad={recibidos.length > 0}
-          >
-            {recibidos.length === 0 ? (
-              <Empty text="No hay correos recibidos en la bandeja." />
-            ) : (
+        <Card
+          title="Recibidos (CEO)"
+          subtitle="Bandeja de entrada de mateo@orbita.site / ceo@orbita.site — visible solo desde tu cuenta de CEO"
+          action={recibidos && (
+            <button
+              type="button"
+              onClick={() => setTickRecibidos((k) => k + 1)}
+              disabled={cargandoRecibidos}
+              className="ds-hover"
+              style={btnGhostSm}
+            >
+              <RefreshCw size={13} aria-hidden="true" /> {cargandoRecibidos ? 'Actualizando…' : 'Actualizar'}
+            </button>
+          )}
+          noPad
+        >
+          {errorRecibidos ? (
+            <ErrorBox msg="No se pudieron cargar los correos recibidos." />
+          ) : !recibidos ? (
+            <Loader />
+          ) : recibidos.length === 0 ? (
+            <Empty text="No hay correos recibidos en la bandeja." />
+          ) : (
+            // Como en cualquier bandeja: lo que falta leer va en negrita y con el punto azul; lo leído, callado.
+            <div className="me-callada">
               <Table
-                head={['Fecha', 'De', 'Para', 'Asunto', 'Estado']}
+                head={['Asunto', 'De', 'Para', 'Estado', 'Fecha']}
+                alignRight={[4]}
                 rows={recibidos.map((r) => ({
                   key: `${r.folderId}-${r.messageId}`,
                   onClick: () => setRecibidoAbierto(r),
+                  movil: {
+                    titulo: <span style={{ fontWeight: r.unread ? 700 : 500 }}>{r.fromName || r.fromEmail}</span>,
+                    detalle: [r.subject, r.summary, r.unread && <Chip key="e" text="Sin leer" tone="blue" dot />],
+                    hora: cuando(r.receivedAt),
+                  },
                   cells: [
-                    dateTime(r.receivedAt),
-                    r.fromName && r.fromName !== r.fromEmail ? `${r.fromName} <${r.fromEmail}>` : r.fromEmail,
-                    r.to || 'mateo@orbita.site',
-                    <div key="a" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <span style={{ fontWeight: r.unread ? 700 : 600, color: 'var(--color-text)' }}>{r.subject}</span>
-                      {r.summary && (
-                        <span style={{ fontSize: 12, color: 'var(--color-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 420 }}>
-                          {r.summary}
-                        </span>
-                      )}
-                    </div>,
-                    <Chip key="e" text={r.unread ? 'Sin leer' : 'Leído'} tone={r.unread ? 'blue' : 'gray'} dot />,
+                    <span key="a" className="sa-dos">
+                      <b className="me-renglon" title={r.subject} style={{ fontWeight: r.unread ? 700 : 500 }}>{r.subject}</b>
+                      {r.summary && <small>{r.summary}</small>}
+                    </span>,
+                    <span key="d" className="sa-dos">
+                      {r.fromName && r.fromName !== r.fromEmail ? <><b style={{ fontWeight: r.unread ? 700 : 500 }}>{r.fromName}</b><small>{r.fromEmail}</small></> : <b style={{ fontWeight: r.unread ? 700 : 500 }}>{r.fromEmail}</b>}
+                    </span>,
+                    <span key="p" className="me-renglon" title={r.to || 'mateo@orbita.site'}>{r.to || 'mateo@orbita.site'}</span>,
+                    <Chip key="e" text={r.unread ? 'Sin leer' : 'Leído'} tone={r.unread ? 'blue' : 'green'} dot />,
+                    <span key="f" title={dateTime(r.receivedAt)} style={{ whiteSpace: 'nowrap' }}>{cuando(r.receivedAt)}</span>,
                   ],
                 }))}
               />
-            )}
-          </Card>
-        )
-      )}
-
-      {errorEnviados ? (
-        <ErrorBox msg="No se pudieron cargar los enviados." />
-      ) : !enviados ? (
-        <Loader />
-      ) : (
-        <Card title="Enviados" subtitle="Los últimos 100 correos que salieron desde acá" noPad={enviados.length > 0}>
-          {enviados.length === 0 ? (
-            <Empty text="Todavía no se envió ningún correo desde esta sección." />
-          ) : (
-            <Table
-              head={['Fecha', 'De', 'Para', 'Asunto', 'Estado']}
-              rows={enviados.map((c) => ({
-                key: c.id,
-                onClick: () => setAbierto(c),
-                cells: [
-                  dateTime(c.createdAt),
-                  c.fromEmail,
-                  c.to,
-                  <span key="a" style={{ fontWeight: 600, color: 'var(--color-text)' }}>{c.subject}</span>,
-                  <Chip key="e" text={ESTADO[c.status].texto} tone={ESTADO[c.status].tono} dot />,
-                ],
-              }))}
-            />
+            </div>
           )}
         </Card>
       )}
 
+      <Card title="Enviados" subtitle="Los últimos 100" noPad>
+        {errorEnviados ? (
+          <ErrorBox msg="No se pudieron cargar los enviados." />
+        ) : !enviados ? (
+          <Loader />
+        ) : enviados.length === 0 ? (
+          <Empty text="Todavía no se envió ningún correo desde esta sección." />
+        ) : (
+          <div className="me-callada">
+            <Table
+              head={['Asunto', 'Para', 'De', 'Estado', 'Fecha']}
+              alignRight={[4]}
+              rows={enviados.map((c) => ({
+                key: c.id,
+                onClick: () => setAbierto(c),
+                movil: { titulo: c.subject, detalle: [`Para ${c.to}`, `Desde ${c.fromEmail}`, c.status !== 'SENT' && <Chip key="e" text={ESTADO[c.status].texto} tone={ESTADO[c.status].tono} dot />], hora: cuando(c.createdAt) },
+                cells: [
+                  <b key="a" className="me-renglon" title={c.subject}>{c.subject}</b>,
+                  <span key="p" className="me-renglon" title={c.to}>{c.to}</span>,
+                  <span key="d" className="me-renglon" title={c.fromEmail}>{c.fromEmail}</span>,
+                  <Chip key="e" text={ESTADO[c.status].texto} tone={ESTADO[c.status].tono} dot />,
+                  <span key="f" title={dateTime(c.createdAt)} style={{ whiteSpace: 'nowrap' }}>{cuando(c.createdAt)}</span>,
+                ],
+              }))}
+            />
+          </div>
+        )}
+      </Card>
+
       {confirmando && casilla && (
         <ModalShell title="Enviar el correo" onClose={() => { if (!enviando) setConfirmando(false) }} cerrarAlClickAfuera={false}>
-          <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: '8px 14px', fontSize: 13.5 }}>
-            <dt style={{ color: 'var(--color-muted)' }}>De</dt>
-            <dd style={{ margin: 0, color: 'var(--color-text)', overflowWrap: 'anywhere' }}>{casilla.name} &lt;{casilla.email}&gt;</dd>
-            <dt style={{ color: 'var(--color-muted)' }}>Para</dt>
-            <dd style={{ margin: 0, color: 'var(--color-text)', fontWeight: 600, overflowWrap: 'anywhere' }}>{extraerDestinatarios(to).join(', ')}</dd>
-            <dt style={{ color: 'var(--color-muted)' }}>Asunto</dt>
-            <dd style={{ margin: 0, color: 'var(--color-text)', overflowWrap: 'anywhere' }}>{subject.trim()}</dd>
+          <dl className="sa-datos" style={{ margin: 0 }}>
+            <div><dt>De</dt><dd style={{ overflowWrap: 'anywhere' }}>{casilla.name} &lt;{casilla.email}&gt;</dd></div>
+            <div><dt>Para</dt><dd style={{ overflowWrap: 'anywhere' }}>{extraerDestinatarios(to).join(', ')}</dd></div>
+            <div><dt>Asunto</dt><dd style={{ overflowWrap: 'anywhere' }}>{subject.trim()}</dd></div>
           </dl>
-          <p style={{ margin: '16px 0 0', fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
-            Sale ahora y no se puede deshacer.
-          </p>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+          <p className="sa-nota sa-separada">Sale ahora y no se puede deshacer.</p>
+          <div className="sa-acciones" style={{ marginTop: 18 }}>
             <button type="button" onClick={() => setConfirmando(false)} disabled={enviando} className="ds-hover" style={btnGhost}>Volver</button>
             <button type="button" onClick={() => void enviar()} disabled={enviando} className="ds-hover" style={{ ...btnPrimary, ...(enviando ? { opacity: 0.6, cursor: 'default' } : {}) }}>
               {enviando ? 'Enviando…' : 'Enviar ahora'}
@@ -371,18 +433,16 @@ export function TabCorreo({ puedeEnviar, puedeEditarCasillas, adminEmail }: { pu
       )}
 
       {abierto && (
-        <ModalShell title={abierto.subject} onClose={() => setAbierto(null)}>
-          <div style={{ fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.6, overflowWrap: 'anywhere' }}>
-            De {abierto.fromName} &lt;{abierto.fromEmail}&gt; para {abierto.to}<br />
-            {dateTime(abierto.createdAt)} · lo envió {abierto.adminName}
-          </div>
+        <ModalShell title={abierto.subject} onClose={() => setAbierto(null)} ancho={640}>
+          <DeQuien nombre={abierto.fromName} email={abierto.fromEmail}>
+            <div>para {abierto.to}</div>
+            <div>{dateTime(abierto.createdAt)} · lo envió {abierto.adminName}</div>
+          </DeQuien>
           {abierto.status === 'FAILED' && (
-            <div style={{ marginTop: 12 }}><ErrorBox msg={`No salió: ${abierto.error ?? 'el proveedor de correo lo rechazó.'}`} /></div>
+            <div style={{ marginTop: 16 }}><ErrorBox msg={`No salió: ${abierto.error ?? 'el proveedor de correo lo rechazó.'}`} /></div>
           )}
-          <div style={{ marginTop: 14, padding: '12px 14px', border: '1px solid var(--color-border)', borderRadius: 10, fontSize: 13.5, color: 'var(--color-body)', lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-            {abierto.body}
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+          <p className="sa-lectura sa-separada">{abierto.body}</p>
+          <div className="sa-acciones" style={{ marginTop: 18 }}>
             <button type="button" onClick={() => setAbierto(null)} className="ds-hover" style={btnGhost}>Cerrar</button>
             <button type="button" onClick={() => usarComoBorrador(abierto)} className="ds-hover" style={btnPrimary}>Usar como borrador</button>
           </div>
@@ -390,12 +450,12 @@ export function TabCorreo({ puedeEnviar, puedeEditarCasillas, adminEmail }: { pu
       )}
 
       {recibidoAbierto && (
-        <ModalShell title={recibidoAbierto.subject} onClose={() => setRecibidoAbierto(null)}>
-          <div style={{ fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.6, overflowWrap: 'anywhere' }}>
-            De <strong>{recibidoAbierto.fromName}</strong> &lt;{recibidoAbierto.fromEmail}&gt; para {recibidoAbierto.to || 'mateo@orbita.site'}<br />
-            {dateTime(recibidoAbierto.receivedAt)}
-          </div>
-          <div style={{ marginTop: 14 }}>
+        <ModalShell title={recibidoAbierto.subject} onClose={() => setRecibidoAbierto(null)} ancho={720}>
+          <DeQuien nombre={recibidoAbierto.fromName || recibidoAbierto.fromEmail} email={recibidoAbierto.fromEmail}>
+            <div>para {recibidoAbierto.to || 'mateo@orbita.site'}</div>
+            <div>{dateTime(recibidoAbierto.receivedAt)}</div>
+          </DeQuien>
+          <div className="me-cuerpo">
             {errorDetalleRecibido ? (
               <ErrorBox msg={errorDetalleRecibido} />
             ) : htmlRecibido === null ? (
@@ -405,14 +465,14 @@ export function TabCorreo({ puedeEnviar, puedeEditarCasillas, adminEmail }: { pu
                 title={recibidoAbierto.subject}
                 srcDoc={htmlRecibido}
                 sandbox=""
-                style={{ width: '100%', height: 420, border: '1px solid var(--color-border)', borderRadius: 10, display: 'block', background: '#fff' }}
+                className="sa-hoja"
               />
             )}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+          <div className="sa-acciones" style={{ marginTop: 18 }}>
             <button type="button" onClick={() => setRecibidoAbierto(null)} className="ds-hover" style={btnGhost}>Cerrar</button>
             <button type="button" onClick={() => responderRecibido(recibidoAbierto)} className="ds-hover" style={btnPrimary}>
-              <Send size={14} strokeWidth={2} /> Responder
+              <Send size={14} strokeWidth={2} aria-hidden="true" /> Responder
             </button>
           </div>
         </ModalShell>
@@ -423,7 +483,7 @@ export function TabCorreo({ puedeEnviar, puedeEditarCasillas, adminEmail }: { pu
       )}
 
       {aviso && (
-        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000 }}>
+        <div className="sa-flotante">
           <Toast variant={aviso.variant} title={aviso.title} description={aviso.description} onClose={() => setAviso(null)} />
         </div>
       )}
@@ -462,43 +522,39 @@ function ModalCasillas({ casillas, puedeEditar, onClose, onCambio }: {
 
   if (editando) {
     return (
-      <ModalShell title={actual ? actual.email : 'Nueva casilla'} onClose={onClose} cerrarAlClickAfuera={false}>
+      <ModalShell title={actual ? actual.email : 'Nueva casilla'} onClose={onClose} cerrarAlClickAfuera={false} ancho={520}>
         <FormCasilla casilla={actual} onVolver={() => setEditando(null)} onGuardada={() => { onCambio(); setEditando(null) }} />
       </ModalShell>
     )
   }
 
-  const iconBtn: React.CSSProperties = { width: 30, height: 30, borderRadius: 8, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-body)', display: 'grid', placeItems: 'center', cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0 }
+  const iconBtn: React.CSSProperties = { ...btnGhostSm, width: 'var(--sa-boton-chico, 30px)', padding: 0, justifyContent: 'center' }
 
   return (
-    <ModalShell title="Casillas y firmas" onClose={onClose}>
-      <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
-        Las direcciones desde las que se puede escribir. El dominio de cada una tiene que estar verificado en Resend para que el correo salga.
-      </p>
+    <ModalShell title="Casillas y firmas" onClose={onClose} ancho={520}>
+      <p className="sa-nota">El dominio de cada una tiene que estar verificado en Resend para que el correo salga.</p>
       {casillas.length === 0 ? (
         <Empty text="No hay casillas cargadas." />
       ) : (
-        <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column' }}>
-          {casillas.map((c, i) => (
-            <li key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderTop: i === 0 ? 'none' : '1px solid var(--color-border)' }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.email}</div>
-                <div style={{ fontSize: 12, color: 'var(--color-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {c.name}{c.jobTitle ? ` · ${c.jobTitle}` : ''}{c.verified === false ? ' · dominio sin verificar' : ''}
-                </div>
-              </div>
-              {puedeEditar && (
-                <>
-                  <button type="button" onClick={() => setEditando(c.id)} aria-label={`Editar ${c.email}`} className="ds-hover" style={iconBtn}><Pencil size={14} /></button>
-                  <button type="button" onClick={() => void borrar(c.id)} disabled={borrando === c.id} aria-label={`Borrar ${c.email}`} className="ds-hover" style={{ ...iconBtn, opacity: borrando === c.id ? 0.5 : 1 }}><Trash2 size={14} /></button>
-                </>
+        <div className="me-casillas">
+          {casillas.map((c) => (
+            <Renglon
+              key={c.id}
+              imagen={<Avatar nombre={c.name} persona size={38} />}
+              titulo={c.email}
+              detalle={<>{c.name}{c.jobTitle ? ` · ${c.jobTitle}` : ''}{c.verified === false && <span className="me-ambar"> · dominio sin verificar</span>}</>}
+              derecha={puedeEditar && (
+                <span className="sa-varios">
+                  <button type="button" onClick={() => setEditando(c.id)} aria-label={`Editar ${c.email}`} className="ds-hover" style={iconBtn}><Pencil size={15} /></button>
+                  <button type="button" onClick={() => void borrar(c.id)} disabled={borrando === c.id} aria-label={`Borrar ${c.email}`} className="ds-hover" style={iconBtn}><Trash2 size={15} /></button>
+                </span>
               )}
-            </li>
+            />
           ))}
-        </ul>
+        </div>
       )}
-      {error && <p role="alert" style={{ margin: '12px 0 0', fontSize: 12.5, color: 'var(--color-error)' }}>{error}</p>}
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 18 }}>
+      {error && <p role="alert" className="sa-error" style={{ marginTop: 12 }}>{error}</p>}
+      <div className="sa-acciones" style={{ marginTop: 18, justifyContent: 'space-between' }}>
         {puedeEditar
           ? <button type="button" onClick={() => setEditando('nueva')} className="ds-hover" style={btnGhost}><Plus size={15} strokeWidth={2} /> Agregar casilla</button>
           : <span />}
@@ -567,14 +623,14 @@ function FormCasilla({ casilla, onVolver, onGuardada }: { casilla: CasillaCorreo
   }
 
   return (
-    <form onSubmit={guardar} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <form onSubmit={guardar} className="sa-formulario">
       <Field label="Email" hint="Desde acá sale el correo y acá llegan las respuestas.">
         <input type="email" value={v.email} onChange={campo('email')} placeholder="nombre@orbita.site" className="ds-field" style={inputStyle} />
       </Field>
       <Field label="Nombre" hint="El que ve quien recibe el correo, y el que va en la firma.">
         <input value={v.name} onChange={campo('name')} maxLength={60} className="ds-field" style={inputStyle} />
       </Field>
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
+      <div className="sa-campos">
         <Field label="Cargo (opcional)">
           <input value={v.jobTitle ?? ''} onChange={campo('jobTitle')} maxLength={60} placeholder="CEO" className="ds-field" style={{ ...inputStyle, width: '100%' }} />
         </Field>
@@ -587,7 +643,7 @@ function FormCasilla({ casilla, onVolver, onGuardada }: { casilla: CasillaCorreo
       </Field>
 
       <div>
-        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)', marginBottom: 7 }}>Imagen de la firma (opcional)</div>
+        <div style={{ fontSize: 14, fontWeight: 550, color: 'var(--color-text)', marginBottom: 7 }}>Imagen de la firma (opcional)</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {v.signatureImageUrl && (
             // eslint-disable-next-line @next/next/no-img-element
@@ -601,22 +657,22 @@ function FormCasilla({ casilla, onVolver, onGuardada }: { casilla: CasillaCorreo
             <button type="button" onClick={() => setV((x) => ({ ...x, signatureImageUrl: null, signatureBanner: false }))} className="ds-hover" style={btnGhostSm}>Quitar</button>
           )}
         </div>
-        <p style={{ margin: '7px 0 0', fontSize: 11.5, color: 'var(--color-muted)', lineHeight: 1.45 }}>
+        <p className="sa-nota" style={{ marginTop: 7 }}>
           {v.signatureBanner
             ? 'La imagen se muestra a todo el ancho del correo y reemplaza al nombre, el cargo y el teléfono de arriba.'
             : 'Un logo o tu firma escaneada. Va a la izquierda del nombre, a 48 px de alto.'}
         </p>
         {v.signatureImageUrl && (
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, marginTop: 10, fontSize: 13, color: 'var(--color-body)', cursor: 'pointer' }}>
+          <label className="sa-tilde" style={{ marginTop: 6 }}>
             <input type="checkbox" checked={v.signatureBanner} onChange={(e) => setV((x) => ({ ...x, signatureBanner: e.target.checked }))} />
             Usar la imagen como firma completa
           </label>
         )}
       </div>
 
-      {error && <p role="alert" style={{ margin: 0, fontSize: 12.5, color: 'var(--color-error)' }}>{error}</p>}
+      {error && <p role="alert" className="sa-error">{error}</p>}
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+      <div className="sa-acciones" style={{ marginTop: 8 }}>
         <button type="button" onClick={onVolver} className="ds-hover" style={btnGhost}>Volver</button>
         <button type="submit" disabled={guardando || subiendo} className="ds-hover" style={{ ...btnPrimary, ...(guardando || subiendo ? { opacity: 0.6, cursor: 'default' } : {}) }}>
           {guardando ? 'Guardando…' : 'Guardar'}

@@ -6,6 +6,8 @@ import { GroqAdapter } from './groq.adapter';
 import { FallbackLlmAdapter } from './fallback.adapter';
 import { WorkersAiAdapter } from './workers-ai.adapter';
 import { LimiteDeTiempoAdapter } from './limite-de-tiempo.adapter';
+import { AvisoDeCaidaAdapter } from './aviso-de-caida.adapter';
+import { NotificacionesEquipoService } from '../../notificaciones-app/notificaciones-equipo.service';
 
 /**
  * Provee LLM_ADAPTER. Gemini es el proveedor primario. Si GROQ_API_KEY está
@@ -69,16 +71,27 @@ export const llmAdapterDelDuenoProvider: Provider = {
  * con el modelo que contesta mejor por chat, ver workers-ai.adapter.ts), después Groq y al final Gemini, que es el más
  * caro. Si uno se cae (429, 5xx, red o no contesta a tiempo) antes de emitir algo, sigue el próximo. Los que no tienen
  * credenciales cargadas se saltean. Gemini va último aunque no tenga clave: es lo que ya pasaba antes con Orbi.
+ *
+ * Si se caen todos, le avisa al teléfono del equipo de Órbita (AvisoDeCaidaAdapter).
  */
 export const llmAdapterDelBotProvider: Provider = {
   provide: LLM_ADAPTER_BOT,
-  useFactory: (config: ConfigService) => {
+  useFactory: (config: ConfigService, equipo?: NotificacionesEquipoService) => {
     const workers = new WorkersAiAdapter(config);
-    return cadenaDeRespaldos([
+    const cadena = cadenaDeRespaldos([
       { nombre: 'Workers AI', adapter: workers, disponible: workers.configurado },
       { nombre: 'Groq', adapter: new GroqAdapter(config), disponible: !!config.get<string>('GROQ_API_KEY') },
       { nombre: 'Gemini', adapter: new GeminiAdapter(config), disponible: true },
     ]);
+    return new AvisoDeCaidaAdapter(cadena, async () => {
+      await equipo?.avisar({
+        evento: 'orbi_apagado',
+        titulo: 'Orbi no está respondiendo',
+        cuerpo: 'Fallan todos los proveedores de IA. Las conversaciones de WhatsApp e Instagram quedan sin atender.',
+        asunto: 'orbi-chats',
+        esperaMs: 6 * 60 * 60_000,
+      });
+    });
   },
-  inject: [ConfigService],
+  inject: [ConfigService, { token: NotificacionesEquipoService, optional: true }],
 };

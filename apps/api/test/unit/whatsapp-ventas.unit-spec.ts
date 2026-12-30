@@ -3,6 +3,7 @@ import { MOTIVO_ESCRIBIO_EL_EQUIPO } from '../../src/marketing/instagram-ventas/
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from '../../src/marketing/whatsapp-ventas/datos-internos';
 import { WhatsappVentasService, interactivoDe, mismoNumero, partirParaWhatsapp, sociosDe } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.service';
 import { SABE_DE_TURISMO } from '../../src/marketing/whatsapp-ventas/alta/textos';
+import { DESPEDIDA_NO, DESPEDIDA_NO_PUEDE, RESPUESTA_A_LA_BAJA } from '../../src/marketing/captacion/mensajes';
 
 const NEGOCIO = 'neg-1';
 const NUMERO = 'PN-EMPRESA';
@@ -243,6 +244,61 @@ describe('Orbi en el WhatsApp de la empresa: clientes', () => {
     expect(captada.whatsapp.enviarInteractivo).not.toHaveBeenCalled();
   });
 
+  // 28/12/2026: a una franquicia que no puede vender por internet se le insistió, y un "Saludos" tras la baja recibió la bienvenida.
+  describe('cuando dicen que no', () => {
+    const tras = (texto: string, ultimo: string, o: { ia?: string; captada?: string; hace?: number } = {}) => {
+      const a = armar({ textos: [o.ia ?? 'Contesta la IA'] });
+      (a.svc as unknown as { captacion: unknown }).captacion = { alResponder: jest.fn().mockResolvedValue(o.captada ?? 'contactado') };
+      (a.prisma.message.findFirst as jest.Mock).mockResolvedValue({ text: ultimo, viaOrbi: true, createdAt: new Date(Date.now() - (o.hace ?? 0)) });
+      const textos = () => a.prisma.message.create.mock.calls.map((c) => (c[0] as { data: { text: string } }).data.text);
+      return { a, textos, enviar: () => a.svc.atender([mensaje({ texto })]) };
+    };
+
+    it('si no puede, se despide con una frase, sin menú ni preguntas', async () => {
+      const t = tras('No puedo vender por internet', 'Con 3 fotos armamos una muestra gratis.', { ia: '[CIERRE]' });
+      await t.enviar();
+      expect(t.textos()).toEqual([DESPEDIDA_NO_PUEDE]);
+      expect(t.a.whatsapp.enviarInteractivo).not.toHaveBeenCalled();
+      expect(estadoNuevo(t.a.prisma)).toBeUndefined();
+    });
+
+    it('un saludo de cierre después de la despedida no se contesta', async () => {
+      for (const ultimo of [RESPUESTA_A_LA_BAJA, DESPEDIDA_NO_PUEDE, DESPEDIDA_NO]) {
+        for (const texto of ['Saludos', 'Gracias!', 'Igualmente, buen día', '👍']) {
+          const t = tras(texto, ultimo);
+          await t.enviar();
+          expect(t.textos()).toEqual([]);
+          expect(t.a.llm.streamChat).not.toHaveBeenCalled();
+        }
+      }
+    });
+
+    it('un "Saludos" que llega antes de que salga nuestra despedida tampoco recibe la bienvenida', async () => {
+      const ofrecimos = '¿Les gustaría que les armemos esa vidriera de muestra?';
+      for (const o of [{ captada: 'despedida' }, { captada: 'contactado' }]) {
+        const t = tras('Saludos', ofrecimos, o);
+        await t.enviar();
+        expect(t.textos()).toEqual([]);
+      }
+    });
+
+    it('si vuelve con un hola, una pregunta o días después, se le contesta', async () => {
+      for (const [texto, hace] of [['Hola', 0], ['¿cuánto sale?', 0], ['Buenas tardes', 3 * 86_400_000]] as const) {
+        const t = tras(texto, RESPUESTA_A_LA_BAJA, { hace });
+        await t.enviar();
+        expect(t.textos().length).toBeGreaterThan(0);
+      }
+    });
+
+    it('la IA tiene la regla en WhatsApp; en Instagram se despide sin la marca', () => {
+      const p = { base: 16500, avanzado: 21700, campania: null };
+      expect(promptDeVentas(enlacesDe('https://orbita.site', 'whatsapp'), p, 'WhatsApp')).toContain('[CIERRE]');
+      const ig = promptDeVentas(enlacesDe('https://orbita.site'), p);
+      expect(ig).not.toContain('[CIERRE]');
+      expect(ig).toContain('sin ofrecerle otra opción');
+    });
+  });
+
   it('a quien pasa el link de su tienda la IA le contesta sabiendo que ya tiene una', async () => {
     expect(tiendaPropiaEn('https://unatienda.mitiendanube.com/')).toBe('Tiendanube');
     expect(tiendaPropiaEn('unatienda.mitiendanube.com')).toBe('Tiendanube');
@@ -398,7 +454,7 @@ describe('Orbi en el WhatsApp de la empresa: el día que termina la prueba grati
   const VENCE = new Date('2027-01-02T12:00:00Z');
   const DE_DIA = new Date('2027-01-02T15:00:00Z'); // 12:00 en Argentina
 
-  function preparar(o: { estado?: string | null; cfg?: Record<string, unknown>; botEstado?: string; pago?: Record<string, unknown>; conectados?: string[] } = {}) {
+  function preparar(o: { estado?: string | null; nueva?: string; cfg?: Record<string, unknown>; botEstado?: string; pago?: Record<string, unknown>; conectados?: string[] } = {}) {
     const a = armar({ cfg: o.cfg, botEstado: o.botEstado });
     const fila = { id: 'alta-1', businessId: NEGOCIO, waId: CLIENTE, conversationId: 'conv-1' };
     const alta = {
@@ -413,7 +469,10 @@ describe('Orbi en el WhatsApp de la empresa: el día que termina la prueba grati
       comoPagar: jest.fn().mockResolvedValue({ nombre: 'Ropa Lucía', esPrueba: true, alDia: false, pausada: false, vence: VENCE, hasta: new Date('2027-01-09T12:00:00Z'), link: 'x', ...o.pago }),
     };
     const plantillas = {
-      estadoPlantilla: jest.fn().mockResolvedValue(o.estado === null ? null : { estado: o.estado ?? 'APPROVED', motivo: null }),
+      estadoPlantilla: jest.fn(async (_: string, nombre: string) => {
+        if (nombre === 'orbita_pagar_plan') return o.nueva ? { estado: o.nueva, motivo: null } : null;
+        return o.estado === null ? null : { estado: o.estado ?? 'APPROVED', motivo: null };
+      }),
       asegurarPlantilla: jest.fn().mockResolvedValue({ estado: 'PENDING', motivo: null }),
       enviarPlantilla: jest.fn().mockResolvedValue('wamid-p'),
     };
@@ -435,7 +494,7 @@ describe('Orbi en el WhatsApp de la empresa: el día que termina la prueba grati
   it('a Traslados le sale su mensaje solo si Meta ya lo aprobó; si no, el de siempre. Si no se pidió nunca, lo pide', async () => {
     for (const [suya, nombre, dice] of [['APPROVED', 'orbita_prueba_vencida_traslados', 'tu página de traslados'], [null, 'orbita_prueba_vencida', 'tu tienda']] as const) {
       const t = preparar({ pago: { traslados: true } } as never);
-      t.plantillas.estadoPlantilla.mockImplementation(async (_b: string, n: string) => (n.endsWith('_traslados') ? (suya ? { estado: suya, motivo: null } : null) : { estado: 'APPROVED', motivo: null }));
+      t.plantillas.estadoPlantilla.mockImplementation(async (_b: string, n: string) => (n.endsWith('_traslados') ? (suya ? { estado: suya, motivo: null } : null) : { estado: n === 'orbita_pagar_plan' ? 'PENDING' : 'APPROVED', motivo: null }));
       expect(await t.svc.avisarPruebasVencidas(DE_DIA)).toEqual({ enviados: 1, plantilla: 'APPROVED' });
       expect(t.plantillas.enviarPlantilla.mock.calls[0][2]).toBe(nombre);
       expect(t.prisma.message.create.mock.calls[0][0].data.text).toContain(dice);
@@ -445,10 +504,17 @@ describe('Orbi en el WhatsApp de la empresa: el día que termina la prueba grati
 
   it('si Meta no deja pedir la de Traslados, el aviso sale igual con la de siempre', async () => {
     const t = preparar({ pago: { traslados: true } } as never);
-    t.plantillas.estadoPlantilla.mockImplementation(async (_b: string, n: string) => (n.endsWith('_traslados') ? null : { estado: 'APPROVED', motivo: null }));
+    t.plantillas.estadoPlantilla.mockImplementation(async (_b: string, n: string) => (n.endsWith('_traslados') ? null : { estado: n === 'orbita_pagar_plan' ? 'PENDING' : 'APPROVED', motivo: null }));
     t.plantillas.asegurarPlantilla.mockRejectedValue(new Error('Meta no responde'));
     expect(await t.svc.avisarPruebasVencidas(DE_DIA)).toEqual({ enviados: 1, plantilla: 'APPROVED' });
     expect(t.plantillas.enviarPlantilla.mock.calls[0][2]).toBe('orbita_prueba_vencida');
+  });
+
+  it('cuando Meta aprueba la de "Pagar ahora" esta no sale más; mientras la revisa, sigue', async () => {
+    const t = preparar({ nueva: 'APPROVED' });
+    expect(await t.svc.avisarPruebasVencidas(DE_DIA)).toEqual({ enviados: 0, plantilla: null });
+    expect(t.plantillas.enviarPlantilla).not.toHaveBeenCalled();
+    expect((await preparar({ nueva: 'PENDING' }).svc.avisarPruebasVencidas(DE_DIA)).enviados).toBe(1);
   });
 
   it('la primera vez pide la plantilla a Meta y no manda nada hasta que la aprueban', async () => {

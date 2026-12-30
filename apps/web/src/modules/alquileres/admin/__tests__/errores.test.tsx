@@ -81,8 +81,8 @@ describe('las pantallas', () => {
   const libre = (propiedades: Propiedad[]) => renderToStaticMarkup(<Disponibilidad negocio={negocio(propiedades)} reservas={[]} clientes={[]} onReservar={() => Promise.resolve(null)} onCambiar={() => Promise.resolve(null)} onCargar={nada} />)
   it('Qué hay libre dice el total de esas fechas, con la temporada y la limpieza', () => {
     const html = libre([prop({ tarifa: { ...prop().tarifa, temporadas: [{ id: 't', nombre: 'Alta', desde: '2020-01-01', hasta: '2040-01-01', precioNoche: 126000 }] } })])
-    expect(html).toContain('$262.000')
-    expect(html).toContain('2 × $126.000 (alta) + limpieza $10.000')
+    expect(html).toContain('$136.000')
+    expect(html).toContain('1 × $126.000 (alta) + limpieza $10.000')
     expect(html).not.toContain('$90.000')
   })
   it('sin propiedades, el botón que lleva a cargar la primera (y no a Configuración, que no existe)', () => {

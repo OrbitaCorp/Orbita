@@ -1,29 +1,34 @@
-// Qué hay libre: la pantalla para responder al toque cuando alguien pregunta
-// "¿tenés algo el sábado?". En canchas, los horarios libres de cada cancha
-// del día elegido; en salones, los bloques libres de cada salón del día, y si
-// no hay, el próximo día con lugar; en alojamiento, qué propiedad está libre
-// para unas fechas (por noche) o desde cuándo se puede entrar por tantos
-// meses (por mes). Todo lo libre se toca y abre "Agendar a mano" con eso ya
-// elegido (NuevaReserva, el mismo modal de la agenda). Lo ocupado abre la
-// reserva que lo ocupa.
-import { useState } from 'react'
-import { CalendarCheck, CalendarSearch, Check, Copy, MessageCircle, Plus, Sun } from 'lucide-react'
-import { diaSemana, diasEntre, fechaCorta, fechaLarga, fechaRelativa, hhmm, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
+// Qué hay libre: la pantalla para contestar "¿tenés lugar?" sin pensar. La
+// respuesta es un cartel de ruta: HAY LUGAR o COMPLETO, y abajo, como los
+// destinos con sus kilómetros, cada cosa libre con su precio. Tocar una la
+// reserva; el botón de abajo manda la respuesta escrita por WhatsApp.
+//
+// Arriba va lo que preguntaron (cuándo y cuántos), con lo más pedido a un
+// toque. En alojamiento se pregunta por noches; en canchas, por día y hora; en
+// salones, por día. Si no hay, el cartel ofrece lo más cercano que sí hay.
+import { useContext, useState, type ReactNode } from 'react'
+import { ArrowRight, CalendarDays, CalendarRange, Check, Copy, MessageCircle, Minus, Plus, Trophy } from 'lucide-react'
+import { diaSemana, fechaCorta, fechaLarga, hhmm, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { franjasDelDia } from '@/lib/reservas/disponibilidad'
-import { pesos } from '@/lib/reservas/precio'
-import { agruparNoches, chocaRango, motivoNoReservable, precioEstadia, primeraEntradaLibre, salidaDeMeses, salidaMaxima } from '@/lib/reservas/estadia'
-import { AHORA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, clientePorId, cuenta, esMensual, mesesTxt, nochesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type Salon } from '../datos'
-import { SinUnidades } from './piezas'
+import { pesos, precioTurnosSeguidos } from '@/lib/reservas/precio'
+import { agruparNoches, chocaRango, motivoNoReservable, nochesEntre, nochesOcupadas, precioEstadia, primeraEntradaLibre, salidaMaxima } from '@/lib/reservas/estadia'
+import { CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
+import { Modal } from '@/design-system/reservas/piezas'
+import { AHORA, HOY, aperturaDe, bloqueoEn, bloquesLibresEn, capital, clientePorId, cuenta, esMensual, mesesTxt, nochesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type Salon } from '../datos'
 import type { Cambiar } from './CambiosReserva'
+import { Facil } from './facil'
+import { Llavero } from './LlaveDibujo'
+import { siglaDeUnidad } from './llaves'
+import { diasPlural, type PreReserva } from './NuevaCancha'
+import { atajosDe, salidaDeAtajo } from './NuevaEstadia'
+import { AccesosDeReserva } from './modulos/accesos'
+import { Semana } from './Semana'
+import { SEMANAS_DE_SERIE } from '../datos/registros'
+import { libreEnFechas } from '../datos/series'
+import { SinUnidades } from './piezas'
+import { Detalle, NuevaReserva } from './Reservas'
 import { respuestaWhatsApp } from './respuesta'
-import { Campo, Chip, Encabezado, Kpi, Selector, Vacio } from '@/design-system/reservas/piezas'
-import { CSS_TIRA, Detalle, NuevaReserva, TiraDias } from './Reservas'
-import { sinFoto } from './configuracion/fotos'
-
-/** La miniatura de cada cancha, salón o propiedad. Sin foto (una nueva del panel real), un recuadro vacío en lugar de una imagen rota. */
-export function MiniFoto({ src }: { src?: string | null }) {
-  return sinFoto(src) ? <span className="ald-sin-foto" aria-hidden /> : <img src={src ?? ''} alt="" loading="lazy" />
-}
+import { respuestaDeTurnos } from './respuestaTurnos'
 
 interface P {
   negocio: NegocioAlquiler
@@ -38,261 +43,329 @@ interface P {
 }
 
 const CSS = `
-  .ald-unidades { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
-  .ald-unidad { display: flex; flex-direction: column; gap: 10px; }
-  .ald-unidad-cab { display: flex; align-items: center; gap: 12px; }
-  .ald-unidad-cab img, .ald-sin-foto { display: block; width: 52px; height: 40px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: var(--color-surface-alt); }
-  .ald-unidad-cab > div { flex: 1; min-width: 0; }
-  .ald-unidad-cab b { display: block; font-size: 15px; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ald-unidad-cab small { display: block; font-size: 12.5px; color: var(--color-muted); }
-  .ald-precio { margin: 0; font-size: 13.5px; color: var(--color-body); }
-  .ald-precio b { font-size: 18px; color: var(--color-text); }
-  .ald-precio small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--color-muted); }
-  .ald-libres { display: flex; flex-wrap: wrap; gap: 6px; }
-  .ald-libre { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-text); font: inherit; font-family: var(--rv-mono); font-size: 13px; cursor: pointer; }
-  .ald-libre:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-  @media (hover: hover) { .ald-libre:hover { border-color: var(--color-primary); color: var(--chip-primary-fg); } }
-  .ald-fechas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; max-width: 640px; }
-  .ald-estado { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--color-border); }
-  .ald-estado > span:first-child { flex: 1; min-width: 160px; font-size: 13.5px; color: var(--color-body); }
-  @media (max-width: 768px) { .ald-libre { min-height: 44px; } .ald-fechas { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-  @media (max-width: 480px) { .ald-fechas { grid-template-columns: minmax(0, 1fr); } .ald-unidades { grid-template-columns: minmax(0, 1fr); } }
+  .car { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); gap: 0 28px; align-items: start; max-width: 1060px; }
+  .car-pregunta { grid-column: 1; }
+  .car-pregunta > p { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--color-body); }
+  .car-atajos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .car-atajos button, .car-meses button { appearance: none; border: 2px solid var(--color-border); background: var(--color-bg); color: var(--color-text); border-radius: 12px; font: inherit; font-size: 14.5px; line-height: 1.2; font-weight: 700; min-height: 52px; padding: 6px 4px; cursor: pointer; }
+  .car-atajos button[aria-pressed='true'], .car-meses button[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary-bg); }
+  .car-q { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 8px 0 16px; }
+  .car-fechas { appearance: none; border: 2px solid var(--color-border); background: var(--color-bg); color: var(--color-text); border-radius: 12px; font: inherit; font-size: 16px; line-height: 1.2; font-weight: 700; min-height: 58px; padding: 6px 12px; cursor: pointer; display: flex; align-items: center; gap: 10px; text-align: left; }
+  .car-fechas svg { flex-shrink: 0; color: var(--color-primary); }
+  .car-fechas small { display: block; font-size: 13.5px; font-weight: 500; color: var(--color-body); margin-top: 2px; }
+  .car-gente { display: flex; align-items: center; border: 2px solid var(--color-border); background: var(--color-bg); border-radius: 12px; }
+  .car-gente button { appearance: none; border: 0; background: none; color: var(--color-text); width: 44px; height: 54px; cursor: pointer; display: grid; place-items: center; border-radius: 10px; }
+  .car-gente button:disabled { color: var(--color-subtle); cursor: not-allowed; }
+  .car-gente span { min-width: 34px; text-align: center; font-size: 12.5px; line-height: 1.1; color: var(--color-body); }
+  .car-gente b { display: block; font-size: 20px; color: var(--color-text); font-variant-numeric: tabular-nums; }
+  .car :is(button, a):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+  /* El cartel: chapa verde (o roja) con su filo blanco, sobre dos postes. */
+  .car-poste { grid-column: 1; position: relative; padding-bottom: 26px; }
+  .car-poste::before, .car-poste::after { content: ''; position: absolute; bottom: 0; width: 13px; height: 44px; background: #94A0B5; border-radius: 0 0 3px 3px; }
+  .car-poste::before { left: 17%; }
+  .car-poste::after { right: 17%; }
+  .car-cartel { position: relative; z-index: 1; background: #0B6B42; color: #FFFFFF; border-radius: 18px; padding: 7px; }
+  .car-cartel[data-hay='false'] { background: #A3202C; }
+  .car-chapa { border: 3px solid #FFFFFF; border-radius: 12px; padding: 14px 4px 4px; }
+  .car-chapa h1 { margin: 0; padding: 0 12px; font-size: clamp(42px, 13.2vw, 68px); line-height: 0.92; font-weight: 800; letter-spacing: -0.05em; text-transform: uppercase; }
+  .car-chapa > p { margin: 8px 0 12px; padding: 0 12px; font-size: 16px; line-height: 1.35; font-weight: 500; }
+  .car-destinos { list-style: none; margin: 0; padding: 0; }
+  .car-destinos button { appearance: none; border: 0; border-top: 2px solid rgba(255,255,255,0.32); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; width: 100%; min-height: 66px; padding: 8px 10px 8px 12px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 11px; }
+  .car-destinos li:last-child button { border-radius: 0 0 9px 9px; }
+  .car-destinos button:focus-visible { outline: 3px solid #FFFFFF; outline-offset: -4px; }
+  @media (hover: hover) { .car-destinos button:hover { background: rgba(255,255,255,0.12); } }
+  .car-destinos b { display: block; font-size: 18px; line-height: 1.15; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+  .car-destinos small { display: block; font-size: 13.5px; line-height: 1.3; font-weight: 500; margin-top: 2px; }
+  .car-destinos strong { font-size: 21px; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; text-align: right; }
+  .car-destinos strong small { font-weight: 500; letter-spacing: 0; }
+  .car-destinos .alh-llavero path { stroke: #FFFFFF; }
+  .car-icono { width: 40px; height: 40px; border-radius: 50%; background: #FFFFFF; color: #0B6B42; display: grid; place-items: center; }
+  .car-cartel[data-hay='false'] .car-icono { color: #A3202C; }
+
+  .car-lado { grid-column: 2; grid-row: 1 / span 6; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .car-mensaje { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 16px; padding: 14px; }
+  .car-mensaje h2, .car-otras h2, .car-mes h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.015em; color: var(--color-text); }
+  .car-mensaje p { margin: 10px 0 0; padding: 11px 13px; border-radius: 4px 14px 14px 14px; background: var(--color-surface-alt); color: var(--color-text); white-space: pre-line; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+  .car-mensaje summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: 14.5px; font-weight: 600; color: var(--chip-primary-fg); margin-top: 4px; }
+  .car-mensaje details ul { list-style: none; margin: 0; padding: 0; font-size: 14px; line-height: 1.5; color: var(--color-body); }
+  .car-mandar { display: flex; gap: 8px; margin-top: 12px; }
+  .car-mandar .rv-btn { min-height: 52px; font-size: 16px; border-radius: 14px; }
+  .car-mandar .rv-btn--primario { flex: 1; }
+  .car-otras, .car-mes { grid-column: 1; margin-top: 20px; }
+  .car-otras ul { list-style: none; margin: 8px 0 0; padding: 0; }
+  .car-otras button { appearance: none; border: 0; border-top: 1px solid var(--color-border); background: none; color: var(--color-body); font: inherit; text-align: left; width: 100%; min-height: 60px; padding: 8px 2px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; cursor: pointer; font-size: 14.5px; line-height: 1.35; }
+  .car-otras button:disabled { cursor: default; }
+  .car-otras b { display: block; font-size: 16px; color: var(--color-text); }
+  .car-otras .alh-llavero { opacity: 0.6; }
+  .car-meses { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 10px 0 12px; }
+  .car-meses button { font-size: 18px; }
+  .car-meses small { display: block; font-size: 13px; font-weight: 500; color: var(--color-body); }
+  .car-mes .car-cartel { background: #12275A; }
+  .car-mes .car-chapa { padding-top: 0; border-width: 2px; }
+  .car-mes .car-destinos li:first-child button { border-top: 0; }
+
+  @media (max-width: 1080px) { .car { grid-template-columns: minmax(0, 1fr); } .car-lado { grid-column: 1; grid-row: auto; display: contents; } .car-mensaje { grid-column: 1; margin-top: 16px; } }
+  @media (max-width: 768px) {
+    /* Mandar queda siempre a mano: es para lo que se abre esta pantalla. */
+    .car-mandar { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 5; grid-column: 1; }
+    .car-mandar .rv-btn { box-shadow: 0 6px 20px rgba(15, 23, 42, 0.22); }
+  }
 `
 
 export default function Disponibilidad(p: P) {
-  const [nueva, setNueva] = useState<Partial<Reserva> | null>(null)
+  const [nueva, setNueva] = useState<PreReserva | null>(null)
   const [abierta, setAbierta] = useState<string | null>(null)
   const tipo = p.negocio.tipo
-  const palabras = palabrasDe(p.negocio)
   const reserva = abierta ? p.reservas.find(r => r.id === abierta) ?? null : null
+  const sub: Sub = { ...p, onNueva: setNueva, onAbrir: setAbierta }
+  const vacio = !(p.negocio.unidades.length || p.negocio.salones.length || p.negocio.propiedades.length)
   return (
-    <div className="rv-pagina">
-      {/* Un solo texto: con dos hijos, el servidor mete un separador adentro del <style> y la hidratación falla. */}
-      <style>{CSS_TIRA + CSS}</style>
-      <Encabezado rotulo={fechaLarga(HOY)} titulo="Qué hay libre" bajada={`Para responder al toque cuando preguntan si hay lugar. Tocá ${tipo === 'estadia' ? 'una propiedad libre' : 'un horario libre'} y queda agendado a mano.`} />
-      {tipo === 'cancha' && <LibrePorHora {...p} palabras={palabras} onNueva={setNueva} onAbrir={setAbierta} />}
-      {tipo === 'bloque' && <LibrePorBloque {...p} palabras={palabras} onNueva={setNueva} onAbrir={setAbierta} />}
-      {tipo === 'estadia' && <LibrePorPeriodo {...p} palabras={palabras} onNueva={setNueva} onAbrir={setAbierta} />}
+    <div className="rv-pagina" style={{ paddingBottom: 24 }}>
+      <style>{CSS}</style>
+      {vacio ? <><h1 className="rv-h1" style={{ marginBottom: 16 }}>Qué hay libre</h1><SinUnidades palabras={palabrasDe(p.negocio)} onCargar={p.onCargar} /></>
+        : <div className="car">{tipo === 'cancha' ? <PorHora {...sub} /> : tipo === 'bloque' ? <PorBloque {...sub} /> : <PorNoche {...sub} />}</div>}
       {nueva && <NuevaReserva negocio={p.negocio} reservas={p.reservas} clientes={p.clientes} pre={nueva} onCerrar={() => setNueva(null)} onReservar={p.onReservar} />}
       {reserva && <Detalle negocio={p.negocio} reservas={p.reservas} reserva={reserva} cliente={clientePorId(reserva.clienteId, p.clientes)} onCerrar={() => setAbierta(null)} onCambiar={p.onCambiar} />}
     </div>
   )
 }
 
-type Sub = P & { palabras: ReturnType<typeof palabrasDe>; onNueva: (pre: Partial<Reserva>) => void; onAbrir: (id: string) => void }
+type Sub = P & { onNueva: (pre: PreReserva) => void; onAbrir: (id: string) => void }
 
-// ─── Por hora ────────────────────────────────────────────────────────────────
+// ─── El cartel ───────────────────────────────────────────────────────────────
 
-function LibrePorHora({ negocio, reservas, palabras, onNueva }: Sub) {
-  const [dia, setDia] = useState<ISO>(HOY)
-  // Los horarios libres de una cancha en un día (los de hoy, solo los que todavía no pasaron).
-  const libresDe = (unidadId: string, f: ISO) => franjasDelDia(aperturaDe(negocio, f), ocupadoDelDia(negocio, reservas, unidadId, f), { paso: negocio.pasoMin, duracion: negocio.duracionMin, desde: f === HOY ? AHORA : undefined }).filter(x => x.libre)
-  const hoy = negocio.unidades.reduce((s, u) => s + libresDe(u.id, HOY).length, 0)
-  const manana = negocio.unidades.reduce((s, u) => s + libresDe(u.id, sumarDias(HOY, 1)).length, 0)
-  // Libres ahora mismo: las canchas que tienen un horario que arranca en la próxima hora.
-  const ahora = negocio.unidades.filter(u => libresDe(u.id, HOY).some(f => f.inicio >= AHORA && f.inicio < AHORA + 60)).length
-  const cerrado = !aperturaDe(negocio, dia).length
+interface Destino { clave: string; dibujo: ReactNode; nombre: string; detalle?: ReactNode; precio?: number; notaPrecio?: string; aria: string; onTocar: () => void }
+
+function Cartel({ hay, texto, destinos, titulo }: { hay: boolean; texto: ReactNode; destinos: Destino[]; titulo?: string }) {
   return (
-    <>
-      <div className="rv-kpis rv-kpis--3" style={{ marginBottom: 16 }}>
-        <Kpi i={0} label="Libres hoy" Icon={Sun} valor={hoy} nota={`${cuenta(negocio.unidades.length, palabras.unidad, palabras.unidades)} · lo que queda del día`} />
-        <Kpi i={1} label="Ahora mismo" Icon={CalendarCheck} tono={ahora ? 'ok' : 'aviso'} valor={`${ahora} de ${negocio.unidades.length}`} nota={`${palabras.unidades} con lugar en la próxima hora`} />
-        <Kpi i={2} label="Mañana" Icon={CalendarSearch} valor={manana} nota="horarios libres" />
-      </div>
-      <TiraDias dia={dia} onDia={setDia} />
-      {cerrado ? <Vacio titulo="Cerrado" texto={`${fechaLarga(dia)}: no se abre.`} /> : (
-        <div className="ald-unidades">
-          {negocio.unidades.map(u => {
-            const b = bloqueoEn(negocio, u.id, dia)
-            const libres = b ? [] : libresDe(u.id, dia)
-            return (
-              <section key={u.id} className="rv-card rv-card--pad ald-unidad" aria-label={u.nombre}>
-                <div className="ald-unidad-cab">
-                  <MiniFoto src={u.foto} />
-                  <div><b>{u.nombre}</b><small>{u.detalle} · {pesos(u.tarifaHora)} la hora</small></div>
-                  <Chip tono={b ? 'error' : libres.length ? 'ok' : 'gris'}>{b ? 'Bloqueada' : libres.length ? cuenta(libres.length, 'libre', 'libres') : 'Completa'}</Chip>
-                </div>
-                {b ? <p className="rv-ayuda" style={{ margin: 0 }}>No disponible: {b.motivo}.</p> : libres.length === 0 ? <p className="rv-ayuda" style={{ margin: 0 }}>{proximoDiaTxt(f => libresDe(u.id, f).length > 0, dia)}</p> : (
-                  <div className="ald-libres" role="group" aria-label={`Horarios libres de ${u.nombre}`}>
-                    {libres.map(f => <button key={f.inicio} type="button" className="ald-libre" onClick={() => onNueva({ unidadId: u.id, fecha: dia, inicio: f.inicio })} aria-label={`Agendar ${u.nombre} el ${fechaCorta(dia)} a las ${hhmm(f.inicio)}`}><Plus size={13} aria-hidden /> {hhmm(f.inicio)}</button>)}
-                  </div>
-                )}
-              </section>
-            )
-          })}
+    <div className="car-poste">
+      <section className="car-cartel" data-hay={hay}>
+        <div className="car-chapa">
+          <h1 aria-live="polite">{titulo ?? (hay ? 'Hay lugar' : 'Completo')}</h1>
+          <p>{texto}</p>
+          <Destinos destinos={destinos} />
         </div>
-      )}
-    </>
+      </section>
+    </div>
   )
 }
-
-/** "Recién el jueves 19 de noviembre." o "Nada libre en los próximos 30 días.": el próximo día que cumple. */
-function proximoDiaTxt(libre: (f: ISO) => boolean, desde: ISO): string {
-  for (let i = 1; i <= 30; i++) {
-    const f = sumarDias(desde, i)
-    if (libre(f)) return `Sin lugar este día. Recién el ${fechaLarga(f).toLowerCase()}.`
-  }
-  return 'Nada libre en los próximos 30 días.'
+/** Cuántos entran en la chapa sin tener que buscar el botón de mandar. */
+const EN_LA_CHAPA = 6
+function Destinos({ destinos }: { destinos: Destino[] }) {
+  const [todos, setTodos] = useState(false)
+  return <ul className="car-destinos">
+    {(todos ? destinos : destinos.slice(0, EN_LA_CHAPA)).map(d => <li key={d.clave}><button type="button" onClick={d.onTocar} aria-label={d.aria}>{d.dibujo}<span style={{ minWidth: 0 }}><b>{d.nombre}</b>{d.detalle && <small>{d.detalle}</small>}</span><strong>{d.notaPrecio === 'desde' && <small>desde</small>}{d.precio !== undefined && pesos(d.precio)}{d.notaPrecio && d.notaPrecio !== 'desde' && <small>{d.notaPrecio}</small>}</strong><ArrowRight size={20} strokeWidth={2.6} aria-hidden /></button></li>)}
+    {!todos && destinos.length > EN_LA_CHAPA && <li><button type="button" style={{ display: 'block', textAlign: 'center', fontSize: 16, fontWeight: 700, minHeight: 52 }} onClick={() => setTodos(true)}>Ver las {destinos.length}</button></li>}
+  </ul>
 }
 
-// ─── Por bloque ──────────────────────────────────────────────────────────────
-
-function LibrePorBloque({ negocio, reservas, palabras, onNueva }: Sub) {
-  const [dia, setDia] = useState<ISO>(HOY)
-  const libresDe = (s: Salon, f: ISO) => (f === HOY ? bloquesLibresEn(negocio, reservas, s, f).filter(b => b.inicio >= AHORA) : bloquesLibresEn(negocio, reservas, s, f))
-  const abre = (f: ISO) => negocio.apertura.dias.includes(diaSemana(f))
-  const hoy = negocio.salones.reduce((n, s) => n + libresDe(s, HOY).length, 0)
-  // El fin de semana que viene (o el que está pasando): sábado y domingo.
-  const sabado = sumarDias(HOY, (5 - diaSemana(HOY) + 7) % 7)
-  const finde = [sabado, sumarDias(sabado, 1)].filter(abre).reduce((n, f) => n + negocio.salones.reduce((m, s) => m + libresDe(s, f).length, 0), 0)
-  const proximo = (() => { for (let i = 0; i <= 60; i++) { const f = sumarDias(HOY, i); if (abre(f) && negocio.salones.some(s => libresDe(s, f).length)) return f } return null })()
-  return (
-    <>
-      <div className="rv-kpis rv-kpis--3" style={{ marginBottom: 16 }}>
-        <Kpi i={0} label="Bloques libres hoy" Icon={Sun} valor={hoy} nota={abre(HOY) ? `en ${cuenta(negocio.salones.length, palabras.unidad, palabras.unidades)}` : 'hoy no se abre'} />
-        <Kpi i={1} label="Este fin de semana" Icon={CalendarCheck} tono={finde ? 'ok' : 'aviso'} valor={finde} nota={`bloques libres el ${fechaCorta(sabado)} y el ${fechaCorta(sumarDias(sabado, 1))}`} />
-        <Kpi i={2} label="Próximo día con lugar" Icon={CalendarSearch} valor={proximo ? fechaRelativa(proximo, HOY) : '—'} nota={proximo ? fechaLarga(proximo) : 'nada en 60 días'} />
-      </div>
-      <TiraDias dia={dia} onDia={setDia} />
-      {!abre(dia) ? <Vacio titulo="Cerrado" texto={`${fechaLarga(dia)}: no se abre.`} /> : (
-        <div className="ald-unidades">
-          {negocio.salones.map(s => {
-            const b = bloqueoEn(negocio, s.id, dia)
-            const libres = b ? [] : libresDe(s, dia)
-            const total = bloquesDe(negocio, s).length
-            return (
-              <section key={s.id} className="rv-card rv-card--pad ald-unidad" aria-label={s.nombre}>
-                <div className="ald-unidad-cab">
-                  <MiniFoto src={s.fotos[0] ?? negocio.fotoPortada} />
-                  <div><b>{s.nombre}</b><small>{s.detalle || `Hasta ${s.capacidad} personas`} · desde {pesos(Math.min(...s.paquetes.map(x => x.precio)))}</small></div>
-                  <Chip tono={b ? 'error' : libres.length ? 'ok' : 'gris'}>{b ? 'Bloqueado' : libres.length ? `${libres.length} de ${total} libres` : 'Completo'}</Chip>
-                </div>
-                {b ? <p className="rv-ayuda" style={{ margin: 0 }}>No disponible: {b.motivo}.</p> : libres.length === 0 ? <p className="rv-ayuda" style={{ margin: 0 }}>{proximoDiaTxt(f => abre(f) && libresDe(s, f).length > 0, dia)}</p> : (
-                  <div className="ald-libres" role="group" aria-label={`Bloques libres de ${s.nombre}`}>
-                    {libres.map(bl => <button key={bl.id} type="button" className="ald-libre" onClick={() => onNueva({ unidadId: s.id, fecha: dia, bloqueId: bl.id })} aria-label={`Agendar ${s.nombre} el ${fechaCorta(dia)}, ${bl.nombre.toLowerCase()}`}><Plus size={13} aria-hidden /> {bl.nombre} {hhmm(bl.inicio)}–{hhmm(bl.fin)}</button>)}
-                  </div>
-                )}
-              </section>
-            )
-          })}
-        </div>
-      )}
-    </>
-  )
-}
-
-// ─── Por noche y por mes ─────────────────────────────────────────────────────
-
-function LibrePorPeriodo({ negocio, reservas, clientes, palabras, onNueva, onAbrir, onCargar, enlace }: Sub) {
-  const [entrada, setEntrada] = useState<ISO>(HOY)
-  const [noches, setNoches] = useState(2)
-  const [personas, setPersonas] = useState(2)
-  const [meses, setMeses] = useState(3)
-  const salida = sumarDias(entrada, noches)
-  const ocupadasDe = (p: Propiedad) => rangosOcupados(negocio, reservas, p.id)
-  const porNoche = negocio.propiedades.filter(p => !esMensual(p))
-  const porMes = negocio.propiedades.filter(p => esMensual(p))
-  // Cuántas propiedades por noche están libres para esas fechas, y cuántas esta noche.
-  const entran = (p: Propiedad) => p.huespedes >= personas
-  const libres = porNoche.filter(p => entran(p) && !motivoNoReservable(entrada, salida, p.tarifa, ocupadasDe(p)))
-  const libresFechas = libres.length
-  // Si no hay nada, la fecha más cercana con lugar para esa cantidad de gente y de noches.
-  const otra = libres.length ? null : porNoche.filter(entran)
-    .flatMap(p => { const f = primeraNocheLibre(entrada, Math.max(noches, p.tarifa.minNoches), ocupadasDe(p)); return f ? [{ nombre: p.nombre, entrada: f, salida: sumarDias(f, Math.max(noches, p.tarifa.minNoches)) }] : [] })
-    .sort((a, b) => a.entrada.localeCompare(b.entrada))[0] ?? null
-  const respuesta = respuestaWhatsApp({ entrada, salida, personas }, {
-    libres: libres.map(p => ({ nombre: p.nombre, total: precioEstadia(entrada, salida, p.tarifa).total })), senaPct: negocio.senaPct, otra,
-    enlace: enlace ? (libres.length === 1 ? `${enlace}/reserva?propiedad=${libres[0].id}&entrada=${entrada}&salida=${salida}&huespedes=${personas}` : enlace) : null,
-  })
-  const maxPersonas = Math.max(2, ...porNoche.map(p => p.huespedes))
-  const libresHoy = porNoche.filter(p => !chocaRango(HOY, sumarDias(HOY, 1), ocupadasDe(p))).length
-  const libresMes = porMes.filter(p => !chocaRango(entrada, salidaDeMeses(entrada, meses), ocupadasDe(p))).length
-  const quien = (id: string) => clientePorId(id, clientes)?.nombre ?? '—'
-  return (
-    <>
-      <div className="rv-kpis rv-kpis--3" style={{ marginBottom: 16 }}>
-        <Kpi i={0} label="Libres esta noche" Icon={Sun} tono={libresHoy ? 'ok' : 'aviso'} valor={`${libresHoy} de ${porNoche.length}`} nota={porNoche.length ? `${palabras.unidades} por noche` : 'nada por noche'} />
-        <Kpi i={1} label="Para esas fechas" Icon={CalendarCheck} valor={`${libresFechas} de ${porNoche.length}`} nota={`${rangoTxt(entrada, salida)} · ${nochesTxt(noches)}`} />
-        <Kpi i={2} label="Por mes" Icon={CalendarSearch} valor={porMes.length ? `${libresMes} de ${porMes.length}` : '—'} nota={porMes.length ? `libres ${mesesTxt(meses)} desde el ${fechaCorta(entrada)}` : 'nada se alquila por mes'} />
-      </div>
-      <div className="ald-fechas">
-        <Campo label="Entrada" type="date" value={entrada} onChange={v => { if (v) setEntrada(v) }} min={HOY} />
-        {porNoche.length > 0 && <Campo label="Salida" type="date" value={salida} onChange={v => { const n = v ? diasEntre(entrada, v) : 0; if (n > 0) setNoches(n) }} min={sumarDias(entrada, 1)} />}
-        {porNoche.length > 0 && <Selector label="Personas" valor={personas} onChange={setPersonas} opciones={Array.from({ length: maxPersonas }, (_, i) => ({ id: i + 1, label: cuenta(i + 1, 'persona', 'personas') }))} />}
-        {porMes.length > 0 && <Selector label="Meses (por mes)" valor={meses} onChange={setMeses} opciones={[1, 2, 3, 6, 12].map(n => ({ id: n, label: mesesTxt(n) }))} />}
-      </div>
-      {porNoche.length > 0 && <Respuesta key={respuesta} texto={respuesta} />}
-      <div className="ald-unidades">
-        {negocio.propiedades.map(p => {
-          const ocupadas = ocupadasDe(p)
-          const mensual = esMensual(p) && p.mensual
-          const hasta = mensual ? salidaDeMeses(entrada, meses) : salida
-          const choque = chocaRango(entrada, hasta, ocupadas)
-          const motivo = mensual ? (meses < p.mensual!.minMeses ? `Mínimo ${mesesTxt(p.mensual!.minMeses)}.` : null) : !entran(p) ? `Entran hasta ${cuenta(p.huespedes, 'persona', 'personas')}.` : motivoNoReservable(entrada, salida, p.tarifa, ocupadas)
-          const libre = !choque && !motivo
-          // Si está ocupada: quién, hasta cuándo, y desde cuándo vuelve a estar libre para ese largo.
-          const ocupante = choque?.tipo === 'reserva' ? reservas.find(r => r.id === choque.id) : undefined
-          const desdeLibre = choque ? (mensual ? primeraEntradaLibre(choque.salida, meses, ocupadas, 365) : (() => { const d = choque.salida; const max = salidaMaxima(d, ocupadas); return max && sumarDias(d, noches) <= max ? d : primeraNocheLibre(d, noches, ocupadas) })()) : null
-          const limite = !choque && !mensual ? salidaMaxima(entrada, ocupadas) : null
-          // El precio de ESAS fechas, con la temporada, el fin de semana y la limpieza: el de base hacía pasar mal el precio.
-          const cuesta = mensual ? null : precioEstadia(entrada, salida, p.tarifa)
-          return (
-            <section key={p.id} className="rv-card rv-card--pad ald-unidad" aria-label={p.nombre}>
-              <div className="ald-unidad-cab">
-                <MiniFoto src={p.fotos[0]} />
-                <div><b>{p.nombre}</b><small>{p.tipo} · {mensual ? `por mes · ${pesos(p.mensual!.precioMes)} el mes` : `hasta ${cuenta(p.huespedes, 'huésped', 'huéspedes')}`}</small></div>
-                <Chip tono={libre ? 'ok' : choque ? (choque.tipo === 'bloqueo' ? 'gris' : 'aviso') : 'gris'}>{libre ? 'Libre' : choque ? (choque.tipo === 'bloqueo' ? 'Bloqueada' : mensual ? 'Alquilada' : 'Reservada') : 'No entra'}</Chip>
-              </div>
-              {cuesta && libre && (
-                <p className="ald-precio"><b className="rv-num">{pesos(cuesta.total)}</b> {nochesTxt(noches)}
-                  <small>{agruparNoches(cuesta.noches).map(g => `${g.noches} × ${pesos(g.precio)}${g.temporada ? ` (${g.temporada.toLowerCase()})` : ''}`).join(' + ')}{cuesta.limpieza > 0 ? ` + limpieza ${pesos(cuesta.limpieza)}` : ''}</small></p>
-              )}
-              <div className="ald-estado">
-                <span>
-                  {libre
-                    ? (mensual ? `Libre ${mesesTxt(meses)} desde el ${fechaCorta(entrada)}, hasta el ${fechaCorta(hasta)}.` : `Libre del ${rangoTxt(entrada, salida)}${limite && limite > salida ? `: se puede quedar hasta el ${fechaCorta(limite)}` : ''}.`)
-                    : motivo && !choque ? motivo
-                      : choque ? `${choque.tipo === 'bloqueo' ? 'Bloqueada' : `${mensual ? 'Alquilada por' : 'Reservada por'} ${ocupante ? quien(ocupante.clienteId) : '—'}`} hasta el ${fechaCorta(choque.salida)}${desdeLibre ? ` · libre ${mensual ? mesesTxt(meses) : nochesTxt(noches)} desde el ${fechaCorta(desdeLibre)}` : ''}.` : ''}
-                </span>
-                {libre && <button type="button" className="rv-btn rv-btn--sm rv-btn--primario" onClick={() => onNueva(mensual ? { unidadId: p.id, entrada, meses } : { unidadId: p.id, entrada, salida, huespedes: personas })}><Plus size={14} aria-hidden /> Agendar</button>}
-                {!libre && ocupante && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onAbrir(ocupante.id)}>Ver reserva</button>}
-                {!libre && desdeLibre && !ocupante && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onNueva(mensual ? { unidadId: p.id, entrada: desdeLibre, meses } : { unidadId: p.id, entrada: desdeLibre, salida: sumarDias(desdeLibre, noches) })}><Plus size={14} aria-hidden /> Agendar desde el {fechaCorta(desdeLibre)}</button>}
-              </div>
-            </section>
-          )
-        })}
-        {negocio.propiedades.length === 0 && <SinUnidades palabras={palabras} onCargar={onCargar} />}
-      </div>
-    </>
-  )
-}
-
-/** La respuesta para el que preguntó: se ve entera antes de mandarla, y se copia o se abre en WhatsApp. */
-function Respuesta({ texto }: { texto: string }) {
+/** La respuesta escrita: se lee entera antes de mandarla, y se manda o se copia. */
+function Mensaje({ texto, cuentas = [] }: { texto: string; cuentas?: { nombre: string; cuenta: string }[] }) {
   const [estado, setEstado] = useState<'quieto' | 'copiada' | 'fallo'>('quieto')
-  const copiar = async () => {
-    try { await navigator.clipboard.writeText(texto); setEstado('copiada') } catch { setEstado('fallo') }
-  }
+  const copiar = async () => { try { await navigator.clipboard.writeText(texto); setEstado('copiada') } catch { setEstado('fallo') } }
   return (
-    <section className="rv-card rv-card--pad" style={{ marginBottom: 16 }} aria-label="Respuesta para WhatsApp">
-      <div className="rv-entre">
-        <h2 className="rv-h3" style={{ margin: 0 }}>Respuesta para el que preguntó</h2>
-        <span className="rv-fila" style={{ gap: 8 }}>
-          <button type="button" className="rv-btn rv-btn--sm" onClick={() => { void copiar() }}>{estado === 'copiada' ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {estado === 'copiada' ? 'Copiada' : 'Copiar'}</button>
-          <a className="rv-btn rv-btn--sm" href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={14} aria-hidden /> Mandar</a>
-        </span>
+    <>
+      <section className="car-mensaje" aria-label="La respuesta para mandar">
+        <h2>Lo que se manda</h2>
+        {/* Los asteriscos se ven como los muestra WhatsApp: en negrita. */}
+        <p>{texto.split(/\*([^*\n]+)\*/).map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t))}</p>
+        {cuentas.length > 0 && <details><summary>Cómo sale el precio</summary><ul>{cuentas.map(c => <li key={c.nombre}><b>{c.nombre}:</b> {c.cuenta}</li>)}</ul></details>}
+        {estado === 'fallo' && <span className="rv-error" role="alert" style={{ display: 'block', marginTop: 8 }}>No se pudo copiar. Mantené apretado el texto para copiarlo.</span>}
+      </section>
+      <div className="car-mandar">
+        <button type="button" className="rv-btn" onClick={() => void copiar()}>{estado === 'copiada' ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />} {estado === 'copiada' ? 'Copiado' : 'Copiar'}</button>
+        <a className="rv-btn rv-btn--primario" href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={19} aria-hidden /> Mandar por WhatsApp</a>
       </div>
-      <p style={{ margin: '10px 0 0', whiteSpace: 'pre-line', fontSize: 14, overflowWrap: 'anywhere' }}>{texto}</p>
-      {estado === 'fallo' && <p className="rv-error" role="alert" style={{ margin: '8px 0 0' }}>No se pudo copiar. Mantené apretado el texto para copiarlo.</p>}
-    </section>
+    </>
   )
 }
+
+// ─── Alojamiento: por noche y por mes ────────────────────────────────────────
 
 /** La primera entrada desde `desde` en la que entran `noches` noches seguidas sin pisar nada (hasta un año). */
-function primeraNocheLibre(desde: ISO, noches: number, ocupadas: ReturnType<typeof rangosOcupados>): ISO | null {
+export function primeraNocheLibre(desde: ISO, noches: number, ocupadas: ReturnType<typeof rangosOcupados>): ISO | null {
   for (let i = 0; i <= 365; i++) {
     const f = sumarDias(desde, i)
     if (!chocaRango(f, sumarDias(f, noches), ocupadas)) return f
   }
   return null
+}
+
+function PorNoche({ negocio, reservas, clientes, onNueva, onAbrir, enlace }: Sub) {
+  const palabras = palabrasDe(negocio)
+  const todas = negocio.propiedades.map((p, i) => ({ p, i, ocupadas: rangosOcupados(negocio, reservas, p.id) }))
+  const porNoche = todas.filter(x => !esMensual(x.p)), porMes = todas.filter(x => esMensual(x.p))
+  const atajos = atajosDe(HOY).map(a => ({ ...a, hasta: salidaDeAtajo(a, porNoche.map(x => ({ minNoches: x.p.tarifa.minNoches, ocupadas: x.ocupadas }))) ?? a.salida }))
+  const [rango, setRango] = useState({ entrada: atajos[0].entrada, salida: atajos[0].hasta })
+  const [personas, setPersonas] = useState(2)
+  const [meses, setMeses] = useState(3)
+  const [eligiendo, setEligiendo] = useState<Rango | null>(null)
+  const [mes, setMes] = useState<ISO>(HOY)
+  const { entrada, salida } = rango
+  const noches = nochesEntre(entrada, salida)
+  const maxPersonas = Math.max(1, ...porNoche.map(x => x.p.huespedes))
+  const dibujo = (p: Propiedad, i: number) => <Llavero i={i} sigla={siglaDeUnidad(p.nombre)} size={40} />
+
+  const filas = porNoche.map(x => {
+    const choque = chocaRango(entrada, salida, x.ocupadas)
+    const motivo = choque ? null : x.p.huespedes < personas ? `Entran hasta ${cuenta(x.p.huespedes, 'persona', 'personas')}` : motivoNoReservable(entrada, salida, x.p.tarifa, x.ocupadas)
+    return { ...x, choque, motivo, total: precioEstadia(entrada, salida, x.p.tarifa).total }
+  })
+  const libres = filas.filter(x => !x.choque && !x.motivo).sort((a, b) => a.total - b.total)
+  // Si no hay nada: la fecha más cercana de cada una, para esa gente y ese largo. Una sola persona no puede esperar un año: hasta tres.
+  const cerca = libres.length ? [] : porNoche.filter(x => x.p.huespedes >= personas).flatMap(x => { const n = Math.max(noches, x.p.tarifa.minNoches); const f = primeraNocheLibre(entrada, n, x.ocupadas); return f ? [{ ...x, entrada: f, salida: sumarDias(f, n) }] : [] })
+    .sort((a, b) => a.entrada.localeCompare(b.entrada)).slice(0, 3)
+  const texto = respuestaWhatsApp({ entrada, salida, personas }, {
+    libres: libres.map(x => ({ nombre: x.p.nombre, total: x.total })), senaPct: negocio.senaPct, otra: cerca[0] ? { nombre: cerca[0].p.nombre, entrada: cerca[0].entrada, salida: cerca[0].salida } : null,
+    enlace: enlace ? (libres.length === 1 ? `${enlace}/reserva?propiedad=${libres[0].p.id}&entrada=${entrada}&salida=${salida}&huespedes=${personas}` : enlace) : null,
+  })
+  const tomadas = porNoche.map(x => nochesOcupadas(x.ocupadas))
+  const cuando = `Del ${rangoTxt(entrada, salida)}, ${nochesTxt(noches)}`
+
+  const mesesLibres = porMes.map(x => {
+    const min = x.p.mensual?.minMeses ?? 1
+    const desde = primeraEntradaLibre(entrada, Math.max(meses, min), x.ocupadas)
+    return { ...x, desde, meses: Math.max(meses, min) }
+  })
+  return (
+    <>
+      {porNoche.length > 0 && <>
+        <div className="car-pregunta">
+          <div className="car-atajos" role="group" aria-label="Lo que más preguntan">
+            {atajos.map(a => <button key={a.label} type="button" aria-pressed={entrada === a.entrada && salida === a.hasta} onClick={() => setRango({ entrada: a.entrada, salida: a.hasta })}>{a.label}</button>)}
+          </div>
+          <div className="car-q">
+            <button type="button" className="car-fechas" onClick={() => { setMes(entrada); setEligiendo({ entrada: null, salida: null }) }}><CalendarRange size={22} aria-hidden /><span>{rangoTxt(entrada, salida)}<small>{nochesTxt(noches)}</small></span></button>
+            <div className="car-gente" role="group" aria-label="Cuántas personas">
+              <button type="button" disabled={personas <= 1} onClick={() => setPersonas(personas - 1)} aria-label="Una menos"><Minus size={18} aria-hidden /></button>
+              <span aria-live="polite"><b>{personas}</b>pers.</span>
+              <button type="button" disabled={personas >= maxPersonas} onClick={() => setPersonas(personas + 1)} aria-label="Una más"><Plus size={18} aria-hidden /></button>
+            </div>
+          </div>
+        </div>
+        <Cartel hay={libres.length > 0}
+          texto={libres.length ? `${cuando}. Tocá abajo para reservar.` : cerca.length ? `${cuando}. Lo más cerca que hay:` : `${cuando}. No hay otra fecha para ${cuenta(personas, 'persona', 'personas')}.`}
+          destinos={libres.length ? libres.map(x => {
+            const tope = salidaMaxima(entrada, x.ocupadas)
+            return { clave: x.p.id, dibujo: dibujo(x.p, x.i), nombre: x.p.nombre, detalle: tope && tope > salida ? `puede quedarse hasta el ${fechaCorta(tope)}` : `hasta ${cuenta(x.p.huespedes, 'persona', 'personas')}`, precio: x.total, aria: `Reservar ${x.p.nombre}, ${pesos(x.total)}`, onTocar: () => onNueva({ unidadId: x.p.id, entrada, salida, huespedes: personas }) }
+          }) : cerca.map(x => ({ clave: x.p.id, dibujo: dibujo(x.p, x.i), nombre: rangoTxt(x.entrada, x.salida), detalle: x.p.nombre, precio: precioEstadia(x.entrada, x.salida, x.p.tarifa).total, aria: `Ver ${x.p.nombre} del ${rangoTxt(x.entrada, x.salida)}`, onTocar: () => setRango({ entrada: x.entrada, salida: x.salida }) }))} />
+        <div className="car-lado"><Mensaje key={texto} texto={texto} cuentas={libres.map(x => { const c = precioEstadia(entrada, salida, x.p.tarifa); return { nombre: x.p.nombre, cuenta: agruparNoches(c.noches).map(g => `${g.noches} × ${pesos(g.precio)}${g.temporada ? ` (${g.temporada.toLowerCase()})` : ''}`).join(' + ') + (c.limpieza > 0 ? ` + limpieza ${pesos(c.limpieza)}` : '') } })} /></div>
+        {filas.length > libres.length && (
+          <section className="car-otras">
+            <h2>{libres.length ? 'Las que no están' : 'Quién las tiene'}</h2>
+            <ul>{filas.filter(x => x.choque || x.motivo).map(x => {
+              const r = x.choque?.tipo === 'reserva' ? reservas.find(y => y.id === x.choque!.id) : undefined
+              const min = x.p.tarifa.minNoches
+              const alMinimo = !x.choque && x.p.huespedes >= personas && noches < min
+              return <li key={x.p.id}><button type="button" disabled={!r && !alMinimo} onClick={() => (r ? onAbrir(r.id) : setRango({ entrada, salida: sumarDias(entrada, min) }))}>{dibujo(x.p, x.i)}<span><b>{x.p.nombre}</b>{r ? `${clientePorId(r.clienteId, clientes)?.nombre ?? 'Reservada'}, hasta el ${fechaCorta(x.choque!.salida)}` : x.choque ? `No disponible hasta el ${fechaCorta(x.choque.salida)}` : alMinimo ? `Se alquila desde ${nochesTxt(min)}. Tocá para verlo` : x.motivo}</span>{(r || alMinimo) && <ArrowRight size={18} aria-hidden />}</button></li>
+            })}</ul>
+          </section>
+        )}
+      </>}
+      {porMes.length > 0 && (
+        <section className="car-mes" style={porNoche.length ? undefined : { marginTop: 0 }}>
+          {porNoche.length ? <h2>Por mes</h2> : <h1 className="rv-h1">Libre por mes</h1>}
+          <div className="car-meses" role="group" aria-label="Cuántos meses">{[1, 2, 3, 6, 12].map(m => <button key={m} type="button" aria-pressed={meses === m} onClick={() => setMeses(m)} aria-label={mesesTxt(m)}>{m === 12 ? 1 : m}<small>{m === 12 ? 'año' : m === 1 ? 'mes' : 'meses'}</small></button>)}</div>
+          <div className="car-cartel"><div className="car-chapa"><Destinos destinos={mesesLibres.map(x => ({
+            clave: x.p.id, dibujo: dibujo(x.p, x.i), nombre: x.p.nombre, detalle: !x.desde ? 'sin lugar en un año' : x.desde <= HOY ? 'libre desde hoy' : `libre desde el ${fechaCorta(x.desde)}`, precio: x.p.mensual?.precioMes, notaPrecio: 'por mes',
+            aria: `${x.p.nombre}: ${x.desde ? `cargar un alquiler de ${mesesTxt(x.meses)} desde el ${fechaCorta(x.desde)}` : 'ver'}`, onTocar: () => onNueva({ unidadId: x.p.id, entrada: x.desde ?? entrada, meses: x.meses }),
+          }))} /></div></div>
+        </section>
+      )}
+      {eligiendo && (
+        <Modal titulo="¿Qué fechas?" onCerrar={() => setEligiendo(null)} ancho={480}>
+          <Facil>
+            <CalendarioRango mes={mes} onMes={setMes} hoy={HOY} minMes={HOY} rango={eligiendo} onRango={r => { if (r.entrada && r.salida) { setRango({ entrada: r.entrada, salida: r.salida }); setEligiendo(null) } else setEligiendo(r) }}
+              // Un día completo se puede preguntar igual: el cartel dice que no y qué hay cerca.
+              estadoDe={f => ({ deshabilitado: f < HOY, aria: tomadas.length > 0 && tomadas.every(t => t.has(f)) ? `todas las ${palabras.unidades} ocupadas` : undefined })} />
+            <p className="aln-guia">{eligiendo.entrada ? `Llegan el ${fechaCorta(eligiendo.entrada)}. Ahora tocá el día que se van.` : 'Tocá el día que llegan.'}</p>
+          </Facil>
+        </Modal>
+      )}
+    </>
+  )
+}
+
+// ─── Canchas, salas, boxes: por hora ─────────────────────────────────────────
+
+function PorHora({ negocio, reservas, onNueva, enlace }: Sub) {
+  const palabras = palabrasDe(negocio)
+  const [dia, setDia] = useState<ISO>(HOY)
+  const [hora, setHora] = useState<number | null>(null)
+  const { crearSerie } = useContext(AccesosDeReserva)
+  const [fijo, setFijo] = useState(false)
+  const libresDe = (id: string, f: ISO) => (bloqueoEn(negocio, id, f) ? [] : franjasDelDia(aperturaDe(negocio, f), ocupadoDelDia(negocio, reservas, id, f), { paso: negocio.pasoMin, duracion: negocio.duracionMin, desde: f === HOY ? AHORA : undefined }).filter(x => x.libre && (f !== HOY || x.inicio >= AHORA)))
+  const hay = (f: ISO) => negocio.unidades.some(u => libresDe(u.id, f).length > 0)
+  const precio = (tarifa: number, h: number) => precioTurnosSeguidos(tarifa, negocio.duracionMin, 1, diaSemana(dia), h, negocio.reglasPrecio).final
+  // Un turno fijo está libre si lo está las próximas ocho semanas. Con una o dos tomadas se ofrece igual, diciendo cuáles.
+  const semanas = (h: number) => Array.from({ length: SEMANAS_DE_SERIE }, (_, i) => sumarDias(dia, i * 7)).filter(f => f !== HOY || h >= AHORA)
+  const todasLasHoras = franjasDelDia(aperturaDe(negocio, dia), [], { paso: negocio.pasoMin, duracion: negocio.duracionMin })
+  const tomadasDe = (id: string, h: number) => libreEnFechas(negocio, reservas, id, semanas(h), h, h + negocio.duracionMin).tomadas
+  const filas = negocio.unidades.map(u => ({ u, libres: fijo ? todasLasHoras.filter(f => tomadasDe(u.id, f.inicio).length === 0) : libresDe(u.id, dia) }))
+  const casiA = (h: number) => (fijo ? negocio.unidades.map(u => ({ u, tomadas: tomadasDe(u.id, h) })).filter(x => x.tomadas.length > 0 && x.tomadas.length <= 2) : [])
+  const casi = hora !== null ? casiA(hora) : []
+  const fechas = (t: ISO[]) => `el ${t.map(fechaCorta).join(' y el ')}`
+  const menos = (t: ISO[]) => `menos ${fechas(t)}`
+  const apertura = aperturaDe(negocio, dia)
+  const horas = apertura.length ? franjasDelDia(apertura, [], { paso: negocio.pasoMin, duracion: negocio.duracionMin }).map(f => f.inicio).filter(h => fijo || dia !== HOY || h >= AHORA) : []
+  const cuantas = (h: number) => filas.filter(x => x.libres.some(f => f.inicio === h)).length
+  const elegidas = filas.filter(x => (hora === null ? x.libres.length > 0 : x.libres.some(f => f.inicio === hora)))
+  // Sin nada ese día (o a esa hora): el día siguiente que sí, o las horas más cercanas.
+  const proximo = (() => { for (let i = 1; i <= 30; i++) { const f = sumarDias(dia, i); if (hay(f)) return f } return null })()
+  const otrasHoras = hora === null ? [] : horas.filter(h => cuantas(h) > 0).sort((a, b) => Math.abs(a - hora) - Math.abs(b - hora) || a - b).slice(0, 3)
+  const cuando = `${fijo ? `Todos los ${diasPlural(diaSemana(dia))}` : dia === HOY ? 'Hoy' : capital(fechaCorta(dia))}${hora !== null ? ` a las ${hhmm(hora)}` : ''}`
+  const icono = <span className="car-icono" aria-hidden><Trophy size={20} /></span>
+  const cambiarDia = (f: ISO) => { setDia(f); setHora(null) }
+  const texto = respuestaDeTurnos(dia, HOY, [...elegidas.map(({ u, libres }) => ({ nombre: u.nombre, detalle: u.detalle, horas: libres.map(f => ({ inicio: f.inicio, precio: precio(u.tarifaHora, f.inicio) })) })), ...casi.map(({ u, tomadas }) => ({ nombre: u.nombre, detalle: u.detalle, horas: [{ inicio: hora!, precio: precio(u.tarifaHora, hora!) }], menos: fechas(tomadas) }))], { duracion: negocio.duracionMin, ...(hora !== null ? { hora } : {}), proximo: fijo ? null : proximo, enlace, ...(fijo ? { fijo: diasPlural(diaSemana(dia)) } : {}) })
+  return (
+    <>
+      <div className="car-pregunta">
+        <Semana dia={dia} onDia={cambiarDia} hay={hay} />
+        {crearSerie && <div className="car-atajos" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', marginBottom: 12 }} role="group" aria-label="¿Una vez o turno fijo?">
+          <button type="button" aria-pressed={!fijo} onClick={() => setFijo(false)}>Una vez</button>
+          <button type="button" aria-pressed={fijo} onClick={() => setFijo(true)}>Todos los {diasPlural(diaSemana(dia))}</button>
+        </div>}
+        {horas.length > 0 && (
+          <div className="car-horas" role="group" aria-label="A qué hora">
+            {horas.map(h => { const n = cuantas(h), c = !n && casiA(h).length > 0; const t = n ? cuenta(n, 'libre', 'libres') : c ? `${semanas(h).length - Math.min(...casiA(h).map(x => x.tomadas.length))} de ${semanas(h).length}` : 'nada'; return <button key={h} type="button" aria-pressed={hora === h} disabled={!n && !c} onClick={() => setHora(hora === h ? null : h)} aria-label={`${hhmm(h)}, ${c ? `libre ${t} semanas` : n ? t : 'sin lugar'}`}>{hhmm(h)}<small>{t}</small></button> })}
+          </div>
+        )}
+      </div>
+      <Cartel hay={elegidas.length + casi.length > 0} titulo={!apertura.length ? 'Cerrado' : !elegidas.length && casi.length ? 'Casi siempre' : undefined}
+        texto={elegidas.length + casi.length ? (hora === null ? `${cuando}. Tocá una hora arriba para ver los precios.` : `${cuando}${fijo ? `, las próximas ${semanas(hora).length} semanas` : ''}. Tocá ${palabras.genero === 'm' ? 'uno' : 'una'} para reservar.`) : `${cuando}. ${otrasHoras.length || (proximo && !fijo) ? 'Lo más cerca que hay:' : fijo ? 'Ninguna hora está libre todas las semanas.' : 'Nada en los próximos 30 días.'}`}
+        destinos={elegidas.length + casi.length ? [...elegidas.map(({ u, libres }) => ({
+          clave: u.id, dibujo: icono, nombre: u.nombre, detalle: hora === null ? `${cuenta(libres.length, 'horario', 'horarios')}, desde las ${hhmm(libres[0].inicio)}` : u.detalle, precio: hora === null ? undefined : precio(u.tarifaHora, hora),
+          aria: hora === null ? `Reservar ${u.nombre}` : `Reservar ${u.nombre} a las ${hhmm(hora)}`, onTocar: () => onNueva({ unidadId: u.id, fecha: dia, repite: fijo, ...(hora !== null ? { inicio: hora } : {}) }),
+        })), ...casi.map(({ u, tomadas }) => ({ clave: u.id, dibujo: icono, nombre: u.nombre, detalle: menos(tomadas), precio: precio(u.tarifaHora, hora!), aria: `Reservar ${u.nombre} todas las semanas, ${menos(tomadas)}`, onTocar: () => onNueva({ unidadId: u.id, fecha: dia, inicio: hora!, repite: true }) }))] : otrasHoras.length ? otrasHoras.map(h => ({ clave: String(h), dibujo: icono, nombre: hhmm(h), detalle: cuenta(cuantas(h), 'libre', 'libres'), aria: `Ver a las ${hhmm(h)}`, onTocar: () => setHora(h) }))
+          : proximo && !fijo ? [{ clave: proximo, dibujo: <span className="car-icono" aria-hidden><CalendarDays size={20} /></span>, nombre: capital(fechaLarga(proximo)), aria: `Ver el ${fechaLarga(proximo)}`, onTocar: () => cambiarDia(proximo) }] : []} />
+      <div className="car-lado"><Mensaje key={texto} texto={texto} /></div>
+    </>
+  )
+}
+
+// ─── Salones: por bloque ─────────────────────────────────────────────────────
+
+function PorBloque({ negocio, reservas, onNueva, enlace }: Sub) {
+  const [dia, setDia] = useState<ISO>(HOY)
+  const libresDe = (s: Salon, f: ISO) => (!negocio.apertura.dias.includes(diaSemana(f)) || bloqueoEn(negocio, s.id, f) ? [] : bloquesLibresEn(negocio, reservas, s, f).filter(b => f !== HOY || b.inicio >= AHORA))
+  const hay = (f: ISO) => negocio.salones.some(s => libresDe(s, f).length > 0)
+  const desde = (s: Salon) => (s.paquetes.length ? Math.min(...s.paquetes.map(x => x.precio)) : undefined)
+  const libres = negocio.salones.flatMap(s => libresDe(s, dia).map(b => ({ s, b })))
+  const abre = negocio.apertura.dias.includes(diaSemana(dia))
+  // Los próximos tres días con lugar: para un cumpleaños se busca una fecha, no una hora.
+  const cerca = libres.length ? [] : Array.from({ length: 60 }, (_, i) => sumarDias(dia, i + 1)).filter(hay).slice(0, 3)
+  const icono = <span className="car-icono" aria-hidden><CalendarDays size={20} /></span>
+  const texto = respuestaDeTurnos(dia, HOY, negocio.salones.flatMap(s => { const l = libresDe(s, dia); return l.length ? [{ nombre: s.nombre, detalle: s.detalle, horas: l.map(b => ({ inicio: b.inicio, fin: b.fin })), desde: desde(s) }] : [] }), { proximo: cerca[0] ?? null, enlace })
+  const cuando = dia === HOY ? 'Hoy' : capital(fechaLarga(dia))
+  return (
+    <>
+      <div className="car-pregunta"><Semana dia={dia} onDia={setDia} hay={hay} /></div>
+      <Cartel hay={libres.length > 0} titulo={!abre ? 'Cerrado' : undefined}
+        texto={libres.length ? `${cuando}. Tocá uno para reservarlo.` : `${cuando}. ${cerca.length ? 'Lo más cerca que hay:' : 'Nada en los próximos dos meses.'}`}
+        destinos={libres.length ? libres.map(({ s, b }) => ({ clave: `${s.id}${b.id}`, dibujo: icono, nombre: s.nombre, detalle: `${b.nombre}, ${hhmm(b.inicio)} a ${hhmm(b.fin)}`, precio: desde(s), notaPrecio: desde(s) !== undefined ? 'desde' : undefined, aria: `Reservar ${s.nombre}, ${b.nombre}`, onTocar: () => onNueva({ unidadId: s.id, fecha: dia, bloqueId: b.id }) }))
+          : cerca.map(f => ({ clave: f, dibujo: icono, nombre: capital(fechaCorta(f)), detalle: negocio.salones.filter(s => libresDe(s, f).length).map(s => s.nombre).join(', '), aria: `Ver el ${fechaLarga(f)}`, onTocar: () => setDia(f) }))} />
+      <div className="car-lado"><Mensaje key={texto} texto={texto} /></div>
+    </>
+  )
 }

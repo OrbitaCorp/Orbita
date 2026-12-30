@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { convienePreguntarSola, GRACIA_SEGUNDOS, PAUSA_ENTRE_PEDIDOS_MS, siguiente, SIN_NADA, trabada, type Estado, type Suceso } from '../regla'
+import { alMoverse, convienePreguntarSola, despuesDe, GRACIA_SEGUNDOS, PAUSA_ENTRE_PEDIDOS_MS, REPETICIONES, siguiente, SIN_NADA, sinIntentos, trabada, type Estado, type Suceso } from '../regla'
 
 const pasar = (sucesos: Suceso[], desde: Estado = SIN_NADA) => sucesos.reduce(siguiente, desde)
 
@@ -92,7 +92,7 @@ describe('no redibuja de más', () => {
 })
 
 describe('convienePreguntarSola()', () => {
-  const base = { trabada: true, puede: true, enCurso: false, milisegundosDesdeElUltimo: 60_000 }
+  const base = { trabada: true, puede: true, arrancando: false, enPrimerPlano: true, enCurso: false, saliendo: false, milisegundosDesdeElUltimo: 60_000 }
 
   it('trabada, con cómo desbloquear y sin un pedido reciente: sí', () => {
     expect(convienePreguntarSola(base)).toBe(true)
@@ -106,5 +106,80 @@ describe('convienePreguntarSola()', () => {
   it('no si no está trabada, ni si el teléfono no tiene con qué', () => {
     expect(convienePreguntarSola({ ...base, trabada: false })).toBe(false)
     expect(convienePreguntarSola({ ...base, puede: false })).toBe(false)
+  })
+
+  it('no encima del arranque animado: sale cuando termina', () => {
+    expect(convienePreguntarSola({ ...base, arrancando: true })).toBe(false)
+  })
+
+  it('no hasta que la app esté en primer plano, ni mientras se cierra la sesión para entrar con el email', () => {
+    expect(convienePreguntarSola({ ...base, enPrimerPlano: false })).toBe(false)
+    expect(convienePreguntarSola({ ...base, saliendo: true })).toBe(false)
+  })
+})
+
+describe('alMoverse(): cuándo fijarse si hay que mostrar el pedido', () => {
+  // Los estados que informa el teléfono, uno atrás del otro. Devuelve, por cada uno, si hay que fijarse.
+  const recorrer = (estados: string[]) => {
+    let afueraDesde: number | null = null
+    return estados.map((e, i) => {
+      const m = alMoverse(e, afueraDesde, i * 1000)
+      afueraDesde = m.afueraDesde
+      return m.llego
+    })
+  }
+
+  it('al abrir la app en un iPhone, que arranca «inactive» y queda «active» sin pasar por el segundo plano', () => {
+    expect(recorrer(['active'])).toEqual([true])
+    expect(recorrer(['inactive', 'active'])).toEqual([false, true])
+  })
+
+  it('al volver del segundo plano, con cuánto estuvo afuera', () => {
+    const seFue = alMoverse('background', null, 10_000)
+    expect(seFue).toEqual({ afueraDesde: 10_000, segundosAfuera: null, llego: false })
+    // iOS pasa por 'inactive' en los dos sentidos: no reinicia la cuenta.
+    expect(alMoverse('inactive', seFue.afueraDesde, 80_000)).toEqual({ afueraDesde: 10_000, segundosAfuera: null, llego: false })
+    expect(alMoverse('background', seFue.afueraDesde, 80_000).afueraDesde).toBe(10_000)
+    expect(alMoverse('active', seFue.afueraDesde, 85_000)).toEqual({ afueraDesde: null, segundosAfuera: 75, llego: true })
+  })
+
+  it('el centro de control, o el propio pedido de Face ID, no cuentan como haberse ido', () => {
+    expect(alMoverse('active', null, 5000).segundosAfuera).toBeNull()
+  })
+})
+
+describe('despuesDe(): qué hacer cuando el pedido termina sin desbloquear', () => {
+  const iphone = { soloBiometria: true, repeticiones: 0 }
+  const conClave = { soloBiometria: false, repeticiones: 0 }
+
+  it('en un iPhone, sin más intentos se entra con el email', () => {
+    expect(despuesDe('authentication_failed', iphone)).toBe('email')
+    expect(despuesDe('lockout', iphone)).toBe('email')
+    // El botón «Usar email y contraseña», que el iPhone ofrece después de los intentos.
+    expect(despuesDe('user_fallback', iphone)).toBe('email')
+    expect([sinIntentos('authentication_failed'), sinIntentos('lockout'), sinIntentos('user_fallback')]).toEqual([true, true, false])
+  })
+
+  it('donde el teléfono pide además su clave, una falla se avisa y no cierra la sesión', () => {
+    expect(despuesDe('authentication_failed', conClave)).toBe('avisar')
+    expect(despuesDe('lockout', conClave)).toBe('avisar')
+    expect(despuesDe('user_fallback', conClave)).toBe('botones')
+  })
+
+  it('cancelarlo no cierra la sesión: quedan los botones', () => {
+    expect(despuesDe('user_cancel', iphone)).toBe('botones')
+    expect(despuesDe('user_cancel', conClave)).toBe('botones')
+  })
+
+  it('si lo cerró el teléfono y no la persona, se vuelve a mostrar, pero no para siempre', () => {
+    for (const error of ['system_cancel', 'app_cancel', 'unknown: -1004, User interaction required.']) {
+      expect(despuesDe(error, iphone), error).toBe('repetir')
+      expect(despuesDe(error, { ...iphone, repeticiones: REPETICIONES }), error).toBe('botones')
+    }
+  })
+
+  it('si el teléfono se quedó sin con qué, se mira de nuevo; cualquier otra falla se avisa', () => {
+    for (const error of ['not_enrolled', 'passcode_not_set', 'not_available']) expect(despuesDe(error, iphone), error).toBe('mirar')
+    for (const error of ['unknown', 'unknown: -9, otra cosa', 'timeout', 'invalid_context']) expect(despuesDe(error, iphone), error).toBe('avisar')
   })
 })

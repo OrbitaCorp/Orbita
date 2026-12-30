@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Printer, X } from 'lucide-react'
-import type { AuditArea, AuditItemRow, AuditListado } from '@/lib/platform/api'
+import type { AuditArea, AuditItemRow, AuditListado, AuditSeveridad } from '@/lib/platform/api'
 import { MarkdownInforme, MD_CSS } from './MarkdownInforme'
 
 // Documento imprimible de la auditoría: "Cómo está construida Órbita".
@@ -23,7 +23,21 @@ const AREA_TITULO: Record<AuditArea, string> = {
   HALLAZGO: 'Hallazgos de auditorías anteriores',
 }
 const ESTADO_LABEL = { PENDIENTE: 'Pendiente', EN_CURSO: 'En curso', HECHO: 'Auditado' } as const
-const SEV_LABEL = { CRITICA: 'Crítica', ALTA: 'Alta', MEDIA: 'Media', BAJA: 'Baja', INFO: 'Info' } as const
+
+export const SEV_LABEL: Record<AuditSeveridad, string> = { CRITICA: 'Crítica', ALTA: 'Alta', MEDIA: 'Media', BAJA: 'Baja', INFO: 'Info' }
+const SEV_NIVEL: Record<AuditSeveridad, number> = { CRITICA: 4, ALTA: 3, MEDIA: 2, BAJA: 1, INFO: 0 }
+
+// La gravedad se cuenta en barritas (la crítica las llena todas y va en
+// negativo): «Crítica» y «Alta» no se confunden aunque no se distinga el color.
+export function Severidad({ valor, antes, cuantas }: { valor: AuditSeveridad; antes?: string; cuantas?: number }) {
+  const nombre = SEV_LABEL[valor]
+  return (
+    <span className="pr-sev" data-sev={valor.toLowerCase()}>
+      <i aria-hidden="true">{[1, 2, 3, 4].map((n) => <b key={n} data-llena={n <= SEV_NIVEL[valor] ? '' : undefined} />)}</i>
+      {cuantas === undefined ? `${antes ? `${antes} ` : ''}${nombre}` : `${cuantas} ${nombre.toLowerCase()}${cuantas === 1 ? '' : 's'}`}
+    </span>
+  )
+}
 
 const fechaLarga = (d: Date | string) => new Date(d).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -76,20 +90,20 @@ export function DocumentoAuditoria({ data, onClose }: { data: AuditListado; onCl
 
       <div className="au-doc-toolbar">
         <div className="au-doc-toolbar-in">
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>Documento del sistema</div>
-            <div style={{ fontSize: 12, color: '#64748B' }}>{items.length} {items.length === 1 ? 'ítem' : 'ítems'} · se guarda en PDF con la impresión del navegador</div>
+          <div className="au-doc-que">
+            <b>Documento del sistema</b>
+            <span>{items.length} {items.length === 1 ? 'ítem' : 'ítems'} · se guarda en PDF con la impresión del navegador</span>
           </div>
           <div className="au-doc-seg" role="tablist" aria-label="Qué incluir">
-            <button role="tab" aria-selected={soloConInforme} className={soloConInforme ? 'on' : ''} onClick={() => setSoloConInforme(true)}>Solo con informe ({conInforme})</button>
-            <button role="tab" aria-selected={!soloConInforme} className={!soloConInforme ? 'on' : ''} onClick={() => setSoloConInforme(false)}>Todo el inventario ({data.items.length})</button>
+            <button role="tab" aria-selected={soloConInforme} onClick={() => setSoloConInforme(true)}>Solo con informe ({conInforme})</button>
+            <button role="tab" aria-selected={!soloConInforme} onClick={() => setSoloConInforme(false)}>Todo el inventario ({data.items.length})</button>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="au-doc-botones">
             <button className="au-doc-btn primary" onClick={() => window.print()}>
-              <Printer size={15} strokeWidth={2} /> Guardar como PDF
+              <Printer size={17} strokeWidth={1.9} aria-hidden /> <span>Guardar como PDF</span>
             </button>
             <button className="au-doc-btn" onClick={onClose} aria-label="Cerrar documento">
-              <X size={15} strokeWidth={2} /> Cerrar
+              <X size={17} strokeWidth={1.9} aria-hidden /> <span>Cerrar</span>
             </button>
           </div>
         </div>
@@ -165,7 +179,7 @@ function ItemDoc({ item }: { item: AuditItemRow }) {
       <div className="au-doc-item-cab">
         <h4>{item.titulo}</h4>
         <span className={`au-doc-estado ${item.estado.toLowerCase()}`}>{ESTADO_LABEL[item.estado]}</span>
-        {item.severidad && <span className={`au-doc-sev ${item.severidad.toLowerCase()}`}>Severidad {SEV_LABEL[item.severidad]}</span>}
+        {item.severidad && <Severidad valor={item.severidad} antes="Severidad" />}
       </div>
       {item.ruta && <div className="au-doc-ruta">{item.ruta}</div>}
       <p className="au-doc-foco">{item.foco}</p>
@@ -210,95 +224,127 @@ function ItemDoc({ item }: { item: AuditItemRow }) {
 }
 
 const DOC_CSS = `
-  .au-doc-root { position: fixed; inset: 0; z-index: 100; background: #E2E8F0; color: #0F172A; display: flex; flex-direction: column; font-family: inherit;
-    --md-fg: #1E293B; --md-strong: #0F172A; --md-muted: #475569; --md-border: #E2E8F0; --md-accent: #4F46E5; --md-quote-bg: #F8FAFC; --md-code-bg: #F1F5F9; }
-  .au-doc-toolbar { background: #fff; border-bottom: 1px solid #E2E8F0; flex-shrink: 0; }
-  .au-doc-toolbar-in { max-width: 1040px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
-  .au-doc-seg { display: inline-flex; background: #F1F5F9; border-radius: 999px; padding: 3px; gap: 2px; }
-  .au-doc-seg button { height: 30px; padding: 0 12px; border-radius: 999px; border: none; background: transparent; color: #475569; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background 150ms ease, color 150ms ease; }
-  .au-doc-seg button.on { background: #fff; color: #0F172A; box-shadow: 0 1px 2px rgba(15,23,42,0.12); }
-  .au-doc-seg button:focus-visible, .au-doc-btn:focus-visible { outline: 2px solid #4F46E5; outline-offset: 2px; }
-  .au-doc-btn { height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid #CBD5E1; background: #fff; color: #0F172A; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: background 150ms ease; }
-  .au-doc-btn:hover { background: #F8FAFC; }
-  .au-doc-btn.primary { background: #0F172A; color: #fff; border-color: #0F172A; }
-  .au-doc-btn.primary:hover { background: #1E293B; }
-  .au-doc-scroll { flex: 1; overflow-y: auto; padding: 28px 16px 60px; }
-  .au-doc-paper { max-width: 860px; margin: 0 auto; background: #fff; border-radius: 6px; box-shadow: 0 8px 30px rgba(15,23,42,0.12); padding: 64px 72px 80px; font-size: 13.5px; line-height: 1.6; color: #1E293B; }
-  .au-doc-paper h1, .au-doc-paper h2, .au-doc-paper h3, .au-doc-paper h4 { color: #0F172A; margin: 0; letter-spacing: -0.015em; }
+  .au-doc-root { position: fixed; inset: 0; z-index: 100; background: #EEF1F5; color: #101828; display: flex; flex-direction: column; font-family: inherit; font-variant-numeric: tabular-nums;
+    --md-letra: 15.5px; --md-fg: #344054; --md-strong: #101828; --md-muted: #5B6472; --md-border: #E4E7EC; --md-raya: #A9B2C0; --md-accent: #1D4ED8; --md-quote-bg: #F7F8FA; --md-code-bg: #F1F3F6;
+    --color-bg: #fff; --color-body: #344054; --color-muted: #5B6472; --color-error: #C42B31; --chip-error-fg: #A4262B; --chip-warning-fg: #8D4B06; }
+  .au-doc-toolbar { background: #fff; border-bottom: 1px solid #E4E7EC; flex-shrink: 0; padding-top: env(safe-area-inset-top, 0px); }
+  .au-doc-toolbar-in { max-width: 1080px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+  .au-doc-que { min-width: 0; }
+  .au-doc-que b { display: block; font-size: 16px; font-weight: 750; letter-spacing: -0.03em; color: #101828; }
+  .au-doc-que span { font-size: 13px; color: #5B6472; }
+  .au-doc-seg { display: inline-flex; background: #EEF0F3; border-radius: 10px; padding: 3px; gap: 2px; }
+  .au-doc-seg button { height: 30px; padding: 0 12px; border-radius: 7px; border: none; background: transparent; color: #5B6472; font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .au-doc-seg button[aria-selected="true"] { background: #fff; color: #101828; font-weight: 600; box-shadow: 0 1px 2px rgba(15,19,26,0.12); }
+  .au-doc-seg button:focus-visible, .au-doc-btn:focus-visible, .au-doc-paper a:focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
+  .au-doc-botones { display: flex; gap: 8px; }
+  .au-doc-btn { height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid #D3D8E0; background: #fff; color: #101828; font: inherit; font-size: 14px; font-weight: 550; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }
+  .au-doc-btn:hover { background: #F7F8FA; }
+  .au-doc-btn.primary { background: #2563EB; color: #fff; border-color: #2563EB; }
+  .au-doc-btn.primary:hover { background: #1D4ED8; }
+  .au-doc-scroll { flex: 1; overflow-y: auto; padding: 32px 16px 64px; }
+  .au-doc-paper { max-width: 800px; margin: 0 auto; background: #fff; border-radius: 3px; box-shadow: 0 1px 2px rgba(15,19,26,0.06), 0 12px 32px rgba(15,19,26,0.08); padding: 72px 96px 96px; font-size: 15.5px; line-height: 1.6; color: #344054; }
+  .au-doc-paper h1, .au-doc-paper h2, .au-doc-paper h3, .au-doc-paper h4 { color: #101828; margin: 0; text-wrap: balance; }
 
-  .au-doc-portada { min-height: 520px; display: flex; flex-direction: column; justify-content: center; border-bottom: 2px solid #0F172A; padding-bottom: 40px; margin-bottom: 40px; break-after: page; }
-  .au-doc-marca { font-size: 13px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: #4F46E5; margin-bottom: 18px; }
-  .au-doc-portada h1 { font-size: 38px; font-weight: 800; line-height: 1.1; max-width: 12ch; }
-  .au-doc-sub { font-size: 15px; color: #475569; margin: 18px 0 32px; max-width: 58ch; }
-  .au-doc-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 28px; margin: 0; max-width: 520px; }
-  .au-doc-datos dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #64748B; }
-  .au-doc-datos dd { margin: 2px 0 0; font-size: 16px; font-weight: 600; color: #0F172A; }
-  .au-doc-equipo { margin: 28px 0 0; font-size: 13px; color: #475569; }
-  /* #64748B y no #94A3B8 (2,6:1): el aviso y los vacíos también se leen. */
-  .au-doc-aviso { margin: 10px 0 0; font-size: 12px; color: #64748B; }
+  .au-doc-portada { min-height: 560px; display: flex; flex-direction: column; justify-content: center; border-bottom: 1px solid #CBD2DC; padding-bottom: 48px; margin-bottom: 56px; break-after: page; }
+  .au-doc-marca { font-size: 20px; font-weight: 800; letter-spacing: -0.045em; color: #1D4ED8; margin-bottom: 18px; }
+  .au-doc-portada h1 { font-size: 54px; font-weight: 800; line-height: 1; letter-spacing: -0.058em; max-width: 14ch; }
+  .au-doc-sub { font-size: 17px; line-height: 1.55; color: #475467; margin: 24px 0 48px; max-width: 52ch; text-wrap: pretty; }
+  .au-doc-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 36px; margin: 0; }
+  .au-doc-datos > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid #E4E7EC; }
+  .au-doc-datos dt { font-size: 14px; color: #5B6472; }
+  .au-doc-datos dd { margin: 0; font-size: 14px; font-weight: 600; color: #101828; text-align: right; }
+  .au-doc-equipo { margin: 28px 0 0; font-size: 14px; color: #475467; }
+  .au-doc-equipo strong { font-weight: 600; color: #101828; }
+  .au-doc-aviso { margin: 8px 0 0; font-size: 13px; color: #5B6472; }
 
-  .au-doc-indice { break-after: page; margin-bottom: 40px; }
-  .au-doc-indice h2, .au-doc-area-titulo { font-size: 26px; font-weight: 800; margin-bottom: 18px; }
-  .au-doc-indice-area { margin-bottom: 18px; }
-  .au-doc-indice-titulo { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #4F46E5; margin-bottom: 8px; }
-  .au-doc-indice-grupo { margin: 0 0 8px 0; }
-  .au-doc-indice-grupo-nombre { font-weight: 700; font-size: 13px; color: #0F172A; margin-bottom: 2px; }
-  .au-doc-indice ul { list-style: none; margin: 0; padding: 0 0 0 14px; }
-  .au-doc-indice li { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; font-size: 13px; border-bottom: 1px dotted #E2E8F0; }
-  .au-doc-indice li a { color: #1E293B; text-decoration: none; flex: 1; }
-  .au-doc-indice li a:hover { color: #4F46E5; text-decoration: underline; }
+  .au-doc-indice { break-after: page; margin-bottom: 64px; }
+  .au-doc-indice h2, .au-doc-area-titulo { font-size: 36px; font-weight: 800; line-height: 1.08; letter-spacing: -0.052em; }
+  .au-doc-indice h2 { margin-bottom: 26px !important; }
+  .au-doc-indice-area { margin-bottom: 34px; }
+  .au-doc-indice-titulo { font-size: 18px; font-weight: 750; letter-spacing: -0.032em; color: #101828; padding-bottom: 8px; border-bottom: 1px solid #A9B2C0; break-after: avoid; }
+  .au-doc-indice-grupo { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 0 20px; padding: 10px 0; border-bottom: 1px solid #E4E7EC; break-inside: avoid; }
+  .au-doc-indice-grupo-nombre { font-size: 14px; line-height: 1.5; color: #5B6472; padding: 3px 0; }
+  .au-doc-indice ul { list-style: none; margin: 0; padding: 0; }
+  .au-doc-indice li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 3px 0; font-size: 14px; line-height: 1.5; }
+  .au-doc-indice li a { min-width: 0; color: #101828; text-decoration: none; }
+  .au-doc-indice li a:hover { color: #1D4ED8; text-decoration: underline; text-underline-offset: 3px; }
 
-  .au-doc-area { break-before: page; margin-bottom: 36px; }
-  .au-doc-area-num { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; color: #4F46E5; margin-bottom: 6px; }
-  .au-doc-area-titulo { padding-bottom: 12px; border-bottom: 2px solid #0F172A; margin-bottom: 26px; }
-  .au-doc-grupo-titulo { font-size: 18px; font-weight: 700; margin: 30px 0 14px; color: #0F172A; break-after: avoid; }
+  .au-doc-area { break-before: page; margin-bottom: 56px; }
+  .au-doc-area-num { font-size: 15px; font-weight: 600; color: #1D4ED8; margin-bottom: 4px; }
+  .au-doc-area-titulo { padding-bottom: 20px !important; border-bottom: 1px solid #A9B2C0; }
+  .au-doc-grupo-titulo { font-size: 24px; font-weight: 800; line-height: 1.2; letter-spacing: -0.042em; margin: 44px 0 6px !important; break-after: avoid; }
 
-  .au-doc-item { padding: 18px 0 22px; border-top: 1px solid #E2E8F0; }
-  .au-doc-item-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; break-after: avoid; }
-  .au-doc-item-cab h4 { font-size: 15.5px; font-weight: 700; }
-  .au-doc-estado { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #F1F5F9; color: #475569; white-space: nowrap; }
-  .au-doc-estado.hecho { background: #DCFCE7; color: #166534; }
-  .au-doc-estado.en_curso { background: #FEF3C7; color: #92400E; }
-  .au-doc-sev { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #F1F5F9; color: #475569; }
-  .au-doc-sev.critica, .au-doc-sev.alta { background: #FEE2E2; color: #991B1B; }
-  .au-doc-sev.media { background: #FEF3C7; color: #92400E; }
-  .au-doc-sev.baja { background: #DBEAFE; color: #1E40AF; }
-  .au-doc-ruta { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; color: #64748B; margin-top: 4px; }
-  .au-doc-foco { margin: 8px 0 6px; color: #334155; }
-  .au-doc-meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: #64748B; margin-bottom: 12px; }
-  .au-doc-rotulo { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #64748B; margin: 14px 0 6px; break-after: avoid; }
+  .au-doc-item { padding: 24px 0 32px; scroll-margin-top: 12px; }
+  .au-doc-item + .au-doc-item { border-top: 1px solid #E4E7EC; }
+  .au-doc-item-cab { display: flex; align-items: baseline; gap: 2px 16px; flex-wrap: wrap; break-after: avoid; }
+  .au-doc-item-cab h4 { flex: 1 1 240px; font-size: 19px; font-weight: 750; line-height: 1.3; letter-spacing: -0.034em; }
+  /* Lo auditado y lo pendiente van en texto común; el punto queda para lo que está en curso. */
+  .au-doc-estado { flex: none; display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 500; color: #5B6472; white-space: nowrap; }
+  .au-doc-estado.hecho { color: #344054; }
+  .au-doc-estado.en_curso { color: #1D4ED8; }
+  .au-doc-estado.en_curso::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #2563EB; }
+  .au-doc-ruta { margin-top: 2px; font-size: 13.5px; color: #5B6472; overflow-wrap: anywhere; }
+  .au-doc-foco { margin: 10px 0 8px; color: #344054; }
+  .au-doc-meta { display: flex; gap: 2px 18px; flex-wrap: wrap; font-size: 13.5px; color: #5B6472; margin-bottom: 14px; }
+  .au-doc-meta strong { font-weight: 600; color: #344054; }
+  .au-doc-rotulo { font-size: 15.5px; font-weight: 700; letter-spacing: -0.02em; color: #101828; margin: 24px 0 6px; break-after: avoid; }
   .au-doc-checks ul { list-style: none; margin: 0; padding: 0; }
-  .au-doc-checks li { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; font-size: 13px; color: #334155; break-inside: avoid; }
-  .au-doc-checks li.ok { color: #0F172A; }
-  .au-doc-tick { width: 16px; flex-shrink: 0; font-weight: 700; color: #64748B; text-align: center; }
-  .au-doc-checks li.ok .au-doc-tick { color: #16A34A; }
+  .au-doc-checks li { display: flex; gap: 9px; align-items: flex-start; padding: 3px 0; font-size: 15px; line-height: 1.55; color: #475467; break-inside: avoid; }
+  .au-doc-checks li.ok { color: #344054; }
+  .au-doc-tick { width: 16px; flex-shrink: 0; font-weight: 700; color: #5B6472; text-align: center; }
+  .au-doc-checks li.ok .au-doc-tick { color: #1D4ED8; }
   .au-doc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .au-doc-informe { margin-top: 6px; }
-  .au-doc-notas p { margin: 0; white-space: pre-wrap; color: #334155; }
-  .au-doc-vacio { color: #64748B; font-style: italic; margin: 8px 0 0; }
+  .au-doc-notas p { margin: 0; white-space: pre-wrap; color: #344054; }
+  .au-doc-vacio { color: #5B6472; margin: 10px 0 0; }
 
-  @media (max-width: 720px) {
-    .au-doc-paper { padding: 36px 22px 48px; }
-    .au-doc-portada h1 { font-size: 30px; }
-    .au-doc-datos { grid-template-columns: 1fr; }
-    /* Táctil: la barra del documento también con targets de 44 px. */
-    .au-doc-seg button, .au-doc-btn { height: 44px; }
+  @media (max-width: 768px) {
+    .au-doc-toolbar-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; padding: 8px 16px 12px; }
+    .au-doc-que span { display: none; }
+    .au-doc-que b { font-size: 17px; }
+    .au-doc-botones { grid-column: 2; grid-row: 1; }
+    /* El título y los dos botones en un renglón: se ve el ícono y el nombre lo lee el lector de pantalla. */
+    .au-doc-btn { width: 44px; height: 44px; padding: 0; border-radius: 12px; }
+    .au-doc-btn[aria-label] { border-color: transparent; }
+    .au-doc-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .au-doc-seg { grid-column: 1 / -1; display: flex; border-radius: 12px; }
+    .au-doc-seg button { flex: 1; min-width: 0; height: 44px; padding: 0 4px; border-radius: 9px; font-size: 14px; }
+    .au-doc-scroll { padding: 0; background: #fff; }
+    .au-doc-paper { border-radius: 0; box-shadow: none; padding: 32px 20px calc(48px + env(safe-area-inset-bottom, 0px)); font-size: 16px; }
+    .au-doc-root { --md-letra: 16px; }
+    .au-doc-portada { min-height: 0; padding: 12px 0 32px; margin-bottom: 36px; }
+    .au-doc-portada h1 { font-size: 42px; }
+    .au-doc-sub { margin: 16px 0 28px; font-size: 16px; }
+    .au-doc-datos { grid-template-columns: minmax(0, 1fr); }
+    .au-doc-datos dt, .au-doc-datos dd { font-size: 15px; }
+    .au-doc-indice h2, .au-doc-area-titulo { font-size: 29px; }
+    .au-doc-grupo-titulo { font-size: 22px; }
+    .au-doc-indice-grupo { grid-template-columns: minmax(0, 1fr); padding: 12px 0 4px; }
+    .au-doc-indice li { padding: 0; font-size: 15px; }
+    .au-doc-indice li a { flex: 1; padding: 11px 0; }
+    .au-doc-area { margin-bottom: 40px; }
   }
 
   @media print {
     @page { size: A4; margin: 18mm 16mm 20mm; }
     html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
     body > *:not(.au-doc-root) { display: none !important; }
-    .au-doc-root { position: static !important; inset: auto !important; display: block !important; background: #fff !important; height: auto !important; overflow: visible !important; }
+    .au-doc-root { position: static !important; inset: auto !important; display: block !important; background: #fff !important; height: auto !important; overflow: visible !important; --md-letra: 12.5px; }
     .au-doc-toolbar { display: none !important; }
     .au-doc-scroll { overflow: visible !important; padding: 0 !important; }
     .au-doc-paper { max-width: none !important; box-shadow: none !important; border-radius: 0 !important; padding: 0 !important; font-size: 12.5px; }
-    .au-doc-portada { min-height: 70vh; }
+    .au-doc-paper :is(.au-doc-checks li, .au-doc-indice li, .au-doc-indice-grupo-nombre, .au-doc-meta, .au-doc-ruta, .au-doc-estado, .pr-sev, .au-doc-datos dt, .au-doc-datos dd) { font-size: 12px; }
+    .au-doc-paper .au-doc-rotulo { font-size: 13px; }
+    .au-doc-portada { min-height: 70vh; border-bottom: 0; }
     .au-doc-item { break-inside: auto; }
-    .au-doc-item-cab, .au-doc-rotulo, .au-doc-grupo-titulo { break-after: avoid-page; }
+    .au-doc-item-cab, .au-doc-ruta, .au-doc-foco, .au-doc-meta, .au-doc-rotulo, .au-doc-grupo-titulo { break-after: avoid-page; }
+    .au-doc-estado::before, .pr-sev, .pr-sev * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .au-doc-portada h1 { font-size: 46px; }
+    .au-doc-indice h2, .au-doc-area-titulo { font-size: 28px; }
+    .au-doc-grupo-titulo { font-size: 19px; }
+    .au-doc-item-cab h4 { font-size: 16px; }
     .md-informe .md-table-wrap, .md-informe pre { overflow: visible !important; }
     .md-informe pre { white-space: pre-wrap !important; }
     a { color: inherit; text-decoration: none; }
   }
-  @media (prefers-reduced-motion: reduce) { .au-doc-seg button, .au-doc-btn { transition: none; } }
 `

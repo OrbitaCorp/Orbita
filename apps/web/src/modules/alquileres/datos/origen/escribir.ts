@@ -175,6 +175,18 @@ export function configDeCambio(cambio: Partial<NegocioAlquiler>, actual?: Actual
       datos = { ...d, alquileres: { ...objeto(d.alquileres), extras: cambio.extras } }
     }
 
+    // Los módulos prendidos o apagados del subrubro.
+    if (cambio.modulos !== undefined) {
+      const d = base()
+      datos = { ...d, alquileres: { ...objeto(d.alquileres), modulos: cambio.modulos } }
+    }
+
+    // Las reglas de Fidelidad y de Faltas: van enteras (la de faltas también la lee el servidor al reservar).
+    if (cambio.fidelidad || cambio.faltas) {
+      const d = base()
+      datos = { ...d, alquileres: { ...objeto(d.alquileres), ...(cambio.fidelidad ? { fidelidad: cambio.fidelidad } : {}), ...(cambio.faltas ? { faltas: cambio.faltas } : {}) } }
+    }
+
     if (datos) c.datos = datos
   }
   return Object.keys(c).length > 1 ? c : null
@@ -211,19 +223,27 @@ export function pedidoDeReserva(r: Reserva, cliente: Cliente, tipo: TipoAlquiler
   }
 }
 
-export type Paso = { tipo: 'mover'; cambio: Reprogramar } | { tipo: 'pago'; monto: number; metodo?: MetodoDePago } | { tipo: 'confirmar' } | { tipo: 'completar' } | { tipo: 'cancelar'; mantenerSena?: boolean }
+export type Paso = { tipo: 'mover'; cambio: Reprogramar } | { tipo: 'pago'; monto: number; metodo?: MetodoDePago } | { tipo: 'confirmar' } | { tipo: 'completar' } | { tipo: 'ausente' } | { tipo: 'cancelar'; mantenerSena?: boolean }
 
 /**
  * Los pasos que pide un cambio hecho en la ficha de una reserva, en orden.
  * `actual` es la reserva como la tiene la API: de ahí sale cuánto falta pagar,
  * así nunca se anota dos veces lo mismo.
  */
-export function pasosDeCambio(actual: Pick<ReservaApi, 'estado' | 'precio' | 'sena' | 'pagado'>, cambio: CambioReserva): Paso[] {
+export function pasosDeCambio(actual: Pick<ReservaApi, 'estado' | 'precio' | 'sena' | 'pagado'> & Partial<Pick<ReservaApi, 'fecha' | 'inicioMinutos'>>, cambio: CambioReserva): Paso[] {
+  if (cambio.noVino) return [{ tipo: 'ausente' }]
   if (cambio.estado === 'cancelada') return [{ tipo: 'cancelar', ...(cambio.mantenerSena !== undefined ? { mantenerSena: cambio.mantenerSena } : {}) }]
   const pasos: Paso[] = []
   // Las fechas, la propiedad o el precio: la ventana de cambiar la reserva manda las tres cosas juntas.
   if (cambio.entrada && cambio.salida && cambio.unidadId) {
     pasos.push({ tipo: 'mover', cambio: { fecha: cambio.entrada, fechaHasta: cambio.salida, recursoId: cambio.unidadId, ...(cambio.precioAcordado && cambio.total !== undefined ? { precio: cambio.total } : {}) } })
+    if (cambio.estado === 'confirmada' && actual.estado === 'PENDIENTE') pasos.push({ tipo: 'confirmar' })
+    return pasos
+  }
+  // Solo el precio de un turno por hora (un premio de fidelidad): el mismo día y hora, con otro precio.
+  if (cambio.precioAcordado && cambio.total !== undefined && actual.fecha !== undefined && actual.inicioMinutos !== undefined) {
+    pasos.push({ tipo: 'mover', cambio: { fecha: actual.fecha, inicioMinutos: actual.inicioMinutos, precio: cambio.total, fueraDeHorario: true } })
+    if (cambio.estado === 'confirmada' && actual.estado === 'PENDIENTE') pasos.push({ tipo: 'confirmar' })
     return pasos
   }
   // Un pago con su monto: se anota ese y, si alcanzó para la seña, se confirma.

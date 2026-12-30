@@ -19,6 +19,7 @@ import { PANTALLAS_DE_RETORNO, type PantallaDeRetorno } from './dto/conectar-ins
 import { InstagramAjustesService } from './instagram-ajustes.service';
 import { InstagramMediosService } from './instagram-medios.service';
 import { InstagramRuteoService, type ComentarioNuevo } from './instagram-ruteo.service';
+import { laDesconectaronAMano } from '../notificaciones-app/sistema/conexiones';
 import { orbiAtiendeAhora, pausarSiAtendiaOrbi, type MensajeDeCliente } from '../orbi/atencion/estado';
 
 // Instagram (mensajes directos) dentro de la bandeja de Mensajes.
@@ -495,7 +496,9 @@ export class InstagramService {
     if (!c) throw new NotFoundException('No hay una conexión de Instagram para desconectar');
     // Se borra la credencial (no solo se marca): al desconectar dejamos de
     // guardar el token, como promete la política de privacidad.
-    await this.prisma.instagramConnection.update({ where: { businessId }, data: { status: 'DISCONNECTED', accessToken: '' } });
+    const fila = await this.prisma.instagramConnection.update({ where: { businessId }, data: { status: 'DISCONNECTED', accessToken: '' } });
+    // Que el aviso de «se cortó nuestro Instagram» no salga por esto.
+    await laDesconectaronAMano(this.prisma, 'Instagram', fila);
     return { connected: false as const };
   }
 

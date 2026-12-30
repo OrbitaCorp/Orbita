@@ -1121,7 +1121,7 @@ export class AltaWhatsappService {
     const precios = await this.precios().catch(() => null);
     // Lo de Turnos solo si está abierto: si no, la IA no lo ofrece.
     const turnos = (await this.turnosAbierto()) ? await this.preciosTurnos() : null;
-    const sabe = precios ? promptDeVentas(enlacesDe(this.sitio, 'whatsapp'), precios, 'WhatsApp', { dias: this.dias }, turnos) : '';
+    const sabe = precios ? promptDeVentas(enlacesDe(this.sitio, 'whatsapp'), precios, 'WhatsApp', { dias: this.dias }, turnos, await this.trasladosAbierto()) : '';
     const que = esDeTurnos(datos) ? 'su página de reservas (Turnos)' : datos.conTurnos && datos.modulo !== 'tienda' ? 'su tienda o su página de reservas' : 'su tienda';
     const instrucciones = [
       esDeTurismo(datos)

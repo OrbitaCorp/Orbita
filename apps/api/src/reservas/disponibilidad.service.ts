@@ -41,9 +41,11 @@ export class DisponibilidadService {
   /**
    * Resuelve las reglas de un pedido: duración (del servicio en Turnos, del
    * recurso en el resto, por `duracionMinutos` si piden franjas seguidas),
-   * paso, margen y horario. Falla con 400 si el pedido no cierra.
+   * paso, margen y horario. Falla con 400 si el pedido no cierra. `seguidos`
+   * reemplaza el tope de franjas seguidas del recurso: solo para un turno fijo
+   * (dominio/turnos-fijos.ts), nunca con algo que llegó en un pedido.
    */
-  async reglasDe(businessId: string, modulo: ReservaModulo, recursoId: string, servicioId?: string, duracionMinutos?: number): Promise<ReglasDelRecurso> {
+  async reglasDe(businessId: string, modulo: ReservaModulo, recursoId: string, servicioId?: string, duracionMinutos?: number, seguidos?: number): Promise<ReglasDelRecurso> {
     const config = await this.catalogo.configOFalla(businessId, modulo);
     const recurso = await this.catalogo.recurso(businessId, recursoId);
     if (recurso.modulo !== modulo) throw new BadRequestException('Ese recurso es de otro módulo.');
@@ -64,8 +66,9 @@ export class DisponibilidadService {
     if (duracionMinutos !== undefined && recurso.tipo !== 'ALOJAMIENTO') {
       if (duracionMinutos % base !== 0) throw new BadRequestException(`La duración tiene que ser un múltiplo de ${base} minutos.`);
       const seguidas = duracionMinutos / base;
-      if (seguidas > recurso.maximoSeguidos) {
-        throw new BadRequestException(recurso.maximoSeguidos === 1 ? 'Acá se reserva de a una franja.' : `Se pueden tomar hasta ${recurso.maximoSeguidos} franjas seguidas.`);
+      const maximo = Math.max(recurso.maximoSeguidos, seguidos ?? 0);
+      if (seguidas > maximo) {
+        throw new BadRequestException(maximo === 1 ? 'Acá se reserva de a una franja.' : `Se pueden tomar hasta ${maximo} franjas seguidas.`);
       }
       duracion = duracionMinutos;
     }

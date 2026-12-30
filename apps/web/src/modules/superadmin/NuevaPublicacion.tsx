@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
-import { ImagePlus, Trash2 } from 'lucide-react'
+import { ImagePlus, X } from 'lucide-react'
 import { platformApi } from '@/lib/platform/api'
 import type { InstagramArchivoSubido, InstagramPublicacion } from '@/lib/api'
-import { Field, ModalShell, btnGhost, btnGhostSm, btnPrimary, inputStyle } from './ui'
+import { Field, ModalShell, btnGhost, btnPrimary, inputStyle } from './ui'
 import { motivoDe } from './contenidoUi'
 
 // Subir una publicación a la cuenta de Instagram de la empresa: fotos y/o videos (de 1 a 10, varios forman un
@@ -84,7 +84,7 @@ export function NuevaPublicacion({ onClose, onListo }: { onClose: () => void; on
     try {
       if (fecha) {
         await platformApi.igProgramar({ ...input, programarPara: fecha.toISOString() })
-        return onListo(`Publicación programada para el ${fecha.toLocaleString('es-AR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`)
+        return onListo(`Publicación programada para el ${fecha.toLocaleString('es-AR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`)
       }
       setEstado('Publicando…')
       const final = await esperarPublicada(await platformApi.igPublicar(input))
@@ -100,72 +100,65 @@ export function NuevaPublicacion({ onClose, onListo }: { onClose: () => void; on
   }
 
   return (
-    <ModalShell title="Nueva publicación" onClose={() => { if (!ocupado) onClose() }} cerrarAlClickAfuera={false}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <ModalShell title="Nueva publicación" onClose={() => { if (!ocupado) onClose() }} cerrarAlClickAfuera={false} ancho={780}>
+      <div className="sa-formulario mk-nueva-pub">
+        <div className="mk-nueva-fotos">
         <Field label={`Fotos y videos (${archivos.length}/${MAX_ELEMENTOS})`} hint="Más de uno forma un carrusel. Los videos se publican como reel.">
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <div className="mk-adjuntos" data-formato={formato}>
             {archivos.map((a, i) => (
-              <div key={a.ref} style={{ position: 'relative', width: 84, height: 84, borderRadius: 10, overflow: 'hidden', background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)' }}>
+              <div key={a.ref} data-video={a.tipo === 'image' ? undefined : ''}>
                 {a.tipo === 'image'
-                  ? <img src={a.url} alt={a.nombre} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  : <video src={a.url} muted preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-                <button
-                  type="button" aria-label={`Quitar ${a.nombre}`} disabled={ocupado}
-                  onClick={() => setArchivos((x) => x.filter((_, j) => j !== i))}
-                  style={{ position: 'absolute', top: 4, right: 4, width: 24, height: 24, borderRadius: 6, border: 'none', background: 'rgba(15,23,42,0.7)', color: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
-                ><Trash2 size={13} /></button>
+                  ? <img src={a.url} alt={a.nombre} />
+                  : <video src={a.url} muted preload="metadata" />}
+                <button type="button" aria-label={`Quitar ${a.nombre}`} disabled={ocupado} onClick={() => setArchivos((x) => x.filter((_, j) => j !== i))}><X size={14} strokeWidth={2.4} /></button>
               </div>
             ))}
             {archivos.length < MAX_ELEMENTOS && (
-              <button
-                type="button" onClick={() => entrada.current?.click()} disabled={ocupado}
-                style={{ width: 84, height: 84, borderRadius: 10, border: '1.5px dashed var(--color-border)', background: 'transparent', color: 'var(--color-muted)', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 11.5, fontFamily: 'inherit' }}
-              ><ImagePlus size={20} />Sumar</button>
+              <button type="button" onClick={() => entrada.current?.click()} disabled={ocupado} className="mk-sumar"><ImagePlus size={20} aria-hidden="true" />Sumar</button>
             )}
           </div>
           <input ref={entrada} type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" hidden onChange={(e) => void elegir(e.target.files)} />
-          {subiendo && <span style={{ fontSize: 12, color: 'var(--color-muted)' }}>Subiendo {subiendo}{progreso > 0 && progreso < 100 ? ` · ${progreso}%` : '…'}</span>}
+          {subiendo && <span className="sa-nota">Subiendo {subiendo}{progreso > 0 && progreso < 100 ? ` · ${progreso}%` : '…'}</span>}
         </Field>
 
         {hayFotos && (
           <Field label="Formato de las fotos" hint="Instagram recorta las fotos a este lienzo.">
-            <select value={formato} onChange={(e) => setFormato(e.target.value as 'cuadrado' | 'vertical')} style={inputStyle} disabled={ocupado}>
+            <select value={formato} onChange={(e) => setFormato(e.target.value as 'cuadrado' | 'vertical')} className="ds-field" style={inputStyle} disabled={ocupado}>
               <option value="vertical">Vertical (4:5)</option>
               <option value="cuadrado">Cuadrado (1:1)</option>
             </select>
           </Field>
         )}
+        </div>
 
+        <div className="mk-nueva-texto">
         <Field label="Texto" hint={`${texto.length}/${MAX_TEXTO}`}>
           <textarea
             value={texto} onChange={(e) => setTexto(e.target.value)} disabled={ocupado} rows={5} maxLength={MAX_TEXTO}
             placeholder="Lo que se lee debajo de la foto: el texto y los #hashtags."
-            style={{ ...inputStyle, height: 'auto', minHeight: 110, padding: '11px 13px', lineHeight: 1.5, resize: 'vertical', width: '100%' }}
+            className="ds-field"
+            style={{ ...inputStyle, height: 'auto', minHeight: 168, padding: '11px 13px', lineHeight: 1.5, resize: 'vertical', width: '100%' }}
           />
         </Field>
 
         <Field label="Cuándo sale">
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="sa-segmentos mk-cuando">
             {(['ahora', 'programar'] as const).map((m) => (
-              <button
-                key={m} type="button" aria-pressed={modo === m} disabled={ocupado} onClick={() => setModo(m)}
-                style={{ ...btnGhostSm, height: 34, ...(modo === m ? { borderColor: 'var(--color-primary)', color: 'var(--color-primary)', background: 'var(--color-primary-bg)' } : {}) }}
-              >{m === 'ahora' ? 'Publicar ahora' : 'Programar'}</button>
+              <button key={m} type="button" aria-pressed={modo === m} disabled={ocupado} onClick={() => setModo(m)}>{m === 'ahora' ? 'Publicar ahora' : 'Programar'}</button>
             ))}
           </div>
-          {modo === 'programar' && <input type="datetime-local" value={cuando} min={aInputLocal(new Date(Date.now() + ANTICIPACION_MIN_MS))} onChange={(e) => setCuando(e.target.value)} disabled={ocupado} style={{ ...inputStyle, marginTop: 8 }} />}
+          {modo === 'programar' && <input type="datetime-local" value={cuando} min={aInputLocal(new Date(Date.now() + ANTICIPACION_MIN_MS))} onChange={(e) => setCuando(e.target.value)} disabled={ocupado} className="ds-field" style={{ ...inputStyle, marginTop: 4 }} />}
         </Field>
-
-        <div style={{ fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.5 }}>
-          Sale con el nombre de la empresa y los seguidores lo ven. Queda anotado quién lo publicó.
         </div>
 
-        {estado && <div role="status" style={{ fontSize: 12.5, color: 'var(--color-body)' }}>{estado}</div>}
-        {error && <div role="alert" style={{ fontSize: 12.5, color: 'var(--color-error)', lineHeight: 1.5 }}>{error}</div>}
+        <p className="sa-nota">Sale con el nombre de la empresa y los seguidores lo ven. Queda anotado quién lo publicó.</p>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button type="button" onClick={onClose} disabled={ocupado} style={btnGhost}>Cancelar</button>
-          <button type="button" onClick={() => void enviar()} disabled={ocupado || archivos.length === 0} style={{ ...btnPrimary, opacity: ocupado || archivos.length === 0 ? 0.6 : 1 }}>
+        {estado && <div role="status" className="sa-aviso">{estado}</div>}
+        {error && <div role="alert" className="sa-aviso" data-tono="red">{error}</div>}
+
+        <div className="sa-acciones">
+          <button type="button" onClick={onClose} disabled={ocupado} className="ds-hover" style={btnGhost}>Cancelar</button>
+          <button type="button" onClick={() => void enviar()} disabled={ocupado || archivos.length === 0} style={btnPrimary}>
             {enviando ? (modo === 'programar' ? 'Programando…' : 'Publicando…') : modo === 'programar' ? 'Programar' : 'Publicar'}
           </button>
         </div>

@@ -1,10 +1,12 @@
-import { Body, Controller, Get, NotFoundException, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Optional, Post, Put, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentBusiness } from '../common/decorators/current-business.decorator';
 import { AuthContext } from '../common/types/auth-context.type';
 import { assertMemberContext } from '../common/utils/assert-member-context';
+import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
+import { avisoDeAltaDirecta } from '../subscriptions/avisos-al-telefono';
 import { OnboardingService } from './onboarding.service';
 import { RegisterBusinessDto } from './dto/register-business.dto';
 import { UpdateOnboardingBusinessDto } from './dto/update-onboarding-business.dto';
@@ -26,7 +28,11 @@ export function registroDirectoHabilitado(env: NodeJS.ProcessEnv = process.env):
 
 @Controller('onboarding')
 export class OnboardingController {
-  constructor(private readonly onboardingService: OnboardingService) {}
+  constructor(
+    private readonly onboardingService: OnboardingService,
+    // El teléfono del equipo de Órbita. Opcional para los tests que arman el controller a mano.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
+  ) {}
 
   @Get('rubros')
   @Public()
@@ -63,9 +69,12 @@ export class OnboardingController {
   @Post('register-business')
   @Public()
   @Throttle({ default: { limit: 5, ttl: 600000 } })
-  register(@Body() dto: RegisterBusinessDto) {
+  async register(@Body() dto: RegisterBusinessDto) {
     if (!registroDirectoHabilitado()) throw new NotFoundException();
-    return this.onboardingService.registerBusiness(dto);
+    const alta = await this.onboardingService.registerBusiness(dto);
+    // Las otras altas avisan en SubscriptionsService, que sabe cómo entraron y de dónde vinieron. Nunca tira.
+    await this.equipo?.avisar(() => avisoDeAltaDirecta(alta.business, 'Se creó con el registro directo, sin pasar por el pago.'));
+    return alta;
   }
 
   // Es la ficha del negocio (nombre, rubro, ubicación) que quedó a medias en

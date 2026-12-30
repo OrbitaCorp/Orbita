@@ -17,7 +17,7 @@ export class ListSupportQueryDto {
   // las del panel y las de la landing cuyo email coincide). "without": llegó
   // por la landing y ese email no está en ningún negocio.
   @IsOptional() @IsIn(['with', 'without']) account?: 'with' | 'without';
-  // Busca en el asunto, el nombre del negocio y quién escribió (ilike).
+  // Busca en el asunto, el nombre del negocio y quién escribió (ilike). «#42» busca esa consulta.
   @IsOptional() @Transform(recortar) @IsString() @MaxLength(120) q?: string;
 
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;

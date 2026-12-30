@@ -15,7 +15,7 @@ import { useRef, useState } from 'react'
 import { BarChart3, FileUp, Trash2, Upload } from 'lucide-react'
 import { fechaCorta } from '@/lib/reservas/fechas'
 import { Nota, Seccion, Selector } from '@/design-system/reservas/piezas'
-import { TIPOS, cuenta, palabrasDe, type NegocioAlquiler } from '../../datos'
+import { cuenta, palabrasDe, type NegocioAlquiler } from '../../datos'
 import { hace } from '../../datos/textos'
 import type { Ganancias } from '../../datos/origen'
 import type { VistaPreviaApi } from '../../datos/origen/alquileresApi'
@@ -116,7 +116,7 @@ export default function GananciasAirbnb({ negocio, ganancias, avisar, onVerEstad
 
   if (propiedades.length === 0) {
     return (
-      <PaginaForm rotulo={TIPOS.estadia.label} titulo="Ganancias de Airbnb" bajada={BAJADA}>
+      <PaginaForm titulo="Ganancias de Airbnb" bajada={BAJADA}>
         <Nota tono="info">
           <span style={{ flex: 1, minWidth: 0 }}>Primero cargá una {palabrasDe(negocio).unidad}: al importar, cada aviso de Airbnb se une con una de las tuyas.</span>
           <button type="button" className="rv-btn rv-btn--sm" onClick={onIrAPropiedades}>Ir a {palabrasDe(negocio).unidades}</button>
@@ -126,11 +126,11 @@ export default function GananciasAirbnb({ negocio, ganancias, avisar, onVerEstad
   }
 
   return (
-    <PaginaForm rotulo={TIPOS.estadia.label} titulo="Ganancias de Airbnb" bajada={BAJADA}>
+    <PaginaForm titulo="Ganancias de Airbnb" conclusion={resumen.estadias > 0 ? `Ya sumaste ${cuenta(resumen.estadias, 'estadía', 'estadías')} de Airbnb` : 'Falta la plata de Airbnb'} bajada={resumen.estadias > 0 ? `${resumen.hasta ? `Hasta el ${fechaCorta(resumen.hasta)}. ` : ''}Ya cuentan en Estadísticas.` : 'El calendario trae las noches, no lo que cobraste. Eso viene en un archivo que bajás de Airbnb.'}>
       <div className="rv-pila">
         {resumen.estadias > 0 && (
           <Seccion titulo="Lo que ya importaste"
-            bajada={`${cuenta(resumen.estadias, 'estadía', 'estadías')}${resumen.hasta ? ` · hasta el ${fechaCorta(resumen.hasta)}` : ''} · última importación ${hace(resumen.ultimaImportacion ?? undefined, ahora)}. Ya cuentan en Estadísticas.`}>
+            bajada={`Última vez: ${hace(resumen.ultimaImportacion ?? undefined, ahora)}.`}>
             {porAviso.length > 0 && (
               <div className="rv-lista" style={{ marginBottom: 14 }}>
                 {porAviso.map(a => (

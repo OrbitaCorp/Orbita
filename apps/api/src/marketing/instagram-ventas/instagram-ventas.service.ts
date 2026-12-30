@@ -3,7 +3,9 @@ import { Inject, Injectable, Logger, OnModuleInit, Optional, UnprocessableEntity
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type MarketingInstagramBot } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { leerModulosAlta } from '../../onboarding/modulos-alta';
 import { MailService } from '../../mail/mail.service';
+import { NotificacionesEquipoService } from '../../notificaciones-app/notificaciones-equipo.service';
 import { SubscriptionsService } from '../../subscriptions/subscriptions.service';
 import { InstagramService } from '../../instagram/instagram.service';
 import { InstagramComentariosService } from '../../instagram/instagram-comentarios.service';
@@ -19,6 +21,9 @@ import {
   RESPUESTAS_PUBLICAS_POR_DEFECTO, SALUDO_COMENTARIO_POR_DEFECTO, TITULO_OPCION, enlacesDe, normalizar, promptDeVentas,
   respuestaDe, tienePalabraClave, type Opcion, type Precios, type Tarjeta,
 } from './contenido';
+import { MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, MOTIVO_PROPUESTA, MOTIVO_SIN_RESPUESTA } from '../motivos-de-charla';
+import { avisoAlPasarla, avisoDeQueVolvio, avisoSinCupo, enNuestrasManos, leerCharla } from '../whatsapp-ventas/aviso-al-telefono';
+import { avisarInteresado } from '../whatsapp-ventas/interesado';
 import type { GuardarBotDeVentasDto } from './dto/guardar-bot-de-ventas.dto';
 
 // El bot de ventas de Órbita en Instagram: contesta los mensajes y los comentarios de la cuenta de la EMPRESA para
@@ -42,11 +47,8 @@ const IA_POR_DIA = 800;
 const ESPERA_IA_MS = 20_000;
 const DIA_MS = 86_400_000;
 
-export const MOTIVO_PIDIO_PERSONA = 'Pidió hablar con una persona.';
-export const MOTIVO_SIN_RESPUESTA = 'El bot no supo responder y la pasó al equipo.';
-export const MOTIVO_PROPUESTA = 'No parece una consulta para abrir una tienda: puede ser una propuesta o una invitación.';
+export { MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, MOTIVO_PROPUESTA, MOTIVO_SIN_RESPUESTA };
 export const MOTIVO_AL_DERIVAR: Record<Derivacion, string> = { NO_SABE: MOTIVO_SIN_RESPUESTA, PROPUESTA: MOTIVO_PROPUESTA };
-export const MOTIVO_ESCRIBIO_EL_EQUIPO = 'Respondió alguien del equipo, así que el bot dejó de contestar en esta charla.';
 
 export type EstadoMeta = { preguntasFrecuentes: string; suscripcion: string; al: string };
 
@@ -63,6 +65,8 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
     private readonly suscripciones: SubscriptionsService,
     @Inject(LLM_ADAPTER_BOT) private readonly llm: Pick<LlmAdapter, 'streamChat'>,
     @Optional() private readonly mail?: MailService,
+    // El teléfono del equipo de Órbita: "quiere hablar con una persona" también llega ahí, como en WhatsApp.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
   onModuleInit() {
@@ -201,6 +205,13 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
       } catch (e) {
         this.logger.error(`No se pudo contestar en ${m.conversationId}: ${describeError(e)}`);
       }
+      // Si la charla ya la tiene el equipo, que se entere de que volvió a escribir. Nunca tira.
+      await this.equipo?.avisar(async () => {
+        const charla = await leerCharla(this.prisma, 'Instagram', m);
+        return charla && enNuestrasManos(charla) ? avisoDeQueVolvio(m.messageId, charla) : null;
+      });
+      // Y si preguntó el precio o quiere crear su tienda, también. Con la charla en manos del equipo no sale: alcanza con lo de arriba.
+      if (this.equipo) await avisarInteresado(this.prisma, this.equipo, 'Instagram', m);
     }
   }
 
@@ -294,6 +305,10 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
     await this.prisma.conversation.updateMany({
       where: { id: m.conversationId, businessId: m.businessId },
       data: { botEstado: 'DERIVADO', botMotivo: motivo, botCambiadoAt: new Date(), isUnread: true },
+    });
+    await this.equipo?.avisar(async () => {
+      const cliente = await this.prisma.customer.findFirst({ where: { id: m.customerId, businessId: m.businessId }, select: { firstName: true } });
+      return avisoAlPasarla({ id: m.conversationId, canal: 'Instagram', nombre: cliente?.firstName ?? null }, motivo, m.texto);
     });
     await this.avisarAlEquipo(cfg, m, motivo);
   }
@@ -460,6 +475,7 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
       this.prisma.message.count({ where: { conversationId, conversation: { businessId }, viaOrbi: true, createdAt: { gte: desde } } }),
       this.prisma.message.count({ where: { channel: 'INSTAGRAM', viaOrbi: true, createdAt: { gte: desde }, conversation: { businessId } } }),
     ]);
+    if (enElDia >= IA_POR_DIA) await this.equipo?.avisar(avisoSinCupo('Instagram', IA_POR_DIA));
     return enLaCharla < IA_POR_CHARLA && enElDia < IA_POR_DIA;
   }
 
@@ -481,7 +497,10 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
     const reloj = setTimeout(() => corte.abort(), ESPERA_IA_MS);
     let texto = '';
     try {
-      for await (const ev of this.llm.streamChat({ messages: [{ role: 'system', content: promptDeVentas(this.enlaces(), await this.precios()) }, ...historial], signal: corte.signal })) {
+      // Con Traslados abierto en el superadmin (el mismo interruptor del alta web), también lo explica.
+      const traslados = await leerModulosAlta(this.prisma).then((x) => x.traslados, () => false);
+      const sistema = promptDeVentas(this.enlaces(), await this.precios(), 'Instagram', undefined, null, traslados);
+      for await (const ev of this.llm.streamChat({ messages: [{ role: 'system', content: sistema }, ...historial], signal: corte.signal })) {
         if (ev.type === 'text') texto += ev.chunk;
       }
     } catch (e) {

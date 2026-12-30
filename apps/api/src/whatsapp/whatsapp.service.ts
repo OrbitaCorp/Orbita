@@ -22,6 +22,9 @@ import { ConnectWhatsappDto } from './dto/connect-whatsapp.dto';
 import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 import type { EmbeddedSignupDto } from './dto/embedded-signup.dto';
 import { WhatsappMediosService } from './whatsapp-medios.service';
+import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
+import { negocioDeLaEmpresa } from '../notificaciones-app/sistema/conexiones';
+import { avisoDePlantillaRechazada } from './aviso-de-plantilla';
 import type { ReservaModulo } from '@prisma/client';
 import {
   BOTON_AVISO_QUE_PUEDO_HACER, EN_REVISION, IDIOMA, nombreRecordatorio, nombreRecordatorioConBotones, plantillaRecordatorio, plantillaRecordatorioConBotones,
@@ -206,6 +209,8 @@ export class WhatsappService {
     @Optional() private readonly ruteo?: WhatsappRuteoService,
     // Opcional: los números del dueño (cargar productos desde su WhatsApp). Sin él, todo mensaje es de un cliente.
     @Optional() private readonly duenos?: WhatsappDuenosService,
+    // Opcional: el teléfono del equipo de Órbita, si Meta rechaza una plantilla de la cuenta de la empresa.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
   private get graph(): string {
@@ -1170,6 +1175,8 @@ export class WhatsappService {
     const estado = creada.status ?? 'PENDING';
     const fila = { metaId: creada.id ?? null, estado, motivo: null, idioma: IDIOMA, revisadaEn: new Date() };
     await this.prisma.whatsappPlantilla.upsert({ where: donde, create: { businessId, wabaId: cred.waba_id, nombre, ...fila }, update: fila });
+    // Si ya estaba rechazada y se volvió a pedir igual, no es una novedad.
+    if (estado === 'REJECTED' && !ya) await this.avisarQueLaRechazaron(businessId, nombre, null);
     return { estado, motivo: null };
   }
 
@@ -1260,7 +1267,15 @@ export class WhatsappService {
     const estado = meta?.status ?? p.estado;
     const motivo = meta?.rejected_reason && meta.rejected_reason !== 'NONE' ? meta.rejected_reason.slice(0, 300) : null;
     await this.prisma.whatsappPlantilla.update({ where: { id: p.id }, data: { estado, motivo, revisadaEn: ahora } });
+    if (estado === 'REJECTED' && p.estado !== 'REJECTED') await this.avisarQueLaRechazaron(p.businessId, p.nombre, motivo);
     return { estado, motivo };
+  }
+
+  /** Al teléfono del equipo, si la plantilla es de la cuenta de Órbita. Nunca tira. */
+  private async avisarQueLaRechazaron(businessId: string, nombre: string, motivo: string | null): Promise<void> {
+    await this.equipo?.avisar(async () =>
+      (await negocioDeLaEmpresa(this.prisma, this.config)) === businessId ? avisoDePlantillaRechazada(nombre, motivo) : null,
+    );
   }
 
   /** Cómo califica Meta al número conectado: GREEN, YELLOW, RED o UNKNOWN. La captación se frena si baja. */

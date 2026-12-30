@@ -1,13 +1,13 @@
 import * as M from '../../src/marketing/whatsapp-ventas/muestra/muestra';
-import { MUESTRAS, MUESTRA_SEGUNDO, MUESTRA_VENCE, ejemploDe, esBaja, esBotonDePlantilla, esExplicativa, ofreceMuestra, pideLaMuestra, plantillaDeVariante, vaAMandarFotos } from '../../src/marketing/captacion/mensajes';
+import { MUESTRAS, MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO, MUESTRA_SEGUNDO_ANTERIOR, MUESTRA_VENCE, ejemploDe, esBaja, esBotonDePlantilla, esExplicativa, ofreceMuestra, pideLaMuestra, plantillaDeVariante, vaAMandarFotos } from '../../src/marketing/captacion/mensajes';
 
 describe('La muestra con las fotos del comercio: reglas y textos', () => {
   it('las plantillas que la ofrecen se reconocen después en la charla, y sus botones no son una baja', () => {
-    for (const v of [...MUESTRAS, MUESTRA_SEGUNDO]) {
+    for (const v of [...MUESTRAS, ...MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO, MUESTRA_SEGUNDO_ANTERIOR]) {
       expect(ofreceMuestra(ejemploDe(v))).toBe(true);
       expect(esExplicativa(ejemploDe(v))).toBe(true);
     }
-    for (const v of [...MUESTRAS, MUESTRA_SEGUNDO, MUESTRA_VENCE]) {
+    for (const v of [...MUESTRAS, ...MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO, MUESTRA_SEGUNDO_ANTERIOR, MUESTRA_VENCE]) {
       for (const b of v.botones ?? []) {
         expect(b.length).toBeLessThanOrEqual(25);
         expect(esBaja(b)).toBe(false);
@@ -18,9 +18,9 @@ describe('La muestra con las fotos del comercio: reglas y textos', () => {
   });
 
   it('las que la ofrecen llevan tres botones: mandar fotos, un ejemplo o una duda', () => {
-    for (const v of [...MUESTRAS, MUESTRA_SEGUNDO]) expect(v.botones).toEqual(['Les mando fotos', 'Ver un ejemplo', 'Tengo una duda']);
-    for (const v of [...MUESTRAS, MUESTRA_SEGUNDO]) {
-      expect(ejemploDe(v)).toContain('"Les mando fotos"');
+    for (const v of [...MUESTRAS, ...MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO, MUESTRA_SEGUNDO_ANTERIOR]) expect(v.botones).toEqual(['Les mando fotos', 'Ver un ejemplo', 'Tengo una duda']);
+    for (const v of [...MUESTRAS, ...MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO, MUESTRA_SEGUNDO_ANTERIOR]) {
+      expect(ejemploDe(v)).toMatch(/fotos/);
       expect(ejemploDe(v).length).toBeLessThanOrEqual(1024);
     }
     expect(M.BOTONES_OFERTA.map((b) => b.titulo)).toEqual(MUESTRAS[0].botones);

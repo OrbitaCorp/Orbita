@@ -20,6 +20,8 @@
 // ocuparon mientras tanto, se vuelve a elegir fechas con el calendario al día.
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
+import { festejaCumples, preguntaDelEvento } from '../datos'
+import { Avisame, type Avisar } from './Avisame'
 import { useRouter } from 'next/router'
 import { ArrowRight, CalendarPlus, Check, ChevronLeft, Clock, Lock, MessageCircle, Users } from 'lucide-react'
 import { duracionTxt, esISO, fechaLarga, hhmm, rangoTxt, sumarDias, diaSemana, fechaCorta, type ISO } from '@/lib/reservas/fechas'
@@ -46,12 +48,16 @@ interface P {
   reservas: ReservaT[]
   /** La demo: guarda la reserva en el navegador. */
   onReservar?: (r: ReservaT, c: Cliente) => void
+  /** La demo: por qué esa persona no puede reservar (juntó faltas), o null. En el sitio real lo dice la API. */
+  frenar?: (telefono: string) => string | null
   /** El sitio real: manda el pedido a la API (la clave del intento la pone quien lo manda). */
   enviar?: (p: Omit<PedidoSitio, 'clave'>) => Promise<ResultadoPedido>
   /** El sitio real por hora: los horarios de una cancha en un día, como los da el servidor. */
   horarios?: HorariosDelSitio
   /** El sitio real por hora: manda el pedido de un turno a la API. */
   enviarTurno?: (p: Omit<PedidoDeTurno, 'clave'>) => Promise<ResultadoPedido>
+  /** Anotarse para que le avisen si se libera un lugar ocupado. Falta si el negocio no lo usa. */
+  onAvisar?: Avisar
 }
 
 type PasoId = 'unidad' | 'cuando' | 'paquete' | 'extras' | 'datos' | 'pago'
@@ -63,7 +69,7 @@ const DATOS_VACIOS: Datos = { nombre: '', telefono: '', email: '', notas: '', ag
 
 const q1 = (v: unknown) => (typeof v === 'string' ? v : '')
 
-export default function Reserva({ negocio, reservas, onReservar, enviar, horarios, enviarTurno }: P) {
+export default function Reserva({ negocio, reservas, onReservar, frenar, enviar, horarios, enviarTurno, onAvisar }: P) {
   const router = useRouter()
   const { real, ultimoDia, confirmaElNegocio } = useSitio()
   // Nombre de cada grupo de radios y prefijo de los ids que los nombran y describen.
@@ -246,6 +252,8 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
         .finally(() => setEnviando(false))
       return
     }
+    const freno = frenar?.(datos.telefono) ?? null
+    if (freno) { setFallo(freno); return }
     setEnviando(true)
     window.setTimeout(() => {
       const id = `n${Date.now().toString(36)}`
@@ -398,6 +406,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
                         </div>
                       )
                     )}
+                    {onAvisar && fecha && (!horarios || delServidor?.estado === 'listo') && !bloqueoEn(negocio, unidad.id, fecha) && <Avisame key={`${unidad.id}:${fecha}`} unidadId={unidad.id} nombre={unidad.nombre} negocio={negocio.nombre} fecha={fecha} ocupadas={franjasDia.filter(f => !f.libre && (fecha !== HOY || f.inicio > AHORA)).map(f => f.inicio)} duracion={deLaCancha.duracionMin} onAvisar={onAvisar} />}
                     {hora !== null && maxSeguidas > 1 && (
                       <div style={{ marginTop: 14 }}>
                         <div className="rv-rotulo" style={{ marginBottom: 8 }}>¿Cuánto tiempo?</div>
@@ -465,6 +474,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
                       <p style={{ margin: '0 0 12px', fontSize: 14 }}><b>{nochesTxt(nochesEntre(rango.entrada!, rango.salida!))}</b> · {rangoTxt(rango.entrada!, rango.salida!)}</p>
                     )}
                     <Selector label="¿Cuántos vienen?" valor={datos.huespedes} onChange={v => setDatos({ ...datos, huespedes: v })} opciones={Array.from({ length: propiedad.huespedes }, (_, i) => ({ id: String(i + 1), label: `${i + 1} ${i === 0 ? 'huésped' : 'huéspedes'}` }))} />
+                    {onAvisar && tomadas.size > 0 && !(rangoCompleto && !motivoRango) && <Avisame key={propiedad.id} unidadId={propiedad.id} nombre={propiedad.nombre} negocio={negocio.nombre} onAvisar={onAvisar} />}
                   </div>
                 </div>
               </Bloque>
@@ -510,8 +520,8 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
                 <form className="rv-pila" onSubmit={e => { e.preventDefault(); siguiente() }} noValidate>
                   {tipo === 'bloque' && (
                     <div className="rv-dos">
-                      <CampoR id="agasajado" label="¿Quién cumple o qué se festeja?" value={datos.agasajado} onChange={v => setDatos({ ...datos, agasajado: v })} error={intento ? errores.agasajado : undefined} placeholder="Ej.: Olivia" />
-                      <CampoR id="edad" label="Edad (opcional)" value={datos.edad} onChange={v => setDatos({ ...datos, edad: v.replace(/\D/g, '') })} inputMode="numeric" maxLength={3} />
+                      <CampoR id="agasajado" label={preguntaDelEvento(negocio).label} value={datos.agasajado} onChange={v => setDatos({ ...datos, agasajado: v })} error={intento ? errores.agasajado : undefined} placeholder={preguntaDelEvento(negocio).ejemplo} />
+                      {festejaCumples(negocio) && <CampoR id="edad" label="Edad (opcional)" value={datos.edad} onChange={v => setDatos({ ...datos, edad: v.replace(/\D/g, '') })} inputMode="numeric" maxLength={3} />}
                     </div>
                   )}
                   <div className="rv-dos">
@@ -598,7 +608,7 @@ function validar(d: Datos, tipo: NegocioAlquiler['tipo'], hasta: number, maxHues
   if (d.telefono.replace(/\D/g, '').length < 8) e.telefono = 'Escribí un celular con código de área.'
   if (d.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email.trim())) e.email = 'Revisá el email: le falta algo.'
   if (tipo === 'bloque') {
-    if (d.agasajado.trim().length < 2) e.agasajado = 'Contanos quién cumple o qué se festeja.'
+    if (d.agasajado.trim().length < 2) e.agasajado = 'Falta completar esto.'
     const n = Number(d.invitados || 0)
     if (n < 1) e.invitados = 'Decinos cuántos invitados vienen.'
     else if (hasta && n > hasta) e.invitados = `Ese paquete es hasta ${hasta} invitados.`

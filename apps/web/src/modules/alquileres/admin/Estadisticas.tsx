@@ -18,13 +18,16 @@
 //
 // Sin useMemo: son cuentas chicas y react-compiler ya memoiza el componente.
 import { useState } from 'react'
-import { AlertTriangle, BedDouble, CalendarClock, Gauge, HandCoins, Moon, Tag, Wallet } from 'lucide-react'
-import { diasEntre, fechaCorta, rangoTxt, sumarDias } from '@/lib/reservas/fechas'
+import { AlertTriangle } from 'lucide-react'
+import { DIAS_CORTOS, DIAS_SEMANA, diaSemana, diasEntre, rangoTxt, sumarDias } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { Barras, Encabezado, Filtros, Kpi, Nota, Segmentado } from '@/design-system/reservas/piezas'
+import { Nota } from '@/design-system/reservas/piezas'
 import { HOY, clientePorId, cuenta, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
-import { estadisticasDeEstadia } from '../datos/estadisticas'
-import { LlegadasYSalidas, PERIODOS, PorCobrar, VS, periodoAnterior, periodoDe, porCobrarDe, variacion, type Periodo } from './Ingresos'
+import { estadisticasDeEstadia, nochesConGente } from '../datos/estadisticas'
+import { Llavero, colorDeLlave } from './LlaveDibujo'
+import { siglaDeUnidad } from './llaves'
+import { CSS_RESUMEN, Opciones, Parte, Titular, cuantoMas } from './resumen'
+import { PERIODOS, PorCobrar, VS, periodoAnterior, periodoDe, variacion, type Periodo } from './Ingresos'
 
 /** Contra qué se compara un período que todavía no terminó. */
 const VS_HASTA_HOY: Record<Periodo, string> = { mes: 'los mismos días del mes pasado', anterior: VS.anterior, trimestre: 'los mismos días de los 3 meses anteriores' }
@@ -32,6 +35,36 @@ const VS_HASTA_HOY: Record<Periodo, string> = { mes: 'los mismos días del mes p
 const numero = (n: number, decimales = 1) => n.toLocaleString('es-AR', { maximumFractionDigits: decimales })
 /** Un monto en una moneda que no es el peso: "USD 1.240". */
 const enMoneda = (moneda: string, monto: number) => `${moneda} ${numero(monto, 2)}`
+
+/** El día o los dos días de la semana con menos gente, si se nota la diferencia; "" si todos andan parecido. */
+export function diasFlojos(noches: { fecha: string; ocupadas: string[] }[], total: number): string {
+  if (!total || noches.length < 14) return ''
+  const dias = Array.from({ length: 7 }, (_, d) => { const l = noches.filter(x => diaSemana(x.fecha) === d); return { d, parte: l.reduce((s, x) => s + x.ocupadas.length, 0) / Math.max(1, l.length * total) } }).sort((a, b) => a.parte - b.parte)
+  if (dias[6].parte - dias[0].parte < 0.25) return ''
+  const plural = (d: number) => { const t = DIAS_SEMANA[d].toLowerCase(); return t.endsWith('s') ? t : `${t}s` }
+  return (dias[1].parte - dias[0].parte < 0.1 ? dias.slice(0, 2).sort((a, b) => a.d - b.d) : dias.slice(0, 1)).map(x => plural(x.d)).join(' y ')
+}
+
+const CSS = `
+  /* La fachada: una ventana por noche, un vidrio por propiedad. Prendido, hubo gente. */
+  .fac { border-radius: 22px; background: #12275A; color: #FFFFFF; padding: 20px 18px 16px; max-width: 760px; }
+  .fac-cab { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 16px; }
+  .fac-cab b { font-size: 46px; line-height: 0.9; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+  .fac-cab b small { display: block; margin-top: 6px; font-size: 14px; line-height: 1; font-weight: 600; letter-spacing: 0; color: #C9D8F7; }
+  .fac-cab p { margin: 0; font-size: 15px; line-height: 1.4; color: #DCE6FB; text-wrap: balance; }
+  .fac-ventanas { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .fac-ventanas[data-largo='true'] { grid-template-columns: none; grid-template-rows: repeat(7, 1fr); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+  .fac-dia { text-align: center; font-size: 13px; font-weight: 600; color: #A9BDE8; }
+  .fac-ventana { position: relative; display: flex; gap: 2px; height: 54px; padding: 3px 3px 18px; border-radius: 7px 7px 3px 3px; background: #0B1A40; }
+  .fac-ventana i { flex: 1; border-radius: 4px 4px 1px 1px; background: #1D3570; }
+  .fac-ventana em { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; font-style: normal; font-size: 12.5px; line-height: 1; font-weight: 700; color: #FFFFFF; }
+  .fac-ventana[data-viene='true'] i { opacity: 0.5; }
+  .fac-ventana[data-hoy='true'] { outline: 2px solid #FFFFFF; outline-offset: 1px; }
+  .fac-ventanas[data-largo='true'] .fac-ventana { height: 22px; padding: 2px; gap: 1px; border-radius: 4px; }
+  .fac-claves { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 14px 0 0; font-size: 14px; color: #DCE6FB; }
+  .fac-claves span { display: inline-flex; align-items: center; gap: 6px; } .fac-claves i { width: 13px; height: 13px; border-radius: 4px; }
+  @media (min-width: 700px) { .fac { padding: 26px 26px 20px; } .fac-ventana { height: 62px; } }
+`
 
 interface P {
   negocio: NegocioAlquiler
@@ -54,7 +87,6 @@ export default function Estadisticas({ negocio, reservas, clientes, onAbrirReser
   const vs = completo ? VS[periodo] : VS_HASTA_HOY[periodo]
   const hayAntes = antes.nochesOcupadas > 0
 
-  const { lista: porCobrar, totalSenas, totalSaldos } = porCobrarDe(reservas)
   const nombreDe = (unidadId: string) => negocio.propiedades.find(p => p.id === unidadId)?.nombre ?? ''
   /** Con qué reserva se cruza una estadía de Airbnb: quién es y sus fechas. */
   const conQuien = (reservaId: string) => {
@@ -64,21 +96,33 @@ export default function Estadisticas({ negocio, reservas, clientes, onAbrirReser
     return ` · pisa la reserva${quien ? ` de ${quien}` : ''} del ${rangoTxt(r.entrada, r.salida)}`
   }
   const importadas = negocio.ingresosExternos ?? []
-  const conAirbnb = negocio.calendariosExternos.length > 0 || importadas.length > 0
   const canales = [
     { rotulo: 'Directo', valor: Math.round(ahora.porCanal.directo.ingresos), estadias: ahora.porCanal.directo.estadias },
     { rotulo: 'Tu sitio', valor: Math.round(ahora.porCanal.sitio.ingresos), estadias: ahora.porCanal.sitio.estadias },
     { rotulo: 'Airbnb', valor: Math.round(ahora.porCanal.airbnb.ingresos), estadias: ahora.porCanal.airbnb.estadias },
   ]
-  const sinEstadias = canales.every(c => c.estadias === 0)
   // Noches que Airbnb tiene reservadas en el calendario y que no están en las ganancias importadas: ocupación sin plata.
   const sinPlata = ahora.nochesDeAirbnbSinImportar
 
+  // La conclusión, contra el mismo tramo de antes. Menos de 3% para cualquier lado es lo mismo.
+  const cambio = variacion(ahora.ingresos, antes.ingresos)
+  const entro = pesos(Math.round(ahora.ingresos))
+  const titular = ahora.nochesOcupadas === 0 ? 'Todavía no hubo noches con gente' : cambio === null || !hayAntes ? `Entraron ${entro}` : Math.abs(cambio) < 3 ? 'Venís igual que antes' : cambio > 0 ? 'Venís mejor que antes' : 'Venís más flojo que antes'
+  const noches = nochesConGente(negocio, reservas, desde, hasta)
+  const total = negocio.propiedades.length
+  const flojos = diasFlojos(noches.filter(x => x.fecha <= hastaHoy), total)
+  const colorDe = (id: string) => colorDeLlave(negocio.propiedades.findIndex(p => p.id === id))
+  const mayorIngreso = Math.max(1, ...ahora.porPropiedad.map(p => p.ingresos))
+  const partes = [...canales, ...(ahora.porMes.noches > 0 ? [{ rotulo: 'Por mes', valor: Math.round(ahora.porMes.ingresos), estadias: 0 }] : [])].filter(c => c.valor > 0 || c.estadias > 0)
+  const mayorCanal = Math.max(1, ...partes.map(c => c.valor))
+
   return (
-    <div className="rv-pagina">
-      <Encabezado rotulo={`${fechaCorta(desde)} al ${fechaCorta(hasta)}`} titulo="Estadísticas"
-        bajada={`Todo se mide por noches${completo ? '' : ', del inicio del período hasta hoy'}: la plata de cada estadía se reparte entre sus noches. Cada variación es contra ${vs}.`}
-        acciones={<Filtros resumen={PERIODOS.find(p => p.id === periodo)?.label}><Segmentado label="Período" valor={periodo} onChange={setPeriodo} opciones={PERIODOS} /></Filtros>} />
+    <div className="rv-pagina res"><style>{CSS_RESUMEN + CSS}</style>
+      <Titular bajada={ahora.nochesOcupadas === 0 ? 'Cuando alguien se aloje, acá vas a ver cómo te va.' : <>
+        {titular.startsWith('Entraron') ? null : <>Entraron <b>{entro}</b>{cambio !== null && Math.abs(cambio) >= 3 && <>, {cuantoMas(cambio)} que en {vs}</>}. </>}
+        {ahora.porVenir.noches > 0 && <>Y ya tenés reservados otros <b>{pesos(Math.round(ahora.porVenir.ingresos))}</b> para lo que queda.</>}
+      </>}>{titular}</Titular>
+      <Opciones label="Período" valor={periodo} onChange={setPeriodo} opciones={PERIODOS} />
 
       {ahora.cruces.length > 0 && (
         <div style={{ marginBottom: 14 }}>
@@ -97,26 +141,21 @@ export default function Estadisticas({ negocio, reservas, clientes, onAbrirReser
         </div>
       )}
 
-      <div className="rv-kpis" style={{ marginBottom: 14 }}>
-        <Kpi i={0} label="Ocupación" Icon={Gauge} valor={`${Math.round(ahora.ocupacion * 100)}%`}
-          delta={{ valor: hayAntes ? Math.round((ahora.ocupacion - antes.ocupacion) * 100) : null, unidades: true, sufijo: ' pts', vs }}
-          nota={`${cuenta(ahora.nochesOcupadas, 'noche', 'noches')} de ${ahora.nochesDisponibles}${completo ? '' : ' hasta hoy'}`} />
-        <Kpi i={1} label="Ingresos" Icon={HandCoins} valor={pesos(Math.round(ahora.ingresos))}
-          delta={{ valor: variacion(ahora.ingresos, antes.ingresos), vs }}
-          nota={`de las noches ${completo ? 'del período' : 'hasta hoy'}${conAirbnb ? ' · Airbnb, neto de comisión' : ''}`} />
-        <Kpi i={2} label="Precio por noche" Icon={Tag} valor={ahora.precioPorNoche === null ? '—' : pesos(Math.round(ahora.precioPorNoche))}
-          delta={{ valor: ahora.precioPorNoche !== null && antes.precioPorNoche ? variacion(ahora.precioPorNoche, antes.precioPorNoche) : null, vs }}
-          nota={`ingresos ÷ ${cuenta(ahora.nochesVendidas, 'noche vendida', 'noches vendidas')}`} />
-        <Kpi i={3} label="Por noche disponible" Icon={Moon} valor={ahora.ingresoPorNocheDisponible === null ? '—' : pesos(Math.round(ahora.ingresoPorNocheDisponible))}
-          delta={{ valor: ahora.ingresoPorNocheDisponible !== null && antes.ingresoPorNocheDisponible ? variacion(ahora.ingresoPorNocheDisponible, antes.ingresoPorNocheDisponible) : null, vs }}
-          nota="ingresos ÷ noches disponibles" />
-      </div>
-
-      {(ahora.porVenir.noches > 0 || ahora.otrasMonedas.length > 0 || sinPlata > 0) && (
-        <div className="rv-pila" style={{ marginBottom: 14 }}>
-          {ahora.porVenir.noches > 0 && (
-            <Nota tono="info"><span>Ya reservado para lo que queda del período: <b>{pesos(Math.round(ahora.porVenir.ingresos))}</b> en {cuenta(ahora.porVenir.noches, 'noche', 'noches')}. Todavía no cuenta arriba.</span></Nota>
-          )}
+      <section className="fac" aria-label={`${cuenta(ahora.nochesOcupadas, 'noche', 'noches')} con gente de ${ahora.nochesDisponibles}`}>
+        <div className="fac-cab"><b>{Math.round(ahora.ocupacion * 100)}%<small>ocupado</small></b><p>{ahora.nochesOcupadas} de {ahora.nochesDisponibles} noches con gente.{flojos ? ` Lo más flojo: los ${flojos}.` : ''}</p></div>
+        <div className="fac-ventanas" data-largo={noches.length > 31} aria-hidden>
+          {noches.length <= 31 && DIAS_CORTOS.map(d => <span key={d} className="fac-dia">{d[0]}</span>)}
+          {noches.map((x, i) => (
+            <span key={x.fecha} className="fac-ventana" data-viene={x.fecha > HOY} data-hoy={x.fecha === HOY} style={i === 0 ? (noches.length <= 31 ? { gridColumnStart: diaSemana(x.fecha) + 1 } : { gridRowStart: diaSemana(x.fecha) + 1 }) : undefined}>
+              {total <= 6 ? negocio.propiedades.map(p => <i key={p.id} style={x.ocupadas.includes(p.id) ? { background: colorDe(p.id) } : undefined} />) : <i style={{ background: `color-mix(in srgb, #9FD0FF ${Math.round((x.ocupadas.length / total) * 100)}%, transparent)` }} />}
+              {noches.length <= 31 && <em>{Number(x.fecha.slice(8))}</em>}
+            </span>
+          ))}
+        </div>
+        {total <= 6 && <p className="fac-claves">{negocio.propiedades.map(p => <span key={p.id}><i style={{ background: colorDe(p.id) }} />{p.nombre}</span>)}</p>}
+      </section>
+      {(ahora.otrasMonedas.length > 0 || sinPlata > 0) && (
+        <div className="rv-pila" style={{ margin: '14px 0' }}>
           {ahora.otrasMonedas.length > 0 && (
             <Nota tono="info"><span>Además, Airbnb te pagó {ahora.otrasMonedas.map(o => `${enMoneda(o.moneda, o.neto)} por ${cuenta(o.estadias, 'estadía', 'estadías')}`).join(' y ')}. No se suma a los pesos ni entra en los promedios; sus noches sí cuentan como ocupadas.</span></Nota>
           )}
@@ -129,41 +168,26 @@ export default function Estadisticas({ negocio, reservas, clientes, onAbrirReser
         </div>
       )}
 
-      <div className="rv-grid rv-grid--2" style={{ marginBottom: 14 }}>
-        <section className="rv-card rv-card--pad">
-          <h2 className="rv-h2" style={{ marginBottom: 4 }}>De dónde vienen</h2>
-          <p className="rv-ayuda" style={{ marginBottom: 10 }}>
-            {sinEstadias ? 'Sin estadías en estas noches.' : `${cuenta(canales[0].estadias, 'estadía directa', 'estadías directas')} · ${canales[1].estadias} por tu sitio · ${canales[2].estadias} por Airbnb.`}
-          </p>
-          <Barras datos={canales.map(({ rotulo, valor }) => ({ rotulo, valor }))} formato={pesos} label="Ingresos por canal" />
+      <div className="res-dos">
+        <section>
+          <h2>Cuánto dejó cada una</h2>
+          <ul className="res-lista">{[...ahora.porPropiedad].sort((a, b) => b.ingresos - a.ingresos).map(p => {
+            const i = negocio.propiedades.findIndex(x => x.id === p.unidadId)
+            return <Parte key={p.unidadId} dibujo={i >= 0 ? <Llavero i={i} sigla={siglaDeUnidad(p.nombre)} size={38} /> : <span />} nombre={p.nombre} valor={pesos(Math.round(p.ingresos))} parte={p.ingresos / mayorIngreso} detalle={`${Math.round(p.ocupacion * 100)}% ocupada${p.precioPorNoche !== null ? `, a ${pesos(Math.round(p.precioPorNoche))} la noche` : ''}`} />
+          })}</ul>
         </section>
-        <section className="rv-card rv-card--pad">
-          <h2 className="rv-h2" style={{ marginBottom: 4 }}>Por propiedad</h2>
-          <p className="rv-ayuda" style={{ marginBottom: 10 }}>Cuánto se ocupó cada una, qué dejó y a qué precio por noche.</p>
-          <div className="rv-lista">
-            {ahora.porPropiedad.map(p => (
-              <div key={p.unidadId} className="rv-item" style={{ cursor: 'default' }}>
-                <span className="rv-item-cuerpo">
-                  <span className="rv-item-titulo">{p.nombre}</span>
-                  <span className="rv-item-sub">{Math.round(p.ocupacion * 100)}% ocupada · {cuenta(p.nochesOcupadas, 'noche', 'noches')} de {p.nochesDisponibles}{p.precioPorNoche !== null ? ` · ${pesos(Math.round(p.precioPorNoche))} por noche` : ''}</span>
-                </span>
-                <span className="rv-num" style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>{pesos(Math.round(p.ingresos))}</span>
-              </div>
-            ))}
-          </div>
-        </section>
+        {partes.length > 0 && <section>
+          <h2>Por dónde llegaron</h2>
+          <ul className="res-lista">{partes.map(c => <Parte key={c.rotulo} nombre={c.rotulo === 'Directo' ? 'Te escribieron a vos' : c.rotulo} valor={pesos(c.valor)} parte={c.valor / mayorCanal} detalle={c.rotulo === 'Por mes' ? cuenta(ahora.porMes.noches, 'noche alquilada por mes', 'noches alquiladas por mes') : `${cuenta(c.estadias, 'estadía', 'estadías')}${c.rotulo === 'Airbnb' ? ', sin la comisión' : ''}`} />)}</ul>
+        </section>}
       </div>
 
-      <div className="rv-kpis" style={{ marginBottom: 14 }}>
-        <Kpi i={0} label="Estadía promedio" Icon={BedDouble} valor={ahora.estadiaPromedio === null ? '—' : `${numero(ahora.estadiaPromedio)} ${ahora.estadiaPromedio === 1 ? 'noche' : 'noches'}`} nota="de las estadías con noches en el período" />
-        <Kpi i={1} label="Anticipación" Icon={CalendarClock} valor={ahora.anticipacionPromedio === null ? '—' : `${numero(ahora.anticipacionPromedio, 0)} ${Math.round(ahora.anticipacionPromedio) === 1 ? 'día' : 'días'}`} nota="entre que reservan y entran · solo reservas propias" />
-        <Kpi i={2} label="Por cobrar" Icon={Wallet} valor={pesos(totalSenas + totalSaldos)} nota={porCobrar.length ? `${pesos(totalSenas)} de señas · ${pesos(totalSaldos)} de saldos` : 'todo cobrado'} />
-      </div>
-
-      <div className="rv-grid rv-grid--2">
-        <PorCobrar negocio={negocio} reservas={reservas} clientes={clientes} onAbrirReserva={onAbrirReserva} />
-        <LlegadasYSalidas negocio={negocio} reservas={reservas} clientes={clientes} onAbrirReserva={onAbrirReserva} />
-      </div>
+      <dl className="res-datos">
+        <div><dt>Cada noche vendida</dt><dd>{ahora.precioPorNoche === null ? '—' : pesos(Math.round(ahora.precioPorNoche))}</dd></div>
+        <div><dt>Se quedan</dt><dd>{ahora.estadiaPromedio === null ? '—' : `${numero(ahora.estadiaPromedio)} ${ahora.estadiaPromedio === 1 ? 'noche' : 'noches'}`}</dd></div>
+        <div><dt>Reservan antes</dt><dd>{ahora.anticipacionPromedio === null ? '—' : `${numero(ahora.anticipacionPromedio, 0)} ${Math.round(ahora.anticipacionPromedio) === 1 ? 'día' : 'días'}`}</dd></div>
+      </dl>
+      <PorCobrar negocio={negocio} reservas={reservas} clientes={clientes} onAbrirReserva={onAbrirReserva} />
 
       {onImportarGanancias && importadas.length === 0 && negocio.calendariosExternos.length > 0 && sinPlata === 0 && (
         <div style={{ marginTop: 14 }}>

@@ -68,7 +68,9 @@ function prefiereMenosMovimiento() {
 }
 
 export function DemoEntrada({ rolInicial }: { rolInicial?: Rol | null }) {
-    const [elegido, setElegido] = useState<Rol | null>(rolInicial ?? null);
+    // La página sale armada de antemano, y `?rol=` recién se sabe en el navegador: vale hasta que la persona elija.
+    const [elegidoAMano, setElegido] = useState<Rol | null>(null);
+    const elegido = elegidoAMano ?? rolInicial ?? null;
     const [hover, setHover] = useState<Rol | null>(null);
     // Sin nada elegido ni el mouse encima, el fondo alterna solo entre las
     // dos perspectivas: anticipa qué hay detrás de cada tarjeta.

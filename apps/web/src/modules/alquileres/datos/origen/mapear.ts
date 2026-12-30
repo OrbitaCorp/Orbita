@@ -16,6 +16,8 @@
 //   F12 equipo y roles             equipo = []
 // Todo lo descriptivo de una propiedad o de un salón vive en `datos` del
 // recurso y se lee con cuidado: un campo con otro tipo toma su default.
+import { leerModulos } from '../modulos'
+import { leerFaltas, leerFidelidad } from '../fidelidad'
 import type { IngresoExternoApi } from './alquileresApi'
 import type { IngresoExterno } from '../index'
 import type { Bloqueo as BloqueoApi, CalendarioExterno as CalendarioApi, Config, Estado, Noches, Recurso, Reserva as ReservaApi, Servicio } from '@/lib/reservasApi/tipos'
@@ -97,8 +99,8 @@ export function tipoDeRubro(subrubros: string[] | null | undefined): { tipo: Tip
 
 /**
  * El estado de la API como estado del panel. VENCIDA no se muestra (fue un
- * lugar retenido que nadie confirmó). AUSENTE va como cancelada: el panel de
- * Alquileres no tiene "no vino" (decisión provisoria, se revisa con Ingresos).
+ * lugar retenido que nadie confirmó). AUSENTE va como cancelada con `noVino`
+ * (reservaDeApi): no ocupa lugar ni cuenta como visita, y se dice "No vino".
  */
 export function estadoDeApi(estado: Estado): EstadoReserva | null {
   switch (estado) {
@@ -232,6 +234,7 @@ export function reservaDeApi(r: ReservaApi, tipo: TipoAlquiler): Reserva | null 
     unidadId: r.recursoId,
     clienteId: clienteIdDe(r),
     estado,
+    ...(r.estado === 'AUSENTE' ? { noVino: true } : {}),
     creada: fechaArgentina(r.creadaEn),
     ...cuando,
     ...(r.servicioId ? { paqueteId: r.servicioId } : {}),
@@ -440,6 +443,9 @@ export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: Da
     maxFranjas: delNegocio.turno?.maxFranjas ?? primera?.maximoSeguidos ?? 1,
     unidades,
     extras: delNegocio.extras ?? [...extras.values()],
+    modulos: leerModulos(comoDatos(comoDatos(config.datos).alquileres).modulos),
+    fidelidad: leerFidelidad(comoDatos(comoDatos(config.datos).alquileres).fidelidad),
+    faltas: leerFaltas(comoDatos(comoDatos(config.datos).alquileres).faltas),
     // Los precios por horario: los de la config; si no los tiene, los de la primera cancha (el sitio no ve la config).
     reglasPrecio: delNegocio.reglasPrecio ?? campo(primera?.datos, 'reglasPrecio', esReglas, []),
     salones,

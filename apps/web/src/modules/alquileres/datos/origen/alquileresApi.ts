@@ -12,6 +12,7 @@ import { authedFetch } from '@/lib/auth/authClient'
 import { mensajeDeError } from '@/lib/api'
 import { ReservasApiError, query } from '@/lib/reservasApi/cliente'
 import type { ISO } from '@/lib/reservas/fechas'
+import type { CambioRegistro, NuevaSerie, NuevoRegistro, Registro } from '../registros'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
 
@@ -56,6 +57,9 @@ export interface IngresoExternoApi {
  */
 export interface ResumenDeGanancias { estadias: number; ultimaImportacion: string | null; hasta: string | null; avisos?: { nombre: string; recursoId: string; estadias: number }[] }
 
+/** Una reserva que ya pasó, para contar visitas y faltas. */
+export interface VisitaApi { id: string; falto: boolean; fecha: string; noches: number; clienteId: string | null; clienteNombre: string; clienteTelefono: string | null; clienteEmail: string | null }
+
 export interface IngresosApi { filas: IngresoExternoApi[]; resumen: ResumenDeGanancias }
 
 /** A qué propiedad corresponde un aviso del archivo; `null` es "no importarlo". */
@@ -69,7 +73,10 @@ async function delPanel<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T
 }
 
-const conCuerpo = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
+const conCuerpo = (body: unknown, method = 'POST'): RequestInit => ({ method, body: JSON.stringify(body) })
+
+/** La API manda `null` en lo que no tiene; el panel usa la ausencia. */
+const sinNulos = (r: Registro): Registro => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null)) as unknown as Registro
 
 export const alquileresPanel = {
   /** Las estadías importadas que tocan el rango (los dos días incluidos), y el resumen de todo. */
@@ -80,6 +87,17 @@ export const alquileresPanel = {
   importarDeAirbnb: (texto: string, avisos: UnionDeAviso[]) => delPanel<ImportadoApi>('/ingresos/airbnb/importar', conCuerpo({ texto, avisos })),
   /** Borra todo lo importado de Airbnb. Las uniones de avisos se conservan. */
   borrarLoDeAirbnb: () => delPanel<{ ok: true; borradas: number }>('/ingresos/airbnb', { method: 'DELETE' }),
+  /** Lo anotado en los módulos del subrubro: todo lo que sigue abierto y lo de los últimos meses. */
+  registros: () => delPanel<{ data: Registro[] }>('/registros').then(r => r.data.map(sinNulos)),
+  /** Quién vino y quién faltó en los últimos dos años. */
+  visitas: () => delPanel<{ data: VisitaApi[] }>('/visitas').then(r => r.data),
+  crearRegistro: (r: NuevoRegistro) => delPanel<Registro>('/registros', conCuerpo(r)).then(sinNulos),
+  /** 409 si alguien lo cambió antes (`version`). */
+  cambiarRegistro: (id: string, c: CambioRegistro & { version: number }) => delPanel<Registro>(`/registros/${encodeURIComponent(id)}`, conCuerpo(c, 'PATCH')).then(sinNulos),
+  borrarRegistro: (id: string) => delPanel<{ ok: true }>(`/registros/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** La serie con una reserva por semana. 400 si no se pudo ninguna. */
+  crearSerie: (s: NuevaSerie) => delPanel<Registro>('/series', conCuerpo(s)).then(sinNulos),
+  terminarSerie: (id: string) => delPanel<Registro>(`/series/${encodeURIComponent(id)}/terminar`, { method: 'POST' }).then(sinNulos),
   /** Borra lo importado de un solo aviso y olvida su unión con la propiedad. 404 si de ese aviso ya no hay nada. */
   borrarAvisoDeAirbnb: (nombre: string) => delPanel<{ ok: true; borradas: number }>('/ingresos/airbnb/borrar-aviso', conCuerpo({ nombre })),
 }

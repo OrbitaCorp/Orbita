@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 import { platformApi, type MarketingCanales, type TiktokCreador, type TiktokEstado, type TiktokPublicacion } from '@/lib/platform/api'
+import { Clapperboard } from 'lucide-react'
 import { Toast, type ToastVariant } from '@/design-system/components/Toast'
 import { InstagramBandeja } from './InstagramBandeja'
 import { InstagramBotVentas } from './InstagramBotVentas'
@@ -10,13 +11,15 @@ import { TiktokContenido } from './TiktokContenido'
 import { PanelLeads } from './Leads'
 import { PanelVideos } from './Videos'
 import { ConectarClaude } from './ConectarClaude'
+import { Cuenta } from './contenidoUi'
+import type { CharlaPedida } from './avisos/datos'
 import {
   useFetch, Card, Table, Chip, Loader, ErrorBox, Empty, PageHeader, ConfirmModal, dateTime,
-  btnGhost, btnGhostSm, btnPrimary, inputStyle,
+  Field, Foto, Medidor, Segmentos, Solapas, btnGhost, btnGhostSm, btnPrimary, inputStyle,
 } from './ui'
 
 // Marketing: los canales de la empresa para llegar a más gente (TikTok, Instagram y WhatsApp).
-// Arriba, una tarjeta por canal con su estado; abajo, el detalle del canal elegido.
+// Cada canal empieza igual: con qué cuenta se trabaja; abajo, lo que se hace con ella.
 //
 // TikTok, Instagram y WhatsApp se manejan desde acá: se conecta la cuenta de la empresa (sin pasar por el panel de ningún
 // negocio). En WhatsApp, Orbi atiende el número de la empresa y les contesta a los socios (WhatsappEmpresa.tsx).
@@ -37,9 +40,10 @@ const PRIVACIDAD: Record<string, string> = {
   SELF_ONLY: 'Solo yo',
   BORRADOR: 'Borrador',
 }
-const ESTADO: Record<string, { texto: string; tono: 'green' | 'red' | 'amber' | 'gray' }> = {
-  PROCESSING_UPLOAD: { texto: 'Subiendo', tono: 'amber' },
-  PROCESSING_DOWNLOAD: { texto: 'Procesando', tono: 'amber' },
+// Azul: se está moviendo solo. Lo que terminó bien no lleva color.
+const ESTADO: Record<string, { texto: string; tono: 'green' | 'red' | 'blue' | 'gray' }> = {
+  PROCESSING_UPLOAD: { texto: 'Subiendo', tono: 'blue' },
+  PROCESSING_DOWNLOAD: { texto: 'Procesando', tono: 'blue' },
   SEND_TO_USER_INBOX: { texto: 'En borradores', tono: 'gray' },
   PUBLISH_COMPLETE: { texto: 'Publicado', tono: 'green' },
   FAILED: { texto: 'Falló', tono: 'red' },
@@ -48,14 +52,18 @@ const EN_PROCESO = new Set(['PROCESSING_UPLOAD', 'PROCESSING_DOWNLOAD'])
 const URL_MUSICA = 'https://www.tiktok.com/legal/page/global/music-usage-confirmation/en'
 const URL_MARCA = 'https://www.tiktok.com/legal/page/global/bc-policy/en'
 
-const textarea: React.CSSProperties = { ...inputStyle, height: 'auto', minHeight: 96, padding: '11px 13px', lineHeight: 1.5, resize: 'vertical', width: '100%' }
+const textarea: React.CSSProperties = { ...inputStyle, height: 'auto', minHeight: 132, padding: '11px 13px', lineHeight: 1.5, resize: 'vertical', width: '100%' }
 
 type Canal = 'tiktok' | 'instagram' | 'whatsapp' | 'leads' | 'videos'
 type Tono = 'green' | 'amber' | 'gray'
 type Estado = { texto: string; tono: Tono }
 
 // puedeEditarSocios: la lista de socios del WhatsApp de la empresa da acceso a los datos internos (cobros incluidos): solo superadmin.
-export function TabMarketing({ puedePublicar, puedeVerLeads = false, puedeEditarSocios = false }: { puedePublicar: boolean; puedeVerLeads?: boolean; puedeEditarSocios?: boolean }) {
+// puedeEditarLeads: la lista de leads la llevan los socios; quien solo la ve (marketing) no marca, no carga ni borra.
+// verWhatsapp: el WhatsApp de la empresa muestra quién escribe; a marketing no se le muestra (la API tampoco se lo da).
+export function TabMarketing({ puedePublicar, puedeVerLeads = false, puedeEditarLeads = puedePublicar, verWhatsapp = true, puedeEditarSocios = false }: {
+  puedePublicar: boolean; puedeVerLeads?: boolean; puedeEditarLeads?: boolean; verWhatsapp?: boolean; puedeEditarSocios?: boolean
+}) {
   const router = useRouter()
   const [tick, setTick] = useState(0)
   const { data: tiktok, loading: cargandoTiktok } = useFetch(() => platformApi.tiktokEstado(), [tick])
@@ -83,6 +91,18 @@ export function TabMarketing({ puedePublicar, puedeVerLeads = false, puedeEditar
     if (r) { setCanal('instagram'); setTickCanales((n) => n + 1); void router.replace('/superadmin?seccion=marketing', undefined, { shallow: true }) }
   }, [router.query.ig]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Un aviso del teléfono trae el canal y, si la hay, la charla (?canal=whatsapp&charla=…).
+  const [pedida, setPedida] = useState<CharlaPedida | null>(null)
+  useEffect(() => {
+    const { canal: aCual, charla } = router.query
+    if (aCual !== 'whatsapp' && aCual !== 'instagram') return
+    // Un aviso viejo de WhatsApp en el teléfono de quien ya no lo ve: se queda donde estaba.
+    if (aCual === 'whatsapp' && !verWhatsapp) { void router.replace('/superadmin?seccion=marketing', undefined, { shallow: true }); return }
+    setCanal(aCual)
+    setPedida(typeof charla === 'string' ? { charla } : null)
+    void router.replace('/superadmin?seccion=marketing', undefined, { shallow: true })
+  }, [router.query.canal, router.query.charla]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const ig = canales?.instagram
   const sinLeer = ig?.conectado ? ig.mensajesSinLeer : 0
   // Los videos que esperan revisión, para el número de la sección Videos (se vuelve a mirar al cambiar de sección).
@@ -93,56 +113,36 @@ export function TabMarketing({ puedePublicar, puedeVerLeads = false, puedeEditar
   const secciones: { id: Canal; texto: string; punto?: 'ok' | 'sin'; cuenta?: number; grupo: 'canales' | 'herramientas' }[] = [
     { id: 'tiktok', texto: 'TikTok', punto: tiktok?.conectado ? 'ok' : 'sin', grupo: 'canales' },
     { id: 'instagram', texto: 'Instagram', punto: ig?.conectado ? 'ok' : 'sin', cuenta: sinLeer, grupo: 'canales' },
-    { id: 'whatsapp', texto: 'WhatsApp', grupo: 'canales' },
+    ...(verWhatsapp ? [{ id: 'whatsapp' as const, texto: 'WhatsApp', grupo: 'canales' as const }] : []),
     ...(puedeVerLeads ? [{ id: 'leads' as const, texto: 'Leads', grupo: 'herramientas' as const }] : []),
     { id: 'videos', texto: 'Videos', cuenta: porRevisar, grupo: 'herramientas' },
   ]
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      <style>{`
-        .mk-nav { display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--color-border); overflow-x: auto; scrollbar-width: none; }
-        .mk-nav::-webkit-scrollbar { display: none; }
-        .mk-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; margin-bottom: -1px; border: none; border-bottom: 2px solid transparent; background: none;
-          color: var(--color-muted); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: color 150ms, border-color 150ms; }
-        .mk-tab:hover { color: var(--color-text); }
-        .mk-tab[aria-selected="true"] { color: var(--color-text); border-bottom-color: var(--color-primary); }
-        .mk-tab:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: 6px; }
-        .mk-punto { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-        .mk-punto.ok { background: #10b981; } .mk-punto.sin { background: #94a3b8; }
-        .mk-cuenta { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--color-primary); color: var(--color-on-primary); font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
-        .mk-sep { align-self: center; width: 1px; height: 18px; margin: 0 10px; background: var(--color-border); flex-shrink: 0; }
-        .mk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-        @media (prefers-reduced-motion: reduce) { .mk-tab { transition: none; } }
-      `}</style>
-
-      <PageHeader
-        title="Marketing"
-        subtitle={puedeVerLeads
-          ? 'Los canales de la empresa, los leads y pilotos por rubro, y los videos del equipo, en un solo lugar'
-          : 'Los canales de la empresa y los videos del equipo, en un solo lugar'}
-      />
-
-      <ConectarClaude puedeEditar={puedePublicar} setAviso={setAviso} />
-
-      <div role="tablist" aria-label="Secciones de Marketing" className="mk-nav">
-        {secciones.map((sec, i) => (
-          <Fragment key={sec.id}>
-            {i > 0 && secciones[i - 1].grupo !== sec.grupo && <span aria-hidden="true" className="mk-sep" />}
-            <button type="button" role="tab" aria-selected={canal === sec.id} className="mk-tab" onClick={() => setCanal(sec.id)}>
-              {sec.texto}
-              {sec.punto && <span aria-hidden="true" className={`mk-punto ${sec.punto}`} />}
-              {sec.punto && <span className="mk-sr">{sec.punto === 'ok' ? ', conectado' : ', sin conectar'}</span>}
-              {!!sec.cuenta && sec.cuenta > 0 && <span className="mk-cuenta">{sec.cuenta}<span className="mk-sr">{sec.id === 'videos' ? ' para revisar' : ' sin leer'}</span></span>}
-            </button>
-          </Fragment>
-        ))}
+    <div className="sa-pantalla">
+      <div className="mk-portada">
+        <PageHeader title="Marketing" />
+        <ConectarClaude puedeEditar={puedePublicar} setAviso={setAviso} />
       </div>
 
+      <Solapas
+        etiqueta="Secciones de Marketing"
+        valor={canal}
+        onCambiar={setCanal}
+        opciones={secciones.map((sec, i) => ({
+          id: sec.id,
+          texto: sec.texto,
+          punto: sec.punto && (sec.punto === 'ok' ? { tono: 'green' as const, texto: 'conectado' } : { tono: 'gray' as const, texto: 'sin conectar' }),
+          cuenta: sec.cuenta || undefined,
+          aviso: sec.id === 'videos' ? 'para revisar' : 'sin leer',
+          aparte: i > 0 && secciones[i - 1].grupo !== sec.grupo,
+        }))}
+      />
+
       {canal === 'tiktok' && <PanelTiktok estado={tiktok} puedePublicar={puedePublicar} refrescar={tick} onCambio={() => setTick((n) => n + 1)} onDesconectar={() => setConfirmar('tiktok')} setAviso={setAviso} />}
-      {canal === 'instagram' && <PanelInstagram canales={canales} puedeVer={puedePublicar} onCambio={() => setTickCanales((n) => n + 1)} onDesconectar={() => setConfirmar('instagram')} setAviso={setAviso} />}
-      {canal === 'whatsapp' && <WhatsappEmpresa permitido={puedePublicar} puedeEditarSocios={puedeEditarSocios} />}
-      {puedeVerLeads && canal === 'leads' && <PanelLeads puedeEditar={puedePublicar} setAviso={setAviso} />}
+      {canal === 'instagram' && <PanelInstagram canales={canales} puedeVer={puedePublicar} pedida={pedida} onCambio={() => setTickCanales((n) => n + 1)} onDesconectar={() => setConfirmar('instagram')} setAviso={setAviso} />}
+      {verWhatsapp && canal === 'whatsapp' && <WhatsappEmpresa permitido={puedePublicar} puedeEditarSocios={puedeEditarSocios} pedida={pedida} />}
+      {puedeVerLeads && canal === 'leads' && <PanelLeads puedeEditar={puedeEditarLeads} setAviso={setAviso} />}
       {canal === 'videos' && <PanelVideos puedeEditar={puedePublicar} setAviso={setAviso} />}
 
       {confirmar === 'tiktok' && (
@@ -173,34 +173,25 @@ export function TabMarketing({ puedePublicar, puedeVerLeads = false, puedeEditar
           }}
         />
       )}
-      {aviso && <Toast variant={aviso.variant} title={aviso.title} description={aviso.description} onClose={() => setAviso(null)} />}
+      {aviso && (
+        <div className="sa-flotante">
+          <Toast variant={aviso.variant} title={aviso.title} description={aviso.description} onClose={() => setAviso(null)} />
+        </div>
+      )}
     </div>
   )
 }
 
-// Una línea "etiqueta: valor" para los datos de la cuenta.
-function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
+// Una de las cosas de "qué se puede hacer": título, su estado en palabras y de qué depende.
+function Fila({ titulo, detalle, estado }: { titulo: string; detalle: string; estado: Estado }) {
   return (
-    <div style={{ display: 'flex', gap: 14, alignItems: 'baseline', fontSize: 13.5, padding: '9px 0', borderBottom: '1px solid var(--color-border)', flexWrap: 'wrap' }}>
-      <span style={{ width: 150, flexShrink: 0, color: 'var(--color-muted)', fontSize: 12.5 }}>{etiqueta}</span>
-      <span style={{ color: 'var(--color-text)', minWidth: 0, overflowWrap: 'anywhere' }}>{children}</span>
-    </div>
-  )
-}
-
-// Una fila de "qué se puede hacer" o de un paso a seguir: título, explicación y su estado en palabras.
-function Fila({ titulo, detalle, estado, ultimo }: { titulo: string; detalle: string; estado: Estado; ultimo?: boolean }) {
-  return (
-    <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', justifyContent: 'space-between', padding: '14px 0', borderBottom: ultimo ? 'none' : '1px solid var(--color-border)', flexWrap: 'wrap' }}>
-      <div style={{ minWidth: 0, flex: '1 1 320px' }}>
-        <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>{titulo}</div>
-        <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 3, lineHeight: 1.5 }}>{detalle}</div>
-      </div>
+    <div>
+      <b>{titulo}</b>
       <Chip text={estado.texto} tone={estado.tono} dot />
+      <small>{detalle}</small>
     </div>
   )
 }
-
 
 // ─── TikTok ─────────────────────────────────────────────────────────────────────
 
@@ -222,40 +213,40 @@ function PanelTiktok({ estado, puedePublicar, refrescar, onCambio, onDesconectar
 
   if (!estado) return <Card title="TikTok"><Loader /></Card>
 
+  const cuenta = !estado.configurado ? (
+    <Card title="Cuenta de TikTok">
+      <p className="sa-parrafo">TikTok todavía no está configurado en este entorno: faltan los datos de la app (client key, client secret y clave de cifrado).</p>
+    </Card>
+  ) : !estado.conectado || !estado.cuenta ? (
+    <Card title="Cuenta de TikTok">
+      <div className="mk-sin-cuenta">
+        <p className="sa-parrafo">Todavía no hay una cuenta conectada.</p>
+        {puedePublicar && (
+          <button onClick={conectar} disabled={conectando} style={{ ...btnPrimary, opacity: conectando ? 0.6 : 1 }}>
+            {conectando ? 'Redirigiendo…' : 'Conectar cuenta de TikTok'}
+          </button>
+        )}
+      </div>
+    </Card>
+  ) : (
+    <Cuenta
+      titulo="Cuenta de TikTok"
+      imagen={<Foto url={estado.cuenta.avatar} nombre={estado.cuenta.nombre ?? 'TikTok'} size={56} />}
+      nombre={estado.cuenta.nombre ?? 'Cuenta de TikTok'}
+      acciones={puedePublicar && <button onClick={onDesconectar} className="ds-hover" style={btnGhostSm}>Desconectar</button>}
+    >
+      <p>Conectada el {dateTime(estado.cuenta.conectadaEl)}</p>
+      <p>Permisos: {estado.cuenta.permisos.join(', ') || '—'}</p>
+    </Cuenta>
+  )
+
+  if (!estado.conectado) return cuenta
   return (
     <>
-      <Card title="Cuenta de TikTok" subtitle="La cuenta de la empresa con la que se publican los videos">
-        {!estado.configurado ? (
-          <Empty text="TikTok todavía no está configurado en este entorno: faltan los datos de la app (client key, client secret y clave de cifrado)." />
-        ) : !estado.conectado || !estado.cuenta ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13.5, color: 'var(--color-muted)' }}>Todavía no hay una cuenta conectada.</span>
-            {puedePublicar && (
-              <button onClick={conectar} disabled={conectando} style={{ ...btnPrimary, opacity: conectando ? 0.6 : 1 }}>
-                {conectando ? 'Redirigiendo…' : 'Conectar cuenta de TikTok'}
-              </button>
-            )}
-          </div>
-        ) : (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-              {estado.cuenta.avatar && <img src={estado.cuenta.avatar} alt="" width={40} height={40} style={{ borderRadius: '50%', objectFit: 'cover' }} />}
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>{estado.cuenta.nombre ?? 'Cuenta de TikTok'}</div>
-                <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>
-                  Conectada el {dateTime(estado.cuenta.conectadaEl)} · permisos: {estado.cuenta.permisos.join(', ') || '—'}
-                </div>
-              </div>
-            </div>
-            {puedePublicar && <button onClick={onDesconectar} className="ds-hover" style={btnGhostSm}>Desconectar</button>}
-          </div>
-        )}
-      </Card>
-
-      {estado.conectado && <Publicar puedePublicar={puedePublicar} onPublicado={onCambio} setAviso={setAviso} />}
-      {estado.conectado && <Publicaciones refrescar={refrescar} />}
-      {estado.conectado && <TiktokContenido refrescar={refrescar} />}
-
+      {cuenta}
+      <Publicar puedePublicar={puedePublicar} onPublicado={onCambio} setAviso={setAviso} />
+      <Publicaciones refrescar={refrescar} />
+      <TiktokContenido refrescar={refrescar} />
     </>
   )
 }
@@ -271,9 +262,10 @@ const VISTAS_INSTAGRAM: { id: VistaInstagram; texto: string }[] = [
   { id: 'estadisticas', texto: 'Estadísticas' },
 ]
 
-function PanelInstagram({ canales, puedeVer, onCambio, onDesconectar, setAviso }: { canales: MarketingCanales | null; puedeVer: boolean; onCambio: () => void; onDesconectar: () => void; setAviso: (a: Aviso) => void }) {
+function PanelInstagram({ canales, puedeVer, pedida, onCambio, onDesconectar, setAviso }: { canales: MarketingCanales | null; puedeVer: boolean; pedida: CharlaPedida | null; onCambio: () => void; onDesconectar: () => void; setAviso: (a: Aviso) => void }) {
   const [conectando, setConectando] = useState(false)
   const [vista, setVista] = useState<VistaInstagram>('mensajes')
+  useEffect(() => { if (pedida) setVista('mensajes') }, [pedida])
   if (!canales) return <Card title="Instagram"><Loader /></Card>
   const { instagram: ig, negocio } = canales
   // Sin los permisos del kit (publicar, comentarios y estadísticas) esas pestañas no pueden leer nada: hay que volver a conectar.
@@ -293,63 +285,59 @@ function PanelInstagram({ canales, puedeVer, onCambio, onDesconectar, setAviso }
     }
   }
 
+  const acciones = (
+    <span className="sa-varios">
+      {negocio && puedeVer && (!ig.conectado || ig.diasRestantes < 10 || faltaKit) && (
+        <button type="button" onClick={conectar} disabled={conectando} className="ds-hover" style={ig.conectado ? btnGhostSm : btnPrimary}>
+          {conectando ? 'Abriendo Instagram…' : ig.conectado ? 'Renovar la conexión' : 'Conectar la cuenta'}
+        </button>
+      )}
+      {ig.conectado && puedeVer && <button type="button" onClick={onDesconectar} className="ds-hover" style={btnGhostSm}>Desconectar</button>}
+    </span>
+  )
+
   return (
     <>
-      <Card
-        title="Cuenta de Instagram"
-        subtitle="La cuenta de la empresa conectada a Órbita"
-        action={(
-          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            {negocio && puedeVer && (!ig.conectado || ig.diasRestantes < 10 || faltaKit) && (
-              <button type="button" onClick={conectar} disabled={conectando} className="ds-hover" style={{ ...btnGhostSm, height: 34 }}>
-                {conectando ? 'Abriendo Instagram…' : ig.conectado ? 'Renovar la conexión' : 'Conectar la cuenta'}
-              </button>
-            )}
-            {ig.conectado && puedeVer && <button type="button" onClick={onDesconectar} className="ds-hover" style={{ ...btnGhostSm, height: 34 }}>Desconectar</button>}
-          </span>
-        )}
-      >
-        {ig.conectado ? (
-          <div>
-            <Dato etiqueta="Cuenta">
-              {ig.usuario ? <a href={`https://www.instagram.com/${ig.usuario}`} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)' }}>@{ig.usuario}</a> : 'Cuenta conectada'}
-            </Dato>
-            <Dato etiqueta="Acceso">
-              {ig.diasRestantes > 0 ? `Vigente por ${ig.diasRestantes} ${ig.diasRestantes === 1 ? 'día' : 'días'}` : 'Vencido: hay que volver a conectar la cuenta'}
-              <span style={{ color: 'var(--color-muted)' }}> · se renueva solo cada noche</span>
-            </Dato>
-          </div>
-        ) : (
-          <Empty text={negocio ? 'Todavía no hay una cuenta de Instagram conectada. Se conecta con el botón de arriba, iniciando sesión con la cuenta de Instagram de la empresa.' : 'No se encontró el negocio al que van conectadas las cuentas de la empresa.'} />
-        )}
-      </Card>
+      {ig.conectado ? (
+        <Cuenta
+          titulo="Cuenta de Instagram"
+          nombre={ig.usuario ? <a href={`https://www.instagram.com/${ig.usuario}`} target="_blank" rel="noreferrer">@{ig.usuario}</a> : 'Cuenta conectada'}
+          acciones={acciones}
+        >
+          <p>
+            <span data-tono={ig.diasRestantes > 0 ? undefined : 'red'}>{ig.diasRestantes > 0 ? `Acceso vigente por ${ig.diasRestantes} ${ig.diasRestantes === 1 ? 'día' : 'días'}` : 'Acceso vencido: hay que volver a conectar la cuenta'}</span>
+            {' '}· se renueva solo cada noche
+          </p>
+        </Cuenta>
+      ) : (
+        <Card title="Cuenta de Instagram" action={acciones}>
+          <p className="sa-parrafo">{negocio ? 'Todavía no hay una cuenta de Instagram conectada. Se conecta con el botón de arriba, iniciando sesión con la cuenta de Instagram de la empresa.' : 'No se encontró el negocio al que van conectadas las cuentas de la empresa.'}</p>
+        </Card>
+      )}
 
       {ig.conectado && faltaKit && puedeVer && (
-        <div role="status" style={{ padding: '12px 16px', borderRadius: 12, background: 'var(--color-warning-bg)', color: 'var(--chip-warning-fg)', fontSize: 12.5, lineHeight: 1.55 }}>
+        <div role="status" className="sa-aviso" data-tono="amber"><span>
           A la cuenta le faltan permisos para {[!ig.permisos.publicar && 'publicar', !ig.permisos.comentarios && 'ver y contestar comentarios', !ig.permisos.estadisticas && 'ver las estadísticas'].filter(Boolean).join(', ')}.
           Tocá «Renovar la conexión» y aceptá todos los permisos que pide Instagram.
-        </div>
+        </span></div>
       )}
 
       {ig.conectado && (
-        <div role="tablist" aria-label="Instagram" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div role="tablist" aria-label="Instagram" className="sa-segmentos" data-muchas="">
           {VISTAS_INSTAGRAM.map((v) => (
-            <button
-              key={v.id} type="button" role="tab" aria-selected={vista === v.id} onClick={() => setVista(v.id)}
-              style={{ ...btnGhostSm, height: 36, padding: '0 16px', fontSize: 13, ...(vista === v.id ? { borderColor: 'var(--color-primary)', color: 'var(--color-primary)', background: 'var(--color-primary-bg)' } : {}) }}
-            >{v.texto}</button>
+            <button key={v.id} type="button" role="tab" aria-selected={vista === v.id} onClick={() => setVista(v.id)}>{v.texto}</button>
           ))}
         </div>
       )}
 
-      {ig.conectado && vista === 'mensajes' && <InstagramBandeja permitido={puedeVer} onCambio={onCambio} />}
+      {ig.conectado && vista === 'mensajes' && <InstagramBandeja permitido={puedeVer} pedida={pedida} onCambio={onCambio} />}
       {ig.conectado && vista === 'bot' && <InstagramBotVentas permitido={puedeVer} />}
       {ig.conectado && vista === 'publicaciones' && <InstagramPublicaciones puedePublicar={puedeVer} permisoDePublicar={ig.permisos.publicar} setAviso={setAviso} />}
       {ig.conectado && vista === 'comentarios' && <InstagramComentarios puedePublicar={puedeVer} setAviso={setAviso} />}
       {ig.conectado && vista === 'estadisticas' && <InstagramEstadisticas />}
 
-
-      <Card title="Qué se puede hacer" subtitle="Lo que está disponible hoy y lo que depende de la revisión de Meta">
+      <Card title="Qué se puede hacer">
+        <div className="mk-alcances">
         <Fila
           titulo="Recibir y contestar mensajes directos"
           detalle="Los mensajes que llegan a la cuenta aparecen en la bandeja de arriba y se contestan desde ahí."
@@ -364,8 +352,8 @@ function PanelInstagram({ canales, puedeVer, onCambio, onDesconectar, setAviso }
           titulo="Métricas de la cuenta"
           detalle="Pestañas Comentarios y Estadísticas: alcance, seguidores, interacciones y qué publicar y cuándo. Depende de la misma revisión para cuentas sin rol."
           estado={ig.conectado ? (ig.permisos.estadisticas && ig.permisos.comentarios ? { texto: 'Disponible', tono: 'green' } : { texto: 'Falta el permiso', tono: 'amber' }) : { texto: 'Sin conectar', tono: 'gray' }}
-          ultimo
         />
+        </div>
       </Card>
     </>
   )
@@ -400,30 +388,24 @@ function SelectorDeVideo({ url, onUrl, onOcupado, duracionMaxMin }: { url: strin
     }
   }
 
+  const boton = (
+    <button type="button" onClick={() => input.current?.click()} disabled={progreso !== null} className="ds-hover" style={archivo && progreso === null ? btnGhostSm : btnGhost}>
+      {progreso !== null ? 'Subiendo…' : archivo ? 'Cambiar el archivo' : 'Subir desde mi computadora'}
+    </button>
+  )
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>Video</span>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <input ref={input} type="file" accept="video/mp4,video/quicktime,video/webm" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void elegir(f) }} />
-        <button type="button" onClick={() => input.current?.click()} disabled={progreso !== null} className="ds-hover" style={{ ...btnGhostSm, height: 38, opacity: progreso !== null ? 0.6 : 1 }}>
-          {progreso !== null ? 'Subiendo…' : archivo ? 'Cambiar el archivo' : 'Subir desde mi computadora'}
-        </button>
-        {progreso !== null && (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--color-muted)' }}>
-            <span style={{ width: 120, height: 6, borderRadius: 3, background: 'var(--color-surface-alt)', overflow: 'hidden' }}>
-              <span style={{ display: 'block', width: `${progreso}%`, height: '100%', background: 'var(--color-primary)', transition: 'width 150ms' }} />
-            </span>
-            {progreso}%
-          </span>
-        )}
-        {progreso === null && archivo && <span style={{ fontSize: 12.5, color: 'var(--color-body)' }}>{archivo.nombre} · {archivo.mb} MB</span>}
+    <div className="mk-toma">
+      <h3 className="sa-subtitulo">Video</h3>
+      <input ref={input} type="file" accept="video/mp4,video/quicktime,video/webm" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void elegir(f) }} />
+      <div className="mk-ranura">
+        {progreso !== null ? <Medidor nombre="Subiendo el video" texto={`${progreso}%`} pct={progreso} /> : <Clapperboard size={26} strokeWidth={1.5} aria-hidden="true" />}
+        {progreso === null && archivo && <span className="mk-archivo">{archivo.nombre} · {archivo.mb} MB</span>}
+        {boton}
       </div>
-      {error && <span role="alert" style={{ fontSize: 12.5, color: 'var(--color-error)' }}>{error}</span>}
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, fontWeight: 400, color: 'var(--color-muted)' }}>
-        O pegá la dirección de un video (https)
-        <input value={url} onChange={(e) => { setArchivo(null); onUrl(e.target.value) }} placeholder="https://…/video.mp4" style={inputStyle} />
-      </label>
-      <span style={{ fontSize: 12, color: 'var(--color-muted)' }}>mp4, mov o webm, hasta {MAX_VIDEO_MB} MB. Duración máxima de la cuenta: {duracionMaxMin} min.</span>
+      {error && <span role="alert" className="mk-mal">{error}</span>}
+      <Field label="O pegá la dirección de un video (https)" hint={`mp4, mov o webm, hasta ${MAX_VIDEO_MB} MB. Duración máxima de la cuenta: ${duracionMaxMin} min.`}>
+        <input value={url} onChange={(e) => { setArchivo(null); onUrl(e.target.value) }} placeholder="https://…/video.mp4" className="ds-field" style={inputStyle} />
+      </Field>
     </div>
   )
 }
@@ -448,8 +430,8 @@ function subirArchivo(uploadUrl: string, archivo: File, onProgreso: (pct: number
 
 function Interruptor({ marcado, onChange, texto, deshabilitado }: { marcado: boolean; onChange: (v: boolean) => void; texto: string; deshabilitado?: boolean }) {
   return (
-    <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13.5, color: deshabilitado ? 'var(--color-muted)' : 'var(--color-text)', cursor: deshabilitado ? 'not-allowed' : 'pointer' }}>
-      <input type="checkbox" checked={marcado} disabled={deshabilitado} onChange={(e) => onChange(e.target.checked)} style={{ width: 16, height: 16 }} />
+    <label className="sa-tilde">
+      <input type="checkbox" checked={marcado} disabled={deshabilitado} onChange={(e) => onChange(e.target.checked)} />
       {texto}
     </label>
   )
@@ -511,83 +493,85 @@ function Publicar({ puedePublicar, onPublicado, setAviso }: { puedePublicar: boo
   }
 
   return (
-    <Card title="Publicar un video" subtitle="Subí el video desde tu computadora o pegá su dirección, y se envía a TikTok">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 680 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13.5 }}>
-          {creador.avatar && <img src={creador.avatar} alt="" width={28} height={28} style={{ borderRadius: '50%', objectFit: 'cover' }} />}
-          <span style={{ color: 'var(--color-muted)' }}>Publicás como</span>
-          <strong style={{ color: 'var(--color-text)' }}>{creador.nombre || creador.usuario}</strong>
-          {creador.usuario && <span style={{ color: 'var(--color-muted)' }}>@{creador.usuario}</span>}
-        </div>
-
-        <div role="group" aria-label="Cómo enviarlo" style={{ display: 'inline-flex', background: 'var(--color-surface-alt)', borderRadius: 10, padding: 3, alignSelf: 'flex-start' }}>
-          {([['directo', 'Publicar directo'], ['borrador', 'Enviar a borradores']] as const).map(([id, texto]) => (
-            <button key={id} type="button" onClick={() => setModo(id)} aria-pressed={modo === id} className="ds-hover"
-              style={{ height: 30, padding: '0 14px', borderRadius: 8, border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: modo === id ? 600 : 500, background: modo === id ? 'var(--color-bg)' : 'transparent', color: modo === id ? 'var(--color-text)' : 'var(--color-muted)' }}>
-              {texto}
-            </button>
-          ))}
-        </div>
-        {modo === 'borrador' && (
-          <div style={{ fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
-            El video llega a los borradores de la cuenta. El título, la visibilidad y el resto los completa una persona en la app de TikTok antes de publicarlo.
-          </div>
-        )}
-
+    <Card
+      title="Publicar un video"
+      action={<Segmentos etiqueta="Cómo enviarlo" valor={modo} onCambiar={setModo} opciones={[{ id: 'directo', texto: 'Publicar directo' }, { id: 'borrador', texto: 'Enviar a borradores' }]} />}
+    >
+      <div className="mk-armar" data-modo={modo}>
         <SelectorDeVideo url={videoUrl} onUrl={setVideoUrl} onOcupado={setSubiendo} duracionMaxMin={Math.round(creador.duracionMaximaSeg / 60)} />
 
-        {modo === 'directo' && (<>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 7, fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>
-          Título
-          <textarea value={title} onChange={(e) => setTitle(e.target.value)} maxLength={2200} placeholder="Descripción y #hashtags" style={textarea} />
-          <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--color-muted)', textAlign: 'right' }}>{title.length} / 2200</span>
-        </label>
-
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 7, fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>
-          Quién puede ver este video
-          <select value={privacidad} onChange={(e) => setPrivacidad(e.target.value)} style={inputStyle}>
-            <option value="">Elegí una opción…</option>
-            {creador.privacidades.map((p) => <option key={p} value={p}>{PRIVACIDAD[p] ?? p}</option>)}
-          </select>
-          <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--color-muted)' }}>
-            Mientras la app de TikTok no pase su auditoría, solo se puede publicar con la opción &quot;Solo yo&quot;.
-          </span>
-        </label>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>Permitir que los demás</div>
-          <Interruptor marcado={comentarios} onChange={setComentarios} texto="Comenten" deshabilitado={creador.comentariosDeshabilitados} />
-          <Interruptor marcado={duetos} onChange={setDuetos} texto="Hagan un dúo" deshabilitado={creador.duetosDeshabilitados} />
-          <Interruptor marcado={stitch} onChange={setStitch} texto="Hagan un stitch" deshabilitado={creador.stitchDeshabilitado} />
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-          <Interruptor marcado={declara} onChange={(v) => { setDeclara(v); if (!v) { setTuMarca(false); setDeMarca(false) } }} texto="Divulgar contenido comercial: este video promociona un negocio" />
-          {declara && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 9, paddingLeft: 26 }}>
-              <Interruptor marcado={tuMarca} onChange={setTuMarca} texto="Tu marca: promocionás tu propio negocio (es el caso de los videos de Órbita)" />
-              <Interruptor marcado={deMarca} onChange={setDeMarca} texto="Contenido de marca: es una promoción pagada por un tercero" />
-              {sinTipoDeMarca && <span style={{ fontSize: 12.5, color: 'var(--color-error)' }}>Elegí al menos una de las dos opciones.</span>}
-              {marcaYPrivado && <span style={{ fontSize: 12.5, color: 'var(--color-error)' }}>Un video de marca no puede ser privado: TikTok lo rechaza.</span>}
-              <span style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>Se va a marcar el video como &quot;{deMarca ? 'Asociación pagada' : 'Promocional'}&quot;.</span>
+        <div className="mk-armar-texto">
+          <div className="sa-quien">
+            <Foto url={creador.avatar} nombre={creador.nombre || creador.usuario || 'TikTok'} size={36} />
+            <div>
+              <small>Publicás como</small>
+              <b>{creador.nombre || creador.usuario}{creador.usuario && <span className="mk-arroba"> @{creador.usuario}</span>}</b>
             </div>
+          </div>
+
+          {modo === 'borrador' && (
+            <p className="sa-parrafo">
+              El video llega a los borradores de la cuenta. El título, la visibilidad y el resto los completa una persona en la app de TikTok antes de publicarlo.
+            </p>
           )}
-        </div>
 
-        <Interruptor marcado={ia} onChange={setIa} texto="Este video fue generado o editado con IA" />
+          {modo === 'directo' && (<>
+          <Field label="Título" hint={`${title.length} / 2200`}>
+            <textarea value={title} onChange={(e) => setTitle(e.target.value)} maxLength={2200} placeholder="Descripción y #hashtags" className="ds-field" style={textarea} />
+          </Field>
 
-        <div style={{ fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
-          Al publicar aceptás la <a href={URL_MUSICA} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)' }}>Confirmación de uso de música de TikTok</a>
-          {declara && deMarca && <> y la <a href={URL_MARCA} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)' }}>Política de contenido de marca</a></>}.
-          {' '}El video puede tardar unos minutos en aparecer en la cuenta después de enviarlo.
-        </div>
+          <div className="mk-reglas">
+            <div>
+              <label htmlFor="tiktok-quien">Quién puede ver este video</label>
+              <div>
+                <select id="tiktok-quien" aria-describedby="tiktok-quien-nota" value={privacidad} onChange={(e) => setPrivacidad(e.target.value)} className="ds-field" style={inputStyle}>
+                  <option value="">Elegí una opción…</option>
+                  {creador.privacidades.map((p) => <option key={p} value={p}>{PRIVACIDAD[p] ?? p}</option>)}
+                </select>
+                <p id="tiktok-quien-nota" className="sa-nota">Mientras la app de TikTok no pase su auditoría, solo se puede publicar con la opción &quot;Solo yo&quot;.</p>
+              </div>
+            </div>
 
-        </>)}
+            <div role="group" aria-labelledby="tiktok-permitir">
+              <h3 id="tiktok-permitir">Permitir que los demás</h3>
+              <div className="sa-opciones mk-en-linea">
+                <Interruptor marcado={comentarios} onChange={setComentarios} texto="Comenten" deshabilitado={creador.comentariosDeshabilitados} />
+                <Interruptor marcado={duetos} onChange={setDuetos} texto="Hagan un dúo" deshabilitado={creador.duetosDeshabilitados} />
+                <Interruptor marcado={stitch} onChange={setStitch} texto="Hagan un stitch" deshabilitado={creador.stitchDeshabilitado} />
+              </div>
+            </div>
 
-        <div>
-          <button onClick={publicar} disabled={!listo} style={{ ...btnPrimary, opacity: listo ? 1 : 0.5, cursor: listo ? 'pointer' : 'not-allowed' }}>
-            {enviando ? 'Enviando a TikTok…' : modo === 'borrador' ? 'Enviar a borradores' : 'Publicar en TikTok'}
-          </button>
+            <div role="group" aria-labelledby="tiktok-sobre">
+              <h3 id="tiktok-sobre">Sobre el video</h3>
+              <div className="sa-opciones">
+                <Interruptor marcado={declara} onChange={(v) => { setDeclara(v); if (!v) { setTuMarca(false); setDeMarca(false) } }} texto="Divulgar contenido comercial: este video promociona un negocio" />
+                {declara && (
+                  <div className="sa-opciones" data-adentro="">
+                    <Interruptor marcado={tuMarca} onChange={setTuMarca} texto="Tu marca: promocionás tu propio negocio (es el caso de los videos de Órbita)" />
+                    <Interruptor marcado={deMarca} onChange={setDeMarca} texto="Contenido de marca: es una promoción pagada por un tercero" />
+                    {sinTipoDeMarca && <span className="mk-mal">Elegí al menos una de las dos opciones.</span>}
+                    {marcaYPrivado && <span className="mk-mal">Un video de marca no puede ser privado: TikTok lo rechaza.</span>}
+                    <span className="sa-nota">Se va a marcar el video como &quot;{deMarca ? 'Asociación pagada' : 'Promocional'}&quot;.</span>
+                  </div>
+                )}
+                <Interruptor marcado={ia} onChange={setIa} texto="Este video fue generado o editado con IA" />
+              </div>
+            </div>
+          </div>
+          </>)}
+
+          <div className="mk-armar-pie">
+            {modo === 'directo' && (
+              <p className="sa-nota">
+                Al publicar aceptás la <a className="sa-link" href={URL_MUSICA} target="_blank" rel="noreferrer">Confirmación de uso de música de TikTok</a>
+                {declara && deMarca && <> y la <a className="sa-link" href={URL_MARCA} target="_blank" rel="noreferrer">Política de contenido de marca</a></>}.
+                {' '}El video puede tardar unos minutos en aparecer en la cuenta después de enviarlo.
+              </p>
+            )}
+            <button onClick={publicar} disabled={!listo} className="mk-publicar" style={{ ...btnPrimary, cursor: listo ? 'pointer' : 'not-allowed' }}>
+              {enviando ? 'Enviando a TikTok…' : modo === 'borrador' ? 'Enviar a borradores' : 'Publicar en TikTok'}
+            </button>
+          </div>
         </div>
       </div>
     </Card>
@@ -620,7 +604,7 @@ function Publicaciones({ refrescar }: { refrescar: number }) {
   }
 
   return (
-    <Card title="Videos enviados" subtitle="Lo último que se mandó a TikTok desde Órbita" noPad>
+    <Card title="Videos enviados" noPad>
       {error ? <ErrorBox msg="No se pudo cargar el historial." /> : !posts ? <Loader /> : posts.length === 0 ? <Empty text="Todavía no se envió ningún video." /> : (
         <Table
           head={['Fecha', 'Título', 'Visibilidad', 'Estado', '']}
@@ -629,15 +613,22 @@ function Publicaciones({ refrescar }: { refrescar: number }) {
             const e = ESTADO[p.status] ?? { texto: p.status, tono: 'gray' as const }
             return {
               key: p.id,
+              movil: {
+                titulo: p.title,
+                detalle: [`${dateTime(p.createdAt)} · ${PRIVACIDAD[p.privacyLevel] ?? p.privacyLevel}`, p.failReason],
+                derecha: <Chip text={e.texto} tone={e.tono} dot />,
+                pie: <button onClick={() => actualizar(p.publishId)} disabled={actualizando === p.publishId} className="ds-hover" style={btnGhostSm}>{actualizando === p.publishId ? 'Consultando…' : 'Actualizar'}</button>,
+                alLado: true,
+              },
               cells: [
                 dateTime(p.createdAt),
-                <span key="t" style={{ display: 'block', maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={p.title}>{p.title}</span>,
+                <span key="t" style={{ display: 'block', maxWidth: 'min(450px, 30vw)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={p.title}>{p.title}</span>,
                 PRIVACIDAD[p.privacyLevel] ?? p.privacyLevel,
-                <span key="e" style={{ display: 'inline-flex', flexDirection: 'column', gap: 4 }}>
+                <span key="e" className="sa-dos">
                   <Chip text={e.texto} tone={e.tono} dot />
-                  {p.failReason && <span style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>{p.failReason}</span>}
+                  {p.failReason && <small>{p.failReason}</small>}
                 </span>,
-                <button key="a" onClick={() => actualizar(p.publishId)} disabled={actualizando === p.publishId} className="ds-hover" style={btnGhost}>
+                <button key="a" onClick={() => actualizar(p.publishId)} disabled={actualizando === p.publishId} className="mk-texto">
                   {actualizando === p.publishId ? 'Consultando…' : 'Actualizar'}
                 </button>,
               ],

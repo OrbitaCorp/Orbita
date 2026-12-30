@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, Copy, Check, AlertTriangle, Mail, Loader2 } from 'lucide-react'
+import { Plus, Copy, Check, Mail, Loader2, X } from 'lucide-react'
 import {
   platformApi,
-  type DiscountCodeRow,
-  type DiscountCodeDetail,
   type DiscountCodeEstado,
 } from '@/lib/platform/api'
 import { Toast, type ToastVariant } from '@/design-system/components/Toast'
 import {
-  useFetch, Card, Table, Chip, Loader, ErrorBox, Empty, PageHeader,
+  useFetch, Card, Table, Chip, Loader, ErrorBox, Empty, PageHeader, Renglon,
   ModalShell, Field, ConfirmModal, money, date, dateTime,
-  btnGhost, btnGhostSm, btnPrimary, inputStyle,
+  btnGhost, btnPrimary, inputStyle,
 } from './ui'
 
 // Códigos de descuento que Órbita le hace a un negocio sobre SU suscripción,
@@ -20,8 +18,8 @@ import {
 const TONO_ESTADO: Record<DiscountCodeEstado, 'green' | 'gray' | 'amber' | 'red'> = {
   ACTIVO: 'green',
   DESACTIVADO: 'gray',
-  VENCIDO: 'amber',
-  AGOTADO: 'amber',
+  VENCIDO: 'gray',
+  AGOTADO: 'gray',
 }
 const LABEL_ESTADO: Record<DiscountCodeEstado, string> = {
   ACTIVO: 'Activo',
@@ -71,10 +69,11 @@ export function TabDescuentos() {
   }, [aviso])
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div className="sa-pantalla">
       <PageHeader
         title="Códigos de descuento"
-        subtitle="Descuentos sobre la suscripción a Órbita, para cerrar un trato puntual. El código se usa al momento de pagar, en el último paso del alta."
+        accion="flota"
+        subtitle="Rebajan la suscripción a Órbita. Se escriben al pagar, en el último paso del alta."
         action={
           <button onClick={() => setCreando(true)} className="ds-hover" style={btnPrimary}>
             <Plus size={16} strokeWidth={2} /> Nuevo código
@@ -91,25 +90,32 @@ export function TabDescuentos() {
           <Empty text="Todavía no creaste ningún código. Con el botón de arriba armás el primero." />
         </Card>
       ) : (
-        <Card noPad>
-          <Table
-            head={['Código', 'Descuento', 'Usos', 'Estado', 'Vence', 'Para qué', 'Creado por']}
-            alignRight={[1, 2]}
-            rows={data.map((c) => ({
-              key: c.id,
-              onClick: () => setDetalleId(c.id),
-              cells: [
-                <span key="c" style={{ fontFamily: '"Geist Mono", monospace', fontWeight: 700, color: 'var(--color-text)', letterSpacing: '0.03em' }}>{c.code}</span>,
-                <span key="p" style={{ fontWeight: 600, color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{c.percentOff}%</span>,
-                <Usos key="u" usados={c.usedCount} tope={c.maxUses} />,
-                <Chip key="e" text={LABEL_ESTADO[c.estado]} tone={TONO_ESTADO[c.estado]} dot />,
-                c.expiresAt ? date(c.expiresAt) : <span key="v" style={{ color: 'var(--color-subtle)' }}>Sin vencimiento</span>,
-                c.note ?? <span key="n" style={{ color: 'var(--color-subtle)' }}>-</span>,
-                c.createdBy ?? <span key="cb" style={{ color: 'var(--color-subtle)' }}>-</span>,
-              ],
-            }))}
-          />
-        </Card>
+        <div className="co-lista co-codigos">
+          <Card noPad>
+            <Table
+              head={['Código', 'Descuento', 'Usos', 'Estado', 'Vence', 'Para qué', 'Creado por']}
+              alignRight={[1, 2]}
+              rows={data.map((c) => ({
+                key: c.id,
+                onClick: () => setDetalleId(c.id),
+                movil: {
+                  titulo: c.estado === 'ACTIVO' ? <span className="co-fila-codigo">{c.code}</span> : <span className="sa-varios"><span className="co-fila-codigo" data-quieto="">{c.code}</span><Chip text={LABEL_ESTADO[c.estado]} tone={TONO_ESTADO[c.estado]} dot /></span>,
+                  detalle: [`${c.maxUses === null ? `${c.usedCount} ${c.usedCount === 1 ? 'uso' : 'usos'}, sin tope` : `${c.usedCount} de ${c.maxUses} ${c.maxUses === 1 ? 'uso' : 'usos'}`} · ${c.expiresAt ? `vence el ${date(c.expiresAt)}` : 'sin vencimiento'}`, c.note],
+                  derecha: <strong className="sa-monto">{c.percentOff}%</strong>,
+                },
+                cells: [
+                  <span key="c" className="co-codigo" data-quieto={c.estado === 'ACTIVO' ? undefined : ''}><b>{c.code}</b><CopiarEnLaFila code={c.code} /></span>,
+                  <span key="p" className="co-rebaja">{c.percentOff}%</span>,
+                  <Usos key="u" usados={c.usedCount} tope={c.maxUses} />,
+                  <Chip key="e" text={LABEL_ESTADO[c.estado]} tone={TONO_ESTADO[c.estado]} dot />,
+                  c.expiresAt ? date(c.expiresAt) : <span key="v" className="sa-apagado">Sin vencimiento</span>,
+                  c.note ? <span key="n" className="sa-columna-texto">{c.note}</span> : <span key="n" className="sa-apagado">-</span>,
+                  <span key="cb" style={{ whiteSpace: 'nowrap' }}>{c.createdBy ?? '-'}</span>,
+                ],
+              }))}
+            />
+          </Card>
+        </div>
       )}
 
       {creando && (
@@ -132,7 +138,7 @@ export function TabDescuentos() {
       )}
 
       {aviso && (
-        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000 }}>
+        <div className="sa-flotante">
           <Toast variant={aviso.variant} title={aviso.title} description={aviso.description} onClose={() => setAviso(null)} />
         </div>
       )}
@@ -143,10 +149,42 @@ export function TabDescuentos() {
 // "3 de 10" dice mucho más que un número suelto: se ve de una cuánto queda.
 function Usos({ usados, tope }: { usados: number; tope: number | null }) {
   return (
-    <span style={{ fontFamily: '"Geist Mono", monospace', color: 'var(--color-text)' }}>
+    <span className="sa-numero" style={{ whiteSpace: 'nowrap' }}>
       {usados}
-      <span style={{ color: 'var(--color-subtle)' }}>{tope === null ? ' / sin tope' : ` / ${tope}`}</span>
+      <span className="sa-apagado">{tope === null ? ' / sin tope' : ` / ${tope}`}</span>
     </span>
+  )
+}
+
+/** Copia el código y avisa por un momento que ya está. */
+function useCopiar() {
+  const [copiado, setCopiado] = useState(false)
+  async function copiar(code: string) {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopiado(true)
+      setTimeout(() => setCopiado(false), 1500)
+    } catch {
+      /* si el navegador lo bloquea, el código igual está a la vista */
+    }
+  }
+  return { copiado, copiar }
+}
+
+// Copiar es lo que más se hace con un código: no hace falta abrirlo para eso.
+function CopiarEnLaFila({ code }: { code: string }) {
+  const { copiado, copiar } = useCopiar()
+  return (
+    <button
+      type="button"
+      className="co-copiar"
+      data-hecho={copiado ? '' : undefined}
+      title={copiado ? 'Copiado' : 'Copiar código'}
+      aria-label={copiado ? `Código ${code} copiado` : `Copiar el código ${code}`}
+      onClick={(e) => { e.stopPropagation(); void copiar(code) }}
+    >
+      {copiado ? <Check size={16} strokeWidth={2.2} aria-hidden="true" /> : <Copy size={15} strokeWidth={1.9} aria-hidden="true" />}
+    </button>
   )
 }
 
@@ -223,46 +261,36 @@ function ModalNuevoCodigo({ onClose, onCreado }: { onClose: () => void; onCreado
   }
 
   return (
-    <ModalShell onClose={onClose} title="Nuevo código de descuento">
-      <form onSubmit={guardar} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {error && <ErrorBox msg={error} />}
-
+    <ModalShell onClose={onClose} title="Nuevo código de descuento" ancho={500}>
+      <form onSubmit={guardar} className="sa-formulario">
         <Field label="Código" hint="Lo que va a tipear el cliente al pagar. Se guarda en mayúsculas.">
           <input
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
             placeholder="AMIGOS2026"
-            className="ds-field"
-            style={{ ...inputStyle, fontFamily: '"Geist Mono", monospace', letterSpacing: '0.05em' }}
+            autoCapitalize="characters"
+            spellCheck={false}
+            className="ds-field co-campo-codigo"
+            style={inputStyle}
           />
         </Field>
 
         <Field label="Descuento" hint="Porcentaje sobre el precio de la suscripción, en cada cobro.">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div className="co-linea">
             <input
               type="number" min={1} max={100}
               value={percentOff}
               onChange={(e) => setPercentOff(e.target.value)}
               className="ds-field"
-              style={{ ...inputStyle, width: 110 }}
+              style={{ ...inputStyle, width: 96 }}
             />
-            <span style={{ fontSize: 14, color: 'var(--color-muted)' }}>% menos</span>
+            <span className="co-queda" style={{ marginLeft: -6 }}>% menos</span>
             {/* El precio resultante, al lado y en vivo: el porcentaje solo no
                 dice nada, lo que importa es en cuanto le queda la suscripcion
                 al negocio. */}
             {precioResultante && (
-              <span style={{
-                display: 'inline-flex', alignItems: 'center', gap: 7, marginLeft: 2,
-                fontSize: 13, color: 'var(--color-body)',
-              }}>
-                <span style={{ color: 'var(--color-subtle)', textDecoration: 'line-through', fontFamily: '"Geist Mono", monospace' }}>
-                  {precioResultante.antes}
-                </span>
-                <span style={{ color: 'var(--color-subtle)' }}>&rarr;</span>
-                <strong style={{ color: excedeTope ? 'var(--color-error)' : 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>
-                  {precioResultante.despues}
-                </strong>
-                <span style={{ color: 'var(--color-subtle)', fontSize: 12 }}>por período</span>
+              <span className="co-queda" data-mal={excedeTope ? '' : undefined}>
+                <s>{precioResultante.antes}</s><strong>{precioResultante.despues}</strong> por período
               </span>
             )}
           </div>
@@ -272,67 +300,59 @@ function ModalNuevoCodigo({ onClose, onCreado }: { onClose: () => void; onCreado
             bloquea el botón: si no, el código se crea igual y el que se come el
             error es el dueño, recién al apretar Pagar. */}
         {excedeTope && (
-          <div style={{
-            display: 'flex', gap: 9, padding: '10px 12px', borderRadius: 10,
-            background: 'var(--color-error-bg)', border: '1px solid var(--color-error)',
-          }}>
-            <AlertTriangle size={15} strokeWidth={2} color="var(--color-error)" style={{ flexShrink: 0, marginTop: 1 }} />
-            <span style={{ fontSize: 12.5, color: 'var(--color-body)', lineHeight: 1.5 }}>{mensajeTope}</span>
-          </div>
+          <div className="sa-aviso" data-tono="red"><span>{mensajeTope}</span></div>
         )}
 
         {/* El 100% no es "un descuento más grande": cambia el alta entera (no
             pasa por Mercado Pago y regala una cuenta). Se avisa mientras se
             está por crear el código, no después. */}
         {Number(percentOff) === 100 && (
-          <div style={{
-            display: 'flex', gap: 9, padding: '10px 12px', borderRadius: 10,
-            background: 'var(--color-warning-bg)', border: '1px solid var(--color-warning)',
-          }}>
-            <AlertTriangle size={15} strokeWidth={2} color="var(--color-warning)" style={{ flexShrink: 0, marginTop: 1 }} />
-            <span style={{ fontSize: 12.5, color: 'var(--color-body)', lineHeight: 1.5 }}>
+          <div className="sa-aviso" data-tono="amber">
+            <span>
               Con 100% el alta es <strong>gratis</strong>: no pasa por Mercado Pago y el negocio queda con
               una licencia de cortesía. Cada uso disponible de este código regala una cuenta, así que
-              limitá bien los usos y a quién se lo pasás. La fecha de <strong>"Vence el"</strong> de acá
+              limitá bien los usos y a quién se lo pasás. La fecha de <strong>&quot;Vence el&quot;</strong> de acá
               abajo pasa a ser obligatoria: es el período que va a tener esa cortesía.
             </span>
           </div>
         )}
 
-        <Field label="Cuántas veces se puede usar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <input
-              type="number" min={1}
-              value={maxUses}
-              disabled={sinTope}
-              onChange={(e) => setMaxUses(e.target.value)}
-              className="ds-field"
-              style={{ ...inputStyle, width: 110, opacity: sinTope ? 0.5 : 1 }}
-            />
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, color: 'var(--color-body)', cursor: 'pointer' }}>
-              <input type="checkbox" checked={sinTope} onChange={(e) => setSinTope(e.target.checked)} />
-              Sin límite
-            </label>
-          </div>
-        </Field>
+        <div className="co-al-lado">
+          <Field label="Cuántas veces se puede usar">
+            <div className="co-linea">
+              <input
+                type="number" min={1}
+                value={maxUses}
+                disabled={sinTope}
+                onChange={(e) => setMaxUses(e.target.value)}
+                className="ds-field"
+                style={{ ...inputStyle, width: 96, opacity: sinTope ? 0.5 : 1 }}
+              />
+              <label className="sa-tilde">
+                <input type="checkbox" checked={sinTope} onChange={(e) => setSinTope(e.target.checked)} />
+                Sin límite
+              </label>
+            </div>
+          </Field>
 
-        <Field
-          label={pctActual === 100 ? 'Vence el' : 'Vence el (opcional)'}
-          hint={pctActual === 100 ? 'Obligatorio con 100%: es el período de la cuenta de cortesía.' : 'Si lo dejás vacío, no vence nunca.'}
-        >
-          <input
-            type="date"
-            value={expiresAt}
-            onChange={(e) => setExpiresAt(e.target.value)}
-            className="ds-field"
-            style={{ ...inputStyle, ...(pctActual === 100 && !expiresAt ? { borderColor: 'var(--color-error)' } : {}) }}
-          />
-        </Field>
+          <Field
+            label={pctActual === 100 ? 'Vence el' : 'Vence el (opcional)'}
+            hint={pctActual === 100 ? 'Obligatorio con 100%: es el período de la cuenta de cortesía.' : 'Si lo dejás vacío, no vence nunca.'}
+          >
+            <input
+              type="date"
+              value={expiresAt}
+              onChange={(e) => setExpiresAt(e.target.value)}
+              className="ds-field"
+              style={{ ...inputStyle, width: '100%', ...(pctActual === 100 && !expiresAt ? { borderColor: 'var(--color-error)' } : {}) }}
+            />
+          </Field>
+        </div>
 
         {/* Solo tiene sentido junto con el 100%: en cualquier otro caso el
             código no regala ninguna cuenta, así que no hay addon que otorgar. */}
         {pctActual === 100 && (
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--color-body)', cursor: 'pointer', marginTop: -6 }}>
+          <label className="sa-tilde">
             <input type="checkbox" checked={includeAvanzado} onChange={(e) => setIncludeAvanzado(e.target.checked)} />
             Incluir el paquete Avanzado durante la cortesía
           </label>
@@ -348,16 +368,19 @@ function ModalNuevoCodigo({ onClose, onCreado }: { onClose: () => void; onCreado
           />
         </Field>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-          <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
-          <button
-            type="submit"
-            disabled={guardando || excedeTope || (pctActual === 100 && !expiresAt)}
-            className="ds-hover"
-            style={{ ...btnPrimary, ...(excedeTope || (pctActual === 100 && !expiresAt) ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}
-          >
-            {guardando ? 'Creando…' : 'Crear código'}
-          </button>
+        <div className="co-firme">
+          {error && <ErrorBox msg={error} />}
+          <div className="sa-acciones">
+            <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
+            <button
+              type="submit"
+              disabled={guardando || excedeTope || (pctActual === 100 && !expiresAt)}
+              className="ds-hover"
+              style={{ ...btnPrimary, ...(excedeTope || (pctActual === 100 && !expiresAt) ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}
+            >
+              {guardando ? 'Creando…' : 'Crear código'}
+            </button>
+          </div>
         </div>
       </form>
     </ModalShell>
@@ -372,82 +395,62 @@ function ModalDetalle({ id, onClose, onCambio, onAviso }: {
 }) {
   const [reloadKey, setReloadKey] = useState(0)
   const [confirmando, setConfirmando] = useState(false)
-  const [copiado, setCopiado] = useState(false)
+  const { copiado, copiar } = useCopiar()
   const { data, error } = useFetch(() => platformApi.discountCode(id), [id, reloadKey])
-
-  async function copiar(code: string) {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopiado(true)
-      setTimeout(() => setCopiado(false), 1500)
-    } catch {
-      /* si el navegador lo bloquea, el código igual está a la vista */
-    }
-  }
 
   return (
     <>
-      <ModalShell onClose={onClose} title={data ? `Código ${data.code}` : 'Código'}>
+      <ModalShell onClose={onClose} title={data ? `Código ${data.code}` : 'Código'} ancho={500}>
         {error ? (
           <ErrorBox msg="No se pudo cargar el código." />
         ) : !data ? (
           <Loader />
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <Chip text={LABEL_ESTADO[data.estado]} tone={TONO_ESTADO[data.estado]} dot />
-              <span style={{ fontSize: 14, color: 'var(--color-text)', fontWeight: 600 }}>{data.percentOff}% de descuento</span>
-              <button onClick={() => copiar(data.code)} className="ds-hover" style={{ ...btnGhostSm, marginLeft: 'auto' }}>
-                {copiado ? <><Check size={14} /> Copiado</> : <><Copy size={14} /> Copiar código</>}
+          <div className="sa-formulario">
+            <div className="co-trato">
+              <div>
+                <strong>{data.percentOff}%</strong>
+                <span>de descuento <Chip text={LABEL_ESTADO[data.estado]} tone={TONO_ESTADO[data.estado]} dot /></span>
+              </div>
+              {/* Un código que ya no sirve se puede copiar igual, pero no es lo que hay que hacer. */}
+              <button type="button" onClick={() => void copiar(data.code)} className="ds-hover" style={data.estado === 'ACTIVO' ? btnPrimary : btnGhost}>
+                {copiado ? <><Check size={16} aria-hidden="true" /> Copiado</> : <><Copy size={16} aria-hidden="true" /> Copiar código</>}
               </button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
+            <dl className="sa-datos" style={{ marginTop: 4 }}>
               <Dato label="Veces usado" valor={data.maxUses === null ? `${data.usedCount} (sin tope)` : `${data.usedCount} de ${data.maxUses}`} />
               <Dato label="Vence" valor={data.expiresAt ? date(data.expiresAt) : 'No vence'} />
-              <Dato label="Creado" valor={date(data.createdAt)} />
+              <Dato label="Creado" valor={data.createdBy ? `${date(data.createdAt)}, por ${data.createdBy}` : date(data.createdAt)} />
               {data.percentOff === 100 && (
                 <Dato label="Incluye Avanzado" valor={data.includesAdvancedAddon ? 'Sí' : 'No'} />
               )}
-            </div>
+            </dl>
 
             {data.note && (
-              <div style={{ fontSize: 13.5, color: 'var(--color-body)', background: 'var(--color-surface)', borderRadius: 10, padding: '10px 12px' }}>
-                {data.note}
-              </div>
+              <p className="sa-parrafo">{data.note}</p>
             )}
 
             <div>
-              <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-muted)', marginBottom: 8 }}>
-                Quién lo usó
-              </div>
+              <h4 className="sa-subtitulo">Quién lo usó</h4>
               {data.redemptions.length === 0 ? (
-                <Empty text="Todavía no lo usó nadie." />
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  {data.redemptions.map((r) => (
-                    <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline', fontSize: 13, padding: '8px 0', borderBottom: '1px solid var(--color-border)', flexWrap: 'wrap' }}>
-                      <span>
-                        <span style={{ color: 'var(--color-text)', fontWeight: 500 }}>{r.businessName ?? r.email}</span>
-                        {r.businessName && <span style={{ color: 'var(--color-muted)' }}> · {r.email}</span>}
-                      </span>
-                      <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8 }}>
-                        <span style={{ color: 'var(--color-subtle)', textDecoration: 'line-through', fontFamily: '"Geist Mono", monospace' }}>{money(r.amountBase)}</span>
-                        <span style={{ color: 'var(--color-text)', fontWeight: 600, fontFamily: '"Geist Mono", monospace' }}>{money(r.amountFinal)}</span>
-                        <span style={{ color: 'var(--color-subtle)', fontSize: 12 }}>{dateTime(r.createdAt)}</span>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
+                <p className="sa-nota">Todavía no lo usó nadie.</p>
+              ) : data.redemptions.map((r) => (
+                <Renglon
+                  key={r.id}
+                  titulo={r.businessName ?? r.email}
+                  detalle={<span className="co-suelto">{r.businessName && <span>{r.email}</span>}<span>{dateTime(r.createdAt)}</span></span>}
+                  derecha={<span className="sa-apilado"><strong className="sa-monto">{money(r.amountFinal)}</strong><s className="sa-hora">{money(r.amountBase)}</s></span>}
+                />
+              ))}
             </div>
 
             <EnviarPorMail id={id} code={data.code} onAviso={onAviso} />
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <div className="sa-acciones">
               <button onClick={onClose} className="ds-hover" style={btnGhost}>Cerrar</button>
               {data.isActive ? (
-                <button onClick={() => setConfirmando(true)} className="ds-hover" style={{ ...btnGhost, color: 'var(--color-error)', borderColor: 'var(--color-error)' }}>
+                <button onClick={() => setConfirmando(true)} className="ds-hover" style={{ ...btnGhost, color: 'var(--color-error)', }}>
                   Desactivar
                 </button>
               ) : (
@@ -498,12 +501,7 @@ function ModalDetalle({ id, onClose, onCambio, onAviso }: {
 }
 
 function Dato({ label, valor }: { label: string; valor: string }) {
-  return (
-    <div>
-      <div style={{ fontSize: 11.5, color: 'var(--color-muted)', marginBottom: 3 }}>{label}</div>
-      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>{valor}</div>
-    </div>
-  )
+  return <div><dt>{label}</dt><dd>{valor}</dd></div>
 }
 
 // ─── Ofrecer el código por mail ───────────────────────────────────────────────
@@ -588,38 +586,15 @@ function EnviarPorMail({ id, code, onAviso }: { id: string; code: string; onAvis
   const total = emails.length + (borrador.trim() ? 1 : 0)
 
   return (
-    <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 16 }}>
-      <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-muted)', marginBottom: 8 }}>
-        Ofrecerlo por mail
-      </div>
+    <div className="co-ofrecer">
+      <h4 className="sa-subtitulo">Ofrecerlo por mail</h4>
 
-      <div
-        className="ds-field"
-        style={{
-          display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6,
-          minHeight: 42, padding: '7px 10px', borderRadius: 10,
-          border: '1px solid var(--color-border)', background: 'var(--color-bg)',
-        }}
-      >
+      <div className="co-mails">
         {emails.map((e) => (
-          <span
-            key={e}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-              padding: '3px 8px', borderRadius: 999, fontSize: 12.5,
-              background: 'var(--color-surface)', color: 'var(--color-text)',
-              border: '1px solid var(--color-border)',
-            }}
-          >
-            {e}
-            <button
-              type="button"
-              onClick={() => setEmails((prev) => prev.filter((x) => x !== e))}
-              aria-label={`Quitar ${e}`}
-              className="ds-hover"
-              style={{ background: 'none', border: 'none', padding: 0, lineHeight: 1, color: 'var(--color-muted)', cursor: 'pointer', borderRadius: 4 }}
-            >
-              ×
+          <span key={e}>
+            <span title={e}>{e}</span>
+            <button type="button" onClick={() => setEmails((prev) => prev.filter((x) => x !== e))} aria-label={`Quitar ${e}`} className="ds-hover">
+              <X size={14} strokeWidth={2.2} aria-hidden="true" />
             </button>
           </span>
         ))}
@@ -630,14 +605,9 @@ function EnviarPorMail({ id, code, onAviso }: { id: string; code: string; onAvis
           onBlur={() => agregar(borrador)}
           onPaste={(ev) => { ev.preventDefault(); agregar(ev.clipboardData.getData('text')) }}
           placeholder={emails.length === 0 ? 'email@ejemplo.com' : 'Agregar otro…'}
-          style={{
-            flex: 1, minWidth: 160, border: 'none', outline: 'none', background: 'transparent',
-            color: 'var(--color-text)', fontSize: 13.5, fontFamily: 'inherit',
-          }}
+          aria-label="Emails a los que se les ofrece el código"
+          aria-describedby="nota-mails"
         />
-      </div>
-      <div style={{ fontSize: 12, color: 'var(--color-subtle)', marginTop: 6 }}>
-        Enter o coma para separar. Podés pegar una lista entera. Hasta 25 por envío.
       </div>
 
       {/* El saludo solo tiene sentido con un destinatario: mandarle "Hola
@@ -648,11 +618,12 @@ function EnviarPorMail({ id, code, onAviso }: { id: string; code: string; onAvis
           onChange={(ev) => setSaludo(ev.target.value)}
           placeholder="Nombre para el saludo (opcional)"
           className="ds-field"
-          style={{ ...inputStyle, marginTop: 10 }}
+          style={inputStyle}
         />
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+      <div className="co-ofrecer-pie">
+        <p id="nota-mails" className="sa-nota">Enter o coma para separar. Podés pegar una lista entera. Hasta 25 por envío.</p>
         <button
           type="button"
           onClick={() => void enviar()}

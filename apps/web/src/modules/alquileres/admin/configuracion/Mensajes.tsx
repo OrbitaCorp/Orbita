@@ -4,32 +4,32 @@
 // llaves ({nombre}, {fecha}…) que se reemplazan con los datos de la reserva;
 // la vista previa los muestra con una reserva real de la agenda. El envío es
 // simulado: "Mandar una prueba" avisa que en la demo no sale nada.
-import { useRef, useState } from 'react'
-import { CheckCheck, ChevronDown, RotateCcw, Send } from 'lucide-react'
+import { useRef, useState, type KeyboardEvent } from 'react'
+import { Pencil, Plus, RotateCcw, Send } from 'lucide-react'
 import { fechaCorta, hhmm } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { BarraGuardar, Chip, EtiquetaDemo, Seccion, Sigla } from '@/design-system/reservas/piezas'
-import { HOY, MENSAJES, TIPOS, VARIABLES_MENSAJE, clientePorId, fechaDeReserva, mensajesDeFabrica, palabrasDe, rellenarMensaje, unidadPorId, type Cliente, type InfoMensaje, type MensajeAuto, type NegocioAlquiler, type Reserva, type VariableMensaje } from '../../datos'
+import { BarraGuardar, EtiquetaDemo, Modal, Sigla } from '@/design-system/reservas/piezas'
+import { HOY, MENSAJES, VARIABLES_MENSAJE, clientePorId, fechaDeReserva, mensajesDeFabrica, palabrasDe, rellenarMensaje, unidadPorId, type Cliente, type InfoMensaje, type MensajeAuto, type Reserva, type VariableMensaje } from '../../datos'
+import { BotonFinal, Facil } from '../facil'
 import { PaginaForm, igual, type Form } from './comun'
 
 const CSS = `
-  .alc-msj { overflow: hidden; }
-  .alc-msj[data-on='false'] { opacity: 0.75; }
-  .alc-msj-cab { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
-  .alc-msj-abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: none; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; min-height: 44px; }
-  .alc-msj-abrir:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: 6px; }
-  .alc-msj-abrir > span:first-child { flex: 1; min-width: 0; }
-  .alc-msj-titulo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; font-weight: 600; color: var(--color-text); }
-  .alc-msj-ayuda { display: block; font-size: 12.5px; color: var(--color-muted); margin-top: 3px; }
-  .alc-msj-flecha { flex-shrink: 0; color: var(--color-muted); transition: transform 220ms ease; }
-  .alc-msj[data-abierto='true'] .alc-msj-flecha { transform: rotate(180deg); }
-  .alc-msj-cuerpo { border-top: 1px solid var(--color-border); padding: 16px; }
-  @media (prefers-reduced-motion: reduce) { .alc-msj-flecha { transition: none; } }
+  /* El celular del cliente, con lo que le va llegando. Se toca un mensaje para cambiarlo. */
+  .msj { max-width: 460px; border-radius: 30px; border: 9px solid #12275A; background: #E8EEF8; overflow: hidden; } .dark .msj { border-color: #44598A; background: #0E1524; }
+  .msj-cab { display: flex; align-items: center; gap: 11px; padding: 13px 16px; background: #12275A; color: #DCE8FF; font-size: 14px; line-height: 1.3; } .dark .msj-cab { background: #1C2C54; } .msj-cab b { display: block; font-size: 16.5px; color: #FFFFFF; }
+  .msj-hilo { padding: 14px 12px 18px; display: grid; gap: 18px; }
+  .msj-cuando { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 7px; font-size: 14.5px; font-weight: 700; color: #22304F; } .dark .msj-cuando { color: #DCE8FF; } .msj-cuando small { display: block; font-size: 14px; font-weight: 500; }
+  .msj-globo { appearance: none; border: 0; width: 92%; padding: 11px 13px 10px; border-radius: 4px 18px 18px 18px; background: #FFFFFF; color: #22304F; font: inherit; font-size: 15.5px; line-height: 1.45; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; display: block; } .dark .msj-globo { background: #22304F; color: #EAF0FC; } .msj-globo b { font-weight: 700; } .msj-globo > span:last-child { display: flex; justify-content: flex-end; align-items: center; gap: 5px; margin-top: 5px; font-size: 14px; font-weight: 600; color: #2B5FB8; } .dark .msj-globo > span:last-child { color: #9DC0FF; }
+  .msj-globo:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+  .msj [data-on='false'] .msj-globo { background: transparent; border: 2px dashed #7D8BA8; color: #44557B; } .dark .msj [data-on='false'] .msj-globo { color: #B9C6E2; }
+  .msj-datos { display: flex; flex-wrap: wrap; gap: 8px; } .msj-datos button { min-height: 46px; }
 `
+/** Cómo se nombra cada dato de la reserva: la llave es para guardar, no para leer. */
+const DATO: Record<VariableMensaje, string> = { nombre: 'Su nombre', negocio: 'Tu negocio', unidad: 'Qué reservó', fecha: 'La fecha', hora: 'La hora', total: 'El total', sena: 'La seña', saldo: 'Lo que falta', link: 'El enlace' }
 
 export default function Mensajes({ negocio, reservas, clientes, onGuardar, onAviso }: Form & { reservas: Reserva[]; clientes: Cliente[]; onAviso: (titulo: string, detalle?: string) => void }) {
   const [lista, setLista] = useState<MensajeAuto[]>(negocio.mensajes)
-  const [abierto, setAbierto] = useState<string | null>('recordatorio')
+  const [abierto, setAbierto] = useState<string | null>(null)
   const cambiado = !igual(lista, negocio.mensajes)
   const editar = (id: string, c: Partial<MensajeAuto>) => setLista(lista.map(m => (m.id === id ? { ...m, ...c } : m)))
   const fabrica = mensajesDeFabrica(negocio.tipo)
@@ -53,103 +53,69 @@ export default function Mensajes({ negocio, reservas, clientes, onGuardar, onAvi
     link: `orbita.site/${negocio.slug}/r/${(ejemplo?.id ?? 'demo').slice(-4).toUpperCase()}`,
   }
 
+  const elegido = MENSAJES.find(m => m.id === abierto), suyo = lista.find(m => m.id === abierto)
   return (
-    <PaginaForm rotulo={TIPOS[negocio.tipo].label} titulo="Recordatorios y mensajes" bajada={`Lo que les llega a tus ${palabras.clientes === 'eventos' ? 'clientes' : palabras.clientes} por WhatsApp sin que muevas un dedo. ${prendidos} de ${lista.length} prendidos.`} acciones={<EtiquetaDemo>Demo: no se manda nada</EtiquetaDemo>}>
+    <PaginaForm titulo="Recordatorios y mensajes" conclusion={prendidos === 0 ? 'No sale ningún mensaje solo' : prendidos === 1 ? 'Sale un mensaje solo' : `Salen ${prendidos} mensajes solos`} bajada="Así le llegan a quien reserva. Tocá uno para cambiarlo.">
       <style>{CSS}</style>
-      <div className="rv-pila">
-        {MENSAJES.map(meta => {
+      <div className="msj">
+        <div className="msj-cab"><Sigla nombre={negocio.nombre} size={42} /><span><b>{negocio.nombre}</b>para {cliente?.nombre ?? 'Sofía Ramírez'}</span></div>
+        <div className="msj-hilo">{MENSAJES.map(meta => {
           const m = lista.find(x => x.id === meta.id)
-          if (!m) return null
-          return <Tarjeta key={meta.id} meta={meta} m={m} abierto={abierto === meta.id} onAbrir={() => setAbierto(a => (a === meta.id ? null : meta.id))} onCambio={c => editar(meta.id, c)} original={fabrica.find(f => f.id === meta.id)?.texto ?? m.texto} datos={datos} negocio={negocio} cliente={cliente} onPrueba={() => onAviso('Prueba enviada', `Demo: no se mandó ningún WhatsApp a ${datos.nombre}.`)} />
-        })}
-        <Seccion titulo="Llaves" bajada="Se escriben entre llaves y se reemplazan con los datos de cada reserva.">
-          <div className="rv-lista">
-            {VARIABLES_MENSAJE.map(k => (
-              <div key={k} className="rv-item" style={{ padding: '8px 0' }}>
-                <span className="rv-num" style={{ width: 110, flexShrink: 0, fontSize: 13, color: 'var(--color-text)' }}>{`{${k}}`}</span>
-                <span className="rv-item-cuerpo" style={{ fontSize: 13.5, color: 'var(--color-body)' }}>{datos[k]}</span>
-              </div>
-            ))}
-          </div>
-        </Seccion>
+          return m && (
+            <div key={meta.id} role="group" aria-label={meta.titulo} data-on={m.on}>
+              <div className="msj-cuando"><span>{meta.titulo}<small>{meta.cuando}</small></span><button type="button" role="switch" aria-checked={m.on} aria-label={`Mandar ${meta.titulo.toLowerCase()}`} className="rv-switch" onClick={() => editar(meta.id, { on: !m.on })} /></div>
+              <button type="button" className="msj-globo" onClick={() => setAbierto(meta.id)} aria-label={`Cambiar ${meta.titulo.toLowerCase()}: ${rellenarMensaje(m.texto, datos)}`}><Relleno texto={m.texto} datos={datos} /><span aria-hidden><Pencil size={14} /> Cambiar</span></button>
+            </div>
+          )
+        })}</div>
       </div>
+      <p style={{ margin: '14px 0 0' }}><EtiquetaDemo>Demo: no se manda nada</EtiquetaDemo></p>
+      {elegido && suyo && <Editor meta={elegido} m={suyo} datos={datos} original={fabrica.find(f => f.id === elegido.id)?.texto ?? suyo.texto} onCerrar={() => setAbierto(null)} onCambio={c => editar(elegido.id, c)} onPrueba={() => onAviso('Prueba enviada', `Demo: no se mandó ningún WhatsApp a ${datos.nombre}.`)} />}
       <BarraGuardar cambiado={cambiado} onDescartar={() => setLista(negocio.mensajes)} onGuardar={() => onGuardar({ mensajes: lista }, 'Mensajes guardados')} />
     </PaginaForm>
   )
 }
 
-function Tarjeta({ meta, m, abierto, onAbrir, onCambio, original, datos, negocio, cliente, onPrueba }: {
-  meta: InfoMensaje; m: MensajeAuto; abierto: boolean; onAbrir: () => void; onCambio: (c: Partial<MensajeAuto>) => void
-  original: string; datos: Record<VariableMensaje, string>; negocio: NegocioAlquiler; cliente?: Cliente; onPrueba: () => void
-}) {
-  const area = useRef<HTMLTextAreaElement>(null)
-  const idPanel = `alc-msj-${meta.id}`
-  // Inserta la llave donde está el cursor (o al final) y deja el cursor después.
-  const insertar = (k: string) => {
-    const el = area.current
-    const token = `{${k}}`
-    const ini = el?.selectionStart ?? m.texto.length
-    const fin = el?.selectionEnd ?? m.texto.length
-    onCambio({ texto: m.texto.slice(0, ini) + token + m.texto.slice(fin) })
-    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(ini + token.length, ini + token.length) })
-  }
-  return (
-    <div role="group" aria-label={meta.titulo} className="rv-card alc-msj" data-on={m.on} data-abierto={abierto}>
-      <div className="alc-msj-cab">
-        <button type="button" className="alc-msj-abrir" onClick={onAbrir} aria-expanded={abierto} aria-controls={idPanel}>
-          <span>
-            <span className="alc-msj-titulo">{meta.titulo} <Chip tono="gris">{meta.cuando}</Chip></span>
-            <span className="alc-msj-ayuda">{meta.ayuda}</span>
-          </span>
-          <ChevronDown size={16} aria-hidden className="alc-msj-flecha" />
-        </button>
-        <button type="button" role="switch" aria-checked={m.on} aria-label={`Mandar ${meta.titulo.toLowerCase()}`} className="rv-switch" onClick={() => onCambio({ on: !m.on })} />
-      </div>
-      {abierto && (
-        <div id={idPanel} className="alc-msj-cuerpo">
-          <div className="alc-mensaje">
-            <div className="rv-pila" style={{ gap: 10 }}>
-              <div className="rv-campo">
-                <label htmlFor={`${idPanel}-tx`}>Mensaje</label>
-                <textarea id={`${idPanel}-tx`} ref={area} className="rv-textarea" value={m.texto} onChange={e => onCambio({ texto: e.target.value })} rows={5} maxLength={600} />
-                <span className="rv-ayuda">Tocá una llave para sumarla donde está el cursor.</span>
-              </div>
-              <div className="alc-llaves" role="group" aria-label="Llaves">
-                {VARIABLES_MENSAJE.map(k => <button key={k} type="button" className="rv-chip rv-chip--borde" onClick={() => insertar(k)} aria-label={`Insertar ${k}`}>{`{${k}}`}</button>)}
-              </div>
-              <div className="rv-fila" style={{ gap: 8 }}>
-                <button type="button" className="rv-btn rv-btn--sm" onClick={onPrueba}><Send size={14} aria-hidden /> Mandar una prueba</button>
-                {m.texto !== original && <button type="button" className="rv-btn rv-btn--sm rv-btn--fantasma" onClick={() => onCambio({ texto: original })}><RotateCcw size={13} aria-hidden /> Volver al texto sugerido</button>}
-              </div>
-            </div>
-            <Vista texto={m.texto} datos={datos} negocio={negocio.nombre} cliente={cliente?.nombre ?? 'Sofía Ramírez'} />
-          </div>
-        </div>
-      )}
-    </div>
-  )
+/** Para escribir se ve [La seña]; se guarda {sena}. */
+const CLAVES = Object.entries(DATO) as [VariableMensaje, string][]
+export const aLeer = (t: string) => t.replace(/\{([a-z]+)\}/g, (x, k: string) => (Object.hasOwn(DATO, k) ? `[${DATO[k as VariableMensaje]}]` : x))
+export const aGuardar = (t: string) => CLAVES.reduce((s, [k, d]) => s.replaceAll(`[${d}]`, `{${k}}`), t)
+
+/** El mensaje con los datos de la reserva puestos; lo que no es un dato conocido queda en rojo. */
+function Relleno({ texto, datos }: { texto: string; datos: Record<VariableMensaje, string> }) {
+  return <>{texto.split(/(\{[a-z]+\})/g).map((p, i) => {
+    const k = /^\{([a-z]+)\}$/.exec(p)
+    if (!k) return <span key={i}>{p}</span>
+    const v = (datos as Record<string, string>)[k[1]]
+    return v ? <b key={i}>{v}</b> : <b key={i} style={{ color: 'var(--color-error)' }}>{p}</b>
+  })}</>
 }
 
-/** Cómo le llega al cliente: una pantalla de chat neutra con los colores del panel. */
-function Vista({ texto, datos, negocio, cliente }: { texto: string; datos: Record<VariableMensaje, string>; negocio: string; cliente: string }) {
-  const partes = texto.split(/(\{[a-z]+\})/g)
+function Editor({ meta, m, datos, original, onCambio, onPrueba, onCerrar }: { meta: InfoMensaje; m: MensajeAuto; datos: Record<VariableMensaje, string>; original: string; onCambio: (c: Partial<MensajeAuto>) => void; onPrueba: () => void; onCerrar: () => void }) {
+  const area = useRef<HTMLTextAreaElement>(null)
+  const id = `alc-msj-${meta.id}`
+  const texto = aLeer(m.texto)
+  const poner = (t: string, cursor: number) => { onCambio({ texto: aGuardar(t) }); requestAnimationFrame(() => { area.current?.focus(); area.current?.setSelectionRange(cursor, cursor) }) }
+  // Inserta el dato donde está el cursor (o al final) y deja el cursor después.
+  const insertar = (k: VariableMensaje) => {
+    const el = area.current, ficha = `[${DATO[k]}]`, ini = el?.selectionStart ?? texto.length, fin = el?.selectionEnd ?? texto.length
+    poner(texto.slice(0, ini) + ficha + texto.slice(fin), ini + ficha.length)
+  }
+  // Un dato se borra entero: a medias quedaría escrito tal cual en el mensaje.
+  const borrar = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    const { selectionStart: ini, selectionEnd: fin } = e.currentTarget
+    if (e.key !== 'Backspace' || ini !== fin) return
+    const ficha = CLAVES.map(([, d]) => `[${d}]`).find(f => texto.slice(0, ini).endsWith(f))
+    if (ficha) { e.preventDefault(); poner(texto.slice(0, ini - ficha.length) + texto.slice(ini), ini - ficha.length) }
+  }
   return (
-    <div className="alc-chat" role="img" aria-label={`Vista previa: ${rellenarMensaje(texto, datos)}`}>
-      <div className="alc-chat-cab">
-        <Sigla nombre={cliente} size={30} />
-        <div style={{ minWidth: 0 }}><b>{cliente}</b><small>Así le llega, de parte de {negocio}</small></div>
-      </div>
-      <div className="alc-chat-fondo">
-        <div className="alc-burbuja" aria-hidden>
-          {partes.map((p, i) => {
-            const k = /^\{([a-z]+)\}$/.exec(p)
-            if (!k) return <span key={i}>{p}</span>
-            const v = (datos as Record<string, string>)[k[1]]
-            return v ? <b key={i}>{v}</b> : <span key={i} style={{ color: 'var(--color-error)' }}>{p}</span>
-          })}
-          <span>10:02 <CheckCheck size={13} aria-hidden /></span>
-        </div>
-      </div>
-    </div>
+    <Modal titulo={meta.titulo} bajada={`${meta.cuando}. ${meta.ayuda}`} ancho={540} onCerrar={onCerrar} pie={<BotonFinal onClick={onCerrar}>Listo</BotonFinal>}>
+      <Facil>
+        <div className="rv-campo"><label htmlFor={id}>Qué dice</label><textarea id={id} ref={area} className="rv-textarea" style={{ fontSize: 17, lineHeight: 1.45 }} value={texto} onKeyDown={borrar} onChange={e => onCambio({ texto: aGuardar(e.target.value).slice(0, 600) })} rows={6} /></div>
+        <div role="group" aria-label="Sumar un dato"><h4>Sumar un dato de la reserva</h4><div className="msj-datos">{VARIABLES_MENSAJE.map(k => <button key={k} type="button" className="rv-btn" onClick={() => insertar(k)}><Plus size={15} aria-hidden /> {DATO[k]}</button>)}</div></div>
+        <div><h4>Así le llega</h4><p style={{ margin: 0, padding: '12px 14px', borderRadius: '4px 18px 18px 18px', background: 'var(--color-surface-alt)', color: 'var(--color-text)', fontSize: 16, lineHeight: 1.45, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><Relleno texto={m.texto} datos={datos} /></p></div>
+        <div className="msj-datos"><button type="button" className="rv-btn" onClick={onPrueba}><Send size={16} aria-hidden /> Mandar una prueba</button>{m.texto !== original && <button type="button" className="rv-btn" onClick={() => onCambio({ texto: original })}><RotateCcw size={16} aria-hidden /> Volver al de siempre</button>}</div>
+      </Facil>
+    </Modal>
   )
 }

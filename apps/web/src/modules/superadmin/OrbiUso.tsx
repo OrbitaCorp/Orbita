@@ -1,13 +1,13 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, MessageSquareText, ShieldAlert, SlidersHorizontal } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, ChevronDown } from 'lucide-react'
 import {
   platformApi, type OrbiConversacionAbierta, type OrbiFichaTurno, type OrbiMotivoDeLectura, type OrbiUsoNegocio, type OrbiUsoResumen,
 } from '@/lib/platform/api'
 import {
-  useFetch, Card, Kpi, Grid, Row2, Table, PageHeader, Loader, ErrorBox, Empty, ModalShell, Field, Pill,
+  useFetch, Card, Kpi, Grid, Row2, Table, PageHeader, Loader, ErrorBox, Empty, ModalShell, Field, Chip, Medidor,
   btnGhost, btnGhostSm, btnPrimary, inputStyle, dateTime,
 } from './ui'
-import { LineSeriesChart } from './charts'
+import { BarSeriesChart, LineSeriesChart } from './charts'
 import {
   usd, usdEje, tokens, creditosTxt, avisoSinCosto, ms, pct, etiquetaDeTools, mesesRecientes, mesActualArgentina, etiquetaDeMes, porcentajeDe,
   excedido, leerCreditos, pasosDe, contextoDe, estadoDelTurno, puntosDeSerie, lecturaEmpezada,
@@ -18,18 +18,9 @@ import {
 // por mensaje. Solo superadmin (el backend lo exige): acá se ven USD, tokens y
 // créditos, que el panel del negocio nunca ve (solo porcentajes).
 
-const mono: React.CSSProperties = { fontFamily: '"Geist Mono", monospace', fontVariantNumeric: 'tabular-nums' }
-const linkBtn: React.CSSProperties = {
-  border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', fontFamily: 'inherit',
-  fontSize: 'inherit', fontWeight: 600, color: 'var(--color-primary)', textAlign: 'left',
-}
-const aviso: React.CSSProperties = {
-  display: 'flex', gap: 10, alignItems: 'flex-start', padding: '12px 14px', borderRadius: 12,
-  background: 'var(--color-warning-bg)', color: 'var(--chip-warning-fg)', fontSize: 13, fontWeight: 500, lineHeight: 1.5,
-}
-const ayudaTexto: React.CSSProperties = { fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.45 }
+const areaDeTexto: React.CSSProperties = { ...inputStyle, width: '100%', height: 92, padding: '10px 12px', resize: 'vertical', lineHeight: 1.45 }
 
-export function OrbiUso() {
+export function OrbiUso({ solapas }: { solapas?: React.ReactNode }) {
   // Los meses se cuentan en hora argentina, igual que el backend.
   const [meses] = useState(() => mesesRecientes(mesActualArgentina(new Date())))
   const [mes, setMes] = useState(meses[0])
@@ -38,21 +29,22 @@ export function OrbiUso() {
   const { data, error, status, loading } = useFetch(() => platformApi.orbiUso(mes), [mes, tick])
 
   const selectorDeMes = (
-    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>
-      Mes
-      <select value={mes} onChange={(e) => setMes(e.target.value)} style={{ ...inputStyle, height: 38 }}>
+    <label className="co-mes">
+      <span>Mes</span>
+      <select value={mes} onChange={(e) => setMes(e.target.value)} className="ds-field" style={inputStyle}>
         {meses.map((m) => <option key={m} value={m}>{etiquetaDeMes(m)}</option>)}
       </select>
     </label>
   )
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div className="sa-pantalla">
       <PageHeader
         title="Uso de Orbi"
-        subtitle="Mensajes, costo y créditos del mes: por acción, por negocio, por miembro y por mensaje. Los días y los meses van en hora argentina."
+        subtitle="Los días y los meses van en hora argentina."
         action={selectorDeMes}
       />
+      {solapas}
 
       {negocio ? (
         <DetalleDeNegocio
@@ -76,7 +68,7 @@ export function OrbiUso() {
           action={<button type="button" className="ds-hover" style={btnGhost} onClick={() => setTick((k) => k + 1)}>Reintentar</button>}
         />
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20, opacity: loading ? 0.55 : 1, transition: 'opacity 200ms ease' }} aria-busy={loading}>
+        <div className="sa-pantalla" style={{ opacity: loading ? 0.55 : 1, transition: 'opacity 200ms ease' }} aria-busy={loading}>
           <Resumen data={data} onNegocio={(id, nombre) => setNegocio({ id, nombre })} cargando={loading} />
         </div>
       )}
@@ -95,47 +87,53 @@ function Resumen({ data, onNegocio, cargando }: {
   const puntos = puntosDeSerie(data.serie)
   return (
     <>
-      <Grid small>
-        <Kpi label="Mensajes" value={tokens(k.mensajes)} />
+      <div className="co-manda co-par"><Grid small>
         <Kpi label="Costo" value={usd(k.costoUsd)} hint={avisoSinCosto(k.mensajesSinCosto)} accent />
+        <Kpi label="Mensajes" value={tokens(k.mensajes)} />
         <Kpi label="Créditos" value={creditosTxt(k.creditos)} />
-        <Kpi label="Tokens de entrada" value={tokens(k.promptTokens)} hint={`${pct(porcentajeDe(k.cachedTokens, k.promptTokens))} desde la caché`} />
-        <Kpi label="Tokens de salida" value={tokens(k.completionTokens)} hint={`${pct(porcentajeDe(k.thinkingTokens, k.completionTokens))} de pensamiento`} />
-        <Kpi label="Latencia (mediana)" value={ms(k.latenciaP50)} hint={`p95: ${ms(k.latenciaP95)} · sin los frenados por cupo`} />
-        <Kpi label="Primer token (mediana)" value={ms(k.ttftP50)} hint="Hasta que se empieza a ver la respuesta" />
         <Kpi label="Errores" value={tokens(k.errores)} hint={`${pct(porcentajeDe(k.errores, k.mensajes))} de los mensajes`} />
-        <Kpi label="Frenados por cupo mensual" value={tokens(k.frenadosPorCupoMensual)} hint="Sin créditos del mes (negocio o miembro). No llegaron al modelo" />
-        <Kpi label="Frenados por tope diario" value={tokens(k.frenadosPorTopeDiario)} hint="Pasaron los mensajes por día del negocio. No llegaron al modelo" />
-        <Kpi label="Con Groq" value={tokens(k.conGroq)} hint="Gemini falló y respondió el respaldo en alguna vuelta" />
-        <Kpi
-          label="Acciones propuestas"
-          value={tokens(k.accionesPropuestas)}
-          hint={`${tokens(k.accionesConfirmadas)} confirmadas · ${tokens(k.accionesRechazadas)} rechazadas`}
-        />
-        <Kpi label="Escrituras rechazadas" value={tokens(k.escriturasRechazadas)} hint="El modelo las pidió y no se pudieron proponer (permiso, demo, datos)" />
-        <Kpi
-          label="Preguntas fuera de alcance"
-          value={tokens(k.fueraDeAlcance ?? 0)}
-          hint={`${pct(porcentajeDe(k.fueraDeAlcance ?? 0, k.mensajes))} de los mensajes · nada que ver con el negocio ni con Órbita`}
-        />
-      </Grid>
+      </Grid></div>
 
       <Row2>
         <Card title="Mensajes por día">
           {puntos.length === 0 ? <Empty text="Sin mensajes este mes." /> : (
-            <LineSeriesChart data={puntos} series={[{ key: 'mensajes', label: 'Mensajes' }]} cargando={cargando} />
+            <BarSeriesChart data={puntos} series={[{ key: 'mensajes', label: 'Mensajes' }]} cargando={cargando} />
           )}
         </Card>
         <Card title="Costo por día (USD)">
           {puntos.length === 0 ? <Empty text="Sin mensajes este mes." /> : (
-            <LineSeriesChart data={puntos} series={[{ key: 'costo', label: 'Costo' }]} formatValue={(n) => usd(n)} formatTick={usdEje} cargando={cargando} />
+            <LineSeriesChart data={puntos} series={[{ key: 'costo', label: 'Costo' }]} formatValue={(n) => usd(n)} formatTick={usdEje} cargando={cargando} alto={220} />
           )}
         </Card>
       </Row2>
 
+      {/* Lo que explica a los cuatro números de arriba: se consulta, no se mira todos los días. */}
+      <Card title="Detalle del mes">
+        <div className="co-grupos">
+          <Grupo titulo="Tokens" filas={[
+            { label: 'Tokens de entrada', value: tokens(k.promptTokens), hint: `${pct(porcentajeDe(k.cachedTokens, k.promptTokens))} desde la caché` },
+            { label: 'Tokens de salida', value: tokens(k.completionTokens), hint: `${pct(porcentajeDe(k.thinkingTokens, k.completionTokens))} de pensamiento` },
+          ]} />
+          <Grupo titulo="Velocidad" filas={[
+            { label: 'Latencia (mediana)', value: ms(k.latenciaP50), hint: `p95: ${ms(k.latenciaP95)} · sin los frenados por cupo` },
+            { label: 'Primer token (mediana)', value: ms(k.ttftP50), hint: 'Hasta que se empieza a ver la respuesta' },
+          ]} />
+          <Grupo titulo="Frenados y respaldo" filas={[
+            { label: 'Frenados por cupo mensual', value: tokens(k.frenadosPorCupoMensual), hint: 'Sin créditos del mes (negocio o miembro). No llegaron al modelo' },
+            { label: 'Frenados por tope diario', value: tokens(k.frenadosPorTopeDiario), hint: 'Pasaron los mensajes por día del negocio. No llegaron al modelo' },
+            { label: 'Con Groq', value: tokens(k.conGroq), hint: 'Gemini falló y respondió el respaldo en alguna vuelta' },
+          ]} />
+          <Grupo titulo="Acciones" filas={[
+            { label: 'Acciones propuestas', value: tokens(k.accionesPropuestas), hint: `${tokens(k.accionesConfirmadas)} confirmadas · ${tokens(k.accionesRechazadas)} rechazadas` },
+            { label: 'Escrituras rechazadas', value: tokens(k.escriturasRechazadas), hint: 'El modelo las pidió y no se pudieron proponer (permiso, demo, datos)' },
+            { label: 'Preguntas fuera de alcance', value: tokens(k.fueraDeAlcance ?? 0), hint: `${pct(porcentajeDe(k.fueraDeAlcance ?? 0, k.mensajes))} de los mensajes · nada que ver con el negocio ni con Órbita` },
+          ]} />
+        </div>
+      </Card>
+
       <Card
         title="Qué cuesta cada acción"
-        subtitle="Mensajes agrupados por la combinación de tools que usaron · las 20 más caras del mes · sin los frenados por cupo"
+        subtitle="Por la combinación de tools que usó cada mensaje. Las 20 más caras del mes, sin los frenados por cupo."
         noPad
       >
         <Table
@@ -143,32 +141,40 @@ function Resumen({ data, onNegocio, cargando }: {
           alignRight={[1, 2, 3, 4, 5]}
           rows={data.acciones.map((a) => ({
             key: a.tools,
+            movil: {
+              titulo: etiquetaDeTools(a.tools),
+              detalle: [`${tokens(a.mensajes)} mensajes · ${usd(a.costoPromedioUsd)} cada uno`, `${tokens(Math.round(a.entradaPromedio))} de entrada · ${ms(a.latenciaPromedio)}`],
+              derecha: <strong className="sa-monto">{usd(a.costoTotalUsd)}</strong>,
+            },
             cells: [
-              <span key="t" style={{ ...mono, fontSize: 12.5, wordBreak: 'break-word' }}>{etiquetaDeTools(a.tools)}</span>,
-              <span key="m" style={mono}>{tokens(a.mensajes)}</span>,
-              <span key="cp" style={mono}>{usd(a.costoPromedioUsd)}</span>,
-              <span key="ct" style={{ ...mono, fontWeight: 700, color: 'var(--color-text)' }}>{usd(a.costoTotalUsd)}</span>,
-              <span key="e" style={mono}>{tokens(Math.round(a.entradaPromedio))}</span>,
-              <span key="l" style={mono}>{ms(a.latenciaPromedio)}</span>,
+              <span key="t" className="sa-fuerte">{etiquetaDeTools(a.tools)}</span>,
+              tokens(a.mensajes),
+              usd(a.costoPromedioUsd),
+              <span key="ct" className="sa-monto">{usd(a.costoTotalUsd)}</span>,
+              tokens(Math.round(a.entradaPromedio)),
+              ms(a.latenciaPromedio),
             ],
           }))}
         />
       </Card>
 
-      <Card title="Negocios" subtitle="Los 50 que más gastaron en el mes · elegí uno para ver su cupo, sus miembros y sus mensajes" noPad>
+      <Card title="Negocios" subtitle="Los 50 que más gastaron en el mes. Elegí uno para ver su cupo, sus miembros y sus mensajes." noPad>
         <Table
           head={['Negocio', 'Mensajes', 'Costo', 'Créditos', '% del cupo']}
           alignRight={[1, 2, 3, 4]}
           rows={data.negocios.map((n) => ({
             key: n.businessId,
             onClick: () => onNegocio(n.businessId, n.nombre),
+            movil: {
+              titulo: n.nombre,
+              detalle: [`${tokens(n.mensajes)} mensajes · ${usd(n.costoUsd)}`, `${creditosTxt(n.creditos)} de ${tokens(n.cupo)} créditos`],
+              derecha: <PorcentajeDelCupo porcentaje={n.porcentaje} />,
+            },
             cells: [
-              <button key="n" type="button" style={linkBtn} onClick={(e) => { e.stopPropagation(); onNegocio(n.businessId, n.nombre) }}>
-                {n.nombre}
-              </button>,
-              <span key="m" style={mono}>{tokens(n.mensajes)}</span>,
-              <span key="c" style={mono}>{usd(n.costoUsd)}</span>,
-              <span key="cr" style={mono}>{creditosTxt(n.creditos)} <span style={{ color: 'var(--color-muted)' }}>/ {tokens(n.cupo)}</span></span>,
+              <b key="n" className="sa-fuerte">{n.nombre}</b>,
+              tokens(n.mensajes),
+              usd(n.costoUsd),
+              <span key="cr">{creditosTxt(n.creditos)} <span className="sa-apagado">/ {tokens(n.cupo)}</span></span>,
               <PorcentajeDelCupo key="p" porcentaje={n.porcentaje} />,
             ],
           }))}
@@ -178,13 +184,25 @@ function Resumen({ data, onNegocio, cargando }: {
   )
 }
 
+type FilaDeGrupo = { label: string; value: string; hint?: string }
+function Grupo({ titulo, filas }: { titulo: string; filas: FilaDeGrupo[] }) {
+  return (
+    <section>
+      <h3 className="sa-subtitulo">{titulo}</h3>
+      <dl className="sa-datos">
+        {filas.map((f) => <div key={f.label}><dt>{f.label}{f.hint && <small>{f.hint}</small>}</dt><dd>{f.value}</dd></div>)}
+      </dl>
+    </section>
+  )
+}
+
 // Rojo desde el 100 %, y además con la palabra: el color nunca va solo.
 function PorcentajeDelCupo({ porcentaje }: { porcentaje: number }) {
   const pasado = excedido(porcentaje)
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end' }}>
-      {pasado && <Pill text="Cupo agotado" tone="red" />}
-      <span style={{ ...mono, fontWeight: pasado ? 700 : 500, color: pasado ? 'var(--color-error)' : 'var(--color-body)' }}>{pct(porcentaje)}</span>
+    <span className="co-cupo-de">
+      {pasado && <Chip text="Cupo agotado" tone="red" dot />}
+      <span className="co-indice" data-tono={pasado ? 'red' : undefined}><u aria-hidden="true"><i style={{ width: `${Math.min(porcentaje, 100)}%` }} /></u><b>{pct(porcentaje)}</b></span>
     </span>
   )
 }
@@ -212,13 +230,12 @@ function DetalleDeNegocio({ businessId, nombre, mes, lecturaHabilitada, onVolver
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-        <button type="button" onClick={onVolver} className="ds-hover" style={btnGhostSm}>
-          <ArrowLeft size={14} strokeWidth={1.75} aria-hidden /> Todos los negocios
+    <div className="sa-pantalla">
+      <div>
+        <button type="button" onClick={onVolver} className="co-volver">
+          <ArrowLeft size={16} strokeWidth={1.9} aria-hidden /> Todos los negocios
         </button>
-        <h3 style={{ margin: 0, fontSize: 19, fontWeight: 700, color: 'var(--color-text)' }}>{data?.nombre ?? nombre}</h3>
-        <span style={{ fontSize: 13, color: 'var(--color-muted)' }}>{etiquetaDeMes(mes)}</span>
+        <h2 className="co-nombre">{data?.nombre ?? nombre}<span>{etiquetaDeMes(mes)}</span></h2>
       </div>
 
       {loading && !data ? <Loader /> : error || !data ? (
@@ -227,20 +244,21 @@ function DetalleDeNegocio({ businessId, nombre, mes, lecturaHabilitada, onVolver
           action={<button type="button" className="ds-hover" style={btnGhost} onClick={() => setTick((k) => k + 1)}>Reintentar</button>}
         />
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20, opacity: loading ? 0.55 : 1, transition: 'opacity 200ms ease' }} aria-busy={loading}>
+        <div className="sa-pantalla" style={{ opacity: loading ? 0.55 : 1, transition: 'opacity 200ms ease' }} aria-busy={loading}>
           <Cupo data={data} onAjustar={() => setAjustando(true)} />
 
           <Card title="Ajustes de cupo del mes" subtitle="Créditos sumados o restados a mano por un superadmin" noPad>
-            {data.ajustes.length === 0 ? <Empty text="Sin ajustes este mes." /> : (
+            {data.ajustes.length === 0 ? <p className="co-nada">Sin ajustes este mes.</p> : (
               <Table
                 head={['Fecha', 'Créditos', 'Motivo', 'Quién']}
                 alignRight={[1]}
                 rows={data.ajustes.map((a) => ({
                   key: a.id,
+                  movil: { titulo: <span className="co-entero">{a.motivo}</span>, detalle: `${a.admin} · ${dateTime(a.fecha)}`, derecha: <strong className="sa-monto">{a.creditos > 0 ? `+${tokens(a.creditos)}` : tokens(a.creditos)}</strong> },
                   cells: [
                     dateTime(a.fecha),
-                    <span key="c" style={{ ...mono, fontWeight: 700, color: 'var(--color-text)' }}>{a.creditos > 0 ? `+${tokens(a.creditos)}` : tokens(a.creditos)}</span>,
-                    <span key="m" style={{ wordBreak: 'break-word' }}>{a.motivo}</span>,
+                    <span key="c" className="sa-monto">{a.creditos > 0 ? `+${tokens(a.creditos)}` : tokens(a.creditos)}</span>,
+                    <span key="m" style={{ overflowWrap: 'anywhere' }}>{a.motivo}</span>,
                     a.admin,
                   ],
                 }))}
@@ -248,7 +266,7 @@ function DetalleDeNegocio({ businessId, nombre, mes, lecturaHabilitada, onVolver
             )}
           </Card>
 
-          {sinCosto && <div style={aviso}>{sinCosto[0].toUpperCase() + sinCosto.slice(1)}: el costo y los créditos de esos mensajes figuran como "Sin dato".</div>}
+          {sinCosto && <div className="sa-aviso" data-tono="amber">{sinCosto[0].toUpperCase() + sinCosto.slice(1)}: el costo y los créditos de esos mensajes figuran como &quot;Sin dato&quot;.</div>}
 
           <Card title="Miembros" subtitle="Elegí uno para ver solo sus mensajes" noPad>
             {data.miembros.length === 0 ? <Empty text="Nadie usó Orbi en este negocio este mes." /> : (
@@ -258,20 +276,20 @@ function DetalleDeNegocio({ businessId, nombre, mes, lecturaHabilitada, onVolver
                 rows={data.miembros.map((m) => ({
                   key: m.memberId,
                   onClick: () => filtrarPorMiembro(m.memberId, m.nombre),
+                  movil: {
+                    titulo: `${m.nombre}${miembro?.id === m.memberId ? ' (filtrando)' : ''}`,
+                    detalle: [`${tokens(m.mensajes)} mensajes · ${creditosTxt(m.creditos)} créditos`, `${m.topePorcentaje == null ? 'Sin tope' : `Tope del ${m.topePorcentaje} %`} · ${ms(m.latenciaP50)}`],
+                    derecha: <strong className="sa-monto">{usd(m.costoUsd)}</strong>,
+                  },
                   cells: [
-                    <button
-                      key="n" type="button" style={linkBtn} aria-pressed={miembro?.id === m.memberId}
-                      onClick={(e) => { e.stopPropagation(); filtrarPorMiembro(m.memberId, m.nombre) }}
-                    >
-                      {m.nombre}{miembro?.id === m.memberId ? ' (filtrando)' : ''}
-                    </button>,
-                    <span key="me" style={mono}>{tokens(m.mensajes)}</span>,
-                    <span key="cr" style={mono}>{creditosTxt(m.creditos)}</span>,
-                    <span key="c" style={mono}>{usd(m.costoUsd)}</span>,
-                    <span key="e" style={mono}>{tokens(m.promptTokens)}</span>,
-                    <span key="s" style={mono}>{tokens(m.completionTokens)}</span>,
-                    <span key="l" style={mono}>{ms(m.latenciaP50)}</span>,
-                    m.topePorcentaje == null ? <span key="t" style={{ color: 'var(--color-muted)' }}>Sin tope</span> : <span key="t" style={mono}>{m.topePorcentaje} %</span>,
+                    <b key="n" className={miembro?.id === m.memberId ? 'sa-fuerte co-elegido' : 'sa-fuerte'}>{m.nombre}{miembro?.id === m.memberId ? ' (filtrando)' : ''}</b>,
+                    tokens(m.mensajes),
+                    creditosTxt(m.creditos),
+                    <span key="c" className="sa-monto">{usd(m.costoUsd)}</span>,
+                    tokens(m.promptTokens),
+                    tokens(m.completionTokens),
+                    ms(m.latenciaP50),
+                    m.topePorcentaje == null ? <span key="t" className="sa-apagado">Sin tope</span> : `${m.topePorcentaje} %`,
                   ],
                 }))}
               />
@@ -309,20 +327,30 @@ function Cupo({ data, onAjustar }: { data: OrbiUsoNegocio; onAjustar: () => void
       subtitle={cupo.avanzado ? 'Con el paquete Avanzado' : 'Plan base, sin el paquete Avanzado'}
       action={
         <button type="button" className="ds-hover" style={btnPrimary} onClick={onAjustar}>
-          <SlidersHorizontal size={15} aria-hidden /> Ajustar cupo
+          Ajustar cupo
         </button>
       }
     >
-      <Grid small>
-        <Kpi label="Usados" value={tokens(data.usados)} hint={`de ${tokens(cupo.total)} créditos`} />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <Kpi label="% del cupo" value={pct(data.porcentaje)} />
-          {excedido(data.porcentaje) && <span><Pill text="Cupo agotado" tone="red" /></span>}
+      <div className="co-cupo">
+        <div>
+          <div className="sa-cifra">
+            <strong>{pct(data.porcentaje)}</strong>
+            <span>del cupo</span>
+            {excedido(data.porcentaje) && <Chip text="Cupo agotado" tone="red" dot />}
+          </div>
+          <Medidor
+            nombre={`${tokens(data.usados)} créditos usados`}
+            texto={`de ${tokens(cupo.total)}`}
+            pct={data.porcentaje}
+            tono={excedido(data.porcentaje) ? 'red' : undefined}
+          />
         </div>
-        <Kpi label="Base" value={tokens(cupo.base)} />
-        <Kpi label="Ajustes" value={cupo.ajustes > 0 ? `+${tokens(cupo.ajustes)}` : tokens(cupo.ajustes)} />
-        <Kpi label="Total" value={tokens(cupo.total)} accent />
-      </Grid>
+        <dl className="sa-datos">
+          <div><dt>Base</dt><dd>{tokens(cupo.base)}</dd></div>
+          <div><dt>Ajustes</dt><dd>{cupo.ajustes > 0 ? `+${tokens(cupo.ajustes)}` : tokens(cupo.ajustes)}</dd></div>
+          <div><dt>Total</dt><dd>{tokens(cupo.total)}</dd></div>
+        </dl>
+      </div>
     </Card>
   )
 }
@@ -380,14 +408,6 @@ function useFichas(businessId: string, mes: string, memberId: string | null) {
   }
 }
 
-const th: React.CSSProperties = {
-  padding: '11px 12px', fontSize: 12, fontWeight: 600, color: 'var(--color-muted)', background: 'var(--color-surface)',
-  whiteSpace: 'nowrap', borderBottom: '1px solid var(--color-border)', textAlign: 'right',
-}
-const td: React.CSSProperties = { padding: '11px 12px', color: 'var(--color-body)', verticalAlign: 'middle', lineHeight: 1.45, textAlign: 'right', whiteSpace: 'nowrap' }
-const COLUMNAS_FICHA = ['Fecha', 'Miembro', 'Pantalla', 'Tools', 'Vueltas', 'Entrada', 'Caché', 'Salida', 'Pensamiento', 'Primer token', 'Total', 'Costo', 'Estado']
-const A_LA_IZQUIERDA = new Set(['Fecha', 'Miembro', 'Pantalla', 'Tools', 'Estado'])
-
 function Fichas({ businessId, mes, miembro, onTodos, lecturaHabilitada }: {
   businessId: string
   mes: string
@@ -402,83 +422,58 @@ function Fichas({ businessId, mes, miembro, onTodos, lecturaHabilitada }: {
   return (
     <Card
       title="Mensajes"
-      subtitle={`${miembro ? `Solo de ${miembro.nombre}` : 'De todos los miembros'} · del más nuevo al más viejo · abrí uno para ver sus vueltas al modelo`}
+      subtitle={`${miembro ? `Solo de ${miembro.nombre}` : 'De todos los miembros'}, del más nuevo al más viejo. Abrí uno para ver sus vueltas al modelo.`}
       action={miembro ? <button type="button" className="ds-hover" style={btnGhostSm} onClick={onTodos}>Ver de todos</button> : undefined}
       noPad
     >
       {f.cargando ? <Loader /> : f.error && f.turnos.length === 0 ? (
-        <div style={{ padding: 18 }}>
-          <ErrorBox msg={f.error} action={<button type="button" className="ds-hover" style={btnGhost} onClick={f.reintentar}>Reintentar</button>} />
-        </div>
+        <ErrorBox msg={f.error} action={<button type="button" className="ds-hover" style={btnGhost} onClick={f.reintentar}>Reintentar</button>} />
       ) : f.turnos.length === 0 ? <Empty text="Sin mensajes en este mes." /> : (
         <>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-              <thead>
-                <tr>
-                  <th style={{ ...th, width: 40 }}><span className="sr-only">Detalle</span></th>
-                  {COLUMNAS_FICHA.map((c) => <th key={c} style={{ ...th, textAlign: A_LA_IZQUIERDA.has(c) ? 'left' : 'right' }}>{c}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {f.turnos.map((t) => {
-                  const expandida = abierta === t.id
-                  const estado = estadoDelTurno(t.status)
-                  const idDetalle = `ficha-${t.id}`
-                  return (
-                    <Fragment key={t.id}>
-                      <tr style={{ borderBottom: expandida ? 'none' : '1px solid var(--color-border)' }}>
-                        <td style={{ ...td, textAlign: 'left', paddingRight: 0 }}>
-                          <button
-                            type="button"
-                            className="ds-hover"
-                            aria-expanded={expandida}
-                            aria-controls={idDetalle}
-                            aria-label={`${expandida ? 'Ocultar' : 'Ver'} el detalle del mensaje del ${dateTime(t.fecha)}`}
-                            onClick={() => setAbierta(expandida ? null : t.id)}
-                            style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-body)', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
-                          >
-                            <ChevronRight size={15} aria-hidden style={{ transform: expandida ? 'rotate(90deg)' : 'none', transition: 'transform 150ms ease' }} />
-                          </button>
-                        </td>
-                        <td style={{ ...td, textAlign: 'left' }}>{dateTime(t.fecha)}</td>
-                        <td style={{ ...td, textAlign: 'left' }}>{t.miembro}</td>
-                        <td style={{ ...td, textAlign: 'left' }}>{t.section ?? t.module ?? '—'}</td>
-                        <td style={{ ...td, textAlign: 'left', whiteSpace: 'normal', minWidth: 160 }}>
-                          <span style={{ ...mono, fontSize: 12 }}>{etiquetaDeTools(t.toolsUsed.join(' + '))}</span>
-                        </td>
-                        <td style={{ ...td, ...mono }}>{t.rounds}</td>
-                        <td style={{ ...td, ...mono }}>{tokens(t.promptTokens)}</td>
-                        <td style={{ ...td, ...mono }}>{tokens(t.cachedTokens)}</td>
-                        <td style={{ ...td, ...mono }}>{tokens(t.completionTokens)}</td>
-                        <td style={{ ...td, ...mono }}>{tokens(t.thinkingTokens)}</td>
-                        <td style={{ ...td, ...mono }}>{ms(t.ttftMs)}</td>
-                        <td style={{ ...td, ...mono }}>{ms(t.latencyMs)}</td>
-                        <td style={{ ...td, ...mono, fontWeight: 700, color: 'var(--color-text)' }}>{usd(t.costUsd)}</td>
-                        <td style={{ ...td, textAlign: 'left' }}><Pill text={estado.label} tone={estado.tone} /></td>
-                      </tr>
-                      {expandida && (
-                        <tr style={{ borderBottom: '1px solid var(--color-border)' }}>
-                          <td colSpan={COLUMNAS_FICHA.length + 1} id={idDetalle} style={{ padding: '4px 18px 18px', background: 'var(--color-surface)' }}>
-                            <DetalleDeFicha t={t} lecturaHabilitada={lecturaHabilitada} onAbrirConversacion={setLeyendo} />
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  )
-                })}
-              </tbody>
-            </table>
+          <div className="co-ficha co-ficha-cab" aria-hidden="true">
+            <span>Fecha</span><span>Miembro y pantalla</span><span>Tools</span>
+            <span className="co-f-nums"><span>Vueltas</span><span>Entrada<small>de caché</small></span><span>Salida<small>pensando</small></span><span>Tiempo<small>primer token</small></span></span>
+            <span className="co-f-costo">Costo</span><span>Estado</span><i />
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '14px 18px' }}>
-            <span style={ayudaTexto}>{tokens(f.turnos.length)} mensajes cargados{f.siguiente ? '' : ' · no hay más en este mes'}</span>
+          <ul className="co-fichas">
+            {f.turnos.map((t) => {
+              const expandida = abierta === t.id
+              const estado = estadoDelTurno(t.status)
+              const idDetalle = `ficha-${t.id}`
+              return (
+                <li key={t.id} data-abierta={expandida ? '' : undefined}>
+                  <button type="button" className="co-ficha" aria-expanded={expandida} aria-controls={idDetalle} onClick={() => setAbierta(expandida ? null : t.id)}>
+                    <span className="co-f-fecha">{dateTime(t.fecha)}</span>
+                    <span className="co-f-quien">{t.miembro}<small>{t.section ?? t.module ?? '—'}</small></span>
+                    <span className="co-f-tools">{etiquetaDeTools(t.toolsUsed.join(' + '))}</span>
+                    <span className="co-f-nums">
+                      <span>{t.rounds}<em> {t.rounds === 1 ? 'vuelta' : 'vueltas'}</em></span>
+                      <span>{tokens(t.promptTokens)}<em> de entrada</em><small>{tokens(t.cachedTokens)}<em> de caché</em></small></span>
+                      <span>{tokens(t.completionTokens)}<em> de salida</em><small>{tokens(t.thinkingTokens)}<em> pensando</em></small></span>
+                      <span>{ms(t.latencyMs)}<small>{ms(t.ttftMs)}<em> al primer token</em></small></span>
+                    </span>
+                    <span className="co-f-costo sa-monto">{usd(t.costUsd)}</span>
+                    <span className="co-f-estado" data-tono={estado.tone}><Chip text={estado.label} tone={estado.tone} dot /></span>
+                    <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                  {expandida && (
+                    <div id={idDetalle} className="co-ficha-detalle">
+                      <DetalleDeFicha t={t} lecturaHabilitada={lecturaHabilitada} onAbrirConversacion={setLeyendo} />
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          <div className="sa-paginas co-mas">
+            <span>{tokens(f.turnos.length)} mensajes cargados{f.siguiente ? '' : ' · no hay más en este mes'}</span>
             {f.siguiente && (
-              <button type="button" className="ds-hover" style={{ ...btnGhost, opacity: f.cargandoMas ? 0.7 : 1 }} disabled={f.cargandoMas} onClick={() => void f.verMas()}>
+              <button type="button" className="ds-hover" style={btnGhost} disabled={f.cargandoMas} onClick={() => void f.verMas()}>
                 {f.cargandoMas ? 'Cargando…' : 'Ver más'}
               </button>
             )}
           </div>
-          {f.error && <div style={{ padding: '0 18px 18px' }}><ErrorBox msg={f.error} /></div>}
+          {f.error && <ErrorBox msg={f.error} />}
         </>
       )}
 
@@ -497,101 +492,86 @@ function DetalleDeFicha({ t, lecturaHabilitada, onAbrirConversacion }: {
   const pasos = pasosDe(t.steps)
   const contexto = contextoDe(t.contextChars)
   const motivoDeshabilitado = 'conv-deshabilitada-' + t.id
-  const dato = (label: string, valor: React.ReactNode) => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-      <span style={{ fontSize: 11.5, color: 'var(--color-muted)', fontWeight: 600 }}>{label}</span>
-      <span style={{ fontSize: 13, color: 'var(--color-text)', ...mono, wordBreak: 'break-word', whiteSpace: 'normal' }}>{valor}</span>
-    </div>
-  )
+  const dato = (label: string, valor: React.ReactNode, clase?: string) => <div className={clase}><dt>{label}</dt><dd>{valor}</dd></div>
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingTop: 12, whiteSpace: 'normal', textAlign: 'left' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
+    <>
+      <dl className="co-datos">
+        {/* En pantallas angostas el renglón cerrado no muestra estas cifras. */}
+        {dato('Vueltas', t.rounds, 'co-solo-angosto')}
+        {dato('Tiempo', `${ms(t.latencyMs)} · ${ms(t.ttftMs)} al primer token`, 'co-solo-angosto')}
+        {dato('Entrada', `${tokens(t.promptTokens)} · ${tokens(t.cachedTokens)} de caché`, 'co-solo-angosto')}
+        {dato('Salida', `${tokens(t.completionTokens)} · ${tokens(t.thinkingTokens)} pensando`, 'co-solo-angosto')}
         {dato('Modelo', t.model ?? '—')}
         {dato('Proveedor', t.provider ?? '—')}
         {dato('Módulo', t.module ?? '—')}
         {dato('Créditos', creditosTxt(t.credits))}
         {dato('Costo de tools', usd(t.toolsCostUsd))}
-        {dato('Acciones', `${t.actionsProposed} propuestas · ${t.actionsConfirmed} confirmadas · ${t.actionsRejected} rechazadas`)}
+        {dato('Acciones', `${t.actionsProposed} propuestas · ${t.actionsConfirmed} confirmadas · ${t.actionsRejected} rechazadas`, 'co-ancho')}
         {dato('Escrituras rechazadas', t.writesRejected)}
         {t.errorCategory && dato('Tipo de error', t.errorCategory)}
-      </div>
+      </dl>
 
-      <div>
-        <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-text)', marginBottom: 6 }}>Contexto de la primera vuelta (caracteres)</div>
+      <section>
+        <h4 className="sa-subtitulo">Contexto de la primera vuelta (caracteres)</h4>
         {contexto ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 12 }}>
+          <dl className="co-datos">
             {dato('Instrucciones', tokens(contexto.system))}
             {dato('Tools', tokens(contexto.tools))}
             {dato('Historial', tokens(contexto.history))}
             {dato('Mensaje', tokens(contexto.message))}
             {dato('Total', tokens(contexto.system + contexto.tools + contexto.history + contexto.message))}
-          </div>
-        ) : <span style={ayudaTexto}>Este mensaje no tiene el tamaño del contexto guardado.</span>}
-      </div>
+          </dl>
+        ) : <p className="sa-nota">Este mensaje no tiene el tamaño del contexto guardado.</p>}
+      </section>
 
-      <div>
-        <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-text)', marginBottom: 6 }}>Vueltas al modelo</div>
-        {pasos.length === 0 ? <span style={ayudaTexto}>Este mensaje no tiene las vueltas guardadas.</span> : (
-          <div style={{ overflowX: 'auto', border: '1px solid var(--color-border)', borderRadius: 10, background: 'var(--color-bg)' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-              <thead>
-                <tr>
-                  {['#', 'Proveedor · modelo', 'Entrada', 'Caché', 'Salida', 'Pensamiento', 'Duración', 'Tools'].map((h, i) => (
-                    <th key={h} style={{ ...th, padding: '8px 10px', textAlign: i === 0 || i === 1 || i === 7 ? 'left' : 'right' }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {pasos.map((p) => (
-                  <tr key={p.n} style={{ borderTop: '1px solid var(--color-border)' }}>
-                    <td style={{ ...td, ...mono, padding: '8px 10px', textAlign: 'left' }}>{p.n}</td>
-                    <td style={{ ...td, padding: '8px 10px', textAlign: 'left' }}>{[p.provider, p.model].filter(Boolean).join(' · ') || '—'}</td>
-                    <td style={{ ...td, ...mono, padding: '8px 10px' }}>{tokens(p.promptTokens)}</td>
-                    <td style={{ ...td, ...mono, padding: '8px 10px' }}>{tokens(p.cachedTokens)}</td>
-                    <td style={{ ...td, ...mono, padding: '8px 10px' }}>{tokens(p.completionTokens)}</td>
-                    <td style={{ ...td, ...mono, padding: '8px 10px' }}>{tokens(p.thinkingTokens)}</td>
-                    <td style={{ ...td, ...mono, padding: '8px 10px' }}>{ms(p.ms)}</td>
-                    <td style={{ ...td, padding: '8px 10px', textAlign: 'left', whiteSpace: 'normal', minWidth: 200 }}>
-                      {p.tools.length === 0 ? <span style={{ color: 'var(--color-muted)' }}>Sin tools</span> : (
-                        <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          {p.tools.map((tool, i) => (
-                            <li key={`${tool.name}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                              <span style={{ ...mono, fontSize: 12 }}>{tool.name}</span>
-                              <Pill text={TIPO_DE_TOOL[tool.tipo] ?? tool.tipo} tone={tool.tipo === 'rechazada' ? 'amber' : tool.tipo === 'propuesta' ? 'violet' : 'gray'} />
-                              <span style={{ ...mono, fontSize: 12, color: 'var(--color-muted)' }}>{ms(tool.ms)}</span>
-                              {!tool.ok && <Pill text="Falló" tone="red" />}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      <section>
+        <h4 className="sa-subtitulo">Vueltas al modelo</h4>
+        {pasos.length === 0 ? <p className="sa-nota">Este mensaje no tiene las vueltas guardadas.</p> : (
+          <ol className="co-vueltas">
+            {pasos.map((p) => (
+              <li key={p.n}>
+                <b>{p.n}. {[p.provider, p.model].filter(Boolean).join(' · ') || '—'}</b>
+                <span className="co-vuelta-ms">{ms(p.ms)}</span>
+                <span className="sa-nota">
+                  Entrada {tokens(p.promptTokens)} · Caché {tokens(p.cachedTokens)} · Salida {tokens(p.completionTokens)} · Pensamiento {tokens(p.thinkingTokens)}
+                </span>
+                {p.tools.length === 0 ? <span className="sa-nota">Sin tools</span> : (
+                  <ul>
+                    {p.tools.map((tool, i) => (
+                      <li key={`${tool.name}-${i}`}>
+                        <span className="sa-fuerte">{tool.name}</span>
+                        <Chip text={TIPO_DE_TOOL[tool.tipo] ?? tool.tipo} tone={tool.tipo === 'rechazada' ? 'amber' : 'gray'} />
+                        <span className="sa-hora">{ms(tool.ms)}</span>
+                        {!tool.ok && <Chip text="Falló" tone="red" />}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ol>
         )}
-      </div>
+      </section>
 
       {t.conversationId && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div className="sa-varios">
           <button
             type="button"
             className={lecturaHabilitada ? 'ds-hover' : undefined}
-            style={{ ...btnGhost, ...(lecturaHabilitada ? {} : { opacity: 0.55, cursor: 'not-allowed' }) }}
+            style={btnGhost}
             disabled={!lecturaHabilitada}
             aria-describedby={lecturaHabilitada ? undefined : motivoDeshabilitado}
             onClick={() => t.conversationId && onAbrirConversacion(t.conversationId)}
           >
-            <MessageSquareText size={15} aria-hidden /> Abrir conversación
+            Abrir conversación
           </button>
           {!lecturaHabilitada && (
-            <span id={motivoDeshabilitado} style={ayudaTexto}>Deshabilitado hasta actualizar la política de privacidad</span>
+            <span id={motivoDeshabilitado} className="sa-nota">Deshabilitado hasta actualizar la política de privacidad</span>
           )}
         </div>
       )}
-    </div>
+    </>
   )
 }
 
@@ -628,13 +608,14 @@ function AjustarCupo({ negocio, onCerrar, onHecho }: { negocio: OrbiUsoNegocio; 
 
   return (
     <ModalShell title={`Ajustar cupo de ${negocio.nombre}`} onClose={onCerrar}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-body)', lineHeight: 1.55 }}>
+      <div className="sa-formulario">
+        <p className="sa-parrafo">
           Suma o resta créditos al cupo de <strong>{etiquetaDeMes(negocio.mes)}</strong>. Hoy el cupo es de {tokens(negocio.cupo.total)} créditos y van usados {tokens(negocio.usados)}.
         </p>
         <Field label="Créditos" hint="Positivo suma, negativo resta. Solo vale para este mes.">
           <input
-            style={inputStyle}
+            className="ds-field"
+            style={{ ...inputStyle, width: '100%' }}
             inputMode="numeric"
             value={creditosTexto}
             onChange={(e) => setCreditosTexto(e.target.value)}
@@ -643,37 +624,36 @@ function AjustarCupo({ negocio, onCerrar, onHecho }: { negocio: OrbiUsoNegocio; 
           />
         </Field>
         {totalNuevo !== null && (
-          <div role="status" style={{ fontSize: 13, color: 'var(--color-body)' }}>
-            El cupo del mes pasa de <strong style={mono}>{tokens(negocio.cupo.total)}</strong> a <strong style={mono}>{tokens(totalNuevo)}</strong> créditos.
-          </div>
+          <p role="status" className="sa-parrafo">
+            El cupo del mes pasa de <strong>{tokens(negocio.cupo.total)}</strong> a <strong>{tokens(totalNuevo)}</strong> créditos.
+          </p>
         )}
-        <Field label="Motivo" hint={`Queda en el registro junto al ajuste. ${motivoLimpio.length}/300`}>
+        <Field label="Motivo" hint={`Queda registrado con tu nombre, la fecha, los créditos y el motivo. ${motivoLimpio.length}/300`}>
           <textarea
-            style={{ ...inputStyle, height: 84, padding: '10px 13px', resize: 'vertical', lineHeight: 1.45 }}
+            className="ds-field"
+            style={areaDeTexto}
             value={motivo}
             maxLength={300}
             onChange={(e) => setMotivo(e.target.value)}
             placeholder="Ej.: compensación por la caída del 2/10"
           />
         </Field>
-        <div style={aviso}>
-          <ShieldAlert size={16} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
-          <span>Queda registrado con tu nombre, la fecha, los créditos y el motivo.</span>
-        </div>
-        {error && <ErrorBox msg={error} />}
-        {falta && <span style={ayudaTexto}>{falta}</span>}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button type="button" className="ds-hover" style={btnGhost} onClick={onCerrar}>Cancelar</button>
-          <button
-            type="button"
-            className="ds-hover"
-            disabled={!!falta || enviando}
-            title={falta ?? undefined}
-            style={{ ...btnPrimary, opacity: falta || enviando ? 0.55 : 1, cursor: falta ? 'not-allowed' : 'pointer' }}
-            onClick={() => void confirmar()}
-          >
-            {enviando ? 'Ajustando…' : 'Ajustar cupo'}
-          </button>
+        {falta && <p className="sa-nota">{falta}</p>}
+        <div className="co-firme">
+          {error && <ErrorBox msg={error} />}
+          <div className="sa-acciones">
+            <button type="button" className="ds-hover" style={btnGhost} onClick={onCerrar}>Cancelar</button>
+            <button
+              type="button"
+              className="ds-hover"
+              disabled={!!falta || enviando}
+              title={falta ?? undefined}
+              style={btnPrimary}
+              onClick={() => void confirmar()}
+            >
+              {enviando ? 'Ajustando…' : 'Ajustar cupo'}
+            </button>
+          </div>
         </div>
       </div>
     </ModalShell>
@@ -722,29 +702,19 @@ function AbrirConversacion({ conversationId, onCerrar }: { conversationId: strin
   if (conversacion) {
     return (
       <ModalShell title={conversacion.titulo ?? 'Conversación con Orbi'} onClose={onCerrar} cerrarAlClickAfuera={false}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <span style={ayudaTexto}>El texto sale redactado: emails, teléfonos, documentos y tarjetas aparecen tapados. Tu lectura ya quedó registrada.</span>
+        <div className="sa-formulario">
+          <p className="sa-nota">El texto sale redactado: emails, teléfonos, documentos y tarjetas aparecen tapados. Tu lectura ya quedó registrada.</p>
           {conversacion.mensajes.length === 0 ? <Empty text="La conversación no tiene mensajes de texto." /> : (
-            <ol style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <ol className="co-charla">
               {conversacion.mensajes.map((m, i) => (
-                <li
-                  key={i}
-                  style={{
-                    padding: '10px 12px', borderRadius: 12, border: '1px solid var(--color-border)',
-                    background: m.rol === 'user' ? 'var(--color-surface)' : 'var(--color-bg)',
-                    marginLeft: m.rol === 'user' ? 24 : 0, marginRight: m.rol === 'user' ? 0 : 24,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 11.5, fontWeight: 600, color: 'var(--color-muted)', marginBottom: 4 }}>
-                    <span>{m.rol === 'user' ? 'Persona del negocio' : 'Orbi'}</span>
-                    {m.fecha && <span>{dateTime(m.fecha)}</span>}
-                  </div>
-                  <div style={{ fontSize: 13.5, color: 'var(--color-text)', lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.texto}</div>
+                <li key={i} data-de={m.rol === 'user' ? 'persona' : 'orbi'}>
+                  <small><b>{m.rol === 'user' ? 'Persona del negocio' : 'Orbi'}</b>{m.fecha && `, ${dateTime(m.fecha)}`}</small>
+                  <p>{m.texto}</p>
                 </li>
               ))}
             </ol>
           )}
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <div className="sa-acciones">
             <button type="button" className="ds-hover" style={btnGhost} onClick={onCerrar}>Cerrar</button>
           </div>
         </div>
@@ -754,22 +724,20 @@ function AbrirConversacion({ conversationId, onCerrar }: { conversationId: strin
 
   return (
     <ModalShell title="Abrir conversación" onClose={onCerrar} cerrarAlClickAfuera={!enviando && !lecturaEmpezada({ motivo, detalle, ticket })}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <fieldset style={{ border: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <legend style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)', marginBottom: 8, padding: 0 }}>Motivo</legend>
+      <div className="sa-formulario">
+        <fieldset className="co-motivos">
+          <legend>Motivo</legend>
           {MOTIVOS_DE_LECTURA.map((m) => (
-            <label key={m.value} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', fontSize: 13.5, color: 'var(--color-text)' }}>
-              <input type="radio" name="motivo-lectura" value={m.value} checked={motivo === m.value} onChange={() => setMotivo(m.value)} style={{ marginTop: 3 }} />
-              <span>
-                <strong>{m.label}</strong>
-                <span style={{ display: 'block', ...ayudaTexto }}>{m.ayuda}</span>
-              </span>
+            <label key={m.value}>
+              <input type="radio" name="motivo-lectura" value={m.value} checked={motivo === m.value} onChange={() => setMotivo(m.value)} />
+              <span><b>{m.label}</b><small>{m.ayuda}</small></span>
             </label>
           ))}
         </fieldset>
         <Field label="Detalle" hint={`Por qué esta conversación en concreto. Mínimo 10 caracteres. ${detalleLimpio.length}/500`}>
           <textarea
-            style={{ ...inputStyle, height: 84, padding: '10px 13px', resize: 'vertical', lineHeight: 1.45 }}
+            className="ds-field"
+            style={areaDeTexto}
             value={detalle}
             maxLength={500}
             onChange={(e) => setDetalle(e.target.value)}
@@ -777,26 +745,27 @@ function AbrirConversacion({ conversationId, onCerrar }: { conversationId: strin
           />
         </Field>
         <Field label="Ticket (opcional)" hint="Número de consulta de soporte o de Jira, si hay.">
-          <input style={inputStyle} value={ticket} maxLength={100} onChange={(e) => setTicket(e.target.value)} placeholder="Ej.: RBT-412" />
+          <input className="ds-field" style={{ ...inputStyle, width: '100%' }} value={ticket} maxLength={100} onChange={(e) => setTicket(e.target.value)} placeholder="Ej.: RBT-412" />
         </Field>
-        <div style={aviso}>
-          <ShieldAlert size={16} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
+        <div className="sa-aviso" data-tono="amber">
           <span>Esta lectura queda registrada con tu nombre, la fecha y el motivo.</span>
         </div>
-        {error && <ErrorBox msg={error} />}
-        {falta && <span style={ayudaTexto}>{falta}</span>}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button type="button" className="ds-hover" style={btnGhost} onClick={onCerrar}>Cancelar</button>
-          <button
-            type="button"
-            className="ds-hover"
-            disabled={!!falta || enviando}
-            title={falta ?? undefined}
-            style={{ ...btnPrimary, opacity: falta || enviando ? 0.55 : 1, cursor: falta ? 'not-allowed' : 'pointer' }}
-            onClick={() => void confirmar()}
-          >
-            {enviando ? 'Abriendo…' : 'Abrir y registrar la lectura'}
-          </button>
+        {falta && <p className="sa-nota">{falta}</p>}
+        <div className="co-firme">
+          {error && <ErrorBox msg={error} />}
+          <div className="sa-acciones">
+            <button type="button" className="ds-hover" style={btnGhost} onClick={onCerrar}>Cancelar</button>
+            <button
+              type="button"
+              className="ds-hover"
+              disabled={!!falta || enviando}
+              title={falta ?? undefined}
+              style={btnPrimary}
+              onClick={() => void confirmar()}
+            >
+              {enviando ? 'Abriendo…' : 'Abrir y registrar la lectura'}
+            </button>
+          </div>
         </div>
       </div>
     </ModalShell>

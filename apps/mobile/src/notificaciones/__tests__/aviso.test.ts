@@ -9,6 +9,8 @@ import {
 const ENTRADA = 'https://www.orbita.site/app'
 const API = readFileSync(new URL('../../../../api/src/notificaciones-app/avisos.ts', import.meta.url), 'utf8')
 const DEL_EQUIPO = readFileSync(new URL('../../../../api/src/notificaciones-app/avisos-del-equipo.ts', import.meta.url), 'utf8')
+// Solo la lista de avisos: un ejemplo en un comentario de más abajo no es un aviso.
+const CATALOGO = /export const EVENTOS_DEL_EQUIPO = \{([\s\S]*?)\r?\n\} as const/.exec(DEL_EQUIPO)?.[1] ?? ''
 const TELEFONO = readFileSync(new URL('../telefono.ts', import.meta.url), 'utf8')
 
 // app.config.js: lo que Expo usa al compilar. Devuelve la configuración final de la app.
@@ -22,13 +24,13 @@ describe('lo que se comparte con la API', () => {
     expect(deLaApi.length).toBe(3)
     expect(CANALES.map(c => c.id).sort()).toEqual(deLaApi)
     // Y cada evento usa uno de esos tres.
-    const usados = [...DEL_EQUIPO.matchAll(/canal: '([a-z]+)'/g)].map(m => m[1])
+    const usados = [...CATALOGO.matchAll(/canal: '([a-z]+)'/g)].map(m => m[1])
     expect(usados.length).toBeGreaterThanOrEqual(5)
     for (const canal of usados) expect(CANALES.some(c => c.id === canal), canal).toBe(true)
   })
 
   it('toda pantalla que manda la API es una que la app abre', () => {
-    const rutas = [...DEL_EQUIPO.matchAll(/ruta: '([^']+)'/g)].map(m => m[1])
+    const rutas = [...CATALOGO.matchAll(/ruta: '([^']+)'/g)].map(m => m[1])
     expect(rutas.length).toBeGreaterThanOrEqual(5)
     for (const ir of rutas) expect(urlDeLaNotificacion({ ir }, ENTRADA), ir).toBe(`${ENTRADA}?ir=${encodeURIComponent(ir)}`)
   })

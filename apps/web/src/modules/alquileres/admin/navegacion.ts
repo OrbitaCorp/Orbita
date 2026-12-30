@@ -19,9 +19,11 @@
 // es una sección; y "salon" (un solo salón) hoy es "salones". resolverRuta
 // traduce ?vista=configuracion&tab=reglas a vista=reglas y lo marca con
 // `corregir`, para que el panel reescriba la URL.
+import type { ModulosElegidos, ModuloId } from '../datos/modulos'
+import { modulosOfrecidos, modulosPrendidos, seEsconde } from '../datos/modulos'
 import type { Palabras, TipoAlquiler } from '../datos'
 
-export type Vista = 'hoy' | 'reservas' | 'disponibilidad' | 'clientes' | 'eventos' | 'ingresos' | 'ganancias' | 'unidades' | 'extras' | 'horarios' | 'precios' | 'salones' | 'paquetes' | 'propiedades' | 'temporadas' | 'reglas' | 'bloqueos' | 'mensajes' | 'pagos' | 'apariencia' | 'calendarios' | 'configuracion'
+export type Vista = 'hoy' | 'reservas' | 'disponibilidad' | 'clientes' | 'eventos' | 'ingresos' | 'ganancias' | 'unidades' | 'extras' | 'horarios' | 'precios' | 'salones' | 'paquetes' | 'propiedades' | 'temporadas' | 'reglas' | 'bloqueos' | 'mensajes' | 'pagos' | 'apariencia' | 'calendarios' | 'configuracion' | 'modulos' | ModuloId
 export type TabConfiguracion = 'negocio' | 'horarios' | 'equipo'
 
 export interface SubNav { id: TabConfiguracion; label: string }
@@ -31,6 +33,7 @@ const HOY = 'Hoy'
 /** En el alojamiento "Hoy" es la primera pantalla: su grupo se llama de otra forma para no repetir. */
 const DIA_A_DIA = 'Día a día'
 const RESERVAS = 'Reservas'
+const TU_NEGOCIO = 'Tu negocio'
 
 /** Las palabras de cada modo cuando el panel no pasa las del rubro (son las de TIPOS, repetidas acá para no importar íconos). */
 const DE_FABRICA: Record<TipoAlquiler, Pick<Palabras, 'unidades' | 'clientes'>> = {
@@ -72,6 +75,24 @@ export function seccionesDe(tipo: TipoAlquiler, palabras: Pick<Palabras, 'unidad
   // Configuración no se muestra: Horarios es una sección propia, después de lo que se alquila y sus precios.
   const ultima = Math.max(reales.findIndex(s => s.id === 'extras'), reales.findIndex(s => s.id === 'precios'))
   return [...reales.slice(0, ultima + 1), { id: 'horarios', label: 'Horarios', grupo: reales[ultima]?.grupo }, ...reales.slice(ultima + 1)]
+}
+
+/**
+ * Las secciones de siempre más los módulos del subrubro (datos/modulos.ts): sin lo que ahí sobra, con los prendidos en su
+ * propio grupo y la pantalla para prenderlos y apagarlos. `conModulos`: false si la API todavía no los tiene.
+ */
+export function seccionesDelRubro(n: { tipo: TipoAlquiler; rubro: string; modulos?: ModulosElegidos }, palabras?: Pick<Palabras, 'unidades' | 'clientes'>, real = false, conModulos = true): SeccionNav[] {
+  const deSiempre = seccionesDe(n.tipo, palabras, real)
+  if (!conModulos || !modulosOfrecidos(n.rubro).length) return deSiempre
+  const quedan = deSiempre.filter(s => !seEsconde(n.rubro, s.id))
+  const modulos: SeccionNav[] = modulosPrendidos(n).map(m => ({ id: m.id, label: m.label, grupo: TU_NEGOCIO }))
+  // Después de lo de todos los días y antes de lo que se configura. Donde no hay agenda (por mes), van primero: son el día a día.
+  const corte = quedan.findIndex(s => s.grupo !== quedan[0]?.grupo)
+  const donde = seEsconde(n.rubro, 'reservas') ? 0 : corte < 0 ? quedan.length : corte
+  const lista = [...quedan.slice(0, donde), ...modulos, ...quedan.slice(donde)]
+  const config = lista.findIndex(s => s.id === 'configuracion')
+  const pantalla: SeccionNav = { id: 'modulos', label: 'Módulos' }
+  return config < 0 ? [...lista, pantalla] : [...lista.slice(0, config), pantalla, ...lista.slice(config)]
 }
 
 function todasLasSecciones(tipo: TipoAlquiler, palabras: Pick<Palabras, 'unidades' | 'clientes'>): SeccionNav[] {
@@ -138,18 +159,19 @@ export const debeCorregirRuta = (ruta: Pick<Ruta, 'corregir'>, listo: boolean) =
 /** La pantalla con la que abre el panel: en el alojamiento, lo que pasa hoy; en lo demás, la agenda. */
 export const inicioDe = (tipo: TipoAlquiler): Vista => (tipo === 'estadia' ? 'hoy' : 'reservas')
 
-export function resolverRuta(query: { vista?: string | string[]; tab?: string | string[] }, tipo: TipoAlquiler, real = false): Ruta {
-  const secciones = seccionesDe(tipo, undefined, real)
+export function resolverRuta(query: { vista?: string | string[]; tab?: string | string[] }, tipo: TipoAlquiler, real = false, secciones = seccionesDe(tipo, undefined, real)): Ruta {
+  // Donde la pantalla de siempre no existe (por mes no hay agenda), abre la primera que haya.
+  const inicio = secciones.some(s => s.id === inicioDe(tipo)) ? inicioDe(tipo) : secciones[0].id
   const pedida = typeof query.vista === 'string' ? query.vista : ''
   const tab = typeof query.tab === 'string' ? query.tab : ''
   if (pedida === 'configuracion' && Object.hasOwn(TABS_VIEJAS, tab)) {
     const nueva = TABS_VIEJAS[tab]
-    return { vista: secciones.some(s => s.id === nueva) ? nueva : inicioDe(tipo), corregir: true }
+    return { vista: secciones.some(s => s.id === nueva) ? nueva : inicio, corregir: true }
   }
   const vieja = Object.hasOwn(VISTAS_VIEJAS, pedida)
   const vista = vieja ? VISTAS_VIEJAS[pedida] : pedida
   const seccion = secciones.find(s => s.id === vista)
-  if (!seccion) return { vista: inicioDe(tipo), corregir: pedida !== '' }
+  if (!seccion) return { vista: inicio, corregir: pedida !== '' }
   if (!seccion.subs) return { vista: seccion.id, corregir: vieja || tab !== '' }
   const sub = seccion.subs.find(s => s.id === tab)
   return { vista: seccion.id, tab: sub?.id ?? seccion.subs[0].id, corregir: tab !== '' && !sub }

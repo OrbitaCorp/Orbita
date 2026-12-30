@@ -539,11 +539,27 @@ charla y 800 por día; pasados, contesta con los botones.
 Tercer rol de `platform_admins.role` (`MARKETING`, migración `20261021010000_platform_admin_rol_marketing`: agrega el valor al enum, no toca datos).
 Es para quien lleva las redes y los videos (por ejemplo, Milagros). A diferencia del OPERATOR, que **lee todo** y no escribe lo sensible, un MARKETING
 solo entra a lo que lo nombra a propósito (`PlatformAdminGuard`: sin `@SuperadminYMarketing()` / `@TodoElEquipo()` lo rechaza, también en lectura).
-Hoy puede: Resumen (sin facturación: `overview` le saca el MRR y las suscripciones), Marketing completo (TikTok, Instagram con mensajes directos y
-contenido, videos, tutoriales, prospección y el conector de Claude), y Correo (ver, vista previa y enviar; las casillas siguen siendo de SUPERADMIN).
-De Negocios ve solo el contacto (dueño/a, email, WhatsApp y redes de la tienda) y la dirección de la tienda (subdominio y dominios
-propios activos), por un endpoint aparte (`GET /platform/business-contacts`, `contactos-negocios.ts`) cuyo `select` no lee nada más: sin ventas,
-pedidos, suscripción, estado ni ficha (desde el 12/11). No ve Soporte, Costos, Admins, Actividad, Auditoría ni campañas. La lista exacta está fijada en `test/unit/platform.rol-marketing.unit-spec.ts`.
+Hoy puede: Resumen (sin facturación: `overview` le saca el MRR y las suscripciones), Marketing (TikTok, Instagram con mensajes directos y
+contenido, videos, tutoriales, prospección, el conector de Claude y la lista de Leads, que solo lee), Plantillas (el recorrido de las plantillas
+de WhatsApp: `captacion/flujo`), Wizard (la analítica del alta; abrir o cerrar un módulo sigue siendo de SUPERADMIN) y Correo (ver, vista previa y
+enviar; las casillas siguen siendo de SUPERADMIN).
+De los negocios ve la **cartera** (en el panel, la sección «Clientes»: `GET /platform/cartera`, `src/platform/cartera.ts`, desde el 29/12; antes, desde el 12/11, solo el contacto):
+los reales, sin los de prueba ni la demo, con su rubro, su plan, si pagan y si renovaron, cómo vienen armando, cómo venden, de qué tamaño son y
+su contacto (dueño/a, email, WhatsApp, redes y la dirección de la tienda). Es una lectura aparte cuyo `select` no lee plata: ni lo que paga cada
+negocio ni lo que vende (de los cobros, cuántos se aprobaron; de los pedidos, solo si ya vendió). La lista de Negocios y la ficha le siguen cerradas.
+La cartera la ven también SUPERADMIN y OPERATOR.
+Desde la cartera se les escribe a los negocios por correo (desde el 29/12; SUPERADMIN y MARKETING, los mismos que mandan un correo suelto;
+`POST /platform/correo/negocios/enviar` y `.../vista-previa`, `GET /platform/correo/cupo`, reglas en `src/platform/correo/a-negocios.ts`):
+a uno o a los que se están viendo. Cada negocio recibe su propio correo, con su nombre, su negocio y su tienda completados; el panel manda
+ids y la dirección la resuelve la API (la cuenta de su dueño/a y, si no tiene, el email de contacto de la tienda), así que no sirve para
+escribirle a una lista cualquiera; el mismo correo no se le repite al mismo negocio en 10 minutos, y cada uno cuenta para el tope de Correo
+(`TOPE_DIARIO` en `correo.service.ts`: 100 correos en 24 horas entre todo el equipo). Van hasta 10 negocios por pedido porque salen de a uno
+con una pausa y el proxy corta a los 60 segundos: el panel manda de a tandas de 5 y muestra el avance. Cada correo queda en Enviados y en Actividad.
+**El WhatsApp de la empresa no lo ve** (desde el 29/12): `WhatsappVentasController` es solo de SUPERADMIN, también para leer, porque el
+estado ya trae quién le escribe al número. Tampoco le llegan al teléfono los avisos de charlas de WhatsApp ni los de la captación (`rolesDelAviso`
+y `sigueALaVista` en `notificaciones-app/avisos-del-equipo.ts`; los de Instagram y los de negocios nuevos, sí), y los leads los lee sin el rastro
+de la captación (`leadParaLeer` en `marketing/leads/leads.service.ts`).
+No ve Soporte, Costos, Admins, Actividad, Auditoría ni campañas. La lista exacta está fijada en `test/unit/platform.rol-marketing.unit-spec.ts`.
 Dar el rol: Super panel → Admins → editar → Rol «Marketing». Ahí mismo se le saca el acceso total a quien lo tenga como SUPERADMIN.
 Sus videos los aprueba la dirección (`politica-aprobacion.ts` sigue mandando por quién subió); los avisos por correo de videos también le llegan.
 
@@ -667,34 +683,43 @@ con `https://api.orbita.site/api/v1/mcp`. Requiere un plan de Claude que permita
 ## Notificaciones de la app de celular
 
 La app de iOS y Android (`apps/mobile`) es del equipo de Órbita y recibe en el teléfono los avisos de la
-plataforma: una consulta de soporte, un cobro para revisar, alguien que pide hablar con una persona, un negocio
-nuevo. Las manda esta API (`src/notificaciones-app/`, `avisos-del-equipo.ts` y `NotificacionesEquipoService`) por
-el servicio de Expo, que entrega a Apple y a Google con un solo pedido HTTP. Cómo funciona de punta a punta:
-`apps/mobile/README.md` § Notificaciones.
+plataforma: quién escribe, una consulta de soporte, un negocio nuevo, un pago, algo que se cayó. Los manda esta API
+(`src/notificaciones-app/`, `avisos-del-equipo.ts` y `NotificacionesEquipoService`) por el servicio de Expo, que
+entrega a Apple y a Google con un solo pedido HTTP. Cómo funciona de punta a punta: `apps/mobile/README.md`
+§ Notificaciones.
 
 - **Migración** `20261222150000_dispositivos_equipo`: agrega la tabla `dispositivos_equipo` (un teléfono por fila,
   atado a la sesión del superadmin con la que se registró). Es aditiva: `./deploy/prisma-prod.sh migrate deploy`
   antes de `deploy.sh`, como siempre.
+- **Migración** `20261227180000_avisos_del_equipo` (al 28/12/2026, sin aplicar en ninguna base): cuatro tablas nuevas y
+  nada más. Son lo que cada persona apagó, los avisos que recibió (30 días), lo que ya salió (para no repetirlo) y lo que
+  los chequeos recuerdan de una corrida a la otra. Va antes de la API: sin ella, la API nueva no manda ningún aviso (lo
+  anota en el registro y lo que lo disparó sigue igual). La web puede salir antes o después.
 - **Secretos: ninguno obligatorio.** El servicio de Expo no pide clave para mandar. `EXPO_ACCESS_TOKEN` hace falta
   solo si se prende "Enhanced Security for Push Notifications" en expo.dev; ese día se suma a Secret Manager y a
   `SECRETS=` de `deploy.sh`. `EXPO_PUSH_API` es solo para probar en local contra un servidor que hace de Expo
   (`apps/mobile/scripts/expo-de-prueba.cjs`): no va en producción ni en staging.
-- **Sin cron.** El aviso sale en el mismo pedido que lo dispara (el pedido a Expo va primero, porque con
-  `--cpu-throttling` lo que queda para después de responder casi no recibe CPU). Los teléfonos de sesiones
-  vencidas o revocadas y los de quien se desactivó en Admins se borran en el envío siguiente; los que Expo informa
-  como desinstalados, también.
-- **A quién le llega:** a quien puede abrir la pantalla del aviso, según su rol (`EVENTOS_DEL_EQUIPO`). Lo de
-  cobros, solo a los superadmin. El mail a soporte o a `ALERTAS_PLATAFORMA_EMAIL` sigue saliendo igual.
+- **Sin un cron nuevo.** El aviso sale en el mismo pedido que lo dispara (el pedido a Expo va primero, porque con
+  `--cpu-throttling` lo que queda para después de responder casi no recibe CPU). Lo que se revisa cada tanto (quién
+  espera una respuesta, las tareas que fallaron, las suscripciones que vencieron, los resúmenes) va en el job de cada 5
+  minutos. Los teléfonos de sesiones vencidas o revocadas y los de quien se desactivó en Admins se borran en el envío
+  siguiente; los que Expo informa como desinstalados, también.
+- **A quién le llega:** a quien puede abrir la pantalla del aviso, según su rol (`EVENTOS_DEL_EQUIPO`), menos los tipos
+  que esa persona apagó en «Notificaciones», al pie del menú del superadmin. Lo de cobros, solo a los superadmin. El
+  mail a soporte o a `ALERTAS_PLATAFORMA_EMAIL` sigue saliendo igual.
 - **La sesión del equipo dura 60 días adentro de la app** (7 en el navegador): `APP_PLATFORM_ADMIN_REFRESH_DAYS` en
   `auth.service.ts`. El BFF de la web marca el pedido cuando viene de la app.
 - **Para que lleguen a un teléfono real** faltan cuentas, no código (`apps/mobile/README.md` § Lo que falta para
   que salgan de verdad). El proyecto de Expo ya está (22/12/2026). Faltan Firebase para Android, que quedó en
   espera por decisión de Ale (23/12/2026: la organización de Google no deja crear la clave que pide Expo, la
-  política `iam.disableServiceAccountKeyCreation`, y permitirlo lo decide él), y la cuenta de Apple para el
-  iPhone. Hasta entonces la app no ofrece activarlas y esta parte de la API no manda nada: sin teléfonos
-  registrados, el envío no hace ningún pedido a Expo.
+  política `iam.disableServiceAccountKeyCreation`, y permitirlo lo decide él), y la clave de notificaciones de Apple
+  para el iPhone. Sin teléfonos registrados el envío no hace ningún pedido a Expo; los avisos quedan igual en
+  «Recibidas». Si en el registro aparece `InvalidCredentials`, falta esa clave o ya no vale.
 - **Staging:** comparte la base de dev, así que un teléfono registrado contra staging recibe también lo que pase en
   local.
+- **Dos avisos dependen de algo que corre afuera de la API** y no salen hasta que alguien lo prenda: Órbita caída
+  (§ El vigía) y el gasto del mes (§ Freno de gasto automático). Las conexiones cortadas (nuestro WhatsApp,
+  Instagram y Mercado Pago) y la calidad del número se miran en el job de cada 5 minutos, que ya existe.
 - **Lo que quedó de cuando la app era de los negocios** (hasta el 22/12/2026) y ya no se usa: `NotificacionesAppService`,
   la tabla `dispositivos_app` (migración `20261207120000_dispositivos_app`, vacía), los `celular:` de
   `notifications.service.ts` y `APP_MEMBER_REFRESH_DAYS`. A `POST /app/dispositivos` ya no puede registrarse el
@@ -1026,6 +1051,59 @@ GA no lista canales: para revisarlos, `curl` a
 con `Authorization: Bearer $(gcloud auth print-access-token)` (los grupos
 `gcloud beta/alpha monitoring` no están instalados en la máquina de Ale).
 
+### El vigía: el aviso al teléfono si se cae Órbita
+
+El uptime check manda un correo y mira solo que la API conteste. El vigía (`deploy/vigia/`, sin dependencias) es una
+Cloud Function que mira la API, la base y la web cada 2 minutos y le avisa al **teléfono** del equipo a la segunda falla
+seguida, y otra vez cuando vuelve. Distingue la caída del freno por gasto. Los dos quedan: si falla uno, está el otro.
+
+Va aparte de la API, y en otra región, porque una API caída no puede avisar de sí misma. Con la API bien le pide a ella
+que avise; si no, manda directo por Expo a los teléfonos que la API le dio la última vez que anduvo (por eso sale también
+con la base caída). Esa lista y lo último que vio quedan en un archivo privado de Cloud Storage.
+
+**Todavía no está prendido.** Se hace una vez, después de publicar la API con `/sistema/telefonos` y con al menos un
+teléfono recibiendo avisos:
+
+```bash
+P=orbita-api-corp; R=us-central1; SA=orbita-vigia@$P.iam.gserviceaccount.com
+
+# 1. Su cuenta de servicio, que solo puede leer el secreto de los cron y escribir en su propio archivo.
+gcloud iam service-accounts create orbita-vigia --project=$P --display-name="Vigia de Orbita"
+gcloud storage buckets create gs://$P-vigia --project=$P --location=$R --uniform-bucket-level-access --public-access-prevention
+gcloud storage buckets add-iam-policy-binding gs://$P-vigia --member="serviceAccount:$SA" --role=roles/storage.objectUser
+gcloud secrets add-iam-policy-binding CRON_SECRET --project=$P --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor
+
+# 2. La función. Este mismo comando la actualiza si cambia el código.
+cd apps/api/deploy/vigia
+gcloud functions deploy orbita-vigia --gen2 --project=$P --region=$R --runtime=nodejs22 --source=. --entry-point=vigia \
+  --trigger-http --no-allow-unauthenticated --service-account=$SA --memory=256Mi --timeout=120s --max-instances=1 \
+  --set-env-vars=ESTADO_BUCKET=$P-vigia --set-secrets=CRON_SECRET=CRON_SECRET:latest
+
+# 3. Quién lo despierta.
+gcloud run services add-iam-policy-binding orbita-vigia --project=$P --region=$R --member="serviceAccount:$SA" --role=roles/run.invoker
+URL=$(gcloud functions describe orbita-vigia --gen2 --project=$P --region=$R --format='value(serviceConfig.uri)')
+gcloud scheduler jobs create http orbita-vigia --project=$P --location=$R --schedule="*/2 * * * *" --http-method=POST \
+  --uri="$URL" --oidc-service-account-email=$SA --oidc-token-audience="$URL" --attempt-deadline=120s
+```
+
+**Para probarlo sin tirar nada**, se le hace mirar una página que no existe. En unos 4 minutos llega «Órbita no responde»
+y, al sacarlo, «Órbita volvió»:
+
+```bash
+gcloud run services update orbita-vigia --project=$P --region=$R --update-env-vars=WEB_URL=https://orbita.site/no-existe
+gcloud run services update orbita-vigia --project=$P --region=$R --remove-env-vars=WEB_URL
+gcloud functions logs read orbita-vigia --gen2 --project=$P --region=$R --limit=20   # qué vio y qué avisó
+```
+
+Antes de una tarea que corte el servicio a propósito: `gcloud scheduler jobs pause orbita-vigia --project=$P
+--location=$R` (y `resume` al terminar).
+
+Si algún día se usa `EXPO_ACCESS_TOKEN` (§ Notificaciones de la app de celular), va también acá, en `--set-secrets` y con
+su permiso para la cuenta `orbita-vigia`: sin él, Expo le rechaza lo que manda directo.
+
+**Costo:** el job son US$0.10 por mes (es el quinto; los tres primeros son gratis) y lo demás, unos centavos: la función
+entra en lo gratis y cada revisión es un pedido chico más a la API.
+
 ## Cron jobs — Cloud Scheduler, no @Cron in-process
 
 Los `@Cron(...)` que tenía el backend (sweep de suscripciones, resumen
@@ -1044,7 +1122,7 @@ request como cualquier otra.
 | `nightly-subscriptions-maintenance` | 03:00 diario | `reconcileOverdueSubscriptions()` + `cleanupExpiredPendingSignups()` (antes eran 2 `@Cron` separados a las 3am/4am — se juntaron en 1 solo disparo, sin razón de negocio para separarlos). También sincroniza los costos de proveedores (`CostsService.syncAll()`) para la pantalla Costos del super admin |
 | `resumen-diario` | 22:00 diario | `resumenDiario()` |
 | `reporte-semanal` | 09:00 lunes | `reporteSemanal()` |
-| `instagram-cada-5-minutos` | cada 5 minutos | `instagramCada5Minutos()`: lanza las publicaciones de Instagram **programadas** (Difusión → Publicaciones) que ya llegaron a su hora, sigue avanzando las que se están procesando y modera los comentarios de los negocios que prendieron la moderación. También vence las reservas retenidas, **manda los recordatorios de reservas por email** (`ReservasRecordatoriosService`: a los negocios que lo eligieron, las horas antes que pusieron; una vez por reserva) y **verifica solos los dominios propios pendientes** (`DomainsService.verificarPendientes()`: los pasa a activos apenas el DNS apunta y hay certificado, sin que el dueño toque "Verificar"; además CORS verifica en el momento el dominio por el que entra un visitante). **Es un 4º job: cuesta ~US$0.10/mes** (ver abajo). Sin este job, las publicaciones programadas no salen |
+| `instagram-cada-5-minutos` | cada 5 minutos | `instagramCada5Minutos()`: lanza las publicaciones de Instagram **programadas** (Difusión → Publicaciones) que ya llegaron a su hora, sigue avanzando las que se están procesando y modera los comentarios de los negocios que prendieron la moderación. También vence las reservas retenidas, **manda los recordatorios de reservas por email** (`ReservasRecordatoriosService`: a los negocios que lo eligieron, las horas antes que pusieron; una vez por reserva) y **verifica solos los dominios propios pendientes** (`DomainsService.verificarPendientes()`: los pasa a activos apenas el DNS apunta y hay certificado, sin que el dueño toque "Verificar"; además CORS verifica en el momento el dominio por el que entra un visitante). **Es un 4º job: cuesta ~US$0.10/mes** (ver abajo). Al final de cada corrida, `VigilanciaService.revisar()` y `ConexionesService` mandan los avisos al teléfono del equipo que salen de controlar algo: quién espera una respuesta (WhatsApp e Instagram a los 30 minutos y a las 2 horas, y cuando están por cumplirse las 24 horas; Soporte a las 4), qué tarea automática falló, qué conexión nuestra se cortó, y los resúmenes (lo pendiente a las 9, el cierre del día a las 21, la semana y Orbi los lunes, el mes el día 1). Sin este job no salen ni las publicaciones programadas ni esos avisos |
 
 **Por qué son 3 jobs y no 4:** Cloud Scheduler regala **3 jobs gratis por
 proyecto/mes**; del 4to en adelante cobra **US$0.10/job/mes**. Consolidando
@@ -1321,9 +1399,38 @@ gcloud pubsub topics publish budget-alerts --project=orbita-api-corp \
   --message='{"costAmount":25,"budgetAmount":25,"alertThresholdExceeded":1.0}'
 ```
 
+### El aviso al teléfono a los 50, 80 y 100 %
+
+La función le pasa a la API lo que va del mes (`POST /sistema/gasto`) y la API le avisa al teléfono de los socios: uno
+por mes a los 50, otro a los 80 y otro a los 100 %, ese **antes** de frenar. Si no se puede avisar, frena igual. No hay que
+tocar el presupuesto: Cloud Billing publica en el tópico lo que va del mes varias veces por día, no solo al pasar un
+umbral.
+
+**Todavía no está prendido.** Se hace una vez, después de publicar la API. El código que está en la nube es el anterior:
+hay que darle a la función el secreto de los cron y volver a publicarla, con el nombre y la región que muestre el primer
+comando:
+
+```bash
+gcloud functions list --project=orbita-api-corp
+gcloud secrets add-iam-policy-binding CRON_SECRET --project=orbita-api-corp \
+  --member="serviceAccount:budget-guard@orbita-api-corp.iam.gserviceaccount.com" --role=roles/secretmanager.secretAccessor
+cd apps/api/deploy/budget-guard
+gcloud functions deploy NOMBRE --gen2 --project=orbita-api-corp --region=REGION --runtime=nodejs22 --source=. \
+  --entry-point=pauseIfOverBudget --trigger-topic=budget-alerts \
+  --service-account=budget-guard@orbita-api-corp.iam.gserviceaccount.com --set-secrets=CRON_SECRET=CRON_SECRET:latest
+```
+
+Para probar el aviso, un mensaje de un mes que ya pasó (así no gasta el de este mes) y por debajo del presupuesto (así no
+frena nada). Tiene que llegar «El gasto llegó al 50%»:
+
+```bash
+gcloud pubsub topics publish budget-alerts --project=orbita-api-corp \
+  --message='{"costAmount":13,"budgetAmount":25,"costIntervalStart":"2020-01-01T08:00:00Z"}'
+```
+
 **Service account de la función** (`budget-guard@orbita-api-corp.iam.gserviceaccount.com`)
-tiene, a propósito, solo lo mínimo para esto — no puede tocar secrets, ni
-nada fuera de Cloud Run:
+tiene, a propósito, solo lo mínimo para esto: no puede tocar nada fuera de
+Cloud Run, y de los secrets, con el aviso prendido, lee solo `CRON_SECRET`:
 - `roles/run.admin` (proyecto)
 - `roles/artifactregistry.reader` (proyecto)
 - `roles/iam.serviceAccountUser` sobre `681215569277-compute@developer.gserviceaccount.com`

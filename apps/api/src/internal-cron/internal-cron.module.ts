@@ -14,13 +14,17 @@ import { TiktokModule } from '../marketing/tiktok/tiktok.module';
 import { InstagramModule } from '../instagram/instagram.module';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { ReservasModule } from '../reservas/reservas.module';
+import { AlquileresModule } from '../alquileres/alquileres.module';
 import { MarketingModule } from '../marketing/marketing.module';
 import { GoogleAdsModule } from '../google-ads/google-ads.module';
 import { WeeklyReportsModule } from '../weekly-reports/weekly-reports.module';
+import { ResumenesService } from '../notificaciones-app/vigilancia/resumenes.service';
+import { VigilanciaService } from '../notificaciones-app/vigilancia/vigilancia.service';
+import { ArcaModule } from '../arca/arca.module';
 
 @Module({
-  imports: [SubscriptionsModule, NotificationsModule, WizardAnalyticsModule, DomainsModule, MemberProfileModule, CostsModule, SearchConsoleModule, TiktokModule, InstagramModule, ReservasModule, WhatsappModule, MarketingModule, WeeklyReportsModule, GoogleAdsModule],
+  imports: [SubscriptionsModule, NotificationsModule, WizardAnalyticsModule, DomainsModule, MemberProfileModule, CostsModule, SearchConsoleModule, TiktokModule, InstagramModule, ReservasModule, AlquileresModule, WhatsappModule, MarketingModule, WeeklyReportsModule, ArcaModule, GoogleAdsModule],
   controllers: [InternalCronController],
-  providers: [InternalCronSecretGuard, CronRunsService, RetencionLogsService],
+  providers: [InternalCronSecretGuard, CronRunsService, RetencionLogsService, ResumenesService, VigilanciaService],
 })
 export class InternalCronModule {}

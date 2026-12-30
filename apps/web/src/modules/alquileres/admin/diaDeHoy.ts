@@ -43,5 +43,5 @@ export function diaDe(reservas: Reserva[], hoy: ISO): DiaDelAlojamiento {
 export function ocupadasEstaNoche(n: Pick<NegocioAlquiler, 'propiedades' | 'bloqueos'>, reservas: Reserva[], hoy: ISO): number {
   return n.propiedades.filter(p =>
     reservas.some(r => r.estado !== 'cancelada' && r.unidadId === p.id && r.entrada && r.salida && r.entrada <= hoy && r.salida > hoy)
-    || n.bloqueos.some(b => b.origen === 'ical' && b.externoTipo !== 'CERRADO' && b.unidadId === p.id && b.desde <= hoy && b.hasta > hoy)).length
+    || n.bloqueos.some(b => (!!b.inquilino || (b.origen === 'ical' && b.externoTipo !== 'CERRADO')) && b.unidadId === p.id && b.desde <= hoy && b.hasta > hoy)).length
 }

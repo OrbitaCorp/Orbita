@@ -20,7 +20,7 @@ import { listarDestinos } from '@/modules/turismo/cargarDestino'
 import { direccionesDeDestinos } from '@/modules/turismo/direcciones'
 import { tieneSitioDeTraslados } from '@/modules/turismo/tipos'
 
-const STATIC_PATHS = ['/', '/demo', '/nosotros', '/planes', '/tiendas', '/terminos', '/privacidad', '/cookies', '/eliminacion-de-datos']
+export const STATIC_PATHS = ['/', '/demo', '/nosotros', '/planes', '/tiendas', '/terminos', '/privacidad', '/cookies', '/eliminacion-de-datos']
 
 export const getServerSideProps: GetServerSideProps = async ({ req, res }) => {
     // Una tienda (por subdominio o dominio propio) sirve su propio sitemap, con

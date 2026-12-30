@@ -1,8 +1,7 @@
 // La agenda del panel de Alquileres, una por modo:
 //   canchas:  el día, cancha por cancha, hora por hora; en celular, una lista por cancha
 //   salones:  el mes con los días que tienen evento y los eventos del día elegido, salón por salón
-//   estadía:  la grilla de todas las propiedades (una fila por propiedad, una columna por noche,
-//             cada estadía una barra con su canal) o el mes de una sola, con llegadas y salidas
+//   estadía:  las sogas de todas las propiedades (CalendarioEstadia.tsx) o el mes de una sola, con llegadas y salidas
 // Desde cualquiera se abre el detalle (registrar seña, saldo o depósito,
 // cancelar, marcar realizada) y se agenda a mano. Los bloqueos (del dueño o
 // de un calendario externo) cierran la cancha, el salón o la propiedad ese
@@ -11,25 +10,31 @@
 // ?reserva=: así la campanita, el buscador, Ingresos y Qué hay libre la abren
 // desde cualquier parte del panel. El modal de agendar a mano (NuevaReserva)
 // también lo abre Qué hay libre, con lo elegido ya puesto.
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowRight, Ban, CalendarRange, Check, ChevronLeft, ChevronRight, Lock, MessageCircle, Phone, Plus, Wallet } from 'lucide-react'
+import { useContext, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
+import { AvisoDeCliente } from './modulos/situacion'
+import { NuevaCancha, type PreReserva } from './NuevaCancha'
+import { NuevaEstadia } from './NuevaEstadia'
+import { NuevoPorMes } from './NuevoPorMes'
+import { AccesosDeReserva } from './modulos/accesos'
+import { yaEmpezo } from './yaEmpezo'
+import { festejaCumples, preguntaDelEvento } from '../datos'
+import { ArrowRight, Ban, Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { MESES, diasDelMes, duracionTxt, fechaCorta, fechaLarga, fechaRelativa, hhmm, mesTxt, moverMes, partes, rangoTxt, sumarDias, diaSemana, diasEntre, type ISO } from '@/lib/reservas/fechas'
 import { consecutivasDesde, franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos, precioBloque, precioTurnosSeguidos } from '@/lib/reservas/precio'
 import { motivoNoReservable, motivoNoReservableMes, nochesOcupadas, precioEstadia, precioMensual, salidaMaxima } from '@/lib/reservas/estadia'
-import { AHORA, codigoDe, ESTADO_RESERVA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, capital, clientePorId, cuenta, duracionEstadiaTxt, esMensual, fechaDeReserva, mesesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, reservasDelDia, salonDe, senaPara, tituloEvento, unidadPorId, METODOS_DE_PAGO, pagadoDe, type Bloqueo, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../datos'
+import { AHORA, estadoDe, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, capital, clientePorId, cuenta, duracionEstadiaTxt, esMensual, fechaDeReserva, mesesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, reservasDelDia, salonDe, senaPara, tituloEvento, unidadPorId, type Bloqueo, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../datos'
 import { estadiaDelBloqueo } from '../datos/estadisticas'
-import type { IngresoExterno } from '../datos'
 import { CalendarioDia, CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
-import { Area, Campo, Chip, Encabezado, FilaSwitch, Modal, Nota, Segmentado, Selector, Sigla, Vacio } from '@/design-system/reservas/piezas'
-import GrillaOcupacion, { type BarraGrilla, type DiasGrilla, type TonoBarra } from '@/design-system/reservas/GrillaOcupacion'
-import { inicioConHoy } from '@/design-system/reservas/ocupacion'
-import { linkLlamar, linkWhatsApp } from '../datos/textos'
-import { momentoTxt } from '../datos/origen/mapear'
-import { BloquearDia, BloquearFechas } from './Bloquear'
+import { Area, Campo, Chip, Encabezado, FilaSwitch, Modal, Nota, Selector, Vacio } from '@/design-system/reservas/piezas'
+import { BloquearDia, BloquearFechas, ModalBloqueo } from './Bloquear'
+import CalendarioEstadia from './CalendarioEstadia'
 import { BotonConfirmar, SinUnidades } from './piezas'
-import { MoverReserva, RegistrarPago, type Cambiar } from './CambiosReserva'
-import ListaReservas from './ListaReservas'
+import type { Cambiar } from './CambiosReserva'
+import { Detalle } from './Ficha'
+import { ElegirMetodo, ElegirPersona, Facil, Hecho } from './facil'
+import { Llavero, colorDeLlave } from './LlaveDibujo'
+import { siglaDeUnidad } from './llaves'
 import { CampoNumero } from './configuracion/comun'
 
 interface P {
@@ -51,13 +56,7 @@ interface P {
   onCargar: () => void
 }
 
-/** Si ya llegó la hora de una reserva: antes no se puede marcar como realizada (la API lo rechaza). */
-export function yaEmpezo(n: Pick<NegocioAlquiler, 'propiedades'>, r: Pick<Reserva, 'unidadId' | 'entrada' | 'fecha' | 'inicio'>, hoy: ISO = HOY, ahora: number = AHORA): boolean {
-  const dia = r.entrada ?? r.fecha
-  if (!dia) return true
-  const desde = r.entrada ? n.propiedades.find(p => p.id === r.unidadId)?.checkIn ?? 0 : r.inicio ?? 0
-  return dia < hoy || (dia === hoy && desde <= ahora)
-}
+export { Detalle, yaEmpezo }
 
 /** Id para lo que se agenda a mano. Se llama solo desde handlers: Date.now no va en el render. */
 const idNuevo = (prefijo: string) => `${prefijo}${Date.now().toString(36)}`
@@ -103,7 +102,7 @@ const CSS = CSS_TIRA + `
   /* font primero: el atajo pisaba la tipografía mono y el tamaño si iba después. */
   .alg-noche { font: inherit; font-family: var(--rv-mono); font-size: 13px; min-height: 44px; border-radius: 8px; display: grid; place-items: center; color: var(--color-text); border: none; background: transparent; cursor: default; }
   .alg-noche[data-fuera='true'] { color: var(--color-muted); }
-  .alg-noche[data-estado='reserva'] { background: var(--color-primary-bg); color: var(--chip-primary-fg); cursor: pointer; }
+  .alg-noche[data-estado='reserva'] { background: var(--fob); color: #12275A; font-weight: 700; cursor: pointer; }
   .alg-noche[data-estado='pendiente'] { background: var(--color-warning-bg); color: var(--chip-warning-fg); cursor: pointer; }
   .alg-noche[data-estado='bloqueo'] { background: repeating-linear-gradient(135deg, var(--color-surface-alt) 0 4px, transparent 4px 8px); color: var(--color-muted); cursor: pointer; }
   .alg-noche[data-hoy='true'] { box-shadow: inset 0 0 0 2px var(--color-primary); }
@@ -137,27 +136,34 @@ const CSS = CSS_TIRA + `
 export default function Reservas(p: P) {
   const [nueva, setNueva] = useState<Partial<Reserva> | null>(null)
   const [bloquear, setBloquear] = useState(false)
+  const [bloqueoAbierto, setBloqueoAbierto] = useState<string | null>(null)
   const reserva = p.reservaAbierta ? p.reservas.find(r => r.id === p.reservaAbierta) ?? null : null
   const tipo = p.negocio.tipo
   const titulo = tipo === 'cancha' ? 'Reservas' : 'Calendario'
   const pendientes = p.reservas.filter(r => r.estado === 'pendiente' && fechaDeReserva(r) >= HOY)
+  const bloqueo = bloqueoAbierto ? p.negocio.bloqueos.find(b => b.id === bloqueoAbierto) : undefined
+  const ventanas = <>
+      {reserva && <Detalle negocio={p.negocio} reservas={p.reservas} reserva={reserva} cliente={clientePorId(reserva.clienteId, p.clientes)} onCerrar={() => p.onAbrirReserva(null)} onCambiar={p.onCambiar} />}
+      {nueva && <NuevaReserva negocio={p.negocio} reservas={p.reservas} clientes={p.clientes} pre={nueva} onCerrar={() => setNueva(null)} onReservar={p.onReservar} />}
+      {bloquear && (() => { const D = tipo === 'estadia' ? BloquearFechas : BloquearDia; return <D negocio={p.negocio} reservas={p.reservas} onCerrar={() => setBloquear(false)} onBloqueos={bs => { if (p.onBloqueos) p.onBloqueos(bs); else bs.forEach(b => p.onBloqueo(b)); setBloquear(false) }} /> })()}
+      {bloqueo && <ModalBloqueo bloqueo={bloqueo} unidad={unidadPorId(p.negocio, bloqueo.unidadId)?.nombre} estadia={estadiaDelBloqueo(bloqueo, p.negocio.ingresosExternos)} onCerrar={() => setBloqueoAbierto(null)} onQuitar={p.onQuitarBloqueo} />}
+  </>
+  if (tipo === 'estadia') {
+    const sub: Sub = { ...p, onAbrir: p.onAbrirReserva, onNueva: setNueva }
+    return <><style>{CSS}</style><CalendarioEstadia negocio={p.negocio} reservas={p.reservas} clientes={p.clientes} onAbrir={p.onAbrirReserva} onAbrirBloqueo={setBloqueoAbierto} onNueva={setNueva} onBloquear={() => setBloquear(true)} onCargar={p.onCargar} mesDe={id => <Ocupacion key={id} {...sub} inicial={id} />} />{ventanas}</>
+  }
   return (
     <div className="rv-pagina">
       <style>{CSS}</style>
       <Encabezado rotulo={fechaLarga(HOY)} titulo={titulo}
         bajada={pendientes.length ? `${pendientes.length} ${pendientes.length === 1 ? 'reserva con seña pendiente' : 'reservas con seña pendiente'}. ${pendientes.some(r => r.seLibera) ? 'Las del sitio se liberan solas si no registrás la seña a tiempo: abrilas para ver el plazo.' : 'El lugar queda tomado hasta que la confirmes o la canceles.'}` : 'Todo al día: ninguna seña pendiente.'}
         acciones={<>
-          <button type="button" className="rv-btn" onClick={() => setBloquear(true)}><Ban size={15} aria-hidden /> {tipo === 'estadia' ? 'Bloquear fechas' : 'Bloquear un día'}</button>
+          <button type="button" className="rv-btn" onClick={() => setBloquear(true)}><Ban size={15} aria-hidden /> Bloquear un día</button>
           <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNueva({})}><Plus size={16} aria-hidden /> {tipo === 'bloque' ? 'Nuevo evento' : 'Nueva reserva'}</button>
         </>} />
       {tipo === 'cancha' && <AgendaCanchas {...p} onAbrir={p.onAbrirReserva} onNueva={setNueva} />}
       {tipo === 'bloque' && <AgendaSalones {...p} onAbrir={p.onAbrirReserva} onNueva={setNueva} />}
-      {tipo === 'estadia' && <Estadias {...p} onAbrir={p.onAbrirReserva} onNueva={setNueva} />}
-      {reserva && <Detalle negocio={p.negocio} reservas={p.reservas} reserva={reserva} cliente={clientePorId(reserva.clienteId, p.clientes)} onCerrar={() => p.onAbrirReserva(null)} onCambiar={p.onCambiar} />}
-      {nueva && <NuevaReserva negocio={p.negocio} reservas={p.reservas} clientes={p.clientes} pre={nueva} onCerrar={() => setNueva(null)} onReservar={p.onReservar} />}
-      {bloquear && (tipo === 'estadia'
-        ? <BloquearFechas negocio={p.negocio} reservas={p.reservas} onCerrar={() => setBloquear(false)} onBloqueo={b => { p.onBloqueo(b); setBloquear(false) }} />
-        : <BloquearDia negocio={p.negocio} reservas={p.reservas} onCerrar={() => setBloquear(false)} onBloqueos={bs => { if (p.onBloqueos) p.onBloqueos(bs); else bs.forEach(b => p.onBloqueo(b)); setBloquear(false) }} />)}
+      {ventanas}
     </div>
   )
 }
@@ -243,7 +249,7 @@ function AgendaCanchas({ negocio, reservas, clientes, onAbrir, onNueva, onQuitar
                     <div key={u.id} className="alg-celda" role="gridcell">
                       {r ? (
                         <button type="button" className="alg-reserva" data-estado={r.estado} style={{ height: `calc(${alto * 100}% + ${(alto - 1)}px - 6px)` }} onClick={() => onAbrir(r.id)}>
-                          <b>{nombre(r)}</b><small>{hhmm(r.inicio ?? 0)}–{hhmm(r.fin ?? 0)} · {ESTADO_RESERVA[r.estado].label}</small>
+                          <b>{nombre(r)}</b><small>{hhmm(r.inicio ?? 0)}–{hhmm(r.fin ?? 0)} · {estadoDe(r).label}</small>
                         </button>
                       ) : tapada(u.id, h) ? null : (
                         <button type="button" className="alg-libre" disabled={pasada(h) || !!b} onClick={() => onNueva({ unidadId: u.id, fecha: dia, inicio: h })} aria-label={b ? `${u.nombre} a las ${hhmm(h)}: no disponible` : `Reservar ${u.nombre} a las ${hhmm(h)}`}><Plus size={16} aria-hidden /></button>
@@ -266,7 +272,7 @@ function AgendaCanchas({ negocio, reservas, clientes, onAbrir, onNueva, onQuitar
                       <button key={r.id} type="button" className="rv-item" onClick={() => onAbrir(r.id)}>
                         <span className="rv-num" style={{ width: 96, flexShrink: 0, fontSize: 13 }}>{hhmm(r.inicio ?? 0)}–{hhmm(r.fin ?? 0)}</span>
                         <span className="rv-item-cuerpo"><span className="rv-item-titulo">{nombre(r)}</span></span>
-                        <Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip>
+                        <Chip tono={estadoDe(r).tono}>{estadoDe(r).label}</Chip>
                       </button>
                     ))}
                     {!b && <button type="button" className="rv-item" onClick={() => onNueva({ unidadId: u.id, fecha: dia })} style={{ color: 'var(--color-primary)', fontWeight: 600, minHeight: 44 }}><Plus size={16} aria-hidden /> Agendar en {u.nombre}</button>}
@@ -346,7 +352,7 @@ function AgendaSalones({ negocio, reservas, clientes, onAbrir, onNueva, onQuitar
                         <div className="rv-h2" style={{ marginTop: 4 }}>{tituloEvento(r.evento)}</div>
                         <div className="rv-ayuda">{c?.nombre ?? '—'} · {r.evento?.invitados ?? 0} invitados · {s.paquetes.find(x => x.id === r.paqueteId)?.nombre ?? ''}{r.extras.length ? ` · ${cuenta(r.extras.length, 'extra', 'extras')}` : ''}</div>
                       </div>
-                      <Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip>
+                      <Chip tono={estadoDe(r).tono}>{estadoDe(r).label}</Chip>
                     </div>
                   </button>
                 )
@@ -367,12 +373,12 @@ function AgendaSalones({ negocio, reservas, clientes, onAbrir, onNueva, onQuitar
 
 // ─── Estadía: ocupación por propiedad (por noche o por mes) ──────────────────
 
-function Ocupacion({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloqueo, onCargar }: Sub) {
+function Ocupacion({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloqueo, onCargar, inicial }: Sub & { inicial: string }) {
   const palabras = palabrasDe(negocio)
-  const [propId, setPropId] = useState(negocio.propiedades[0]?.id ?? '')
   const [mes, setMes] = useState<ISO>(HOY)
   const [bloqueoAbierto, setBloqueoAbierto] = useState<string | null>(null)
-  const prop = negocio.propiedades.find(p => p.id === propId) ?? negocio.propiedades[0]
+  const i = Math.max(0, negocio.propiedades.findIndex(p => p.id === inicial))
+  const prop = negocio.propiedades[i]
   if (!prop) return <SinUnidades palabras={palabras} onCargar={onCargar} />
   const mensual = esMensual(prop)
   const suyas = reservas.filter(r => r.unidadId === prop.id && r.estado !== 'cancelada' && r.entrada && r.salida)
@@ -402,9 +408,9 @@ function Ocupacion({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloq
   const quien = (r: Reserva) => clientePorId(r.clienteId, clientes)?.nombre
   return (
     <>
-      <SelectorUnidad opciones={negocio.propiedades} valor={prop.id} onChange={setPropId} label={capital(palabras.unidad)} />
+      <h1 className="sog-frase" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}><Llavero i={i} sigla={siglaDeUnidad(prop.nombre)} size={52} />{prop.nombre}</h1>
       <div className="alg-dos">
-        <div className="rv-card rv-card--pad">
+        <div className="rv-card rv-card--pad" style={{ '--fob': colorDeLlave(i) } as CSSProperties}>
           <div className="rv-cal-cab">
             <button type="button" className="rv-btn rv-btn--icono rv-btn--sm" onClick={() => setMes(moverMes(primero, -1))} aria-label="Mes anterior"><ChevronLeft size={16} /></button>
             <span className="rv-cal-mes" style={{ textTransform: 'capitalize' }}>{mesTxt(primero)}</span>
@@ -423,13 +429,13 @@ function Ocupacion({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloq
             })}
           </div>
           <div className="alg-leyenda">
-            <span><i style={{ background: 'var(--color-primary-bg)' }} />{mensual ? 'Alquilada' : 'Reservada'}</span>
+            <span><i style={{ background: 'var(--fob)' }} />{mensual ? 'Alquilada' : 'Reservada'}</span>
             <span><i style={{ background: 'var(--color-warning-bg)' }} />Seña pendiente</span>
             <span><i style={{ background: 'repeating-linear-gradient(135deg, var(--color-surface-alt) 0 3px, transparent 3px 6px)' }} />Bloqueada</span>
           </div>
           <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--color-border)' }}>
             <div className="rv-entre"><span className="rv-rotulo">Ocupación de {MESES[m - 1]}</span><b style={{ fontSize: 15, color: 'var(--color-text)' }}>{pct}%</b></div>
-            <div className="alg-medidor" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`Ocupación de ${prop.nombre} en ${mesTxt(primero)}`}><i style={{ width: `${pct}%` }} /></div>
+            <div className="alg-medidor" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`Ocupación de ${prop.nombre} en ${mesTxt(primero)}`}><i style={{ width: `${pct}%`, background: 'var(--fob)' }} /></div>
             <p className="rv-ayuda" style={{ margin: 0 }}>{reservadas} de {nochesMes.length} {mensual ? 'días alquilados' : 'noches reservadas'}{bloqueadas ? ` · ${cuenta(bloqueadas, 'bloqueada', 'bloqueadas')}` : ''}.</p>
           </div>
           {mensual && prop.mensual && <p className="rv-ayuda" style={{ margin: '10px 0 0' }}>Se alquila por mes: {pesos(prop.mensual.precioMes)} el mes, de {prop.mensual.minMeses} a {prop.mensual.maxMeses} meses.</p>}
@@ -459,7 +465,7 @@ function Ocupacion({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloq
               {proximas.map(r => (
                 <button key={r.id} type="button" className="rv-item" onClick={() => onAbrir(r.id)}>
                   <span className="rv-item-cuerpo"><span className="rv-item-titulo">{quien(r)}</span><span className="rv-item-sub">{rangoTxt(r.entrada!, r.salida!)} · {duracionEstadiaTxt(r)} · {pesos(r.total)}</span></span>
-                  <Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip>
+                  <Chip tono={estadoDe(r).tono}>{estadoDe(r).label}</Chip>
                 </button>
               ))}
               {proximas.length === 0 && <p className="rv-ayuda" style={{ margin: '6px 0' }}>{mensual ? 'Sin contratos en curso ni por venir.' : 'Nada reservado todavía.'}</p>}
@@ -467,228 +473,8 @@ function Ocupacion({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloq
           </section>
         </div>
       </div>
-      {bloqueo && <ModalBloqueo bloqueo={bloqueo} estadia={estadiaDelBloqueo(bloqueo, negocio.ingresosExternos)} onCerrar={() => setBloqueoAbierto(null)} onQuitar={onQuitarBloqueo} />}
+      {bloqueo && <ModalBloqueo bloqueo={bloqueo} unidad={prop.nombre} estadia={estadiaDelBloqueo(bloqueo, negocio.ingresosExternos)} onCerrar={() => setBloqueoAbierto(null)} onQuitar={onQuitarBloqueo} />}
     </>
-  )
-}
-
-/** Unas fechas bloqueadas, abiertas desde el calendario o la grilla: las del dueño se quitan acá; las de un calendario externo, desconectándolo. */
-/** `estadia`: si el bloqueo es de Airbnb y se importaron sus ganancias, quién fue y cuánto pagó Airbnb. */
-function ModalBloqueo({ bloqueo, estadia, onCerrar, onQuitar }: { bloqueo: Bloqueo; estadia?: IngresoExterno; onCerrar: () => void; onQuitar: (id: string) => void }) {
-  return (
-    <Modal titulo="Fechas bloqueadas" onCerrar={onCerrar}
-      pie={<><button type="button" className="rv-btn" onClick={onCerrar}>Cerrar</button>{bloqueo.origen === 'dueno' && <BotonConfirmar className="rv-btn rv-btn--peligro" pregunta="¿Quitar? Esas fechas quedan libres." onConfirmar={() => { onQuitar(bloqueo.id); onCerrar() }}>Quitar el bloqueo</BotonConfirmar>}</>}>
-      <p style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--color-text)' }}>{rangoTxt(bloqueo.desde, bloqueo.hasta)}</p>
-      <p style={{ margin: '6px 0 0', fontSize: 14 }}>{bloqueo.motivo}</p>
-      {estadia && (
-        <p style={{ margin: '6px 0 0', fontSize: 14 }}>
-          {estadia.huesped ? <>Huésped: <b>{estadia.huesped}</b> · </> : null}Airbnb pagó <b className="rv-num">{estadia.moneda === 'ARS' ? pesos(estadia.neto) : `${estadia.moneda} ${estadia.neto.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`}</b> (neto de comisión)
-        </p>
-      )}
-      <p className="rv-ayuda" style={{ marginTop: 8 }}>{bloqueo.origen === 'ical' ? 'Vino de un calendario externo: se quita desconectando el calendario en Configuración.' : 'Lo pusiste vos. Mientras esté, nadie puede reservar esas fechas.'}</p>
-    </Modal>
-  )
-}
-
-// ─── Estadía: la grilla de todas las propiedades ─────────────────────────────
-
-/** El canal de una reserva: la cargó el dueño (directo) o entró por el sitio. La demo no lo trae: sin canal, la barra no lleva etiqueta. */
-const CANAL: Record<NonNullable<Reserva['canal']>, string> = { directo: 'Directo', sitio: 'Sitio' }
-
-/** De qué calendario externo vino un bloqueo, por su nombre: "Airbnb · Cabaña Lapacho" → "Airbnb". */
-function canalExterno(n: NegocioAlquiler, b: Bloqueo): string {
-  const nombre = n.calendariosExternos.find(c => c.id === b.calendarioId)?.nombre ?? b.motivo
-  return /airbnb/i.test(nombre) ? 'Airbnb' : nombre.split(' · ')[0] || 'Externo'
-}
-
-/**
- * Las barras de la grilla: las reservas (menos las canceladas) y los bloqueos, del dueño o de un
- * calendario externo. Una estadía de Airbnb llega solo con fechas (el .ics no trae el huésped):
- * su barra dice el canal y "Reservado".
- */
-function barrasDeEstadia(n: NegocioAlquiler, reservas: Reserva[], clientes: Cliente[]): BarraGrilla[] {
-  const deReservas = reservas
-    .filter(r => r.estado !== 'cancelada' && r.entrada && r.salida)
-    .map((r): BarraGrilla => ({
-      id: r.id, filaId: r.unidadId, desde: r.entrada!, hasta: r.salida!,
-      titulo: clientePorId(r.clienteId, clientes)?.nombre ?? 'Sin nombre',
-      etiqueta: r.canal ? CANAL[r.canal] : undefined,
-      tono: r.estado === 'pendiente' ? 'pendiente' : r.estado === 'completada' || r.salida! <= HOY ? 'pasada' : 'reserva',
-    }))
-  const deBloqueos = n.bloqueos.map((b): BarraGrilla => {
-    if (b.origen === 'dueno') return { id: b.id, filaId: b.unidadId, desde: b.desde, hasta: b.hasta, titulo: b.motivo || 'Bloqueado', etiqueta: 'Bloqueo', tono: 'bloqueo' }
-    const cerrado = b.externoTipo === 'CERRADO'
-    return { id: b.id, filaId: b.unidadId, desde: b.desde, hasta: b.hasta, titulo: cerrado ? 'Cerrado' : canalExterno(n, b), etiqueta: cerrado ? canalExterno(n, b) : 'Reservado', tono: cerrado ? 'cerrado' : 'externo' }
-  })
-  return [...deReservas, ...deBloqueos]
-}
-
-const LEYENDA: Record<TonoBarra, string> = { reserva: 'Confirmada', pendiente: 'Seña pendiente', pasada: 'Ya se fue', externo: 'Reservado en Airbnb', cerrado: 'Cerrado en Airbnb', bloqueo: 'Bloqueada por vos' }
-
-function GrillaEstadias({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloqueo, onCargar }: Sub) {
-  const palabras = palabrasDe(negocio)
-  const [desde, setDesde] = useState<ISO>(() => inicioConHoy(HOY))
-  const [dias, setDias] = useState<DiasGrilla>(14)
-  const [bloqueoAbierto, setBloqueoAbierto] = useState<string | null>(null)
-  if (!negocio.propiedades.length) return <SinUnidades palabras={palabras} onCargar={onCargar} />
-  const filas = negocio.propiedades.map(p => ({ id: p.id, nombre: p.nombre, detalle: `${p.tipo} · ${esMensual(p) ? 'por mes' : cuenta(p.huespedes, 'huésped', 'huéspedes')}` }))
-  const barras = barrasDeEstadia(negocio, reservas, clientes)
-  const bloqueo = bloqueoAbierto ? negocio.bloqueos.find(b => b.id === bloqueoAbierto) ?? null : null
-  // Una noche libre abre Agendar a mano con la entrada puesta y el mínimo de noches (o de meses); el precio lo calcula NuevaReserva.
-  const libre = (unidadId: string, entrada: ISO) => {
-    const prop = negocio.propiedades.find(x => x.id === unidadId)
-    if (!prop) return
-    if (esMensual(prop) && prop.mensual) onNueva({ unidadId, entrada, meses: prop.mensual.minMeses })
-    else onNueva({ unidadId, entrada, salida: sumarDias(entrada, Math.max(1, prop.tarifa.minNoches)) })
-  }
-  return (
-    <>
-      <GrillaOcupacion filas={filas} barras={barras} hoy={HOY} desde={desde} dias={dias} onDesde={setDesde} onDias={setDias}
-        rotuloFilas={capital(palabras.unidad)}
-        onBarra={b => { if (b.tono === 'bloqueo' || b.tono === 'externo' || b.tono === 'cerrado') setBloqueoAbierto(b.id); else onAbrir(b.id) }}
-        onLibre={libre}
-        leyenda={LEYENDA} />
-      {bloqueo && <ModalBloqueo bloqueo={bloqueo} estadia={estadiaDelBloqueo(bloqueo, negocio.ingresosExternos)} onCerrar={() => setBloqueoAbierto(null)} onQuitar={onQuitarBloqueo} />}
-    </>
-  )
-}
-
-/** Estadía: la grilla de todas las propiedades o el mes de una sola, con sus llegadas y salidas. */
-function Estadias(p: Sub) {
-  const [vista, setVista] = useState<'grilla' | 'propiedad' | 'lista'>('grilla')
-  return (
-    <>
-      <div style={{ marginBottom: 16 }}>
-        <Segmentado label="Cómo ver el calendario" valor={vista} onChange={setVista} opciones={[{ id: 'grilla', label: 'Todas' }, { id: 'propiedad', label: `Por ${palabrasDe(p.negocio).unidad}` }, { id: 'lista', label: 'Lista' }]} />
-      </div>
-      {vista === 'grilla' ? <GrillaEstadias {...p} /> : vista === 'propiedad' ? <Ocupacion {...p} /> : <ListaReservas negocio={p.negocio} reservas={p.reservas} clientes={p.clientes} onAbrir={p.onAbrir} />}
-    </>
-  )
-}
-
-// ─── Detalle de una reserva ──────────────────────────────────────────────────
-
-// Afuera de Detalle: definido adentro sería un componente nuevo en cada render y React lo remontaría.
-const Fila = ({ k, v }: { k: string; v: ReactNode }) => <div className="rv-entre" style={{ padding: '7px 0', borderTop: '1px solid var(--color-border)', fontSize: 14, flexWrap: 'nowrap', alignItems: 'flex-start' }}><span className="rv-muted" style={{ flexShrink: 0 }}>{k}</span><span style={{ textAlign: 'right', color: 'var(--color-text)', fontWeight: 500, minWidth: 0, overflowWrap: 'anywhere' }}>{v}</span></div>
-
-/**
- * El detalle de una reserva, con lo que se registra a mano (seña, saldo,
- * depósito). En un salón es la ficha del evento: quién cumple, edad,
- * invitados, paquete, extras, notas y lo que falta cobrar. En un alquiler por
- * mes, el contrato: desde cuándo, cuántos meses y el depósito. Lo usan también
- * las listas de Eventos y de Qué hay libre.
- */
-export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCambiar }: { negocio: NegocioAlquiler; reservas: Reserva[]; reserva: Reserva; cliente?: Cliente; onCerrar: () => void; onCambiar: P['onCambiar'] }) {
-  const u = unidadPorId(negocio, r.unidadId)
-  const mensual = !!r.meses
-  const cuando = r.entrada && r.salida ? `${rangoTxt(r.entrada, r.salida)} · ${duracionEstadiaTxt(r)}` : r.fecha ? `${fechaLarga(r.fecha)} · ${hhmm(r.inicio ?? 0)} a ${hhmm(r.fin ?? 0)}` : ''
-  const pagado = pagadoDe(r)
-  /** Lo que falta cobrar, sea seña o saldo. */
-  const saldo = Math.max(0, r.total - pagado)
-  const activa = r.estado === 'pendiente' || r.estado === 'confirmada'
-  const salon = negocio.tipo === 'bloque' ? salonDe(negocio, r.unidadId) : undefined
-  const paquete = salon?.paquetes.find(p => p.id === r.paqueteId)
-  const extras = negocio.extras.filter(e => r.extras.includes(e.id))
-  const ev = r.evento
-  const notas = ev?.notas ?? r.nota
-  // En el salón el título es el evento y el salón va en la bajada, para saber en cuál es.
-  const bajada = ev && negocio.salones.length > 1 && u ? `${u.nombre} · ${cuando}` : cuando
-  // Lo que no se deshace se pregunta antes, en el mismo pie: cancelar, y cerrar una reserva con saldo sin registrar.
-  const [preguntando, setPreguntando] = useState<null | 'cancelar' | 'realizada'>(null)
-  const [ventana, setVentana] = useState<null | 'pago' | 'mover'>(null)
-  const [metodo, setMetodo] = useState<MetodoDePago>('EFECTIVO')
-  const debeSaldo = saldo > 0
-  const seMueve = activa && negocio.tipo === 'estadia' && !mensual
-  // Lo que ya entró: al cancelar hay que decidir si se devuelve, porque al cliente se le avisa eso.
-  const cobrado = pagado
-  const cancelar = (mantenerSena?: boolean) => {
-    void onCambiar(r.id, { estado: 'cancelada', ...(mantenerSena !== undefined ? { mantenerSena } : {}) }, mantenerSena === undefined ? 'Reserva cancelada. El lugar quedó libre.' : mantenerSena ? 'Reserva cancelada, sin devolución. El lugar quedó libre.' : `Reserva cancelada. Acordate de devolver ${pesos(cobrado)}: Órbita no hace la transferencia.`)
-    onCerrar()
-  }
-  const realizar = (cobrado: boolean) => {
-    void onCambiar(r.id, { estado: 'completada', ...(cobrado ? { saldoPagado: true, pagado: r.total, pagoMetodo: metodo } : {}) }, mensual ? 'Contrato terminado.' : cobrado || !debeSaldo ? 'Marcada como realizada.' : `Marcada como realizada. El saldo de ${pesos(saldo)} sigue en "Por cobrar".`)
-    onCerrar()
-  }
-  const quien = cliente?.nombre ?? palabrasDe(negocio).cliente
-  const whatsapp = cliente?.telefono ? linkWhatsApp(cliente.telefono, `Hola ${cliente.nombre.split(' ')[0]}, te escribimos de ${negocio.nombre} por tu ${ev ? 'evento' : 'reserva'} (${cuando}).`) : null
-  const llamar = cliente?.telefono ? linkLlamar(cliente.telefono) : null
-  const pie = preguntando === 'cancelar' ? (
-    <>
-      <span className="rv-modal-izq rv-ayuda" style={{ color: 'var(--color-text)' }}><b>¿Cancelar {mensual ? 'el contrato' : ev ? 'el evento' : 'la reserva'} de {quien}?</b> El lugar queda libre.{cobrado > 0 ? ` Ya cobraste ${pesos(cobrado)}: elegí si se devuelve. Si dejó su email, se lo avisamos; la devolución la hacés vos.` : ''}</span>
-      <button type="button" className="rv-btn" onClick={() => setPreguntando(null)} autoFocus>No, volver</button>
-      {cobrado > 0 ? (
-        <>
-          <button type="button" className="rv-btn rv-btn--peligro" onClick={() => cancelar(true)}>Cancelar sin devolver</button>
-          <button type="button" className="rv-btn rv-btn--peligro" onClick={() => cancelar(false)}><Ban size={15} aria-hidden /> Cancelar y devolver</button>
-        </>
-      ) : <button type="button" className="rv-btn rv-btn--peligro" onClick={() => cancelar()}><Ban size={15} aria-hidden /> Sí, cancelar</button>}
-    </>
-  ) : preguntando === 'realizada' ? (
-    <>
-      <span className="rv-modal-izq rv-ayuda" style={{ color: 'var(--color-text)' }}><b>¿Se cobró el saldo de {pesos(saldo)}?</b></span>
-      <button type="button" className="rv-btn" onClick={() => realizar(false)}>No, sigue pendiente</button>
-      <button type="button" className="rv-btn rv-btn--primario" onClick={() => realizar(true)} autoFocus><Check size={15} aria-hidden /> Sí, se cobró</button>
-    </>
-  ) : (
-    <>
-      {r.estado === 'pendiente' && <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana('pago')}><Wallet size={15} aria-hidden /> Registrar la seña</button>}
-      {r.estado === 'confirmada' && debeSaldo && <button type="button" className="rv-btn" onClick={() => setVentana('pago')}><Wallet size={15} aria-hidden /> Registrar un pago</button>}
-      {seMueve && <button type="button" className="rv-btn" onClick={() => setVentana('mover')}><CalendarRange size={15} aria-hidden /> Cambiar</button>}
-      {r.estado === 'confirmada' && r.deposito && !r.depositoRegistrado ? <button type="button" className="rv-btn" onClick={() => void onCambiar(r.id, { depositoRegistrado: true }, `Depósito de ${pesos(r.deposito ?? 0)} registrado.`)}><Lock size={15} aria-hidden /> Registrar depósito</button> : null}
-      {r.estado === 'confirmada' && yaEmpezo(negocio, r) && <button type="button" className="rv-btn rv-btn--primario" onClick={() => (debeSaldo && !mensual ? setPreguntando('realizada') : realizar(true))}><Check size={15} aria-hidden /> {mensual ? 'Terminar contrato' : 'Marcar realizada'}</button>}
-      {/* Cancelar va último: abajo de todo en celular, a la izquierda en escritorio (ala-ultimo). */}
-      {activa && <button type="button" className="rv-btn rv-btn--peligro ala-ultimo" onClick={() => setPreguntando('cancelar')}><Ban size={15} aria-hidden /> Cancelar {mensual ? 'contrato' : 'reserva'}</button>}
-      {!activa && <button type="button" className="rv-btn" onClick={onCerrar}>Cerrar</button>}
-    </>
-  )
-  if (ventana === 'pago') return <RegistrarPago reserva={r} quien={`${quien} · ${cuando}`} onCerrar={() => setVentana(null)} onCambiar={onCambiar} />
-  if (ventana === 'mover') return <MoverReserva negocio={negocio} reservas={reservas} reserva={r} quien={`${quien} · ${cuando}`} onCerrar={() => setVentana(null)} onCambiar={onCambiar} />
-  return (
-    <Modal titulo={ev ? tituloEvento(ev) : u?.nombre ?? negocio.nombre} bajada={bajada} onCerrar={onCerrar} ancho={560}
-      pie={pie}>
-      <div className="rv-fila" style={{ marginBottom: 12 }}>
-        <Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip>
-        <span className="rv-rotulo">Código {codigoDe(r)}</span>
-      </div>
-      <div className="rv-fila" style={{ marginBottom: 10, flexWrap: 'nowrap' }}>
-        <Sigla nombre={cliente?.nombre ?? '?'} />
-        <div style={{ minWidth: 0, flex: 1 }}><b style={{ color: 'var(--color-text)' }}>{cliente?.nombre ?? '—'}</b><div className="rv-ayuda">{cliente?.telefono}{cliente?.email ? ` · ${cliente.email}` : ''}</div></div>
-      </div>
-      {(whatsapp || llamar) && (
-        <div className="rv-fila" style={{ marginBottom: 10 }}>
-          {whatsapp && <a className="rv-btn rv-btn--sm" href={whatsapp} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} aria-hidden /> WhatsApp</a>}
-          {llamar && <a className="rv-btn rv-btn--sm" href={llamar}><Phone size={15} aria-hidden /> Llamar</a>}
-        </div>
-      )}
-      {ev ? (
-        <>
-          <div className="rv-rotulo" style={{ margin: '14px 0 2px' }}>Ficha del evento</div>
-          {negocio.salones.length > 1 && <Fila k={capital(palabrasDe(negocio).unidad)} v={u?.nombre ?? '—'} />}
-          <Fila k="Cumpleañero/a" v={ev.agasajado || '—'} />
-          <Fila k="Edad" v={ev.edad ? `${ev.edad} años` : '—'} />
-          <Fila k="Invitados" v={paquete ? `${ev.invitados} (el paquete es hasta ${paquete.hastaInvitados})` : ev.invitados} />
-          {paquete && <Fila k="Paquete" v={`${paquete.nombre} · ${pesos(paquete.precio)}`} />}
-          <Fila k="Extras" v={extras.length ? extras.map(e => `${e.nombre} (${pesos(e.precio)})`).join(', ') : 'Sin extras'} />
-          <Fila k="Notas" v={notas || '—'} />
-          <div className="rv-rotulo" style={{ margin: '14px 0 2px' }}>Pagos</div>
-        </>
-      ) : (
-        <>
-          {mensual && r.meses && <Fila k="Contrato" v={`${mesesTxt(r.meses)} · desde el ${fechaCorta(r.entrada ?? HOY)}`} />}
-          {r.huespedes && <Fila k={mensual ? 'Personas' : 'Huéspedes'} v={r.huespedes} />}
-          {extras.length > 0 && <Fila k="Extras" v={extras.map(e => `${e.nombre} (${pesos(e.precio)})`).join(', ')} />}
-          {notas && <Fila k="Nota" v={notas} />}
-        </>
-      )}
-      <Fila k="Total" v={<b className="rv-num">{pesos(r.total)}</b>} />
-      {pagado > 0 && <Fila k={r.estado === 'cancelada' ? 'Había pagado' : 'Ya pagó'} v={<span className="rv-num">{pesos(pagado)}{r.pagoMetodo ? ` · ${(METODOS_DE_PAGO.find(m => m.id === r.pagoMetodo)?.label ?? '').toLowerCase()}` : ''}</span>} />}
-      {r.sena > 0 && r.estado === 'pendiente' && <Fila k="Seña" v={<span className="rv-num">{pesos(r.sena)} · {pagado > 0 ? `faltan ${pesos(Math.max(0, r.sena - pagado))}` : 'pendiente'}</span>} />}
-      {r.seLibera && r.estado === 'pendiente' && <Fila k="Se libera sola" v={`el ${momentoTxt(r.seLibera)}, si no registrás la seña`} />}
-      {saldo > 0 && r.estado !== 'cancelada' && <Fila k="Falta cobrar" v={<span className="rv-num">{pesos(saldo)}{mensual ? ' · mes a mes' : ''}</span>} />}
-      {preguntando === 'realizada' && <div style={{ marginTop: 12 }}><Selector label="Si lo cobraste, ¿cómo te pagó?" valor={metodo} onChange={setMetodo} opciones={METODOS_DE_PAGO} /></div>}
-      {r.deposito ? <Fila k="Depósito de garantía" v={`${pesos(r.deposito)} · ${r.depositoRegistrado ? 'registrado' : 'pendiente'} (no se cobra desde Órbita)`} /> : null}
-      <Fila k="Reservada el" v={fechaCorta(r.creada)} />
-    </Modal>
   )
 }
 
@@ -699,31 +485,44 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
  * ya elegido (la cancha y la hora de la celda, el salón y el bloque, la
  * propiedad y la entrada desde Qué hay libre). Lo usan la agenda y Qué hay libre.
  */
-export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onReservar }: { negocio: NegocioAlquiler; reservas: Reserva[]; clientes: Cliente[]; pre: Partial<Reserva>; onCerrar: () => void; onReservar: (r: Reserva, c: Cliente) => Promise<string | null> }) {
+interface DeNueva { negocio: NegocioAlquiler; reservas: Reserva[]; clientes: Cliente[]; pre: PreReserva; onCerrar: () => void; onReservar: (r: Reserva, c: Cliente) => Promise<string | null> }
+export function NuevaReserva(p: DeNueva) {
+  const { crearContrato } = useContext(AccesosDeReserva)
+  const [porMes, setPorMes] = useState<string | null>(null)
+  const pedida = p.negocio.propiedades.find(x => x.id === p.pre.unidadId)
+  if (p.negocio.tipo === 'cancha') return <NuevaCancha {...p} />
+  // Por mes con su contrato (se cobra todos los meses y puede no tener fin). Si la API todavía no los guarda, el formulario de siempre.
+  if (p.negocio.tipo === 'estadia' && crearContrato && (porMes !== null || (pedida && esMensual(pedida)))) return <NuevoPorMes {...p} pre={porMes !== null ? { unidadId: porMes || undefined } : p.pre} />
+  // Por noche va paso a paso (NuevaEstadia); por bloque, el formulario de una página.
+  if (p.negocio.tipo === 'estadia' && porMes === null && !(pedida && esMensual(pedida)) && p.negocio.propiedades.some(x => !esMensual(x))) return <NuevaEstadia {...p} onPorMes={setPorMes} />
+  return <NuevaDeUnaPagina key={porMes ?? 'pre'} {...p} pre={porMes ? { unidadId: porMes } : p.pre} />
+}
+
+function NuevaDeUnaPagina({ negocio, reservas, clientes, pre, onCerrar, onReservar }: DeNueva) {
   const tipo = negocio.tipo
   const palabras = palabrasDe(negocio)
   // Nombre del grupo de radios de los horarios.
   const prefijo = useId()
   // Sin nadie elegido de entrada: antes arrancaba con el primero de la lista y una reserva podía quedar a nombre de otro.
-  const [clienteId, setClienteId] = useState('')
-  const [buscar, setBuscar] = useState('')
+  const [persona, setPersona] = useState<Cliente | null>(pre.persona ?? null)
   const [yaPago, setYaPago] = useState(false)
   const [metodo, setMetodo] = useState<MetodoDePago>('TRANSFERENCIA')
   // El precio que arregló el dueño; null = el de sus precios.
-  const [acordado, setAcordado] = useState<number | null>(null)
-  const [nuevoNombre, setNuevoNombre] = useState('')
-  const [nuevoTel, setNuevoTel] = useState('')
+  const [acordado, setAcordado] = useState<number | null>(pre.acordado ?? null)
   const [unidadId, setUnidadId] = useState(pre.unidadId ?? (tipo === 'cancha' ? negocio.unidades[0]?.id : tipo === 'estadia' ? negocio.propiedades[0]?.id : negocio.salones[0]?.id) ?? '')
   const [fecha, setFecha] = useState<ISO>(pre.fecha ?? pre.entrada ?? HOY)
   const [hora, setHora] = useState<number | ''>(pre.inicio ?? '')
   const [horas, setHoras] = useState(1)
   const [bloqueId, setBloqueId] = useState(pre.bloqueId ?? '')
-  const [paqueteId, setPaqueteId] = useState(salonDe(negocio, pre.unidadId ?? negocio.salones[0]?.id)?.paquetes[0]?.id ?? '')
-  const [agasajado, setAgasajado] = useState('')
+  const [paqueteId, ponerPaquete] = useState(() => { const ps = salonDe(negocio, pre.unidadId ?? negocio.salones[0]?.id)?.paquetes ?? []; return (ps.find(x => pre.evento && x.hastaInvitados >= pre.evento.invitados) ?? ps[0])?.id ?? '' })
+  const [agasajado, setAgasajado] = useState(pre.evento?.agasajado ?? '')
   const [edad, setEdad] = useState('')
-  const [invitados, setInvitados] = useState('')
-  const [extrasElegidos, setExtrasElegidos] = useState<string[]>([])
-  const [notas, setNotas] = useState('')
+  const [invitados, setInvitados] = useState(pre.evento?.invitados ? String(pre.evento.invitados) : '')
+  const [extrasElegidos, ponerExtras] = useState<string[]>([])
+  // El precio de un presupuesto vale por lo que incluía: si se cambia el paquete o un extra, vuelve el de lista.
+  const setPaqueteId = (id: string) => { ponerPaquete(id); if (tipo === 'bloque') setAcordado(null) }
+  const setExtrasElegidos = (x: Parameters<typeof ponerExtras>[0]) => { ponerExtras(x); if (tipo === 'bloque') setAcordado(null) }
+  const [notas, setNotas] = useState(pre.evento?.notas ?? '')
   const [rango, setRango] = useState<Rango>({ entrada: pre.entrada ?? null, salida: pre.salida ?? null })
   const [mes, setMes] = useState<ISO>(pre.entrada ?? HOY)
   const [meses, setMeses] = useState(pre.meses ?? 0)
@@ -741,9 +540,6 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
     setError(motivo)
   }
 
-  const q = buscar.trim().toLowerCase()
-  const qTel = q.replace(/\D/g, '')
-  const filtrados = q ? clientes.filter(c => c.id === clienteId || c.nombre.toLowerCase().includes(q) || (qTel !== '' && c.telefono.replace(/\D/g, '').includes(qTel))) : clientes
   const unidad = negocio.unidades.find(u => u.id === unidadId)
   const s = tipo === 'bloque' ? salonDe(negocio, unidadId) : undefined
   const prop = negocio.propiedades.find(p => p.id === unidadId)
@@ -770,15 +566,14 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
   const deLista = tipo === 'cancha' ? (precioCancha ? precioBloque(precioCancha, negocio.extras, extrasElegidos).total : 0)
     : tipo === 'bloque' && s ? precioBloque(paquete?.precio ?? 0, negocio.extras, extrasElegidos).total
       : mensual ? precioMes?.total ?? 0 : precioNoches?.total ?? 0
-  const conAcuerdo = acordado !== null && !!precioNoches
+  const conAcuerdo = acordado !== null && (!!precioNoches || (tipo === 'bloque' && pre.acordado !== undefined))
   const total = conAcuerdo ? acordado : deLista
   const sena = conAcuerdo ? senaPara(negocio, acordado, acordado) : senaPara(negocio, base, total)
   const listaExtras = tipo === 'estadia' ? [] : negocio.extras
 
   const guardar = () => {
-    const cliente: Cliente | undefined = clienteId === 'nuevo' ? { id: idNuevo('ka'), nombre: nuevoNombre.trim(), telefono: nuevoTel.trim() } : clientePorId(clienteId, clientes)
-    if (!cliente) { setError(`Elegí a quién es la reserva.`); return }
-    if (clienteId === 'nuevo' && cliente.nombre.length < 3) { setError(`Escribí el nombre del ${palabras.cliente}.`); return }
+    const cliente = persona
+    if (!cliente) { setError('Elegí a quién es la reserva.'); return }
     // "Ya pagó la seña": lo que se cobró en el mostrador o por transferencia nace confirmado.
     const senaYa = sena > 0 && yaPago
     const base = { id: idNuevo('n'), unidadId, clienteId: cliente.id, creada: HOY, extras: extrasElegidos, total, sena, senaPagada: senaYa, saldoPagado: false, ...(senaYa ? { pagoMetodo: metodo } : {}), ...(conAcuerdo ? { precioAcordado: true } : {}), estado: (sena > 0 && !senaYa ? 'pendiente' : 'confirmada') as Reserva['estado'], nota: notas.trim() || undefined }
@@ -794,7 +589,7 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
       if (bloqueoDia) { setError(`Ese día está bloqueado: ${bloqueoDia.motivo}.`); return }
       if (!b) { setError('Elegí un bloque.'); return }
       if (!libresDelDia.some(x => x.id === b.id)) { setError('Ese bloque ya está tomado, o queda pegado a otro evento sin tiempo de limpieza.'); return }
-      if (agasajado.trim().length < 2 || !n) { setError('Completá quién cumple y cuántos vienen.'); return }
+      if (agasajado.trim().length < 2 || !n) { setError(`${preguntaDelEvento(negocio).falta} y cuántos vienen.`); return }
       if (paquete && n > paquete.hastaInvitados) { setError(`Ese paquete es hasta ${paquete.hastaInvitados} invitados.`); return }
       if (n > s.capacidad) { setError(`${s.nombre} tiene lugar para ${s.capacidad} personas.`); return }
       void mandar({ ...base, nota: undefined, fecha, inicio: b.inicio, fin: b.fin, bloqueId: b.id, paqueteId, evento: { agasajado: agasajado.trim(), edad: Number(edad) || undefined, invitados: n, notas: notas.trim() || undefined }, deposito: s.deposito || undefined, depositoRegistrado: false }, cliente)
@@ -821,10 +616,8 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
         <button type="button" className="rv-btn rv-btn--primario" onClick={guardar} disabled={guardando} aria-busy={guardando}><Check size={15} aria-hidden /> {guardando ? 'Guardando…' : 'Agendar'}</button>
       </>}>
       <div className="rv-pila alg-nueva">
-        {/* Primero "Alguien nuevo" (lo más común por teléfono) y, con muchos, un buscador por nombre o teléfono. */}
-        {clientes.length > 8 && <Campo label={`Buscar ${palabras.cliente}`} value={buscar} onChange={setBuscar} placeholder="Nombre o teléfono" ayuda={buscar ? `${cuenta(filtrados.length, 'coincide', 'coinciden')}.` : undefined} />}
-        <Selector label={capital(palabras.cliente)} valor={clienteId} onChange={setClienteId} opciones={[{ id: '', label: 'Elegí a quién' }, { id: 'nuevo', label: '+ Alguien nuevo' }, ...filtrados.map(c => ({ id: c.id, label: `${c.nombre} · ${c.telefono}` }))]} />
-        {clienteId === 'nuevo' && <div className="rv-dos"><Campo label="Nombre" value={nuevoNombre} onChange={setNuevoNombre} /><Campo label="Celular" value={nuevoTel} onChange={setNuevoTel} inputMode="tel" /></div>}
+        <Facil>{persona ? <Hecho onCambiar={() => setPersona(null)}>{persona.nombre}{persona.telefono && <small>{persona.telefono}</small>}</Hecho> : <><h3>¿Para quién?</h3><ElegirPersona clientes={clientes} reservas={reservas} onElegir={c => { setPersona(c); setError('') }} /></>}</Facil>
+        <AvisoDeCliente id={persona?.id ?? ''} />
         {tipo === 'cancha' && (
           <>
             <div className="rv-dos">
@@ -862,8 +655,8 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
             </div>
             {bloqueoDia && <Nota tono="aviso">Ese día está bloqueado: {bloqueoDia.motivo}.</Nota>}
             <div className="rv-dos">
-              <Campo label="¿Quién cumple?" value={agasajado} onChange={setAgasajado} />
-              <Campo label="Edad (opcional)" value={edad} onChange={v => setEdad(v.replace(/\D/g, ''))} inputMode="numeric" maxLength={3} />
+              <Campo label={preguntaDelEvento(negocio).label} value={agasajado} onChange={setAgasajado} />
+              {festejaCumples(negocio) && <Campo label="Edad (opcional)" value={edad} onChange={v => setEdad(v.replace(/\D/g, ''))} inputMode="numeric" maxLength={3} />}
             </div>
             <div className="rv-dos">
               <Campo label="Invitados" value={invitados} onChange={v => setInvitados(v.replace(/\D/g, ''))} inputMode="numeric" maxLength={3} ayuda={`${s.nombre} tiene lugar para ${s.capacidad}.`} />
@@ -907,7 +700,7 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
         )}
         {precioNoches && <CampoNumero label="Precio total" plata valor={total} onValor={setAcordado} ayuda={total !== deLista ? `Con tus precios serían ${pesos(deLista)}.` : 'Sale de tus precios. Podés poner otro si arreglaste distinto.'} />}
         {sena > 0 && <FilaSwitch titulo={`Ya pagó la seña (${pesos(sena)})`} ayuda="Si la cobraste en el lugar o por transferencia: la reserva queda confirmada." on={yaPago} onChange={setYaPago} />}
-        {sena > 0 && yaPago && <Selector label="Cómo la pagó" valor={metodo} onChange={setMetodo} opciones={METODOS_DE_PAGO} />}
+        {sena > 0 && yaPago && <Facil><ElegirMetodo titulo="¿Cómo la pagó?" valor={metodo} onChange={setMetodo} /></Facil>}
         <Area label={tipo === 'bloque' ? 'Notas del evento (opcional)' : 'Nota (opcional)'} value={notas} onChange={setNotas} maxLength={300} placeholder={tipo === 'bloque' ? 'Temática, alergias, horario de la torta…' : ''} />
       </div>
     </Modal>

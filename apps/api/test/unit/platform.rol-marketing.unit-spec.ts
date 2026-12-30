@@ -15,6 +15,7 @@ import { CaptacionController } from '../../src/marketing/captacion/captacion.con
 import { MarketingController } from '../../src/marketing/marketing.controller';
 import { McpConsentimientoController } from '../../src/marketing/prospeccion/mcp/mcp.controller';
 import { ProspeccionController } from '../../src/marketing/prospeccion/prospeccion.controller';
+import { AvisosDelEquipoController } from '../../src/notificaciones-app/avisos-del-equipo.controller';
 import { TiktokController } from '../../src/marketing/tiktok/tiktok.controller';
 import { TutorialesController, VideosController } from '../../src/marketing/videos/videos.controller';
 import { PlatformAuditController } from '../../src/platform/audit/platform-audit.controller';
@@ -36,7 +37,7 @@ const CONTROLADORES = [
   InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, LeadsController, CaptacionController, MarketingController, McpConsentimientoController,
   ProspeccionController, TiktokController, VideosController, TutorialesController, PlatformAuditController, CorreoPlataformaController,
   CostsController, OrbiSaludController, ConversacionesPlataformaController, OrbiUsoPlataformaController, PlatformController, SupportAdminController,
-  SeguimientoController, SitioPlataformaController, ArcaPlataformaController,
+  SeguimientoController, SitioPlataformaController, ArcaPlataformaController, AvisosDelEquipoController,
 ];
 
 type Clase = { name: string; prototype: object };
@@ -63,12 +64,26 @@ const guard = new PlatformAdminGuard(new Reflector());
 const ABIERTO_A_MARKETING = [
   // Resumen (sin plata: overview le saca la facturación) y canales
   'PlatformController.overview', 'PlatformController.growthSeries', 'MarketingController.estadoDeLosCanales',
-  // Negocios: solo contacto y dirección de la tienda (contactos-negocios.ts); la lista completa y la ficha siguen cerradas
-  'PlatformController.listBusinessContacts',
+  // La cartera: los negocios reales con su plan, si pagan, cómo vienen armando y su contacto, sin plata (cartera.ts); la
+  // lista completa y la ficha siguen cerradas
+  'PlatformController.cartera',
+  // Wizard: en qué paso del alta se traba la gente (visitas sin nombre ni cuenta) y qué módulos están abiertos; abrir o
+  // cerrar un módulo sigue siendo de superadmin
+  'PlatformController.wizardFunnel', 'PlatformController.wizardOrigenes', 'PlatformController.wizardFriction',
+  'PlatformController.wizardAi', 'PlatformController.wizardAiTopics', 'PlatformController.wizardAiQuestions', 'PlatformController.altaModulos',
+  // Leads: la lista, para leerla (a quién se contactó y quién falta); cargar, marcar, borrar y buscar más es de superadmin
+  'LeadsController.listar',
+  // Plantillas: el recorrido de las plantillas de WhatsApp (textos, botones y cuántas salieron), sin las charlas
+  'CaptacionController.flujo',
   // Correo: ver casillas y lo enviado, vista previa y enviar (tocar las casillas sigue siendo solo de superadmin)
   'CorreoPlataformaController.casillas', 'CorreoPlataformaController.vistaPrevia', 'CorreoPlataformaController.enviar', 'CorreoPlataformaController.enviados',
+  // Escribirle a los negocios de la cartera, cada uno con su correo (a quién sale del negocio: viajan ids, no direcciones)
+  'CorreoPlataformaController.cupo', 'CorreoPlataformaController.vistaPreviaANegocio', 'CorreoPlataformaController.enviarANegocios',
   // Conector de Claude (prospección y cola de videos)
   'McpConsentimientoController.solicitud', 'McpConsentimientoController.resolver', 'McpConsentimientoController.estado', 'McpConsentimientoController.desconectar',
+  // Sus notificaciones del teléfono: cuáles recibe (solo entre las de su rol) y las que ya le llegaron. Son de cada persona:
+  // el adminId sale de la sesión.
+  'AvisosDelEquipoController.mios', 'AvisosDelEquipoController.recibidos', 'AvisosDelEquipoController.elegir',
   // Prospección
   'ProspeccionController.criterio', 'ProspeccionController.consultar', 'ProspeccionController.lotes', 'ProspeccionController.lote', 'ProspeccionController.guardarAnalisis', 'ProspeccionController.prospectos', 'ProspeccionController.actualizar',
 ].sort();
@@ -85,7 +100,7 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
     }
   });
 
-  it('lo que sí puede es exactamente la lista de lo habilitado (redes, videos, correo, prospección, conector, resumen)', () => {
+  it('lo que sí puede es exactamente la lista de lo habilitado (redes, videos, correo, prospección, conector, resumen, cartera, wizard, leads y plantillas)', () => {
     // Los de videos, tutoriales, TikTok e Instagram contenido se listan aparte por tamaño; el resto está pinchado arriba.
     const aparte = abiertas.filter((n) => /^(VideosController|TutorialesController|TiktokController|InstagramContenidoController|InstagramBandejaController|InstagramVentasController|WhatsappVentasController)\./.test(n));
     expect(abiertas.filter((n) => !aparte.includes(n))).toEqual(ABIERTO_A_MARKETING);
@@ -99,12 +114,41 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
     expect(aparte.filter((n) => n.startsWith('InstagramBandejaController.')).length).toBe(rutasDe(InstagramBandejaController).length);
     // Las respuestas automáticas de la cuenta de la empresa (bot de ventas): mismo criterio que la bandeja.
     expect(aparte.filter((n) => n.startsWith('InstagramVentasController.')).length).toBe(rutasDe(InstagramVentasController).length);
-    // El WhatsApp de la empresa (conexión y Orbi atendiendo a los clientes), igual que Instagram. La lista de socios, que da
-    // acceso a los datos internos (cobros incluidos), solo la cambia un superadmin: lo controla el servicio. La bandeja
-    // (tiene las charlas de los socios) es solo del superadmin.
-    const soloSuperadmin = ['bandeja', 'charla', 'cambiarBotDeCharla'];
-    expect(aparte.filter((n) => n.startsWith('WhatsappVentasController.')).length).toBe(rutasDe(WhatsappVentasController).length - soloSuperadmin.length);
-    for (const m of soloSuperadmin) expect(aparte).not.toContain(`WhatsappVentasController.${m}`);
+    // El WhatsApp de la empresa no (29/12/2026): ni la conexión, ni Orbi, ni la bandeja. El estado solo
+    // ya dice quién le escribe al número (nombre, teléfono y lo último que dijo) y quién creó su tienda por WhatsApp.
+    expect(rutasDe(WhatsappVentasController).length).toBeGreaterThan(5);
+    expect(aparte.filter((n) => n.startsWith('WhatsappVentasController.'))).toEqual([]);
+  });
+
+  it('el WhatsApp de la empresa le queda cerrado entero, también para leer', () => {
+    for (const m of rutasDe(WhatsappVentasController)) {
+      expect(() => guard.canActivate(contexto('MARKETING', WhatsappVentasController, m))).toThrow(ForbiddenException);
+      expect(guard.canActivate(contexto('SUPERADMIN', WhatsappVentasController, m))).toBe(true);
+    }
+    // Lo que tiene nombre propio, por si alguien lo renombra: el estado (las charlas del equipo), la bandeja y la conexión.
+    for (const m of ['estado', 'guardar', 'bandeja', 'charla', 'cambiarBotDeCharla', 'reactivar', 'conectar', 'desconectar']) {
+      expect(rutasDe(WhatsappVentasController)).toContain(m);
+    }
+  });
+
+  it('de los leads y la captación lee la lista y el recorrido de las plantillas, y no cambia nada', () => {
+    expect(guard.canActivate(contexto('MARKETING', LeadsController, 'listar'))).toBe(true);
+    expect(guard.canActivate(contexto('MARKETING', CaptacionController, 'flujo'))).toBe(true);
+    for (const [c, m] of [[LeadsController, 'estadoBusquedas'], [LeadsController, 'buscarMas'], [LeadsController, 'crear'], [LeadsController, 'actualizar'], [LeadsController, 'eliminar'], [CaptacionController, 'estado'], [CaptacionController, 'guardar']] as [Clase, string][]) {
+      expect(typeof (c.prototype as Record<string, unknown>)[m]).toBe('function');
+      expect(() => guard.canActivate(contexto('MARKETING', c, m))).toThrow(ForbiddenException);
+    }
+    // El operador sigue sin entrar a ninguna de las dos (como antes).
+    expect(() => guard.canActivate(contexto('OPERATOR', LeadsController, 'listar'))).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(contexto('OPERATOR', CaptacionController, 'flujo'))).toThrow(ForbiddenException);
+  });
+
+  it('del wizard lee todo, pero abrir o cerrar un módulo del alta es de superadmin', () => {
+    for (const m of ['wizardFunnel', 'wizardOrigenes', 'wizardFriction', 'wizardAi', 'wizardAiTopics', 'wizardAiQuestions', 'altaModulos']) {
+      for (const rol of ['SUPERADMIN', 'OPERATOR', 'MARKETING'] as const) expect(guard.canActivate(contexto(rol, PlatformController, m))).toBe(true);
+    }
+    expect(() => guard.canActivate(contexto('MARKETING', PlatformController, 'setAltaModulo'))).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(contexto('OPERATOR', PlatformController, 'setAltaModulo'))).toThrow(ForbiddenException);
   });
 
   it('nunca le abre lo que toca plata, accesos o cuentas de la empresa', () => {
@@ -114,7 +158,8 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
       [CostsController, 'overview'],
       [CorreoPlataformaController, 'crearCasilla'], [CorreoPlataformaController, 'borrarCasilla'],
       [CaptacionController, 'estado'], [CaptacionController, 'guardar'],
-      [LeadsController, 'listar'], [LeadsController, 'buscarMas'], [LeadsController, 'crear'], [LeadsController, 'actualizar'], [LeadsController, 'eliminar'],
+      [LeadsController, 'buscarMas'], [LeadsController, 'crear'], [LeadsController, 'actualizar'], [LeadsController, 'eliminar'],
+      [PlatformController, 'businessProducts'], [PlatformController, 'businessReviews'], [PlatformController, 'listDomains'], [PlatformController, 'linkDePago'],
     ];
     for (const [c, m] of cerrado) {
       expect(typeof (c.prototype as Record<string, unknown>)[m]).toBe('function'); // atrapa un método renombrado

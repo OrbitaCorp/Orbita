@@ -18,13 +18,15 @@ import type {
   WebViewOpenWindowEvent,
 } from 'react-native-webview/lib/WebViewTypes'
 import { alFondo, guardarCookies } from '../modules/orbita-nativo'
+import { leerCuenta } from './bloqueo/guardado'
 import { useBloqueo } from './bloqueo/useBloqueo'
 import { ENTORNO } from './config/entorno'
 import { clasificar, esDelEquipo, esDeOrbita, esLaEntrada, type Accion } from './navegacion/clasificar'
-import { urlDeEnlace } from './navegacion/enlaces'
+import { sinPasarPorLaEntrada, urlDeEnlace } from './navegacion/enlaces'
 import type { EstadoDelTelefono } from './notificaciones/aviso'
 import { borrarLasNotificaciones, urlDeArranque } from './notificaciones/telefono'
 import { useTelefono } from './notificaciones/useTelefono'
+import { Arranque } from './pantallas/Arranque'
 import { InvitacionANotificaciones } from './pantallas/InvitacionANotificaciones'
 import { PantallaDeAviso } from './pantallas/PantallaDeAviso'
 import { PantallaDeBloqueo } from './pantallas/PantallaDeBloqueo'
@@ -33,6 +35,7 @@ import { bajarYCompartir, compartirArchivo, compartirTexto, imprimir } from './p
 import { armarGuion, AVISAR_REANUDAR, avisarALaPagina, PEDIR_ATRAS, reemplazarPagina } from './puente/guion'
 import { leerMensaje } from './puente/mensajes'
 import { COLORES, CUBRE_TODO, esOscuro } from './tema'
+import { useUltimo } from './useUltimo'
 
 // ─── El armazón de la app ───────────────────────────────────────────────────
 //
@@ -40,13 +43,15 @@ import { COLORES, CUBRE_TODO, esOscuro } from './tema'
 // sola pantalla: el superadmin de la web, adentro de una vista web, con lo que
 // un navegador no da alrededor. Este componente es todo eso:
 //
-//   - Arranca en la entrada de la app (orbita.site/app): email y contraseña, o
-//     derecho al superadmin si ya había sesión. La cuenta de un negocio no entra:
-//     se lo dice la web (apps/web/src/pages/app/index.tsx).
+//   - Si la última vez había una sesión del equipo, abre el superadmin directo.
+//     Si no (o si esa sesión ya no está), la entrada de la app (orbita.site/app):
+//     email y contraseña. La cuenta de un negocio no entra: se lo dice la web
+//     (apps/web/src/pages/app/index.tsx).
 //   - Decide qué se abre adentro y qué no (navegacion/clasificar.ts): adentro,
 //     solo el superadmin.
 //   - Tiene sus propias pantallas para cargar, para cuando no hay conexión y
-//     para cuando la web falla.
+//     para cuando la web falla. Y un arranque animado (pantallas/Arranque.tsx),
+//     una sola vez al abrirse, encima de todas.
 //   - Pinta la barra de estado y el borde de abajo del color de la página.
 //   - Hace andar lo que una vista web no hace sola: descargas, impresión,
 //     compartir, el botón atrás de Android, el teclado (puente/).
@@ -118,23 +123,20 @@ const BORDES_INICIALES: Bordes = { arriba: COLORES.fondo, abajo: COLORES.fondo }
 
 const esWeb = (url: string) => /^https?:\/\//i.test(url)
 
-// Si la app se abrió tocando una notificación, arranca en su pantalla. Se
-// averigua una sola vez: la notificación que la abrió se atiende una vez.
-let paginaDeArranque: string | null | undefined
-function primeraPagina(): string {
-  if (paginaDeArranque === undefined) paginaDeArranque = urlDeArranque()
-  return paginaDeArranque ?? ENTORNO.urlDeEntrada
+// Con qué arranca la app. `entrada` es la puerta (/app), con la pantalla de la
+// notificación si se abrió tocando una. `pagina` es lo que se carga: si la última
+// vez había una sesión del equipo, el superadmin directo, sin pasar por la
+// entrada. Se averigua una sola vez: la notificación que la abrió se atiende una vez.
+let arranque: { entrada: string; pagina: string; haciaLaEntrada: boolean } | undefined
+function alArrancar() {
+  if (!arranque) {
+    const entrada = urlDeArranque() ?? ENTORNO.urlDeEntrada
+    const pagina = leerCuenta() === 'equipo' ? sinPasarPorLaEntrada(entrada, ENTORNO.reglas) : entrada
+    arranque = { entrada, pagina, haciaLaEntrada: esLaEntrada(pagina, ENTORNO.reglas) }
+  }
+  return arranque
 }
 const hayAviso = (fase: Fase) => fase === 'sin-conexion' || fase === 'error'
-
-/** El último valor de algo, para leerlo desde funciones que no se vuelven a crear. */
-function useUltimo<T>(valor: T) {
-  const ref = useRef(valor)
-  useEffect(() => {
-    ref.current = valor
-  }, [valor])
-  return ref
-}
 
 export function Armazon() {
   const margenes = useSafeAreaInsets()
@@ -148,12 +150,14 @@ export function Armazon() {
   const urlDeEntrada = ENTORNO.urlDeEntrada
 
   // A dónde se manda la vista. Cambiar `intento` la arma de nuevo desde cero.
-  const [destino, setDestino] = useState(primeraPagina)
+  const [destino, setDestino] = useState(() => alArrancar().pagina)
   const [intento, setIntento] = useState(0)
   const [fase, setFase] = useState<Fase>('cargando')
   const [bordes, setBordes] = useState<Bordes>(BORDES_INICIALES)
-  const [enLaEntrada, setEnLaEntrada] = useState(true)
+  const [enLaEntrada, setEnLaEntrada] = useState(() => alArrancar().haciaLaEntrada)
   const [cargaALaVista, setCargaALaVista] = useState(true)
+  // Si lo que tapa la carga es la entrada: el horizonte queda donde lo tiene su formulario.
+  const [cargaHaciaLaEntrada, setCargaHaciaLaEntrada] = useState(() => alArrancar().haciaLaEntrada)
 
   const sinInternet = red.isConnected === false || red.isInternetReachable === false
 
@@ -162,17 +166,26 @@ export function Armazon() {
   const faseRef = useUltimo(fase)
   const enLaEntradaRef = useUltimo(enLaEntrada)
   const sinInternetRef = useUltimo(sinInternet)
-  const urlActual = useRef(primeraPagina())
+  const urlActual = useRef(alArrancar().pagina)
+  // La entrada que se salteó: si la sesión ya no estaba, se vuelve a ella con la pantalla pedida.
+  const entradaSalteada = useRef<string | null>(alArrancar().entrada)
   const puedeVolver = useRef(false)
   // Lo que se sabe de la entrada de la app en esta carga: si la página ya se ve
   // (lo avisa el guion) y si va a mostrar el formulario (lo avisa la propia página).
   const entrada = useRef({ lista: false, conFormulario: false })
 
+  // ── El arranque animado ──────────────────────────────────────────────────
+  // Va una vez por apertura, encima de todo, y al terminar deja lo que haya debajo. Mientras tanto la
+  // página ya se está cargando.
+  const [animacion, setAnimacion] = useState<'en-viaje' | 'llego' | 'termino'>('en-viaje')
+  const alLlegarElArranque = useCallback(() => setAnimacion(a => (a === 'en-viaje' ? 'llego' : a)), [])
+  const alTerminarElArranque = useCallback(() => setAnimacion('termino'), [])
+
   // ── El bloqueo del teléfono ──────────────────────────────────────────────
   const pedirSalir = useCallback(() => {
     vista.current?.injectJavaScript(avisarALaPagina({ tipo: 'salir' }))
   }, [])
-  const bloqueo = useBloqueo({ pedirSalir })
+  const bloqueo = useBloqueo({ pedirSalir, arrancando: animacion === 'en-viaje' })
   const { anotarCuenta, anotarSinSesion } = bloqueo
   const trabadaRef = useUltimo(bloqueo.trabada)
   // Al trabarse con un campo de la página abierto, el teclado no queda encima de la pantalla de bloqueo.
@@ -194,8 +207,9 @@ export function Armazon() {
     AccessibilityInfo.isReduceMotionEnabled().then(v => { sinMovimiento.current = v }).catch(() => {})
   }, [])
 
-  const mostrarCarga = useCallback(() => {
+  const mostrarCarga = useCallback((haciaLaEntrada: boolean) => {
     opacidadDeCarga.setValue(1)
+    setCargaHaciaLaEntrada(haciaLaEntrada)
     hablo.current = false
     setLenta(false)
     setCargaALaVista(true)
@@ -244,8 +258,9 @@ export function Armazon() {
     const sirve = esWeb(ultima) && clasificar(ultima, reglasRef.current) === 'vista'
     const insistio = falla.current.url === ultima && falla.current.veces >= 2
     entrada.current = { lista: false, conFormulario: false }
-    setDestino(sirve && !insistio ? ultima : urlDeEntradaRef.current)
-    mostrarCarga()
+    const url = sirve && !insistio ? ultima : urlDeEntradaRef.current
+    setDestino(url)
+    mostrarCarga(esLaEntrada(url, reglasRef.current))
     setIntento(n => n + 1)
   }, [mostrarCarga, reglasRef, urlDeEntradaRef])
 
@@ -259,8 +274,10 @@ export function Armazon() {
   }, [sinInternet, faseRef, reintentar])
 
   const irALaEntrada = useCallback(() => {
+    const url = entradaSalteada.current ?? urlDeEntradaRef.current
+    entradaSalteada.current = null
     // Con `replace`: la página que se deja (que ya no corresponde) no queda en el historial.
-    vista.current?.injectJavaScript(reemplazarPagina(urlDeEntradaRef.current))
+    vista.current?.injectJavaScript(reemplazarPagina(url))
   }, [urlDeEntradaRef])
 
   const avisarReanudar = useCallback(() => {
@@ -279,8 +296,8 @@ export function Armazon() {
   const abrirEnNavegador = useCallback(async (url: string) => {
     try {
       await WebBrowser.openBrowserAsync(url, {
-        toolbarColor: COLORES.superficie,
-        controlsColor: COLORES.primario,
+        toolbarColor: COLORES.fondo,
+        controlsColor: COLORES.sobreFondo,
         dismissButtonStyle: 'close',
         showTitle: true,
       })
@@ -342,21 +359,24 @@ export function Armazon() {
 
   // ── Notificaciones ───────────────────────────────────────────────────────
 
-  // Tocaron una notificación: su pantalla, pasando por la entrada, que decide con
-  // la sesión (sin sesión pide la contraseña y después va). Con el superadmin a la
-  // vista es una navegación más: atrás vuelve a donde estaba. La carga de la app
-  // tapa los dos saltos, y el bloqueo del teléfono se pide igual antes de mostrar nada.
+  // Tocaron una notificación: su pantalla. Con el superadmin abierto, directo, y es
+  // una navegación más: atrás vuelve a donde estaba. Si no, pasando por la entrada,
+  // que sin sesión pide la contraseña y después va. La carga de la app tapa los
+  // saltos, y el bloqueo del teléfono se pide igual antes de mostrar nada.
   const abrirDeUnaNotificacion = useCallback((url: string) => {
     entrada.current = { lista: false, conFormulario: false }
+    entradaSalteada.current = url
+    const pagina = esDelEquipo(urlActual.current, reglasRef.current) ? sinPasarPorLaEntrada(url, reglasRef.current) : url
+    const haciaLaEntrada = esLaEntrada(pagina, reglasRef.current)
     if (faseRef.current === 'lista') {
-      mostrarCarga()
-      vista.current?.injectJavaScript(`window.location.assign(${JSON.stringify(url)}); true;`)
+      mostrarCarga(haciaLaEntrada)
+      vista.current?.injectJavaScript(`window.location.assign(${JSON.stringify(pagina)}); true;`)
       return
     }
-    setDestino(url)
-    mostrarCarga()
+    setDestino(pagina)
+    mostrarCarga(haciaLaEntrada)
     setIntento(n => n + 1)
-  }, [faseRef, mostrarCarga])
+  }, [faseRef, mostrarCarga, reglasRef])
 
   // Cómo están las notificaciones, a la página (apps/web/src/lib/app/telefono.ts).
   // Solo a una de Órbita: lleva el token del teléfono.
@@ -453,7 +473,7 @@ export function Armazon() {
           // salto al superadmin, como cuando se abre con la sesión ya hecha. Si no, se
           // ven las pantallas de carga de la web, claras, después del login oscuro.
           entrada.current = { lista: false, conFormulario: false }
-          mostrarCarga()
+          mostrarCarga(false)
         }
         break
       case 'lista': {
@@ -461,6 +481,7 @@ export function Armazon() {
         falla.current = { url: '', veces: 0 }
         if (!esLaEntrada(mensaje.url, reglasRef.current)) {
           entrada.current = { lista: false, conFormulario: false }
+          entradaSalteada.current = null
           revelar()
           // La invitación a las notificaciones sale con el superadmin a la vista.
           enElPanel(esDelEquipo(mensaje.url, reglasRef.current))
@@ -589,9 +610,9 @@ export function Armazon() {
   const abajo = conPagina ? bordes.abajo : COLORES.fondo
 
   return (
-    <View style={[estilos.raiz, { backgroundColor: abajo }]} onLayout={quitarArranque}>
+    <View style={[estilos.raiz, { backgroundColor: abajo }]}>
       {/* Con la invitación encima, la página queda oscurecida: íconos claros. */}
-      <StatusBar style={invitando || bloqueo.trabada || esOscuro(arriba) ? 'light' : 'dark'} animated />
+      <StatusBar style={animacion !== 'termino' || invitando || bloqueo.trabada || esOscuro(arriba) ? 'light' : 'dark'} animated />
       <View style={{ height: margenes.top, backgroundColor: arriba }} />
 
       {/* En Android la ventana no se achica cuando sale el teclado (la app va de
@@ -642,8 +663,10 @@ export function Armazon() {
       {invitando && <InvitacionANotificaciones alAceptar={aceptarInvitacion} alRechazar={rechazarInvitacion} />}
 
       {cargaALaVista && (
-        <Animated.View style={[estilos.tapa, { opacity: opacidadDeCarga, pointerEvents: fase === 'cargando' ? 'auto' : 'none' }]}>
-          <PantallaDeCarga />
+        // `needsOffscreenAlphaCompositing`: que se funda como una sola imagen. Sin eso, en Android el fondo oscuro se
+        // trasluce a través de la hoja y, por un instante, se ve gris.
+        <Animated.View style={[estilos.tapa, { opacity: opacidadDeCarga, pointerEvents: fase === 'cargando' ? 'auto' : 'none' }]} needsOffscreenAlphaCompositing>
+          <PantallaDeCarga haciaLaEntrada={cargaHaciaLaEntrada} />
         </Animated.View>
       )}
       {(fase === 'sin-conexion' || fase === 'error') && <PantallaDeAviso motivo={fase} alReintentar={reintentar} />}
@@ -654,18 +677,25 @@ export function Armazon() {
         <PantallaDeBloqueo
           metodo={bloqueo.metodo}
           comprobando={bloqueo.comprobando}
+          conBotones={bloqueo.conBotones}
           noSalio={bloqueo.noSalio}
+          agotado={bloqueo.agotado}
           salida={bloqueo.salida}
           alDesbloquear={bloqueo.desbloquear}
           alSalir={bloqueo.salir}
         />
       )}
+
+      {animacion !== 'termino' && (
+        <Arranque haciaLaEntrada={alArrancar().haciaLaEntrada} alAparecer={quitarArranque} alLlegar={alLlegarElArranque} alTerminar={alTerminarElArranque} />
+      )}
     </View>
   )
 }
 
-// La imagen de arranque del teléfono se saca apenas la app dibujó su pantalla
-// de carga, que es igual: no se nota el cambio.
+// La imagen de arranque del teléfono se saca cuando el arranque animado ya está
+// en la pantalla: empieza igual (el cielo y el planeta del logo en el medio), así
+// que no se nota el cambio.
 function quitarArranque() {
   SplashScreen.hide()
 }

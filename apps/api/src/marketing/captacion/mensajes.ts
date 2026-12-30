@@ -15,7 +15,7 @@ type Datos = { negocio: string; localidad: string; subrubro?: string | null; lin
 type Dato = 'negocio' | 'localidad' | 'preguntan' | 've' | 'link';
 
 export interface Variante {
-  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'P' | 'Q' | 'R' | 'S' | 'T' | 'V' | 'W' | 'X' | 'Y' | 'Z';
+  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'P' | 'Q' | 'R' | 'S' | 'T' | 'V' | 'W' | 'X' | 'Y' | 'Z' | 'K2' | 'L2' | 'M2' | 'S2';
   nombre: string;
   /** El cuerpo con {{1}}, {{2}}… como se le manda a Meta. */
   cuerpo: string;
@@ -165,7 +165,7 @@ const ADAPTABLE: Variante = {
 };
 export const seAdapta = (v: Variante) => v.variables.includes('preguntan');
 
-/** Las del primer mensaje hasta que Meta apruebe alguna de las de la muestra (MUESTRAS). */
+/** Las del primer mensaje hasta el 26/12. Ya no se mandan (van MUESTRAS); quedan para reconocer sus envíos y sus respuestas. */
 export const VARIANTES: Variante[] = [...DE_MISIONES, ADAPTABLE];
 
 /**
@@ -186,7 +186,7 @@ export function elegirVariante(aprobadas: Variante[], turno: number): Variante |
 
 /**
  * La de las fiestas (pedido de Mateo, 21/12): el precio de la campaña «Primeros 30 comercios» presentado como el descuento de
- * Navidad. Mientras Meta la revisa salen las de siempre; aprobada, va en uno de cada 3 primeros mensajes hasta Reyes (NAVIDAD_HASTA).
+ * Navidad. Ya no se manda: quien la recibió sigue su recorrido.
  */
 export const NAVIDAD: Variante = {
   id: 'V',
@@ -199,8 +199,6 @@ export const NAVIDAD: Variante = {
   variables: ['negocio'],
   botones: BOTONES_MISIONES,
 };
-/** Último día en que sale la de Navidad (Reyes). */
-export const NAVIDAD_HASTA = '2027-01-06';
 
 /** Los botones del cierre (seguimiento.ts): «Sí, armala» arranca el alta y «Tengo una duda» le pide que la escriba. */
 export const SI_ARMALA = 'Sí, armala';
@@ -221,8 +219,6 @@ const cuerpoDelCierre = (que: string) =>
 export const CIERRE_DEMO: Variante = { id: 'X', nombre: 'orbita_cierre_demo', cuerpo: cuerpoDelCierre('¿Qué te pareció la tienda de ejemplo?'), variables: ['negocio', 've'], botones: BOTONES_CIERRE };
 export const CIERRE_REAL: Variante = { id: 'Y', nombre: 'orbita_cierre_tienda_real', cuerpo: cuerpoDelCierre('¿Qué te pareció la tienda?'), variables: ['negocio', 've'], botones: BOTONES_CIERRE };
 export const CIERRES = [CIERRE_DEMO, CIERRE_REAL];
-/** ¿Toca la de Navidad ese día? `fecha`: AAAA-MM-DD de Argentina. */
-export const esTiempoDeNavidad = (fecha: string) => fecha <= NAVIDAD_HASTA;
 
 /**
  * El segundo y último mensaje, a quien no contestó (reemplaza al recordatorio «capaz se perdió el mensaje», que no traía
@@ -275,7 +271,47 @@ export const BOTONES_MUESTRA = [LES_MANDO_FOTOS, VER_UN_EJEMPLO, TENGO_UNA_DUDA]
 /** Está en todas las que ofrecen la muestra: así se sabe después qué se le ofreció (ofreceMuestra). */
 const FRASE_MUESTRA = 'La muestra es gratis';
 
+// Las del 30/12/2026: los textos de K, L y M, que son los que Mateo quería conservar, y un solo párrafo nuevo con las fotos (lo
+// había pedido así el 23/12: «que combines esos mensajes con los que tenemos»). También dicen que la tienda se maneja desde WhatsApp.
+const VER_COMO_QUEDA = `Quieren ver rápido cómo queda {{1}} con su tienda? Mándennos unas fotos de sus productos (con 3 alcanza) y se la mostramos armada. ${FRASE_MUESTRA} y sin compromiso.`;
+const SI_LA_DEJAN = 'Si la dejan funcionando, son 25 días gratis con todo incluido y después desde $10.000 por mes los primeros 3 meses. Nuestro Instagram: instagram.com/orbita.site';
+
+/** El primer mensaje. */
 export const MUESTRAS: Variante[] = [
+  {
+    id: 'K2',
+    nombre: 'orbita_muestra_k',
+    cuerpo:
+      'Hola, qué tal? Les escribimos del equipo de Órbita, de Misiones. Es una plataforma para que cualquier negocio arme su tienda online solo.\n\n' +
+      'La tienda se arma en un rato: suben las fotos y los precios (hasta por WhatsApp) y les queda lista, con su link para pasar a los clientes. Después la manejan desde su panel en orbita.site, o también desde WhatsApp, con cupones, descuentos, juegos para sus clientes, plantillas de diseño, pedidos y estadísticas.\n\n' +
+      `${VER_COMO_QUEDA}\n\n${SI_LA_DEJAN}`,
+    variables: ['negocio'],
+    botones: BOTONES_MUESTRA,
+  },
+  {
+    id: 'L2',
+    nombre: 'orbita_muestra_l',
+    cuerpo:
+      'Hola, qué tal? Somos del equipo de Órbita, de Misiones. Una pregunta: a {{1}} le serviría tener su propia tienda online?\n\n' +
+      'Con Órbita la arman solos en un rato, subiendo las fotos y los precios (se puede hasta por WhatsApp). Desde su panel en orbita.site, o también desde WhatsApp, manejan todo: productos, pedidos, cupones, descuentos, juegos para sus clientes y el diseño de la tienda, con plantillas para elegir.\n\n' +
+      `${VER_COMO_QUEDA.replace('cómo queda {{1}} con su tienda', 'cómo quedaría')}\n\n${SI_LA_DEJAN}`,
+    variables: ['negocio'],
+    botones: BOTONES_MUESTRA,
+  },
+  {
+    id: 'M2',
+    nombre: 'orbita_muestra_m',
+    cuerpo:
+      'Hola, qué tal? Somos del equipo de Órbita, de Misiones. Con Órbita cualquier negocio arma su tienda online solo: suben las fotos y los precios y les queda una tienda con su link para pasar a los clientes.\n\n' +
+      'Todo se gestiona desde su panel en orbita.site, o también desde WhatsApp: cupones, descuentos, juegos y promociones, plantillas y diseño de la tienda, pedidos y estadísticas.\n\n' +
+      `${VER_COMO_QUEDA}\n\n${SI_LA_DEJAN}`,
+    variables: ['negocio'],
+    botones: BOTONES_MUESTRA,
+  },
+];
+
+/** Las primeras de la muestra (23/12). Ya no se mandan (Mateo, 30/12/2026); quedan para reconocer sus envíos. */
+export const MUESTRAS_ANTERIORES: Variante[] = [
   {
     id: 'Q',
     nombre: 'orbita_muestra_a',
@@ -299,8 +335,19 @@ export const MUESTRAS: Variante[] = [
   },
 ];
 
-/** El segundo y último mensaje, en lugar de SEGUNDOS desde que Meta lo aprueba: también a quien había recibido una de las de antes. */
+/** El segundo y último mensaje: el de S con las fotos. También a quien había recibido una de las de antes. */
 export const MUESTRA_SEGUNDO: Variante = {
+  id: 'S2',
+  nombre: 'orbita_muestra_s',
+  cuerpo:
+    'Hola! Somos de Órbita, de Misiones. Una idea para {{1}}: un link con {{2}}, para poner en la bio de Instagram y en los estados. Así no contestan lo mismo todo el día.\n\n' +
+    `Quieren ver rápido cómo queda su comercio? Mándennos unas fotos de sus productos (con 3 alcanza) y se lo mostramos armado. ${FRASE_MUESTRA} y sin compromiso.\n\n` +
+    'Es el último mensaje que les mandamos.',
+  variables: ['negocio', 've'],
+  botones: BOTONES_MUESTRA,
+};
+/** Ya no se manda (Mateo, 30/12/2026): hablaba de «los comercios» en general y no de quien la recibe. Queda para reconocer sus envíos. */
+export const MUESTRA_SEGUNDO_ANTERIOR: Variante = {
   id: 'T',
   nombre: 'orbita_muestra_segundo',
   cuerpo:
@@ -527,3 +574,27 @@ export const esUnNo = (texto: string) => /^(no|nop|nope|no no)$/.test(normalizar
 export const DESPEDIDA_PENSARLO = `Dale, sin apuro. Si quieren, nos siguen en Instagram? Nos ayuda un montón: ${INSTAGRAM}`;
 export const DESPEDIDA_NO = 'Dale, sin problema. Que anden muy bien!';
 export const RESPUESTA_A_LA_BAJA = 'Listo, no te escribimos más. ¡Que te vaya muy bien!';
+/** No puede o no quiere (la IA contesta [CIERRE]: ver esMarcaDeCierre): se le agradece y no se le ofrece nada más. */
+export const DESPEDIDA_NO_PUEDE = 'Entendido, gracias por avisarnos. ¡Que anden muy bien!';
+
+const DESPEDIDAS = [DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, DESPEDIDA_NO, RESPUESTA_A_LA_BAJA, DESPEDIDA_NO_PUEDE];
+/** ¿Lo último que le mandamos fue una despedida? Con eso la charla quedó cerrada. */
+export const esNuestraDespedida = (texto: string | null | undefined) => !!texto && DESPEDIDAS.includes(texto.trim());
+
+const PALABRAS_DE_DESPEDIDA = new Set([
+  'saludos', 'saludo', 'gracias', 'muchas', 'mil', 'muchisimas', 'igualmente', 'igual', 'chau', 'chao', 'adios', 'ok', 'oka', 'okey', 'dale', 'listo',
+  'perfecto', 'genial', 'buenisimo', 'barbaro', 'bueno', 'buen', 'buena', 'buenas', 'buenos', 'dia', 'dias', 'tarde', 'tardes', 'noche', 'noches',
+  'semana', 'finde', 'exitos', 'exito', 'suerte', 'abrazo', 'abrazos', 'besos', 'nos', 'vemos', 'hasta', 'luego', 'para', 'ustedes', 'vos', 'usted', 'a', 'un',
+  'una', 'que', 'tengas', 'tengan', 'les', 'te', 'vaya', 'bien', 'muy', 'lo', 'mismo', 'de', 'nada', 'cuidense', 'felices', 'feliz', 'fiestas', 'ano', 'nuevo', 'y',
+]);
+/**
+ * ¿Solo devuelve el saludo de cierre ("Saludos", "gracias, igualmente", un emoji)? Después de una despedida nuestra no se
+ * contesta: el 28/12/2026 un "Saludos" tras la baja se tomó como una charla nueva y le llegó la bienvenida con el menú.
+ * Un "hola" sí vuelve a abrir la charla.
+ */
+export const esDespedida = (texto: string) => {
+  if (texto.includes('?')) return false;
+  return normalizar(texto).split(' ').filter(Boolean).every((p) => PALABRAS_DE_DESPEDIDA.has(p));
+};
+/** Se despide sin lugar a dudas ("Saludos", "chau, gracias"): en una charla en curso no es alguien que recién llega. */
+export const seDespide = (texto: string) => esDespedida(texto) && /\b(saludos|chau|chao|adios|nos vemos|hasta luego)\b/.test(normalizar(texto));

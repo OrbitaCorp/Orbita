@@ -4,13 +4,13 @@
 //
 // Mide 40 px de alto y es siempre oscura, así se lee como una herramienta
 // aparte y no como parte del negocio que se está mirando.
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
-import { X } from 'lucide-react'
+import { RotateCcw, X } from 'lucide-react'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
-import { TIPOS, TIPOS_ORDEN, type TipoAlquiler } from '../datos'
-import { useDemoAlquiler } from '../datos/negocio'
+import { RUBROS_ALQUILERES, TIPOS, TIPOS_ORDEN, rubrosDe, type TipoAlquiler } from '../datos'
+import { negocioDe, useDemoAlquiler } from '../datos/negocio'
 
 export const PANTALLAS = [
   { href: '/alquileres-demo', label: 'Índice' },
@@ -48,15 +48,45 @@ const CSS = `
   .ald-alta { display: inline-flex; align-items: center; gap: 6px; height: 24px; max-width: 200px; padding: 0 4px 0 10px; flex-shrink: 0; border-radius: 999px; border: 1px solid rgba(96,165,250,0.4); background: rgba(59,130,246,0.14); color: #DBEAFE; font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; }
   .ald-alta > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ald-sel { height: 28px; border-radius: 999px; border: 1px solid rgba(147,197,253,0.3); background: rgba(147,197,253,0.08); color: #F1F5FD; font: inherit; font-size: 12px; font-weight: 600; padding: 0 10px; flex-shrink: 0; max-width: 180px; }
+  .ald-flota { position: fixed; right: 0; top: 42%; z-index: 120; display: flex; align-items: flex-start; font-size: 14px; color: #B6C2DA; }
+  .ald-pestana { appearance: none; order: 0; width: 24px; min-height: 64px; padding: 8px 0; border: 0; border-radius: 10px 0 0 10px; background: #05080F; color: #F1F5FD; font: inherit; font-size: 12.5px; font-weight: 600; writing-mode: vertical-rl; display: grid; place-items: center; cursor: pointer; }
+  .ald-flota[data-abierta='true'] .ald-pestana { width: 40px; min-height: 44px; }
+  .ald-caja { width: 230px; display: flex; flex-direction: column; gap: 4px; padding: 14px; background: #05080F; border-radius: 0 0 0 14px; }
+  .ald-caja > b { font-size: 15px; color: #F1F5FD; }
+  .ald-caja .ald-sel { width: 100%; max-width: none; height: 44px; margin: 8px 0; font-size: 16px; }
+  .ald-caja .ald-sel option, .ald-caja .ald-sel optgroup { color: #0B101D; background: #FFFFFF; }
+  .ald-caja nav { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .ald-caja nav a, .ald-caja > button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: #DBEAFE; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; text-align: left; }
+  .ald-caja nav a[aria-current='page'] { background: rgba(96,165,250,0.22); }
+  .ald-flota :is(a, button, select):focus-visible { outline: 2px solid #60A5FA; outline-offset: -2px; }
   @media (max-width: 1080px) { .ald-pildora { display: none; } }
   @media (max-width: 860px) { .ald-alta { display: none; } }
   @media (max-width: 640px) { .ald-barra { gap: 4px; padding: 0 8px 0 10px; } .ald-marca b, .ald-marca i { display: none; } .ald-barra nav a { padding: 0 9px; font-size: 13px; } .ald-sel { font-size: 16px; max-width: 120px; } }
 `
 
-export function BarraDemo() {
+/** `flotante`: en el panel, que ya tiene su propia barra, va como una pestaña al costado que se abre: dos barras juntas parecían un error. */
+export function BarraDemo({ flotante = false }: { flotante?: boolean }) {
+  const [abierta, setAbierta] = useState(false)
   const router = useRouter()
   const [tipo, setTipo] = useTipoDemo()
-  const { demo, reiniciar } = useDemoAlquiler()
+  const { demo, reiniciar, verRubro } = useDemoAlquiler()
+  const rubro = negocioDe(demo, tipo).rubro
+  const elegir = (key: string) => {
+    const r = RUBROS_ALQUILERES.find(x => x.key === key)
+    if (!r) return
+    verRubro(r.tipo, r.key)
+    if (r.tipo !== tipo) setTipo(r.tipo)
+  }
+  // Un link con ?rubro=camping abre ese subrubro; la dirección queda sin él, así el selector manda.
+  const pedido = router.query.rubro
+  const alLlegar = useEffectEvent((key: string) => {
+    const r = RUBROS_ALQUILERES.find(x => x.key === key)
+    if (r) verRubro(r.tipo, r.key)
+    const { rubro: _r, ...resto } = router.query
+    void _r
+    void router.replace({ pathname: router.pathname, query: { ...resto, ...(r ? { tipo: r.tipo } : {}) } }, undefined, { shallow: true, scroll: false })
+  })
+  useEffect(() => { if (typeof pedido === 'string') alLlegar(pedido) }, [pedido])
   const navRef = useRef<HTMLElement>(null)
   // En el alta no va el selector de modo: ahí lo que se alquila se elige en su primer
   // paso, y la tira seguía diciendo "Canchas" aunque en el alta se eligiera otra cosa.
@@ -69,7 +99,29 @@ export function BarraDemo() {
     nav.scrollLeft = Math.max(0, activa.offsetLeft - (nav.clientWidth - activa.offsetWidth) / 2)
   }, [router.pathname])
 
-  const hayCambios = Object.keys(demo.negocios).length > 0 || Object.keys(demo.cambios).length > 0 || Object.values(demo.reservas).some(l => l && l.length)
+  const hayCambios = Object.values(demo.negocios).some(Boolean) || Object.keys(demo.registros).length > 0 || Object.keys(demo.cambios).length > 0 || Object.values(demo.reservas).some(l => l && l.length)
+  const selector = !enAlta && (
+    <select className="ald-sel" aria-label="Subrubro de ejemplo" value={rubro} onChange={e => elegir(e.target.value)}>
+      {TIPOS_ORDEN.map(t => <optgroup key={t} label={TIPOS[t].label}>{rubrosDe(t).map(r => <option key={r.key} value={r.key}>{r.label}</option>)}</optgroup>)}
+    </select>
+  )
+  if (flotante) {
+    return (
+      <div className="ald-flota" role="region" aria-label="Opciones de la demo de Alquileres" data-abierta={abierta} onKeyDown={e => { if (e.key === 'Escape') setAbierta(false) }}>
+        <style>{CSS}</style>
+        <button type="button" className="ald-pestana" aria-expanded={abierta} onClick={() => setAbierta(!abierta)}>{abierta ? <X size={16} aria-label="Cerrar" /> : 'Demo'}</button>
+        {abierta && (
+          <div className="ald-caja">
+            <b>Esto es solo de la demo</b>
+            <span>Tu negocio no lo ve.</span>
+            {selector}
+            <nav aria-label="Pantallas de la demo">{PANTALLAS.map(p => <Link key={p.href} href={{ pathname: p.href, query: { tipo } }} aria-current={router.pathname === p.href ? 'page' : undefined}>{p.label}</Link>)}</nav>
+            {hayCambios && <button type="button" onClick={reiniciar}><RotateCcw size={15} aria-hidden /> Volver a los datos de ejemplo</button>}
+          </div>
+        )}
+      </div>
+    )
+  }
   return (
     <div className="ald-barra" role="region" aria-label="Barra de la demo de Alquileres">
       <style>{CSS}</style>
@@ -85,11 +137,7 @@ export function BarraDemo() {
           <Link key={p.href} href={{ pathname: p.href, query: { tipo } }} aria-current={router.pathname === p.href ? 'page' : undefined}>{p.label}</Link>
         ))}
       </nav>
-      {!enAlta && (
-        <select className="ald-sel" aria-label="Modo de ejemplo" value={tipo} onChange={e => setTipo(e.target.value as TipoAlquiler)}>
-          {TIPOS_ORDEN.map(t => <option key={t} value={t}>{TIPOS[t].label}</option>)}
-        </select>
-      )}
+      {selector}
     </div>
   )
 }

@@ -1,7 +1,6 @@
 import {
-  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_PRUEBA_VENCIDA_TRASLADOS, NOMBRE_REPORTE_SEMANAL,
-  NOMBRE_REPORTE_SEMANAL_TRASLADOS, NOMBRE_VOLVER,
-  mensajeAvisoTiendaPorWhatsapp, nombreRecordatorio, nombreRecordatorioConBotones, plantillaAvisoTiendaPorWhatsapp, plantillaPedidoConBotones, plantillaPedidoNuevo, plantillaPruebaVencida,
+  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PAGAR_PLAN, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_PRUEBA_VENCIDA_TRASLADOS, NOMBRE_REPORTE_SEMANAL, NOMBRE_REPORTE_SEMANAL_TRASLADOS, NOMBRE_VOLVER,
+  mensajeAvisoTiendaPorWhatsapp, nombreRecordatorio, nombreRecordatorioConBotones, plantillaAvisoTiendaPorWhatsapp, plantillaPagarPlan, plantillaPedidoConBotones, plantillaPedidoNuevo, plantillaPruebaVencida,
   plantillaRecordatorio, plantillaRecordatorioConBotones, plantillaReporteSemanal, plantillaVolver,
 } from '../../whatsapp/plantillas';
 import { OPCION, TITULO_OPCION } from '../instagram-ventas/contenido';
@@ -16,9 +15,9 @@ import { NO_CANCELAR, pedidoCambiado, preguntarSiCancela, type PedidoParaElDueno
 import { BOTONES_LISTA, DIAS_DE_MUESTRA, FOTOS_MINIMAS, PIDE_FOTOS, conEjemplo, muestraLista, preguntarQueLesParecio, recordarFotos } from '../whatsapp-ventas/muestra/muestra';
 import { DIAS_PARA_EL_SEGUNDO } from './algoritmo';
 import {
-  BOTONES_CAPTACION, BOTONES_MISIONES, BOTONES_MUESTRA, CIERRE_DEMO, CIERRE_REAL, CONTAME_MAS, DEJARLA_FUNCIONANDO, DEJAR_QUE_VENZA, MUESTRAS, MUESTRA_SEGUNDO, MUESTRA_VENCE, NAVIDAD, NO_ME_INTERESA,
+  BOTONES_CAPTACION, BOTONES_MISIONES, BOTONES_MUESTRA, CIERRE_DEMO, CIERRE_REAL, CONTAME_MAS, DEJARLA_FUNCIONANDO, DEJAR_QUE_VENZA, MUESTRAS, MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO, MUESTRA_SEGUNDO_ANTERIOR, MUESTRA_VENCE, NAVIDAD, NO_ME_INTERESA,
   LES_MANDO_FOTOS, QUIERO_MI_TIENDA, QUIERO_PROBAR, SEGUNDOS, SI_ARMALA, TENGO_UNA_DUDA, VARIANTES, VARIANTES_ANTERIORES, VER_DEMO, VER_TIENDA_REAL, VER_UN_EJEMPLO, YA_TIENEN_WEB,
-  bloquesDeLaDemo, bloquesDeTiendaReal, ejemploDe, esTiempoDeNavidad, type Variante,
+  bloquesDeLaDemo, bloquesDeTiendaReal, ejemploDe, type Variante,
 } from './mensajes';
 
 // Superadmin → Plantillas (pedido de Mateo, 23/12/2026): todas las plantillas de WhatsApp, qué botones tienen y a dónde lleva
@@ -88,6 +87,7 @@ function textoDe(definicion: unknown): { texto: string; botones: string[] } {
 const EJEMPLO = { negocio: 'Nébula Moda', url: 'https://muestra-nebula-moda-x7k2p9.orbita.site', dias: 25 };
 /** Con qué se la distingue de las otras: todas empiezan con el mismo saludo. */
 const DE_QUE_VA: Record<string, string> = {
+  K2: 'Qué es Órbita', L2: '¿Le serviría una tienda?', M2: 'Todo desde el panel o WhatsApp', S2: 'Un link para la bio',
   Q: 'Qué es Órbita', R: 'Cómo funciona', T: 'Alcanza con 3 fotos', Z: 'Mañana vence',
   V: 'Descuento de Navidad', K: 'Qué es Órbita', L: '¿Le serviría una tienda?', M: 'Todo desde el panel', N: 'La corta', P: 'Según lo que vende',
   S: 'Un link para la bio', W: 'Qué suma Órbita', X: '¿Qué te pareció la demo?', Y: '¿Qué te pareció la tienda?',
@@ -98,9 +98,7 @@ const WEB = 'https://www.orbita.site';
 const DEMO = 'https://demo-moda.orbita.site';
 
 export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[] {
-  const aprobada = (v: Variante) => estados[v.nombre] === 'APPROVED';
-  // Lo mismo que decide CaptacionService.enviarTanda.
-  const conMuestra = MUESTRAS.some(aprobada);
+  // Lo mismo que decide CaptacionService.enviarTanda: salen solo MUESTRAS y MUESTRA_SEGUNDO (y la de quien ya tiene web).
   const plantilla = (v: Variante, retirada = false): PlantillaDelFlujo => ({
     id: v.id, nombre: v.nombre, titulo: `${v.id}. ${DE_QUE_VA[v.id] ?? 'Mensaje'}`, texto: ejemploDe(v), uso: retirada ? 'retirada' : usoDe(estados[v.nombre]), enviadas: enviadas[v.nombre] ?? 0,
   });
@@ -116,14 +114,15 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
   const muestra: Flujo = {
     id: 'muestra',
     titulo: 'Captación con muestra',
-    detalle: 'Se le arma una tienda con sus fotos. Apenas Meta aprueba una de las dos primeras, las tandas salen solo con estas.',
+    detalle: 'Se le arma una tienda con sus fotos. Las tandas salen solo con estas, apenas Meta aprueba una. Mientras las revisa no sale ninguna.',
     nodos: [
-      conPlantillas('primero', 0, 'Primer mensaje', MUESTRAS.map((v) => plantilla(v)), BOTONES_MUESTRA, 'Salen parejo, una y una, de lunes a sábado. Cada 40 mensajes espera un día y sigue sola. Si mandan las fotos sin tocar nada, vale igual.'),
-      conPlantillas('segundo', 0, 'Segundo y último mensaje', [plantilla(MUESTRA_SEGUNDO)], BOTONES_MUESTRA, 'Si tampoco contesta, no se le escribe más.'),
+      conPlantillas('primero', 0, 'Primer mensaje', [...MUESTRAS.map((v) => plantilla(v)), ...MUESTRAS_ANTERIORES.map((v) => plantilla(v, true))], BOTONES_MUESTRA, 'Salen parejo, una y una, de lunes a sábado. Cada 40 mensajes espera un día y sigue sola. Si mandan las fotos sin tocar nada, vale igual.'),
+      conPlantillas('segundo', 0, 'Segundo y último mensaje', [plantilla(MUESTRA_SEGUNDO), plantilla(MUESTRA_SEGUNDO_ANTERIOR, true)], BOTONES_MUESTRA, 'Si tampoco contesta, no se le escribe más.'),
       mensaje('fotos', 1, 'Pide las fotos', { detalle: 'Si no sabemos el nombre del negocio, lo pregunta antes.', texto: PIDE_FOTOS }),
       mensaje('recordar', 1, 'Recuerda las fotos', { detalle: 'Una sola vez.', texto: recordarFotos({ tengo: 0, negocio: EJEMPLO.negocio }) }),
       mensaje('ejemplo', 1, 'Muestra una tienda de ejemplo', { detalle: 'Es la demo de su rubro. Después le pide las fotos.', texto: conEjemplo(DEMO).join('\n\n') }),
       mensaje('consulta', 1, 'Pide la duda y contesta Orbi', { detalle: 'Al contestar le recuerda que mande las fotos. Si no sigue, a las 4 h se la vuelve a ofrecer, una sola vez.', texto: PIDE_LA_DUDA }),
+      fin('despide', 1, 'Se despide y no insiste', 'Aunque lo diga con sus palabras, por ejemplo una franquicia que no puede vender por internet. Si después manda un saludo, no se contesta. Si pide que no le escriban, no se le escribe nunca más.'),
       mensaje('lista', 2, 'Arma la tienda y manda el link', {
         detalle: 'Privada: la ve solo quien tiene el link. Le puede cambiar nombres y precios, o sumar fotos.',
         texto: muestraLista({ negocio: EJEMPLO.negocio, url: EJEMPLO.url, dias: EJEMPLO.dias, precio: 'desde $10.000 por mes los primeros 3 meses', vence: new Date(`${fecha}T12:00:00.000-03:00`), productos: [{ nombre: 'Remera básica', precio: 18000 }, { nombre: 'Jean recto', precio: 0 }] }).join('\n\n').replace(/vence el [^.]+\./, `vence a los ${DIAS_DE_MUESTRA} días.`),
@@ -143,6 +142,8 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
       { de: 'segundo', opcion: VER_UN_EJEMPLO, a: 'ejemplo' },
       { de: 'primero', opcion: TENGO_UNA_DUDA, a: 'consulta' },
       { de: 'segundo', opcion: TENGO_UNA_DUDA, a: 'consulta' },
+      { de: 'primero', a: 'despide', cuando: 'Dice que no o que no puede' },
+      { de: 'segundo', a: 'despide', cuando: 'Dice que no o que no puede' },
       { de: 'fotos', a: 'recordar', cuando: '3 h sin fotos' },
       { de: 'ejemplo', a: 'lista', cuando: `${FOTOS_MINIMAS} fotos o más` },
       { de: 'fotos', a: 'lista', cuando: `${FOTOS_MINIMAS} fotos o más` },
@@ -160,16 +161,13 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
 
   const [crear, precios, persona] = ['Crear mi tienda', TITULO_OPCION[OPCION.PRECIOS], TITULO_OPCION[OPCION.PERSONA]];
   const trasElEjemplo = [crear, precios, persona];
-  const primeros = [...(esTiempoDeNavidad(fecha) || enviadas[NAVIDAD.nombre] ? [NAVIDAD] : []), ...VARIANTES];
   const captacion: Flujo = {
     id: 'captacion',
     titulo: 'Captación anterior',
-    detalle: conMuestra
-      ? 'Ya no salen: las reemplazó la muestra. Quien las recibió y contesta sigue este camino. La de quien ya tiene página web se sigue mandando.'
-      : 'Las que salen hoy. Dejan de salir cuando Meta aprueba las de la muestra; quien ya las recibió sigue este camino.',
+    detalle: 'Ya no salen: las reemplazó la muestra. Quien las recibió y contesta sigue este camino. La de quien ya tiene página web se sigue mandando.',
     nodos: [
-      conPlantillas('primero', 0, 'Primer mensaje', primeros.map((v) => plantilla(v, conMuestra || (v === NAVIDAD && !esTiempoDeNavidad(fecha)))), BOTONES_MISIONES, 'Salen parejo, la que menos salió.'),
-      conPlantillas('segundo', 0, 'Segundo y último mensaje', SEGUNDOS.map((v) => plantilla(v, aprobada(MUESTRA_SEGUNDO))), BOTONES_MISIONES),
+      conPlantillas('primero', 0, 'Primer mensaje', [NAVIDAD, ...VARIANTES].map((v) => plantilla(v, true)), BOTONES_MISIONES, 'Salían parejo, la que menos había salido.'),
+      conPlantillas('segundo', 0, 'Segundo y último mensaje', SEGUNDOS.map((v) => plantilla(v, true)), BOTONES_MISIONES),
       conPlantillas('web', 0, 'Si ya tiene página web', [plantilla(YA_TIENEN_WEB)], BOTONES_MISIONES, 'En lugar de los otros, una sola vez.'),
       fin('alta', 1, 'Crea su tienda por el chat', 'Orbi le hace unas preguntas y la deja publicada, con 25 días gratis.'),
       mensaje('demo', 1, 'Manda la demo', { detalle: 'La tienda de ejemplo de su rubro y el panel.', texto: bloquesDeLaDemo({ demoTienda: DEMO, demoPanel: `${WEB}/demo`, dias: EJEMPLO.dias }).join('\n\n'), opciones: trasElEjemplo }),
@@ -292,6 +290,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
   };
   const confirmado = pedidoCambiado({ ...unPedido, status: 'CONFIRMED' });
   const siCancela = preguntarSiCancela(unPedido);
+  const pagar = textoDe(plantillaPagarPlan(WEB));
   const vencida = textoDe(plantillaPruebaVencida([BOTON_PAGAR, BOTON_NO_PAGAR]));
   const aviso = textoDe(plantillaAvisoTiendaPorWhatsapp());
   const duenos: Flujo = {
@@ -305,10 +304,11 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
         deMeta(NOMBRE_REPORTE_SEMANAL, 'Reporte semanal', reporte.texto),
         deMeta(NOMBRE_REPORTE_SEMANAL_TRASLADOS, 'De Traslados', textoDe(plantillaReporteSemanal(WEB, true)).texto),
       ], reporte.botones, 'Los lunes. A Traslados le sale la suya cuando Meta la aprueba.'),
+      conPlantillas('vence', 0, 'Se vence el plan', [deMeta(NOMBRE_PAGAR_PLAN, 'Pagar el plan', pagar.texto)], pagar.botones, 'Una vez, a quien paga a mano: el último día de la prueba o la cortesía, o apenas vence la suscripción sin débito automático.'),
       conPlantillas('vencida', 0, 'Terminó la prueba gratis', [
         deMeta(NOMBRE_PRUEBA_VENCIDA, 'Prueba vencida', vencida.texto),
         deMeta(NOMBRE_PRUEBA_VENCIDA_TRASLADOS, 'De Traslados', textoDe(plantillaPruebaVencida([BOTON_PAGAR, BOTON_NO_PAGAR], true)).texto),
-      ], vencida.botones, 'El día que se terminan los días gratis, a quien creó su negocio por WhatsApp. A Traslados le sale la suya cuando Meta la aprueba.'),
+      ], vencida.botones, 'Solo mientras Meta revisa la de «Pagar ahora», a quien creó su negocio por WhatsApp. A Traslados le sale la suya cuando Meta la aprueba.'),
       conPlantillas('aviso', 0, 'La tienda se maneja por WhatsApp', [deMeta(NOMBRE_AVISO_TIENDA_POR_WHATSAPP, 'Aviso a dueños', mensajeAvisoTiendaPorWhatsapp(EJEMPLO.negocio).texto, !!enviadas[NOMBRE_AVISO_TIENDA_POR_WHATSAPP])], aviso.botones, 'Fue un envío único.'),
       fin('ver-pedido', 1, 'Abre el pedido en el panel'),
       mensaje('confirmado', 1, 'Confirma el pedido', { detalle: 'Descuenta el stock y le manda el correo al cliente. Después lo va pasando de estado con los botones.', texto: confirmado.texto, opciones: confirmado.botones!.map((b) => b[1]) }),
@@ -317,6 +317,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
       fin('cancelado', 2, 'El pedido queda cancelado', 'Si se había descontado stock, vuelve.'),
       fin('sigue-igual', 2, 'El pedido queda como estaba'),
       fin('ver-reporte', 1, 'Abre su reporte', 'Se ve sin iniciar sesión.'),
+      fin('link-pago', 1, 'Abre su link de pago', 'Elige el plan y paga con Mercado Pago, sin iniciar sesión.'),
       mensaje('pagar', 1, 'Manda el link para activar el plan', { detalle: 'Elige el plan y paga con Mercado Pago.' }),
       mensaje('no-pagar', 1, 'Le avisa que no se le cobra nada', { detalle: 'La tienda queda en pausa después de la fecha del mensaje. No se borra nada.' }),
       mensaje('que-puedo', 1, 'Le cuenta qué puede pedirle a Orbi', { detalle: 'Cargar productos por foto, cambiar precios, ver pedidos.' }),
@@ -327,6 +328,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
       ...confirmado.botones!.map(([accion, opcion]) => ({ de: 'confirmado', opcion, a: accion === 'no' ? 'si-cancela' : 'cambio-estado' })),
       ...siCancela.botones!.map(([, opcion]) => ({ de: 'si-cancela', opcion, a: opcion === NO_CANCELAR ? 'sigue-igual' : 'cancelado' })),
       { de: 'reporte', opcion: reporte.botones[0], a: 'ver-reporte' },
+      { de: 'vence', opcion: pagar.botones[0], a: 'link-pago' },
       { de: 'vencida', opcion: BOTON_PAGAR, a: 'pagar' },
       { de: 'vencida', opcion: BOTON_NO_PAGAR, a: 'no-pagar' },
       { de: 'aviso', opcion: aviso.botones[0], a: 'que-puedo' },

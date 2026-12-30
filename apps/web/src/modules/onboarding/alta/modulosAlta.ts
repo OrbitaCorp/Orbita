@@ -14,6 +14,9 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
 type Abiertos = Record<Modulo, boolean>
 const DE_FABRICA: Abiertos = { tienda: true, turnos: false, alquileres: false, gimnasio: false, traslados: true }
 
+// Lo que la API no nombra está cerrado: durante una publicación puede contestar una API que todavía no conoce el módulo.
+const segun = (d: Partial<Abiertos>): Abiertos => ({ tienda: true, turnos: false, alquileres: false, gimnasio: false, traslados: false, ...d })
+
 let estado: { abiertos: Abiertos; cargado: boolean } = { abiertos: DE_FABRICA, cargado: false }
 let pedido: Promise<void> | null = null
 const oyentes = new Set<() => void>()
@@ -23,7 +26,7 @@ function cargar() {
   pedido = fetch(`${API}/onboarding/modulos`)
     .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((d: Partial<Abiertos>) => {
-      estado = { abiertos: { ...DE_FABRICA, ...d }, cargado: true }
+      estado = { abiertos: segun(d), cargado: true }
       oyentes.forEach(f => f())
     })
     .catch(() => { pedido = null })
@@ -38,7 +41,7 @@ const leerServidor = () => EN_SERVIDOR
 export async function pedirModulosAlta(esperaMs = 3000): Promise<Abiertos> {
   try {
     const r = await fetch(`${API}/onboarding/modulos`, { signal: AbortSignal.timeout(esperaMs) })
-    return r.ok ? { ...DE_FABRICA, ...((await r.json()) as Partial<Abiertos>) } : DE_FABRICA
+    return r.ok ? segun((await r.json()) as Partial<Abiertos>) : DE_FABRICA
   } catch {
     return DE_FABRICA
   }

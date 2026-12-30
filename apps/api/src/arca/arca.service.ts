@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -12,8 +13,10 @@ import { AuditService } from '../audit/audit.service';
 import { cuitValido, limpiarCuit } from '../common/utils/cuit';
 import { fechaArgentina } from '../common/utils/hora-argentina';
 import { MailService } from '../mail/mail.service';
+import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CredencialesArca, leerCredenciales, topeConsumidorFinal } from './arca.config';
+import { puntoVentaAsignado } from './punto-venta';
 import { EmitirFacturaDto, GuardarConfigArcaDto } from './dto/arca.dto';
 import { EmisorFactura, pdfDeFactura } from './pdf';
 import {
@@ -57,6 +60,10 @@ interface Venta {
 
 type Secuencia = { entorno: string; cuit: string; puntoVenta: number; tipo: number };
 
+// Habilitación automática: a quién se sigue probando y de a cuántos por corrida del cron.
+const DIAS_DE_ESPERA = 30;
+const POR_CORRIDA = 3;
+
 /** El mensaje de ARCA en algo que el dueño del negocio pueda resolver. */
 export function explicarError(codigo: string, mensaje: string): string {
   if (/relaci[oó]n|no autorizad|ValidacionDeToken/i.test(mensaje) && !/expir|venc/i.test(mensaje)) {
@@ -79,6 +86,8 @@ export class ArcaService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly mail: MailService,
+    // El teléfono de los socios (la app del equipo), que son quienes habilitan. Opcional para los tests.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
   private credenciales(): CredencialesArca {
@@ -103,6 +112,7 @@ export class ArcaService {
       topeConsumidorFinal: topeConsumidorFinal(),
       config,
       habilitada: Boolean(config?.habilitadaAt),
+      puntoVentaAsignado: puntoVentaAsignado(businessId),
       sugerido: { cuit: negocio?.cuit ?? '', razonSocial: negocio?.legalName ?? '' },
     };
   }
@@ -139,17 +149,103 @@ export class ArcaService {
       changes: AuditService.diferencias({ ...previa }, { ...config }, ['cuit', 'condicionIva', 'puntoVenta', 'ivaServicios']),
     });
     if (!previa || previa.cuit !== cuit) await this.avisarAOrbita(businessId, config);
-    return config;
+    if (config.habilitadaAt) return config;
+    const habilitadaAt = await this.habilitarSiArcaConfirma(config);
+    return habilitadaAt ? { ...config, habilitadaAt } : config;
+  }
+
+  // ── Habilitación automática ────────────────────────────────────────────
+  // Dos cosas tienen que ser ciertas en ARCA: que el CUIT nos haya delegado la
+  // facturación y que exista el punto de venta asignado a ESTE negocio (la
+  // prueba de que el CUIT es suyo, ver punto-venta.ts).
+
+  /** Habilita si ARCA lo confirma; devuelve desde cuándo, o null. Nunca tira. */
+  private async habilitarSiArcaConfirma(config: ArcaConfig): Promise<Date | null> {
+    try {
+      const cred = this.credenciales();
+      const puntos = await this.puntosEnArca(cred, config.cuit);
+      const asignado = puntoVentaAsignado(config.businessId);
+      // En homologación ARCA no lista puntos de venta: cualquiera sirve.
+      const esSuyo = puntos.includes(asignado) || (cred.entorno === 'homologacion' && puntos.length === 0);
+      if (!esSuyo) return null;
+      // Si el número es el que ya usa otro negocio con ese CUIT, no prueba nada: lo mira una persona.
+      const otros = await this.prisma.arcaConfig.findMany({ where: { cuit: config.cuit, businessId: { not: config.businessId } } });
+      if (otros.some((o) => o.puntoVenta === asignado || puntoVentaAsignado(o.businessId) === asignado)) return null;
+
+      const habilitadaAt = new Date();
+      const hecho = await this.prisma.arcaConfig.updateMany({
+        where: { businessId: config.businessId, cuit: config.cuit, habilitadaAt: null },
+        data: { habilitadaAt },
+      });
+      // Otra petición (o el superadmin) lo habilitó antes: ya avisó.
+      if (!hecho.count) return null;
+      await this.audit.registrar({
+        businessId: config.businessId,
+        entityType: 'facturacion',
+        entityId: config.businessId,
+        action: 'UPDATE',
+        changes: AuditService.diferencias({ habilitada: false }, { habilitada: true }, ['habilitada']),
+      });
+      await this.avisarAlDueno(config.businessId, !puntos.includes(config.puntoVenta) && puntos.length > 0);
+      return habilitadaAt;
+    } catch (e) {
+      // Lo normal mientras no se haya aceptado la delegación: ARCA dice que no.
+      if (!(e instanceof ArcaError)) this.logger.warn(`No se pudo comprobar la habilitación de ARCA: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    }
+  }
+
+  /**
+   * Para el cron: prueba los negocios que están esperando. Así quedan
+   * habilitados solos cuando se acepta la delegación, sin que nadie entre.
+   * Cada uno como mucho cada MINUTOS_ENTRE_PRUEBAS.
+   */
+  async habilitarPendientes(ahora = new Date()) {
+    if (!this.leerCredenciales()) return { probados: 0, habilitados: 0 };
+    const pendientes = await this.prisma.arcaConfig.findMany({
+      where: { habilitadaAt: null, updatedAt: { gt: new Date(ahora.getTime() - DIAS_DE_ESPERA * 86_400_000) } },
+      orderBy: { updatedAt: 'desc' },
+      take: 50,
+    });
+    // Sin columna nueva: cada corrida (cada 5 minutos) toma a lo sumo unos pocos, rotando.
+    const turno = Math.floor(ahora.getTime() / (5 * 60_000));
+    const tanda = pendientes.length <= POR_CORRIDA ? pendientes : Array.from({ length: POR_CORRIDA }, (_, i) => pendientes[(turno * POR_CORRIDA + i) % pendientes.length]);
+    let habilitados = 0;
+    for (const config of tanda) if (await this.habilitarSiArcaConfirma(config)) habilitados++;
+    return { probados: tanda.length, habilitados };
+  }
+
+  /** Puntos de venta que ARCA muestra para el CUIT, renovando el acceso si el guardado es anterior a la delegación. */
+  private async puntosEnArca(cred: CredencialesArca, cuit: string): Promise<number[]> {
+    const wsfe = new Wsfe(cred, this.transporte);
+    try {
+      return await wsfe.puntosDeVenta(await this.auth(cred, cuit));
+    } catch (e) {
+      if (!(e instanceof ArcaError)) throw e;
+      // Si no se puede pedir otro, vale el rechazo de ARCA.
+      const nuevo = await this.auth(cred, cuit, true).catch(() => Promise.reject(e));
+      return wsfe.puntosDeVenta(nuevo);
+    }
   }
 
   // ── Avisos ─────────────────────────────────────────────────────────────
-  // Habilitar un CUIT es manual: sin estos correos nadie se entera de que hay
-  // uno esperando, ni el comercio de que ya puede facturar. Nunca tiran.
+  // Aceptar la delegación en ARCA es manual (no hay API): sin este correo nadie
+  // se entera de que hay una esperando. El del dueño avisa que ya puede facturar.
+  // Nunca tiran.
 
   private async avisarAOrbita(businessId: string, config: ArcaConfig) {
     try {
       const negocio = await this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true } });
       const nombre = negocio?.name ?? 'Un negocio';
+      await this.equipo?.avisar({
+        evento: 'cuit_para_habilitar',
+        titulo: `Delegación de ARCA para aceptar: ${nombre}`,
+        cuerpo: 'Pidió facturar con ARCA. Falta aceptarla en ARCA; los pasos están en el correo de alertas.',
+        negocioId: businessId,
+        asunto: `arca:${businessId}`,
+        // Si se equivocó y lo corrige enseguida, es el mismo aviso.
+        esperaMs: 60 * 60_000,
+      });
       const web = process.env.FRONTEND_URL ?? 'https://orbita.site';
       const cuit = escaparXml(config.cuit);
       await this.mail.sendCustomEmail(
@@ -166,8 +262,8 @@ export class ArcaService {
           '<li>Representante → Buscar: tu computador fiscal</li>' +
           '<li>Confirmar</li>' +
           '</ul>' +
-          `<p><a href="${escaparXml(web)}/superadmin/negocios/${escaparXml(businessId)}"><strong>4. Abrir el negocio y tocar «Habilitar CUIT»</strong></a> ` +
-          '(antes, mirá que el CUIT sea de este negocio). Órbita comprueba sola que ARCA haya quedado bien y le avisa al comercio.</p>',
+          `<p>No hace falta tocar nada más: cuando ARCA muestre el punto de venta ${puntoVentaAsignado(businessId)} para ese CUIT, el negocio se habilita solo y se le avisa. ` +
+          `Si no pasa, está el botón «Habilitar CUIT» en <a href="${escaparXml(web)}/superadmin/negocios/${escaparXml(businessId)}">el negocio</a>.</p>`,
       );
     } catch (e) {
       this.logger.warn(`No se pudo avisar la activación de ARCA: ${e instanceof Error ? e.message : String(e)}`);
@@ -186,8 +282,8 @@ export class ArcaService {
         dueno.email,
         'Ya podés facturar con ARCA',
         faltaPuntoVenta
-          ? '<p>Habilitamos tu CUIT, pero falta el punto de venta. Entrá a tu panel, abrí <strong>Facturas</strong> y tocá «Probar conexión con ARCA» para ver qué corregir.</p>'
-          : '<p>Habilitamos tu CUIT y ya comprobamos la conexión con ARCA.</p><p>Abrí la venta o el turno que quieras facturar y tocá «Facturar».</p>',
+          ? '<p>Tu CUIT ya está habilitado, pero falta el punto de venta. Entrá a tu panel, abrí <strong>Facturas</strong> y tocá «Probar conexión con ARCA» para ver qué corregir.</p>'
+          : '<p>Tu CUIT ya está habilitado y comprobamos la conexión con ARCA.</p><p>Abrí la venta o el turno que quieras facturar y tocá «Facturar».</p>',
       );
     } catch (e) {
       this.logger.warn(`No se pudo avisar al dueño que ya puede facturar: ${e instanceof Error ? e.message : String(e)}`);
@@ -206,8 +302,15 @@ export class ArcaService {
 
     paso('datos', 'Datos fiscales cargados', Boolean(config), config ? null : 'Completá y guardá el formulario.');
     if (!config) return fin();
-    const habilitada = Boolean(config.habilitadaAt);
-    paso('habilitacion', 'CUIT habilitado por Órbita', habilitada, habilitada ? null : 'Lo revisamos después de que hagas la delegación en ARCA.');
+    const habilitada = Boolean(config.habilitadaAt) || Boolean(await this.habilitarSiArcaConfirma(config));
+    paso(
+      'habilitacion',
+      'CUIT comprobado en ARCA',
+      habilitada,
+      habilitada
+        ? null
+        : `Se comprueba solo cuando existan el punto de venta ${puntoVentaAsignado(businessId)} y el permiso a Órbita. Si los acabás de hacer, puede demorar unas horas.`,
+    );
     // Sin habilitar no se consulta nada en ARCA con ese CUIT.
     if (!habilitada) return fin();
 
@@ -732,18 +835,9 @@ export class ArcaService {
    */
   private async comprobarEnArca(config: ArcaConfig): Promise<string | null> {
     const cred = this.credenciales();
-    const wsfe = new Wsfe(cred, this.transporte);
     let puntos: number[];
     try {
-      try {
-        puntos = await wsfe.puntosDeVenta(await this.auth(cred, config.cuit));
-      } catch (e) {
-        // El acceso guardado puede ser anterior a la delegación: se pide otro.
-        if (!(e instanceof ArcaError)) throw e;
-        // Si no se puede pedir otro, vale el rechazo de ARCA.
-        const nuevo = await this.auth(cred, config.cuit, true).catch(() => Promise.reject(e));
-        puntos = await wsfe.puntosDeVenta(nuevo);
-      }
+      puntos = await this.puntosEnArca(cred, config.cuit);
     } catch (e) {
       if (e instanceof ServiceUnavailableException) throw e; // certificado de Órbita
       if (e instanceof ArcaError) {

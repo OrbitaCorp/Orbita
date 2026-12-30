@@ -11,7 +11,10 @@
 // y el primer pintado ven los valores de fábrica, y recién después aparece lo
 // guardado, así no hay diferencias de hidratación.
 import { useSyncExternalStore } from 'react'
-import { HOY, NEGOCIOS_DEMO, reservasDe, CLIENTES, type Bloqueo, type CalendarioExterno, type CambioReserva, type Cliente, type NegocioAlquiler, type Reserva, type TipoAlquiler } from './index'
+import { ESTADOS } from './registros'
+import { CLIENTES_FIJOS, RUBRO_DEFAULT, negocioDeEjemplo, registrosDeEjemplo, reservasDeEjemplo } from './ejemplos'
+import type { CambioRegistro, NuevoRegistro, Registro } from './registros'
+import { HOY, CLIENTES, type Bloqueo, type CalendarioExterno, type CambioReserva, type Cliente, type NegocioAlquiler, type Reserva, type TipoAlquiler } from './index'
 
 export interface DemoAlquiler {
   /** Lo que cambió el dueño de cada negocio de ejemplo (alta o Configuración). */
@@ -24,9 +27,13 @@ export interface DemoAlquiler {
   clientes: Cliente[]
   /** Si el alta de la demo se hizo, con qué modo. */
   alta: TipoAlquiler | null
+  /** El subrubro de ejemplo que se está mirando en cada modo (la tira de la demo lo cambia). */
+  ejemplos: Partial<Record<TipoAlquiler, string>>
+  /** Lo anotado en los módulos de cada subrubro. Sin tocar, el ejemplo. */
+  registros: Record<string, Registro[]>
 }
 
-const INICIAL: DemoAlquiler = { negocios: {}, reservas: {}, cambios: {}, clientes: [], alta: null }
+const INICIAL: DemoAlquiler = { negocios: {}, reservas: {}, cambios: {}, clientes: [], alta: null, ejemplos: {}, registros: {} }
 // v2 desde que el salón pasó a ser una lista (salones) y las propiedades tienen modalidad: lo guardado con el esquema viejo no se lee.
 const CLAVE = 'orbita_alquileres_demo_v2'
 
@@ -62,19 +69,25 @@ function suscribir(f: () => void) {
 }
 
 /** El negocio de un modo, con lo que el dueño cambió encima del de ejemplo. */
-export const negocioDe = (demo: DemoAlquiler, tipo: TipoAlquiler): NegocioAlquiler => ({ ...NEGOCIOS_DEMO[tipo], ...demo.negocios[tipo] })
+export const negocioDe = (demo: DemoAlquiler, tipo: TipoAlquiler): NegocioAlquiler => ({ ...negocioDeEjemplo(rubroDeEjemplo(demo, tipo)), ...demo.negocios[tipo] })
+
+/** El subrubro del negocio de ejemplo de un modo. */
+export const rubroDeEjemplo = (demo: DemoAlquiler, tipo: TipoAlquiler): string => demo.ejemplos[tipo] ?? RUBRO_DEFAULT[tipo]
+
+/** Lo anotado en los módulos del negocio que se mira. */
+export const registrosDelDemo = (demo: DemoAlquiler, tipo: TipoAlquiler): Registro[] => { const r = negocioDe(demo, tipo).rubro; return demo.registros[r] ?? registrosDeEjemplo(r) }
 
 /** Todas las reservas de un modo: las de ejemplo con sus cambios, más las hechas en la demo. */
 export function reservasDelDemo(demo: DemoAlquiler, tipo: TipoAlquiler): Reserva[] {
   const n = negocioDe(demo, tipo)
-  const base = reservasDe(NEGOCIOS_DEMO[tipo]).filter(r => unidadExiste(n, r.unidadId))
+  const base = reservasDeEjemplo(rubroDeEjemplo(demo, tipo)).filter(r => unidadExiste(n, r.unidadId))
   return [...base, ...(demo.reservas[tipo] ?? [])].map(r => (demo.cambios[r.id] ? { ...r, ...demo.cambios[r.id] } : r))
 }
 
 const unidadExiste = (n: NegocioAlquiler, id: string) =>
   n.tipo === 'bloque' ? n.salones.some(s => s.id === id) : n.tipo === 'cancha' ? n.unidades.some(u => u.id === id) : n.propiedades.some(p => p.id === id)
 
-export const clientesDelDemo = (demo: DemoAlquiler): Cliente[] => [...CLIENTES, ...demo.clientes]
+export const clientesDelDemo = (demo: DemoAlquiler): Cliente[] => [...CLIENTES, ...CLIENTES_FIJOS, ...demo.clientes]
 
 const sinCambios = () => () => {}
 
@@ -97,6 +110,26 @@ export function useDemoAlquiler() {
     demo,
     guardar,
     reiniciar: () => escribir(INICIAL),
+    /** Mira otro subrubro: su negocio de ejemplo, limpio (lo cargado en el modo era del anterior). */
+    verRubro: (tipo: TipoAlquiler, rubro: string) => {
+      const d = leer()
+      if (rubroDeEjemplo(d, tipo) === rubro) return
+      escribir({ ...d, ejemplos: { ...d.ejemplos, [tipo]: rubro }, negocios: { ...d.negocios, [tipo]: undefined }, reservas: { ...d.reservas, [tipo]: undefined }, cambios: {} })
+    },
+    crearRegistro: (tipo: TipoAlquiler, r: NuevoRegistro): Registro => {
+      const d = leer()
+      const nuevo = { version: 1, creado: new Date().toISOString(), estado: ESTADOS[r.tipo][0], ...r, id: `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` } as Registro
+      escribir({ ...d, registros: { ...d.registros, [negocioDe(d, tipo).rubro]: [...registrosDelDemo(d, tipo), nuevo] } })
+      return nuevo
+    },
+    cambiarRegistro: (tipo: TipoAlquiler, id: string, c: CambioRegistro) => {
+      const d = leer()
+      escribir({ ...d, registros: { ...d.registros, [negocioDe(d, tipo).rubro]: registrosDelDemo(d, tipo).map(x => (x.id === id ? { ...x, ...c, version: x.version + 1 } as Registro : x)) } })
+    },
+    borrarRegistro: (tipo: TipoAlquiler, id: string) => {
+      const d = leer()
+      escribir({ ...d, registros: { ...d.registros, [negocioDe(d, tipo).rubro]: registrosDelDemo(d, tipo).filter(x => x.id !== id) } })
+    },
     /** Cambia la configuración de un negocio de ejemplo. */
     configurar: (tipo: TipoAlquiler, cambio: Partial<NegocioAlquiler>) => {
       const d = leer()

@@ -2,6 +2,7 @@ import { JOB_RETOMAR, WhatsappVentasService, quedoEnArmarla } from '../../src/ma
 import { AltaWhatsappService, BOTON } from '../../src/marketing/whatsapp-ventas/alta/alta-whatsapp.service';
 import { elEquipoDiceTurismo, mencionaTurismo } from '../../src/marketing/whatsapp-ventas/alta/rubros';
 import { BOTONES_OFERTA, RETOMA_LA_MUESTRA } from '../../src/marketing/whatsapp-ventas/muestra/muestra';
+import { DESPEDIDA_NO_PUEDE } from '../../src/marketing/captacion/mensajes';
 import { DUDA, PIDE_LA_DUDA, cerroLaCharla, esHoraDeRetomar, leerDeLaIa, pendienteDe, tocaRetomar } from '../../src/marketing/whatsapp-ventas/seguimiento';
 import { OFRECE_DEMO, OPCION, enlacesDe, respuestaDe } from '../../src/marketing/instagram-ventas/contenido';
 
@@ -58,6 +59,7 @@ describe('retomar la charla: piezas', () => {
   it('de la IA solo acepta un mensaje corto, sin precios, links ni marcas', () => {
     expect(leerDeLaIa('NADA')).toBe('nada');
     expect(leerDeLaIa('Nada.')).toBe('nada');
+    expect(leerDeLaIa('[CIERRE]')).toBe('nada');
     expect(leerDeLaIa('Hola, ¿pudiste ver lo de\nlos talles?')).toEqual({ texto: 'Hola, ¿pudiste ver lo de los talles?' });
     for (const t of [null, '', 'Mirá https://x.com', 'Sale $ 9900', '[DERIVAR]', 'a'.repeat(400)]) expect(leerDeLaIa(t)).toBe('fijo');
   });
@@ -165,6 +167,12 @@ describe('retomar la charla: a quién y qué', () => {
 
     expect(await t.svc.retomarCharlas(AHORA)).toEqual({ enviados: 0 });
     expect(t.salidos).toHaveLength(1);
+  });
+
+  it('si lo último nuestro fue la despedida, no se le vuelve a escribir', async () => {
+    const t = armar({ mensajes: [{ sender: 'CUSTOMER', text: 'No puedo vender por internet', h: 6 }, { sender: 'STORE', text: DESPEDIDA_NO_PUEDE, viaOrbi: true, h: 6 }] });
+    expect(await t.svc.retomarCharlas(AHORA)).toEqual({ enviados: 0 });
+    expect(t.salidos).toEqual([]);
   });
 
   it('el cierre espera una hora de silencio; sin datos de la captación, habla de la suya', async () => {

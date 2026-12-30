@@ -192,5 +192,5 @@ export function contextoParaLaIa(o: { estado: 'ofrecida' | 'esperando' | 'lista'
     return `ya le armaste una muestra de su tienda con sus fotos (${o.url}), que ve solo quien tiene el link${o.vence ? ` y vence el ${fechaLarga(o.vence)}` : ''}. Contestale lo que pregunta, corto. Si le gusta, que escriba «dejarla funcionando» y la terminan por este chat. No le ofrezcas la demo ni armar otra.`;
   }
   const cuantas = o.tengo ? ` Ya mandó ${o.tengo}.` : '';
-  return `le ofreciste armarle gratis una muestra de su tienda online con las fotos que mande por este chat: hacen falta ${FOTOS_MINIMAS} o más.${cuantas} No tiene que registrarse, ni cargar nada, ni poner tarjeta. Contestale lo que pregunta, corto, y cerrá recordándole que mande las fotos por acá. No le ofrezcas la demo ni que la arme solo en la web.`;
+  return `le ofreciste armarle gratis una muestra de su tienda online con las fotos que mande por este chat: hacen falta ${FOTOS_MINIMAS} o más.${cuantas} No tiene que registrarse, ni cargar nada, ni poner tarjeta. Contestale lo que pregunta, corto, y cerrá recordándole que mande las fotos por acá, salvo que agradezca, se despida o diga que no quiere o que no puede: ahí no se lo recuerdes ni insistas con la muestra. No le ofrezcas la demo ni que la arme solo en la web.`;
 }

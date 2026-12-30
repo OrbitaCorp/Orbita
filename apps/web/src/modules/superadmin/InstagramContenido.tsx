@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { CalendarClock, ExternalLink, EyeOff, Eye, Play, RefreshCw } from 'lucide-react'
+import { ExternalLink, Play, Plus } from 'lucide-react'
 import { platformApi } from '@/lib/platform/api'
 import type { IgPublicacionDeLaCuenta } from '@/lib/platform/api'
 import type { InstagramPublicacion, InstagramPublicacionComentada } from '@/lib/api'
 import { haceCuanto, numero, resumir, variacion } from '@/modules/ventas/panel/difusion/formato'
-import { Card, Chip, Empty, Loader, btnGhostSm, btnPrimary, inputStyle } from './ui'
-import { Cifras, ErrorConReintento, Miniatura, Numero, grillaDeTarjetas, motivoDe, tarjeta, useCarga } from './contenidoUi'
+import { Card, Chip, Empty, Loader, dateTime, btnGhost, btnGhostSm, btnPrimary, inputStyle } from './ui'
+import { Cifras, ErrorConReintento, Miniatura, Numero, motivoDe, sinFoto, useCarga } from './contenidoUi'
 import { NuevaPublicacion } from './NuevaPublicacion'
 
 // El contenido de la cuenta de Instagram de la empresa (@orbita.site) dentro de Marketing → Instagram: lo ya publicado
@@ -22,8 +22,8 @@ const ETIQUETA_TIPO: Record<IgPublicacionDeLaCuenta['tipo'], string> = { foto: '
 const ESTADO_DE_ORBITA: Record<InstagramPublicacion['estado'], { texto: string; tono: 'green' | 'amber' | 'gray' | 'red' | 'blue' }> = {
   DRAFT: { texto: 'Borrador', tono: 'gray' },
   SCHEDULED: { texto: 'Programada', tono: 'blue' },
-  PROCESSING: { texto: 'Procesando', tono: 'amber' },
-  PUBLISHING: { texto: 'Publicando', tono: 'amber' },
+  PROCESSING: { texto: 'Procesando', tono: 'blue' },
+  PUBLISHING: { texto: 'Publicando', tono: 'blue' },
   PUBLISHED: { texto: 'Publicada', tono: 'green' },
   FAILED: { texto: 'Falló', tono: 'red' },
 }
@@ -51,54 +51,49 @@ export function InstagramPublicaciones({ puedePublicar, permisoDePublicar, setAv
     <>
       <Card
         title="En la cuenta"
-        subtitle="Lo que ya está publicado en Instagram, de lo más nuevo a lo más viejo"
         action={(
-          <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" onClick={recargar} className="ds-hover" style={{ ...btnGhostSm, height: 34 }}><RefreshCw size={13} />Actualizar</button>
-            {puedePublicar && permisoDePublicar && <button type="button" onClick={() => setNueva(true)} style={{ ...btnPrimary, height: 34, padding: '0 14px', fontSize: 13 }}>Nueva publicación</button>}
+          <span className="sa-varios">
+            <button type="button" onClick={recargar} className="ds-hover" style={btnGhost}>Actualizar</button>
+            {puedePublicar && permisoDePublicar && <button type="button" onClick={() => setNueva(true)} className="mk-nueva" style={btnPrimary}><Plus size={16} aria-hidden="true" />Nueva publicación</button>}
           </span>
         )}
       >
         {!permisoDePublicar && puedePublicar && (
-          <div style={{ marginBottom: 14, fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
+          <p className="sa-nota" style={{ marginBottom: 16 }}>
             Para subir publicaciones hace falta el permiso de publicar: tocá «Renovar la conexión» y aceptá todos los permisos que pide Instagram.
-          </div>
+          </p>
         )}
         {cuenta.cargando && !cuenta.data ? <Loader />
           : cuenta.error ? <ErrorConReintento msg={cuenta.error} onReintentar={cuenta.recargar} />
           : (cuenta.data ?? []).length === 0 ? <Empty text="La cuenta todavía no tiene publicaciones." />
           : (
-            <div style={grillaDeTarjetas}>
+            <div className="mk-posts">
               {(cuenta.data ?? []).map((p) => <TarjetaDeLaCuenta key={p.id} p={p} />)}
             </div>
           )}
       </Card>
 
       {(orbita.data?.length ?? 0) > 0 && (
-        <Card title="Subidas desde Órbita" subtitle="Programadas, en proceso, borradores y las que salieron desde acá">
+        <Card title="Subidas desde Órbita">
           {orbita.error ? <ErrorConReintento msg={orbita.error} onReintentar={orbita.recargar} /> : (
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              {(orbita.data ?? []).map((p, i, todas) => {
+            <div className="sa-renglones">
+              {(orbita.data ?? []).map((p) => {
                 const e = ESTADO_DE_ORBITA[p.estado]
                 const sinSalir = pendientes.some((x) => x.id === p.id)
                 return (
-                  <div key={p.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '12px 0', borderBottom: i === todas.length - 1 ? 'none' : '1px solid var(--color-border)', flexWrap: 'wrap' }}>
-                    <div style={{ width: 52, height: 52, borderRadius: 8, overflow: 'hidden', flexShrink: 0, background: 'var(--color-surface-alt)' }}>
-                      {p.miniatura && <img src={p.miniatura} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                  <div key={p.id} className="sa-renglon mk-renglon">
+                    <div className="mk-miniatura mk-chica">{p.miniatura && <img key={p.miniatura} src={p.miniatura} alt="" onError={sinFoto} />}</div>
+                    <div>
+                      <b>{resumir(p.caption, 110) || 'Sin texto'}</b>
+                      <small>
+                        <Chip text={e.texto} tone={e.tono} dot />
+                        {p.programadaPara && p.estado === 'SCHEDULED' && <> · {new Date(p.programadaPara).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</>}
+                        {p.estado === 'PUBLISHED' && <> · {haceCuanto(p.createdAt)}</>}
+                        {p.estado === 'FAILED' && p.error && <> · {p.error}</>}
+                      </small>
                     </div>
-                    <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-                      <div style={{ fontSize: 13.5, color: 'var(--color-text)', overflowWrap: 'anywhere' }}>{resumir(p.caption, 110) || 'Sin texto'}</div>
-                      <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 3, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <Chip text={e.texto} tone={e.tono} />
-                        {p.programadaPara && p.estado === 'SCHEDULED' && <span><CalendarClock size={12} style={{ verticalAlign: '-2px' }} /> {new Date(p.programadaPara).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}
-                        {p.estado === 'PUBLISHED' && <span>{haceCuanto(p.createdAt)}</span>}
-                        {p.estado === 'FAILED' && p.error && <span style={{ color: 'var(--color-error)' }}>{p.error}</span>}
-                      </div>
-                    </div>
-                    <span style={{ display: 'inline-flex', gap: 8 }}>
-                      {p.permalink && <a href={p.permalink} target="_blank" rel="noreferrer" className="ds-hover" style={{ ...btnGhostSm, textDecoration: 'none', height: 32 }}>Ver<ExternalLink size={12} /></a>}
-                      {puedePublicar && sinSalir && (p.estado === 'DRAFT' || p.estado === 'SCHEDULED') && <button type="button" onClick={() => void descartar(p)} className="ds-hover" style={{ ...btnGhostSm, height: 32 }}>Descartar</button>}
-                    </span>
+                    {p.permalink && <a href={p.permalink} target="_blank" rel="noreferrer" className="sa-link mk-ir">Ver<ExternalLink size={12} aria-hidden="true" /></a>}
+                    {puedePublicar && sinSalir && (p.estado === 'DRAFT' || p.estado === 'SCHEDULED') && <button type="button" onClick={() => void descartar(p)} className="ds-hover" style={btnGhostSm}>Descartar</button>}
                   </div>
                 )
               })}
@@ -119,28 +114,24 @@ export function InstagramPublicaciones({ puedePublicar, permisoDePublicar, setAv
 
 function TarjetaDeLaCuenta({ p }: { p: IgPublicacionDeLaCuenta }) {
   return (
-    <div style={tarjeta}>
-      <Miniatura url={p.imagen} alto={190}>
-        <span style={{ position: 'absolute', top: 8, left: 8, display: 'inline-flex', alignItems: 'center', gap: 4, height: 22, padding: '0 8px', borderRadius: 999, background: 'rgba(15,23,42,0.72)', color: '#fff', fontSize: 11, fontWeight: 600 }}>
-          {p.tipo === 'video' && <Play size={10} fill="#fff" />}{p.reel ? 'Reel' : ETIQUETA_TIPO[p.tipo]}
-        </span>
+    <article className="mk-post">
+      <Miniatura url={p.imagen}>
+        <span>{p.tipo === 'video' && <Play size={10} fill="currentColor" aria-hidden="true" />}{p.reel ? 'Reel' : ETIQUETA_TIPO[p.tipo]}</span>
       </Miniatura>
-      <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
-        <div style={{ fontSize: 12.5, color: 'var(--color-text)', lineHeight: 1.45, overflowWrap: 'anywhere' }}>{resumir(p.texto, 90) || 'Sin texto'}</div>
-        <Cifras items={[
-          { etiqueta: 'me gusta', valor: numero(p.likes) },
-          { etiqueta: 'comentarios', valor: numero(p.comentarios) },
-          ...(p.vistas !== null ? [{ etiqueta: 'vistas', valor: numero(p.vistas) }] : []),
-          ...(p.alcance !== null ? [{ etiqueta: 'alcance', valor: numero(p.alcance) }] : []),
-          ...(p.guardados !== null ? [{ etiqueta: 'guardados', valor: numero(p.guardados) }] : []),
-          ...(p.compartidos !== null ? [{ etiqueta: 'compartidos', valor: numero(p.compartidos) }] : []),
-        ]} />
-        <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, color: 'var(--color-muted)', paddingTop: 4 }}>
-          <span>{haceCuanto(p.fecha)}</span>
-          {p.enlace && <a href={p.enlace} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)', display: 'inline-flex', alignItems: 'center', gap: 3, textDecoration: 'none' }}>Ver<ExternalLink size={11} /></a>}
-        </div>
+      <p>{resumir(p.texto, 90) || 'Sin texto'}</p>
+      <Cifras items={[
+        { etiqueta: 'me gusta', valor: numero(p.likes) },
+        { etiqueta: 'comentarios', valor: numero(p.comentarios) },
+        ...(p.vistas !== null ? [{ etiqueta: 'vistas', valor: numero(p.vistas) }] : []),
+        ...(p.alcance !== null ? [{ etiqueta: 'alcance', valor: numero(p.alcance) }] : []),
+        ...(p.guardados !== null ? [{ etiqueta: 'guardados', valor: numero(p.guardados) }] : []),
+        ...(p.compartidos !== null ? [{ etiqueta: 'compartidos', valor: numero(p.compartidos) }] : []),
+      ]} />
+      <div className="mk-post-pie">
+        <span>{haceCuanto(p.fecha)}</span>
+        {p.enlace && <a href={p.enlace} target="_blank" rel="noreferrer" className="sa-link mk-ir">Ver<ExternalLink size={12} aria-hidden="true" /></a>}
       </div>
-    </div>
+    </article>
   )
 }
 
@@ -185,58 +176,48 @@ export function InstagramComentarios({ puedePublicar, setAviso }: { puedePublica
     <Card
       title="Comentarios"
       subtitle="De las últimas publicaciones que tienen alguno"
-      action={<button type="button" onClick={recargar} className="ds-hover" style={{ ...btnGhostSm, height: 34 }}><RefreshCw size={13} />Actualizar</button>}
+      action={<button type="button" onClick={recargar} className="ds-hover" style={btnGhostSm}>Actualizar</button>}
     >
       {cargando && !data ? <Loader />
         : error ? <ErrorConReintento msg={error} onReintentar={recargar} />
         : (data?.publicaciones ?? []).length === 0 ? <Empty text="Todavía no hay comentarios en las últimas publicaciones." />
         : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div className="mk-comentadas">
             {(data?.publicaciones ?? []).map((p: InstagramPublicacionComentada) => (
               <div key={p.id}>
-                <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8 }}>
-                  <div style={{ width: 40, height: 40, borderRadius: 8, overflow: 'hidden', flexShrink: 0, background: 'var(--color-surface-alt)' }}>
-                    {p.imagen && <img src={p.imagen} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                <div className="sa-renglon mk-renglon">
+                  <div className="mk-miniatura mk-chica">{p.imagen && <img key={p.imagen} src={p.imagen} alt="" onError={sinFoto} />}</div>
+                  <div>
+                    <b>{resumir(p.texto, 80) || 'Publicación sin texto'}</b>
+                    <small>{p.totalComentarios} {p.totalComentarios === 1 ? 'comentario' : 'comentarios'} · {haceCuanto(p.fecha)}</small>
                   </div>
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)', overflowWrap: 'anywhere' }}>{resumir(p.texto, 80) || 'Publicación sin texto'}</div>
-                    <div style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>{p.totalComentarios} {p.totalComentarios === 1 ? 'comentario' : 'comentarios'} · {haceCuanto(p.fecha)}</div>
-                  </div>
-                  {p.enlace && <a href={p.enlace} target="_blank" rel="noreferrer" className="ds-hover" aria-label="Abrir en Instagram" style={{ ...btnGhostSm, textDecoration: 'none', height: 30 }}><ExternalLink size={12} /></a>}
+                  {p.enlace && <a href={p.enlace} target="_blank" rel="noreferrer" className="mk-icono" aria-label="Abrir en Instagram"><ExternalLink size={16} /></a>}
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', borderLeft: '2px solid var(--color-border)', marginLeft: 8, paddingLeft: 14 }}>
+                <div className="mk-comentarios">
                   {p.comentarios.map((c) => (
-                    <div key={c.id} style={{ padding: '9px 0', borderBottom: '1px solid var(--color-border)', opacity: c.oculto ? 0.55 : 1 }}>
-                      <div style={{ fontSize: 13, color: 'var(--color-text)', overflowWrap: 'anywhere' }}>
-                        <strong style={{ fontWeight: 600 }}>{c.usuario}</strong> {c.texto}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--color-muted)', marginTop: 3, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div key={c.id} data-oculto={c.oculto ? '' : undefined}>
+                      <p><b>{c.usuario}</b> {c.texto}</p>
+                      <div className="mk-comentario-pie">
                         <span>{haceCuanto(c.fecha)}</span>
                         {c.likes > 0 && <span>{c.likes} me gusta</span>}
                         {c.oculto && <Chip text="Oculto" tone="gray" />}
                         {puedePublicar && (
                           <>
-                            <button type="button" onClick={() => { setRespondiendo(respondiendo === c.id ? null : c.id); setTexto('') }} className="ds-hover" style={{ ...btnGhostSm, height: 26, padding: '0 9px' }}>Responder</button>
-                            <button type="button" onClick={() => void ocultar(c.id, !c.oculto)} className="ds-hover" style={{ ...btnGhostSm, height: 26, padding: '0 9px' }}>
-                              {c.oculto ? <><Eye size={12} />Mostrar</> : <><EyeOff size={12} />Ocultar</>}
-                            </button>
+                            <button type="button" onClick={() => { setRespondiendo(respondiendo === c.id ? null : c.id); setTexto('') }} className="mk-texto">Responder</button>
+                            <button type="button" onClick={() => void ocultar(c.id, !c.oculto)} className="mk-texto">{c.oculto ? 'Mostrar' : 'Ocultar'}</button>
                           </>
                         )}
                       </div>
-                      {c.respuestas.map((r) => (
-                        <div key={r.id} style={{ marginTop: 6, marginLeft: 16, fontSize: 12.5, color: 'var(--color-body)', overflowWrap: 'anywhere' }}>
-                          <strong style={{ fontWeight: 600 }}>{r.usuario}</strong> {r.texto}
-                        </div>
-                      ))}
+                      {c.respuestas.map((r) => <p key={r.id} className="mk-respuesta"><b>{r.usuario}</b> {r.texto}</p>)}
                       {respondiendo === c.id && (
-                        <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <div className="mk-contestar">
                           <input
                             value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={2200} autoFocus disabled={enviando}
                             placeholder={`Responder a ${c.usuario}…`} aria-label={`Responder a ${c.usuario}`}
                             onKeyDown={(e) => { if (e.key === 'Enter') void responder(c.id) }}
-                            style={{ ...inputStyle, flex: '1 1 220px', height: 36 }}
+                            className="ds-field" style={{ ...inputStyle, flex: '1 1 220px', minWidth: 0 }}
                           />
-                          <button type="button" onClick={() => void responder(c.id)} disabled={enviando || !texto.trim()} style={{ ...btnPrimary, height: 36, padding: '0 14px', opacity: enviando || !texto.trim() ? 0.6 : 1 }}>
+                          <button type="button" onClick={() => void responder(c.id)} disabled={enviando || !texto.trim()} style={btnPrimary}>
                             {enviando ? 'Enviando…' : 'Responder'}
                           </button>
                         </div>
@@ -248,7 +229,7 @@ export function InstagramComentarios({ puedePublicar, setAviso }: { puedePublica
             ))}
           </div>
         )}
-      {!puedePublicar && <div style={{ marginTop: 14, fontSize: 12, color: 'var(--color-muted)' }}>Responder y ocultar comentarios es solo de super administradores.</div>}
+      {!puedePublicar && <p className="sa-nota sa-separada">Responder y ocultar comentarios es solo de super administradores.</p>}
     </Card>
   )
 }
@@ -267,72 +248,74 @@ export function InstagramEstadisticas() {
   const [dias, setDias] = useState<7 | 28>(7)
   const { data, error, cargando, recargar } = useCarga(() => platformApi.igEstadisticas(dias), [dias], 'No se pudieron cargar las estadísticas.')
   const rendimiento = useCarga(() => platformApi.igRendimiento(), [], 'No se pudo calcular el rendimiento.')
+  // Manda el alcance; si Instagram todavía no lo da, los seguidores.
+  const sinAlcance = typeof data?.metricas.alcance !== 'number'
+  const seguidores = data && <Numero principal={sinAlcance} etiqueta="Seguidores" valor={numero(data.cuenta.seguidores)} />
 
   return (
     <>
       <Card
         title="Estadísticas de la cuenta"
-        subtitle={data ? `${new Date(data.desde).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })} al ${new Date(data.hasta).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}` : 'Los números de la cuenta'}
+        subtitle={data ? `Del ${new Date(data.desde).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })} al ${new Date(data.hasta).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}` : undefined}
         action={(
-          <span style={{ display: 'inline-flex', gap: 8 }}>
+          <span className="sa-segmentos">
             {([7, 28] as const).map((d) => (
-              <button
-                key={d} type="button" aria-pressed={dias === d} onClick={() => setDias(d)}
-                style={{ ...btnGhostSm, height: 34, ...(dias === d ? { borderColor: 'var(--color-primary)', color: 'var(--color-primary)', background: 'var(--color-primary-bg)' } : {}) }}
-              >{d} días</button>
+              <button key={d} type="button" aria-pressed={dias === d} onClick={() => setDias(d)}>{d} días</button>
             ))}
           </span>
         )}
+        noPad
       >
         {cargando && !data ? <Loader />
-          : error ? <ErrorConReintento msg={error} onReintentar={recargar} />
+          : error ? <div className="mk-con-aire"><ErrorConReintento msg={error} onReintentar={recargar} /></div>
           : data && (
             <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 12 }}>
-                <Numero etiqueta="Seguidores" valor={numero(data.cuenta.seguidores)} />
-                <Numero etiqueta="Publicaciones" valor={numero(data.cuenta.publicaciones)} />
+              <div className="mk-numeros">
+                {sinAlcance && seguidores}
                 {METRICAS.map((m) => (
-                  <Numero key={m.clave} etiqueta={m.etiqueta} ayuda={m.ayuda} valor={numero(data.metricas[m.clave])} cambio={variacion(data.metricas[m.clave], data.anterior?.[m.clave])} />
+                  <Numero key={m.clave} principal={m.clave === 'alcance' && !sinAlcance} etiqueta={m.etiqueta} ayuda={m.ayuda} valor={numero(data.metricas[m.clave])} cambio={variacion(data.metricas[m.clave], data.anterior?.[m.clave])} />
                 ))}
+                {!sinAlcance && seguidores}
+                <Numero etiqueta="Publicaciones" valor={numero(data.cuenta.publicaciones)} />
               </div>
-              <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 12 }}>
+              <p className="sa-nota mk-con-aire">
                 Un «—» es un número que Instagram todavía no tiene (los datos demoran, y las cuentas con pocos seguidores tienen menos).
-              </div>
+              </p>
             </>
           )}
       </Card>
 
       {data && data.destacadas.length > 0 && (
         <Card title="Lo que mejor funcionó" subtitle={`Las publicaciones con más interacción de los últimos ${dias} días`}>
-          <div style={grillaDeTarjetas}>
+          <div className="mk-posts">
             {data.destacadas.map((d) => (
-              <div key={d.id} style={tarjeta}>
-                <Miniatura url={d.imagen} alto={150} />
-                <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ fontSize: 12.5, color: 'var(--color-text)', lineHeight: 1.45, overflowWrap: 'anywhere' }}>{resumir(d.texto, 80) || 'Sin texto'}</div>
-                  <Cifras items={[{ etiqueta: 'me gusta', valor: numero(d.likes) }, { etiqueta: 'comentarios', valor: numero(d.comentarios) }]} />
-                  {d.enlace && <a href={d.enlace} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)', fontSize: 12, textDecoration: 'none' }}>Ver en Instagram</a>}
-                </div>
-              </div>
+              <article key={d.id} className="mk-post">
+                <Miniatura url={d.imagen} />
+                <p>{resumir(d.texto, 80) || 'Sin texto'}</p>
+                <Cifras items={[{ etiqueta: 'me gusta', valor: numero(d.likes) }, { etiqueta: 'comentarios', valor: numero(d.comentarios) }]} />
+                {d.enlace && <div className="mk-post-pie"><a href={d.enlace} target="_blank" rel="noreferrer" className="sa-link">Ver en Instagram</a></div>}
+              </article>
             ))}
           </div>
         </Card>
       )}
 
-      <Card title="Qué publicar y cuándo" subtitle="Según las últimas 50 publicaciones de la cuenta">
+      <Card title="Qué publicar y cuándo" subtitle="Según las últimas 50 publicaciones de la cuenta" noPad>
         {rendimiento.cargando && !rendimiento.data ? <Loader />
-          : rendimiento.error ? <ErrorConReintento msg={rendimiento.error} onReintentar={rendimiento.recargar} />
+          : rendimiento.error ? <div className="mk-con-aire"><ErrorConReintento msg={rendimiento.error} onReintentar={rendimiento.recargar} /></div>
           : rendimiento.data && !rendimiento.data.suficiente ? <Empty text="Todavía hay pocas publicaciones para sacar conclusiones." />
           : rendimiento.data && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ fontSize: 13.5, color: 'var(--color-text)', lineHeight: 1.5 }}>{rendimiento.data.proximoMomento}</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
-                {rendimiento.data.tipos.map((t) => (
-                  <Numero key={t.tipo} etiqueta={`${t.tipo[0].toUpperCase()}${t.tipo.slice(1)} · ${t.publicaciones}`} valor={numero(t.promedio)} ayuda="Interacciones promedio por publicación" />
-                ))}
+            <>
+              <div className="mk-que-y-cuando">
+                <p className="mk-momento"><span>Próximo buen momento para publicar</span> <b>{dateTime(rendimiento.data.proximoMomento)}</b></p>
+                <div className="mk-numeros">
+                  {rendimiento.data.tipos.map((t) => (
+                    <Numero key={t.tipo} etiqueta={`${t.tipo[0].toUpperCase()}${t.tipo.slice(1)} · ${t.publicaciones}`} valor={numero(t.promedio)} ayuda="Interacciones promedio por publicación" />
+                  ))}
+                </div>
               </div>
-              <div style={{ fontSize: 12, color: 'var(--color-muted)' }}>Interacciones promedio (me gusta + comentarios) por tipo de publicación.</div>
-            </div>
+              <p className="sa-nota mk-con-aire">Interacciones promedio (me gusta + comentarios) por tipo de publicación.</p>
+            </>
           )}
       </Card>
     </>

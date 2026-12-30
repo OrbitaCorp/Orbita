@@ -156,7 +156,7 @@ cliente con su `modulo` y sus tipos de recurso.
   servicio). El sitio: servicio → profesional → `disponibilidad` → `retener` → `confirmar`. El
   enlace personal es `<slug>.orbita.site/mi-turno/<token>`.
 - **Alquileres (Alan):** `CANCHA` (franjas seguidas: `duracionMinutos` múltiplo de la duración,
-  hasta `maximoSeguidos`), `SALON` (bloques: duración del recurso = el bloque, `margenMinutos` =
+  hasta `maximoSeguidos`; un turno fijo, hasta 12: `dominio/turnos-fijos.ts`), `SALON` (bloques: duración del recurso = el bloque, `margenMinutos` =
   limpieza) y `ALOJAMIENTO` (`fecha` + `fechaHasta`, noches desde `disponibilidad/noches`, check-in
   y check-out en `datos`). Extras en `datos.extras`. Enlace: `/mi-reserva/<token>`.
 - **Gimnasio (Ale):** `CLASE` con `cupo` y el horario como sesiones; `cantidad` de lugares (uno

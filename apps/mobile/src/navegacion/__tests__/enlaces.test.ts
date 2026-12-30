@@ -1,9 +1,34 @@
 import { describe, expect, it } from 'vitest'
 import type { Reglas } from '../clasificar'
-import { urlDeEnlace } from '../enlaces'
+import { sinPasarPorLaEntrada, urlDeEnlace } from '../enlaces'
 
 const reglas: Reglas = { hostDeLaWeb: 'www.orbita.site', dominioRaiz: 'orbita.site', hostsDeLaApi: [] }
 const abrir = (url: string) => `orbita://abrir?url=${encodeURIComponent(url)}`
+
+describe('sinPasarPorLaEntrada(): con la sesión hecha se abre directo el superadmin', () => {
+  const con = (ir: string) => `https://www.orbita.site/app?ir=${encodeURIComponent(ir)}`
+
+  it('la entrada lleva al inicio del superadmin, en el mismo host', () => {
+    expect(sinPasarPorLaEntrada('https://www.orbita.site/app', reglas)).toBe('https://www.orbita.site/superadmin')
+    expect(sinPasarPorLaEntrada('http://localhost:3001/app', { hostDeLaWeb: 'localhost:3001', dominioRaiz: 'localhost', hostsDeLaApi: [] })).toBe('http://localhost:3001/superadmin')
+  })
+
+  it('la de una notificación, a su pantalla', () => {
+    expect(sinPasarPorLaEntrada(con('/superadmin?seccion=soporte'), reglas)).toBe('https://www.orbita.site/superadmin?seccion=soporte')
+    expect(sinPasarPorLaEntrada(con('/superadmin/negocios/b1'), reglas)).toBe('https://www.orbita.site/superadmin/negocios/b1')
+  })
+
+  it('una pantalla que no es del superadmin no se abre: va al inicio', () => {
+    for (const ir of ['/admin/ventas', '@otro.com/superadmin', '.otro.com/superadmin', '//otro.com/superadmin', '/superadmin/../login', '']) {
+      expect(sinPasarPorLaEntrada(con(ir), reglas), ir).toBe('https://www.orbita.site/superadmin')
+    }
+    expect(sinPasarPorLaEntrada('https://www.orbita.site/app?ir=%E0%A4%A', reglas)).toBe('https://www.orbita.site/superadmin')
+  })
+
+  it('lo que no es la entrada queda igual', () => {
+    for (const url of ['https://www.orbita.site/superadmin?seccion=sitio', 'https://otro.com/app', 'about:blank']) expect(sinPasarPorLaEntrada(url, reglas)).toBe(url)
+  })
+})
 
 describe('urlDeEnlace()', () => {
   it('abre una pantalla del superadmin', () => {

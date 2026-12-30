@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { ChevronRight, Search, X } from 'lucide-react'
 import { PlatformApiError, type BusinessStatus } from '@/lib/platform/api'
-import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 
 // Piezas de UI compartidas entre el dashboard de super admin
 // (SuperAdminDashboard) y la página de detalle de negocio (BusinessDetailPage)
@@ -47,6 +46,13 @@ export const ACTION_LABELS: Record<string, string> = {
   create_price_campaign: 'Crear campaña de precio',
   update_price_campaign: 'Editar campaña de precio',
   update_plan_prices: 'Cambiar precios de lista',
+  update_turnos_plan_prices: 'Cambiar precios de Turnos',
+  create_discount_code: 'Crear código de descuento',
+  update_discount_code: 'Editar código de descuento',
+  send_discount_code: 'Enviar código de descuento',
+  cancel_business: 'Cancelar la suscripción de un negocio',
+  create_alquileres_business: 'Crear negocio de Alquileres',
+  alta_modulo: 'Abrir o cerrar el alta de un módulo',
   create_admin: 'Crear admin',
   update_admin: 'Editar admin',
   deactivate_admin: 'Desactivar admin',
@@ -70,6 +76,16 @@ export const ACTION_LABELS: Record<string, string> = {
   password_reset: 'Restablecer contraseña',
   // Orbi: ajuste de cupo mensual y lectura de una conversación (platform-admin-log.service.ts).
   orbi_cupo_ajuste: 'Ajustar cupo de Orbi',
+  orbi_maintenance: 'Cambiar el mantenimiento de Orbi',
+  instagram_bot_ventas: 'Cambiar a Orbi en Instagram',
+  whatsapp_bot_empresa: 'Cambiar a Orbi en WhatsApp',
+  captacion_guardar: 'Cambiar la captación por WhatsApp',
+  video_registrar: 'Subir un video a la cola',
+  video_aprobar: 'Aprobar un video',
+  video_comentar: 'Comentar un video',
+  video_aviso: 'Avisar que hay videos por revisar',
+  tutorial_crear: 'Crear un tutorial',
+  tutorial_actualizar: 'Actualizar un tutorial',
   orbi_conversacion_abierta: 'Abrir conversación de Orbi',
   // Soporte: los escribe el módulo support (support-admin.controller.ts).
   support_reply: 'Responder consulta de soporte',
@@ -111,7 +127,12 @@ export const SUB_ORIGIN_LABELS: Record<string, string> = { PAID: 'Paga', COMP: '
 // Los dos planes que escribe hoy el backend: 'starter' en un alta paga
 // (subscriptions.service.ts) y 'standard' al ceder una cortesía
 // (platform.service.ts).
-export const PLAN_LABELS: Record<string, string> = { starter: 'Inicial', standard: 'Estándar' }
+export const PLAN_LABELS: Record<string, string> = {
+  starter: 'Inicial', standard: 'Estándar',
+  mensual: 'Mensual', mensualAvanzado: 'Mensual con Avanzado',
+  semestral: 'Semestral', semestralAvanzado: 'Semestral con Avanzado',
+  anual: 'Anual', anualAvanzado: 'Anual con Avanzado',
+}
 // Los dos modos que ofrece Órbita: vidriera (catálogo sin carrito) y checkout
 // (la tienda vende y cobra online).
 export const MODE_LABELS: Record<string, string> = { FULL: 'Modo checkout', SHOWCASE: 'Modo vidriera' }
@@ -137,6 +158,10 @@ export const MEMBER_ROLE_LABELS: Record<string, string> = {
 export function humanize(value: string, dict: Record<string, string>): string {
   return dict[value] ?? value
 }
+/** Lo que escribió cada uno, con mayúscula al empezar. */
+export const conMayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1)
+/** «1 pedido», «37 pedidos»: el número y su palabra no se separan al cortar el renglón. */
+export const contar = (n: number, uno: string, varios: string) => `${n.toLocaleString('es-AR')}\u00a0${n === 1 ? uno : varios}`
 
 // ─── Hook de fetch mínimo (sin dependencias externas) ────────────────────────
 // Al recargar (ej. cambiar el rango de un gráfico) NO se borran los datos
@@ -194,68 +219,67 @@ export function useFetch<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | 
 }
 
 // ─── Layout / contenedores ────────────────────────────────────────────────────
-export function Grid({ children, small }: { children: React.ReactNode; small?: boolean }) {
-  // En el celular van de a dos (.sa-grid, en styles/globals.css): de a uno, ocho números eran cuatro pantallas de scroll.
-  return <div className="sa-grid" style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${small ? 170 : 200}px, 1fr))`, gap: 14 }}>{children}</div>
+// Cómo se ve cada pieza está en ./estilo.ts (las clases sa-*): acá va solo la
+// estructura. Lo que cambia en el celular también se resuelve allá.
+export function Grid({ children }: { children: React.ReactNode; small?: boolean }) {
+  return <div className="sa-grid">{children}</div>
 }
 export function Row2({ children }: { children: React.ReactNode }) {
-  return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>{children}</div>
+  return <div className="sa-dos-col">{children}</div>
 }
 
-// Encabezado de pantalla: dice dónde estás y qué estás mirando antes de
-// mostrar el primer número. Sin esto se aterrizaba directo en una pared de
-// datos sin contexto.
-export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: React.ReactNode }) {
+// Encabezado de pantalla: el nombre de la sección y su acción principal. En el
+// celular el nombre ya está en la barra de arriba (Shell) y acá queda solo para
+// el lector de pantalla.
+// `accion` dice dónde va esa acción en el celular: 'flota' (la principal, sobre
+// la barra de abajo), 'final' (la que casi no se usa, al pie de la pantalla) o,
+// sin decir nada, en su lugar.
+export function PageHeader({ title, subtitle, action, accion }: { title: string; subtitle?: string; action?: React.ReactNode; accion?: 'flota' | 'final' | 'barra' }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+    <div className="sa-encabezado" data-accion={action ? accion : undefined}>
       <div>
-        {/* 26px es el h1 del panel (ver ClienteLista/ProductoLista): con 19px
-            el título pesaba menos que el número de cualquier KPI. */}
-        <h2 style={{ margin: 0, fontSize: 26, fontWeight: 700, color: 'var(--color-text)', letterSpacing: '-0.02em' }}>{title}</h2>
-        {subtitle && <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--color-muted)', lineHeight: 1.45, maxWidth: 640 }}>{subtitle}</p>}
+        <h1>{title}</h1>
+        {subtitle && <p>{subtitle}</p>}
       </div>
       {action}
     </div>
   )
 }
 
+/** «$ 162.400»: el signo acompaña y el número manda. */
+export function Cifra({ children, entran = 9 }: { children: string; entran?: number }) {
+  const m = /^(-?\$)\s?(.+)$/.exec(children)
+  if (!m) return <>{children}</>
+  const cifra = <><i className="sa-signo">{m[1]}</i>{m[2]}</>
+  // Un número con más caracteres de los que entran en su renglón se achica en proporción.
+  return m[2].length > entran ? <data value={m[2]} className="sa-achica" style={{ '--achica': entran / m[2].length } as React.CSSProperties}>{cifra}</data> : cifra
+}
+
 export function Kpi({ label, value, accent, hint }: { label: string; value: string; accent?: boolean; hint?: string }) {
   return (
-    <div className={accent ? 'sa-kpi sa-kpi-acento' : 'sa-kpi'} style={{
-      background: 'var(--color-bg)',
-      border: `1px solid ${accent ? 'var(--color-primary)' : 'var(--color-border)'}`,
-      borderRadius: 14,
-      padding: '16px 18px',
-      boxShadow: 'var(--shadow-card)',
-    }}>
-      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-muted)', marginBottom: 10, lineHeight: 1.3 }}>{label}</div>
-      <div className="sa-kpi-valor" style={{
-        fontSize: 26,
-        fontWeight: 700,
-        color: accent ? 'var(--color-primary)' : 'var(--color-text)',
-        fontFamily: '"Geist Mono", monospace',
-        letterSpacing: '-0.02em',
-        lineHeight: 1.1,
-      }}>{value}</div>
-      {hint && <div style={{ fontSize: 11.5, color: 'var(--color-subtle)', marginTop: 6 }}>{hint}</div>}
+    <div className={accent ? 'sa-kpi sa-kpi-acento' : 'sa-kpi'}>
+      <div className="sa-kpi-rotulo">{label}</div>
+      <div className="sa-kpi-valor">{value}</div>
+      {hint && <div className="sa-kpi-nota">{hint}</div>}
     </div>
   )
 }
 
+// Una sección de la pantalla. Sin título y al ras (`noPad`) es la lista principal: va abierta, sin caja.
 export function Card({ title, subtitle, children, noPad, action }: { title?: string; subtitle?: string; children: React.ReactNode; noPad?: boolean; action?: React.ReactNode }) {
   return (
-    <div style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 14, overflow: 'hidden', boxShadow: 'var(--shadow-card)' }}>
+    <section className={!title && noPad ? 'sa-bloque sa-abierto-bloque' : 'sa-bloque'}>
       {title && (
-        <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>{title}</div>
-            {subtitle && <div style={{ fontSize: 11.5, color: 'var(--color-muted)', marginTop: 2 }}>{subtitle}</div>}
+        <div className="sa-bloque-cab">
+          <div>
+            <h2>{title}</h2>
+            {subtitle && <p>{subtitle}</p>}
           </div>
           {action}
         </div>
       )}
-      <div style={{ padding: noPad ? 0 : 18 }}>{children}</div>
-    </div>
+      <div className={noPad ? 'sa-bloque-cuerpo sa-al-ras' : 'sa-bloque-cuerpo'}>{children}</div>
+    </section>
   )
 }
 
@@ -266,16 +290,12 @@ export function DistList({ map, labels }: { map: Record<string, number>; labels?
   // números uno por uno.
   const max = Math.max(...entries.map(([, v]) => v), 1)
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div className="sa-reparto">
       {entries.map(([k, v]) => (
         <div key={k}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, marginBottom: 5 }}>
-            <span style={{ fontSize: 13, color: 'var(--color-body)' }}>{labels?.[k] ?? k}</span>
-            <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{v}</span>
-          </div>
-          <div style={{ height: 5, borderRadius: 999, background: 'var(--color-surface-alt)', overflow: 'hidden' }}>
-            <div style={{ width: `${Math.round((v / max) * 100)}%`, height: '100%', borderRadius: 999, background: 'var(--color-primary)', opacity: 0.75 }} />
-          </div>
+          <span>{labels?.[k] ?? k}</span>
+          <u><i style={{ width: `${Math.round((v / max) * 100)}%`, background: 'var(--chart-1)' }} /></u>
+          <b>{v}</b>
         </div>
       ))}
     </div>
@@ -283,93 +303,162 @@ export function DistList({ map, labels }: { map: Record<string, number>; labels?
 }
 export function DistRow({ label, value }: { label: string; value: number }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0' }}>
       <span style={{ color: 'var(--color-body)' }}>{label}</span>
-      <span style={{ fontWeight: 700, color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{value}</span>
+      <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>{value}</span>
     </div>
   )
 }
 
-export function Table({ head, rows, alignRight }: {
+/** Cómo se ve una fila en el teléfono: un renglón de lista, con lo que hace falta para reconocerla y decidir si se abre. */
+export type FilaMovil = { imagen?: React.ReactNode; titulo: React.ReactNode; detalle?: React.ReactNode | React.ReactNode[]; derecha?: React.ReactNode; hora?: React.ReactNode; pie?: React.ReactNode; alLado?: boolean }
+
+export function Table({ head, rows, alignRight, vacio = 'Sin resultados' }: {
   head: string[]
-  rows: { key: string; cells: React.ReactNode[]; onClick?: () => void }[]
+  rows: { key: string; cells: React.ReactNode[]; onClick?: () => void; movil?: FilaMovil }[]
   // Índices de columna alineados a la derecha. Sin esto cae en la heurística
   // vieja (las últimas 3 columnas si hay más de 4), que acertaba en las tablas
   // de conteos pero desalineaba las demás.
   alignRight?: number[]
+  /** Lo que se lee cuando no hay filas. */
+  vacio?: string
 }) {
   const esDerecha = (i: number, total: number) =>
     alignRight ? alignRight.includes(i) : i >= total - 3 && total > 4
-  // En el celular cada fila es una tarjeta: es el estándar del panel (las clases ds-tabla de
-  // styles/globals.css), que acá se aplica a una <table> de verdad. La primera celda es el título
-  // de la tarjeta y cada una de las otras lleva de etiqueta el nombre de su columna. Arrastrar una
-  // tabla de costado en un teléfono dejaba las columnas de la derecha sin ver.
+  // En el teléfono una tabla no entra. Si las filas traen `movil`, se dibuja una
+  // lista de verdad (un renglón por fila); si no, cada fila se acomoda en dos
+  // columnas con el nombre de cada dato arriba (las reglas están en estilo.ts).
+  const conLista = rows.length > 0 && rows.every((r) => r.movil)
+  // Lo mismo en una ventana angosta (una tablet, media pantalla): si las columnas no entran, se ve la lista.
+  const marco = useRef<HTMLDivElement>(null)
+  const [noEntra, setNoEntra] = useState(false)
+  useEffect(() => {
+    const el = marco.current
+    if (!conLista || !el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => setNoEntra(el.scrollWidth > el.clientWidth + 1))
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [conLista])
   return (
-    <div className="ds-tabla" style={{ overflowX: 'auto' }}>
-      <table className="ds-tabla-min" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
-        <thead className="ds-tabla-head">
-          <tr>{head.map((h, i) => (
-            <th key={i} style={{
-              textAlign: esDerecha(i, head.length) ? 'right' : 'left',
-              padding: '12px 18px',
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--color-muted)',
-              background: 'var(--color-surface)',
-              whiteSpace: 'nowrap',
-              borderBottom: '1px solid var(--color-border)',
-            }}>{h}</th>
-          ))}</tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 ? (
-            <tr><td colSpan={head.length} style={{ padding: 28, textAlign: 'center', color: 'var(--color-muted)', fontSize: 13 }}>Sin resultados</td></tr>
-          ) : rows.map((r) => (
-            <tr key={r.key} onClick={r.onClick} className={r.onClick ? 'ds-tabla-fila ds-hover' : 'ds-tabla-fila'} style={{ borderBottom: '1px solid var(--color-border)' }}>
-              {r.cells.map((c, i) => (
-                <td key={i} data-col={head[i] ?? ''} data-principal={i === 0 ? '' : undefined} style={{
-                  padding: '13px 18px',
-                  textAlign: esDerecha(i, r.cells.length) ? 'right' : 'left',
-                  color: 'var(--color-body)',
-                  verticalAlign: 'middle',
-                  lineHeight: 1.45,
-                }}>{c}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <>
+      <div ref={marco} className="sa-tabla-marco" data-con-lista={conLista ? '' : undefined} data-no-entra={conLista && noEntra ? '' : undefined}>
+        <table className="sa-tabla">
+          <thead>
+            <tr>{head.map((h, i) => <th key={i} className={esDerecha(i, head.length) ? 'sa-der' : undefined}>{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr><td colSpan={head.length} data-ancha="" className="sa-vacia">{vacio}</td></tr>
+            ) : rows.map((r) => (
+              <tr
+                key={r.key}
+                onClick={r.onClick}
+                data-toca={r.onClick ? '' : undefined}
+                tabIndex={r.onClick ? 0 : undefined}
+                onKeyDown={r.onClick ? (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) r.onClick?.() } : undefined}
+              >
+                {r.cells.map((c, i) => (
+                  <td key={i} data-col={head[i] ?? ''} data-principal={i === 0 ? '' : undefined} data-ancha={head[i] === 'Acciones' ? '' : undefined} className={esDerecha(i, r.cells.length) ? 'sa-der' : undefined}>{c}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {conLista && (
+        <ul className="sa-lista">
+          {rows.map((r) => {
+            const m = r.movil!
+            const adentro = (
+              <>
+                {m.imagen}
+                <span className="sa-fila-texto">
+                  {m.hora
+                    ? <span className="sa-fila-cab"><span className="sa-fila-titulo">{m.titulo}</span><span className="sa-hora">{m.hora}</span></span>
+                    : <span className="sa-fila-titulo">{m.titulo}</span>}
+                  {(Array.isArray(m.detalle) ? m.detalle : [m.detalle]).map((d, i) => d && <span key={i} className="sa-fila-detalle">{d}</span>)}
+                </span>
+                {m.derecha && <span className="sa-fila-derecha">{m.derecha}</span>}
+                {r.onClick && !m.hora && <ChevronRight className="sa-flecha" size={18} strokeWidth={2} aria-hidden="true" />}
+              </>
+            )
+            return (
+              <li key={r.key}>
+                {r.onClick
+                  ? <button type="button" className="sa-fila" data-imagen={m.imagen ? '' : undefined} onClick={r.onClick}>{adentro}</button>
+                  : <div className="sa-fila" data-imagen={m.imagen ? '' : undefined}>{adentro}</div>}
+                {m.pie && <div className="sa-fila-pie" data-botones={m.alLado ? '' : undefined}>{m.pie}</div>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </>
+  )
+}
+
+// ─── Personas y negocios ──────────────────────────────────────────────────────
+const CHICAS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'e', 'the', 'don', 'doña'])
+/** Las dos iniciales que se leen: «La Tranquera Bazar» es TB, no LT. */
+export function iniciales(nombre: string): string {
+  const palabras = nombre.split(/\s+/).map((p) => p.replace(/^[^\p{L}\p{N}]+/u, '')).filter(Boolean)
+  const fuertes = palabras.filter((p) => !CHICAS.has(p.toLowerCase()))
+  const usar = fuertes.length > 0 ? fuertes : palabras
+  const letras = usar.slice(0, 2).map((p) => [...p][0] ?? '')
+  return (letras.join('') || '?').toUpperCase()
+}
+// Un negocio es una ficha cuadrada y una persona, un círculo: se distinguen por la forma y no por el color, que
+// queda para lo que hay que mirar (la marca de la esquina: ámbar en pausa, hueca en borrador).
+export function Avatar({ nombre, estado, persona = false, size = 36, style }: { nombre: string; estado?: BusinessStatus; persona?: boolean; size?: number; style?: React.CSSProperties }) {
+  return (
+    <span aria-hidden="true" className="sa-avatar" data-persona={persona ? '' : undefined} data-estado={estado && estado !== 'active' ? estado : undefined} style={{ width: size, height: size, fontSize: Math.round(size * 0.38), ...style }}>
+      {iniciales(nombre)}
+    </span>
+  )
+}
+/** Una foto que viene de TikTok o Instagram: su dirección vence. Si ya no carga quedan las iniciales, no un ícono roto. */
+export function Foto({ url, nombre, size = 36 }: { url: string | null | undefined; nombre: string; size?: number }) {
+  const [rota, setRota] = useState<string | null>(null)
+  if (!url || rota === url) return <Avatar nombre={nombre} persona size={size} />
+  return <img src={url} alt="" width={size} height={size} className="mk-foto" onError={() => setRota(url)} />
+}
+/** Un negocio o una persona en una tabla: iniciales, nombre y un renglón de contexto. */
+export function Quien({ nombre, detalle, estado, extra, persona }: { nombre: string; detalle?: React.ReactNode; estado?: BusinessStatus; extra?: React.ReactNode; persona?: boolean }) {
+  return (
+    <div className="sa-quien">
+      <Avatar nombre={nombre} estado={estado} persona={persona} />
+      <div>
+        <b>{nombre}{extra}</b>
+        {detalle && <small>{detalle}</small>}
+      </div>
     </div>
   )
 }
 
-// ─── Badges / pills ───────────────────────────────────────────────────────────
-// Todos los tonos salen de tokens del tema. Antes eran hexadecimales fijos de
-// la paleta clara, así que en modo oscuro quedaban píldoras casi blancas
-// (mismo bug que ya se había arreglado en el Badge del design system).
-type Tone = 'blue' | 'gray' | 'green' | 'amber' | 'red' | 'violet'
-const TONES: Record<Tone, { bg: string; fg: string; dot: string }> = {
-  blue:   { bg: 'var(--color-primary-bg)', fg: 'var(--chip-primary-fg)', dot: '#3B82F6' },
-  green:  { bg: 'var(--color-success-bg)', fg: 'var(--chip-success-fg)', dot: '#10B981' },
-  amber:  { bg: 'var(--color-warning-bg)', fg: 'var(--chip-warning-fg)', dot: '#F59E0B' },
-  red:    { bg: 'var(--color-error-bg)',   fg: 'var(--chip-error-fg)',   dot: '#EF4444' },
-  violet: { bg: 'var(--color-violet-bg)',  fg: 'var(--chip-violet-fg)',  dot: '#8B5CF6' },
-  gray:   { bg: 'var(--color-surface-alt)', fg: 'var(--color-muted)',    dot: '#94A3B8' },
+/** Un renglón adentro de una sección: un dato, su contexto y, a la derecha, cómo está. */
+export function Renglon({ imagen, titulo, detalle, derecha }: { imagen?: React.ReactNode; titulo: React.ReactNode; detalle?: React.ReactNode; derecha?: React.ReactNode }) {
+  return (
+    <div className="sa-renglon">
+      {imagen}
+      <div><b>{titulo}</b>{detalle && <small>{detalle}</small>}</div>
+      {derecha}
+    </div>
+  )
 }
 
+// ─── Estados y etiquetas ──────────────────────────────────────────────────────
+// Lo normal va en texto común: en una tabla de veinte filas, veinte puntos verdes
+// no dicen nada y tapan el único que importa. Un ESTADO (`dot`) lleva punto y
+// color solo cuando hay algo que mirar. Una ETIQUETA (sin punto) es una
+// categoría y va con un fondo suave.
+const SIN_NOVEDAD: Tone[] = ['green', 'gray']
+type Tone = 'blue' | 'gray' | 'green' | 'amber' | 'red' | 'violet'
+
 function Chip({ text, tone, dot = false, title }: { text: string; tone: Tone; dot?: boolean; title?: string }) {
-  const c = TONES[tone]
-  return (
-    <span title={title} style={{
-      display: 'inline-flex', alignItems: 'center', gap: 6,
-      height: 24, padding: `0 ${dot ? 10 : 9}px`, borderRadius: 999,
-      background: c.bg, color: c.fg,
-      fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap',
-    }}>
-      {dot && <span style={{ width: 6, height: 6, borderRadius: '50%', background: c.dot, flexShrink: 0 }} />}
-      {text}
-    </span>
-  )
+  return dot
+    ? <span title={title} className="sa-estado" data-tono={tone}>{!SIN_NOVEDAD.includes(tone) && <i aria-hidden="true" />}{text}</span>
+    : <span title={title} className="sa-etiqueta" data-tono={tone}>{text}</span>
 }
 export { Chip }
 
@@ -386,10 +475,10 @@ export function StatusBadge({ status }: { status: BusinessStatus }) {
 export function SubBadge({ status, origin }: { status: string; origin: string }) {
   const tone: Tone = status === 'ACTIVE' ? 'green' : status === 'PAST_DUE' ? 'amber' : 'red'
   const label = humanize(status, SUB_STATUS_LABELS)
-  // La cortesía se marca aparte, en violeta: no es un estado de cobro sino un
-  // origen, y mezclarlos en el mismo chip escondía uno de los dos.
+  // La cortesía se marca aparte: no es un estado de cobro sino un origen, y
+  // mezclarlos en el mismo texto escondía uno de los dos.
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
       <Chip text={label} tone={tone} dot title={`Estado en el sistema: ${status}`} />
       {origin === 'COMP' && <Chip text="Cortesía" tone="violet" />}
     </span>
@@ -400,37 +489,97 @@ export function Pill({ text, tone }: { text: string; tone: Tone }) {
   return <Chip text={text} tone={tone} />
 }
 
+// ─── Filtros ──────────────────────────────────────────────────────────────────
+/** Pocas opciones que cambian la lista entera. En la compu son solapas; en el teléfono, una tira que se desliza. */
+export function Solapas<T extends string>({ opciones, valor, onCambiar, etiqueta }: {
+  /** punto: cómo está lo de adentro, con su palabra para quien no ve el color. aviso: la cuenta es de cosas por atender. aparte: acá empieza otro grupo. */
+  opciones: { id: T; texto: string; cuenta?: number; aviso?: string; punto?: { tono: Tone; texto: string }; aparte?: boolean }[]
+  valor: T
+  onCambiar: (id: T) => void
+  etiqueta: string
+}) {
+  return (
+    <div role="tablist" aria-label={etiqueta} className="sa-solapas">
+      {opciones.map((o) => (
+        <Fragment key={o.id}>
+          {o.aparte && <i aria-hidden="true" />}
+          <button type="button" role="tab" aria-selected={valor === o.id} onClick={() => onCambiar(o.id)}>
+            {o.texto}
+            {o.punto && <><span aria-hidden="true" className="sa-punto" data-tono={o.punto.tono} /><span className="sa-oculto">, {o.punto.texto}</span></>}
+            {o.cuenta !== undefined && <em data-aviso={o.aviso ? '' : undefined}>{o.cuenta.toLocaleString('es-AR')}{o.aviso && <span className="sa-oculto"> {o.aviso}</span>}</em>}
+          </button>
+        </Fragment>
+      ))}
+    </div>
+  )
+}
+/** Cuánto va de cuánto (un avance, un consumo): el nombre, los números y una barra fina. */
+export function Medidor({ nombre, texto, pct, tono }: { nombre: React.ReactNode; texto: React.ReactNode; pct: number; tono?: Tone }) {
+  return (
+    <div className="sa-medidor" data-tono={tono}>
+      <b>{nombre}</b><span>{texto}</span>
+      <div aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>
+    </div>
+  )
+}
+/** Dos a cuatro opciones que se excluyen (un período, reales o de prueba). */
+export function Segmentos<T extends string | number>({ opciones, valor, onCambiar, etiqueta }: {
+  opciones: { id: T; texto: string }[]
+  valor: T
+  onCambiar: (id: T) => void
+  etiqueta: string
+}) {
+  return (
+    <div role="group" aria-label={etiqueta} className="sa-segmentos">
+      {opciones.map((o) => <button key={String(o.id)} type="button" aria-pressed={valor === o.id} onClick={() => onCambiar(o.id)}>{o.texto}</button>)}
+    </div>
+  )
+}
+export function Buscador({ valor, onCambiar, placeholder, etiqueta }: { valor: string; onCambiar: (v: string) => void; placeholder: string; etiqueta?: string }) {
+  return (
+    <div className="sa-buscador">
+      <Search size={16} strokeWidth={1.9} aria-hidden="true" />
+      <input value={valor} onChange={(e) => onCambiar(e.target.value)} placeholder={placeholder} aria-label={etiqueta ?? placeholder} className="ds-field" style={inputStyle} />
+    </div>
+  )
+}
+
 // ─── Estados de carga/error ───────────────────────────────────────────────────
 export function Loader() {
-  return <div style={{ padding: 44, display: 'grid', placeItems: 'center' }}><div style={{ width: 26, height: 26, border: '3px solid var(--color-border)', borderTopColor: 'var(--color-primary)', borderRadius: '50%', animation: 'orbita-spin 0.7s linear infinite' }} /><style>{`@keyframes orbita-spin{to{transform:rotate(360deg)}}`}</style></div>
+  return (
+    <div className="sa-carga" role="status" aria-label="Cargando">
+      {[62, 88, 74, 91, 56].map((w, i) => <i key={i} style={{ width: `${w}%`, animationDelay: `${i * 90}ms` }} />)}
+    </div>
+  )
 }
 // `action` (opcional) va a la derecha del texto: casi siempre un "Reintentar".
 // Un error sin salida obliga a recargar la página entera y perder los filtros.
 export function ErrorBox({ msg, action }: { msg: string; action?: React.ReactNode }) {
   return (
-    <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '14px 16px', background: 'var(--color-error-bg)', border: '1px solid var(--color-error)', borderRadius: 12, color: 'var(--color-error)', fontSize: 13.5, fontWeight: 500 }}>
+    <div role="alert" className="sa-aviso" data-tono="red">
       <span>{msg}</span>
       {action}
     </div>
   )
 }
 export function Empty({ text }: { text: string }) {
-  return <div style={{ padding: '26px 16px', textAlign: 'center', fontSize: 13, color: 'var(--color-muted)' }}>{text}</div>
+  return <div className="sa-vacia">{text}</div>
 }
 
 // ─── Botones / inputs ─────────────────────────────────────────────────────────
-// Los altos salen de variables que en el celular valen más (styles/globals.css,
-// «El superadmin en el celular»): 38 px con el mouse, 44 con el dedo. Van como
-// variables porque estos estilos se usan sueltos en cada pantalla, sin clase.
+// Los altos salen de variables que en el celular valen más (./estilo.ts): el
+// tamaño del mouse en la compu y el del dedo en el teléfono. Van como variables
+// porque estos estilos se usan sueltos en cada pantalla, sin clase.
 // fontFamily: 'inherit' es obligatorio — <button> e <input> NO heredan la
 // tipografía de la página, así que sin esto el panel mezclaba la fuente de
 // Órbita con la fuente por defecto del navegador en cada control.
-export const btnGhost: React.CSSProperties = { height: 'var(--sa-boton, 38px)', padding: '0 16px', borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-body)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7 }
-export const btnGhostSm: React.CSSProperties = { height: 'var(--sa-boton-chico, 30px)', padding: '0 12px', borderRadius: 8, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-body)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }
+const boton: React.CSSProperties = { cursor: 'pointer', fontFamily: 'inherit', fontWeight: 550, lineHeight: 1, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }
+export const btnGhost: React.CSSProperties = { ...boton, height: 'var(--sa-boton, 36px)', padding: '0 14px', borderRadius: 9, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 14, gap: 7 }
+export const btnGhostSm: React.CSSProperties = { ...boton, height: 'var(--sa-boton-chico, 30px)', padding: '0 11px', borderRadius: 8, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 13, gap: 6 }
 // color-on-primary y no '#fff': en oscuro el primario es un celeste claro, y
 // el blanco encima queda sin contraste.
-export const btnPrimary: React.CSSProperties = { height: 'var(--sa-boton, 38px)', padding: '0 18px', borderRadius: 10, border: 'none', background: 'var(--color-primary)', color: 'var(--color-on-primary)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7 }
-export const inputStyle: React.CSSProperties = { height: 'var(--sa-campo, 40px)', padding: '0 13px', borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 13.5, fontFamily: 'inherit', outline: 'none' }
+export const btnPrimary: React.CSSProperties = { ...boton, height: 'var(--sa-boton, 36px)', padding: '0 16px', borderRadius: 9, border: 'none', background: 'var(--color-primary)', color: 'var(--color-on-primary)', fontSize: 14, gap: 7 }
+export const inputStyle: React.CSSProperties = { height: 'var(--sa-campo, 38px)', padding: '0 12px', borderRadius: 9, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 14, fontFamily: 'inherit', outline: 'none' }
 
 // ─── Modales ───────────────────────────────────────────────────────────────────
 /**
@@ -438,7 +587,7 @@ export const inputStyle: React.CSSProperties = { height: 'var(--sa-campo, 40px)'
  * cierra; sí la cruz y los botones propios. Para modales que perderían algo al
  * cerrarse sin querer (un formulario a medio llenar, una lectura registrada).
  */
-export function ModalShell({ title, children, onClose, cerrarAlClickAfuera = true, ancho = 460 }: { title: string; children: React.ReactNode; onClose: () => void; cerrarAlClickAfuera?: boolean; ancho?: number }) {
+export function ModalShell({ title, children, onClose, cerrarAlClickAfuera = true, ancho = 460, portada }: { title: string; children: React.ReactNode; onClose: () => void; cerrarAlClickAfuera?: boolean; ancho?: number; portada?: React.ReactNode }) {
   // Escape cierra, también con `cerrarAlClickAfuera` en falso: es un gesto a propósito, como la cruz.
   // Con `role="dialog"` es además lo que usa el botón atrás de Android dentro de la app de celular
   // (apps/mobile): sin esto, atrás sacaba de la pantalla con el cuadro abierto.
@@ -450,25 +599,25 @@ export function ModalShell({ title, children, onClose, cerrarAlClickAfuera = tru
     return () => document.removeEventListener('keydown', alTeclear)
   }, [])
   return (
-    <div onClick={cerrarAlClickAfuera ? onClose : undefined} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(2px)', zIndex: 90, display: 'grid', placeItems: 'center', padding: 16 }}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="sa-cuadro" onClick={(e) => e.stopPropagation()} style={{ width: `min(${ancho}px, 100%)`, maxHeight: 'calc(100vh - 32px)', overflowY: 'auto', background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 16, boxShadow: 'var(--shadow-card-hover)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '18px 22px 14px', borderBottom: '1px solid var(--color-border)' }}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--color-text)' }}>{title}</h3>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="ds-hover sa-cuadro-x" style={{ width: 30, height: 30, borderRadius: 8, border: 'none', background: 'transparent', color: 'var(--color-muted)', display: 'grid', placeItems: 'center', fontFamily: 'inherit' }}>
-            <X size={16} />
+    <div className="sa-velo" onClick={cerrarAlClickAfuera ? onClose : undefined}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="sa-cuadro" onClick={(e) => e.stopPropagation()} style={{ width: `min(${ancho}px, 100%)` }}>
+        <div className={portada ? 'sa-cuadro-cab sa-con-portada' : 'sa-cuadro-cab'}>
+          {portada ?? <h3>{title}</h3>}
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="ds-hover sa-cuadro-x">
+            <X size={18} />
           </button>
         </div>
-        <div style={{ padding: 22 }}>{children}</div>
+        <div className="sa-cuadro-cuerpo">{children}</div>
       </div>
     </div>
   )
 }
 export function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 7, fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14, fontWeight: 550, color: 'var(--color-text)' }}>
       {label}
       {children}
-      {hint && <span style={{ fontSize: 11.5, fontWeight: 400, color: 'var(--color-muted)', lineHeight: 1.45 }}>{hint}</span>}
+      {hint && <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--color-muted)', lineHeight: 1.45 }}>{hint}</span>}
     </label>
   )
 }
@@ -477,9 +626,9 @@ export function ConfirmModal({ title, body, confirmLabel, onCancel, onConfirm }:
   const [error, setError] = useState('')
   return (
     <ModalShell onClose={onCancel} title={title}>
-      <p style={{ margin: '0 0 18px', fontSize: 13.5, color: 'var(--color-body)', lineHeight: 1.55 }}>{body}</p>
+      <p style={{ margin: '0 0 22px', fontSize: 15, color: 'var(--color-body)', lineHeight: 1.55 }}>{body}</p>
       {error && <div style={{ marginBottom: 14 }}><ErrorBox msg={error} /></div>}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+      <div className="sa-acciones">
         <button type="button" onClick={onCancel} className="ds-hover" style={btnGhost}>Cancelar</button>
         <button
           type="button"
@@ -495,7 +644,7 @@ export function ConfirmModal({ title, body, confirmLabel, onCancel, onConfirm }:
               setEnviando(false)
             }
           }}
-          style={{ ...btnPrimary, background: 'var(--color-error)' }}
+          style={{ ...btnPrimary, background: 'var(--color-error)', color: 'var(--color-bg)' }}
         >
           {enviando ? 'Confirmando…' : confirmLabel}
         </button>
@@ -515,7 +664,13 @@ export function dateTime(iso: string): string {
   return new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
-export function OrbitLogo() {
-  // El orbital animado oficial del design-system (mismo que el panel y el login).
-  return <OrbitaLogo size={30} />
+/** El logo de Órbita (el de public/logo.svg): planeta, aro abierto y satélite. */
+export function OrbitLogo({ size = 28 }: { size?: number }) {
+  return (
+    <svg className="sa-logo" width={size} height={size} viewBox="0 0 30 30" fill="none" aria-hidden="true">
+      <circle className="sa-logo-aro" cx="15" cy="15" r="13" strokeWidth="3.2" strokeDasharray="60 22" strokeLinecap="round" />
+      <circle className="sa-logo-satelite" cx="25.5" cy="7.5" r="4" />
+      <circle className="sa-logo-planeta" cx="15" cy="15" r="4.5" />
+    </svg>
+  )
 }
