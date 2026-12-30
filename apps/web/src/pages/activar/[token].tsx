@@ -80,8 +80,8 @@ export default function ActivarPruebaPage() {
   const preciosAvanzado = turnos ? avanzadoPorPlan(turnos) : null
   const incluido = esPlanTurnos(plan) && avanzadoIncluido(plan)
   const frase = fraseDeResultados(turnos?.resultados)
-  // Lo que se corta si no paga: la tienda, o la página de reservas de un negocio de Turnos.
-  const lugar = turnos ? 'tu página de reservas' : 'la tienda'
+  // Lo que se corta si no paga: la tienda, la página de reservas de un negocio de Turnos o la de uno de Traslados.
+  const lugar = turnos ? 'tu página de reservas' : datos?.traslados ? 'tu página' : 'la tienda'
 
   return (
     <>
@@ -114,7 +114,7 @@ export default function ActivarPruebaPage() {
               <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text)', margin: '0 0 8px', lineHeight: 1.25 }}>{titulo}</h1>
               <p style={{ fontSize: 15, color: 'var(--color-body)', margin: '0 0 22px', lineHeight: 1.55 }}>
                 {datos.pausada
-                  ? `${turnos ? 'Tu página de reservas' : 'Tu tienda'} está en pausa, pero no se borró nada. Activá el plan y vuelve a estar online al instante.`
+                  ? `${turnos ? 'Tu página de reservas' : datos.traslados ? 'Tu página' : 'Tu tienda'} está en pausa, pero no se borró nada. Activá el plan y vuelve a estar online al instante.`
                   : datos.esPrueba === false
                     ? new Date(datos.vence).getTime() > Date.now()
                       ? `Tu plan está cubierto hasta el ${fecha(datos.vence)}. Elegí cómo seguís.`
@@ -218,7 +218,7 @@ export default function ActivarPruebaPage() {
 
               {datos.subdominio && (
                 <p style={{ fontSize: 13, color: 'var(--color-muted)', margin: '20px 0 0' }}>
-                  {turnos ? 'Tu página' : 'Tu tienda'}: <a href={tenantUrl(datos.subdominio)} style={{ color: 'var(--color-primary)' }}>{tenantUrl(datos.subdominio).replace(/^https?:\/\//, '').replace(/\/$/, '')}</a>
+                  {turnos || datos.traslados ? 'Tu página' : 'Tu tienda'}: <a href={tenantUrl(datos.subdominio)} style={{ color: 'var(--color-primary)' }}>{tenantUrl(datos.subdominio).replace(/^https?:\/\//, '').replace(/\/$/, '')}</a>
                 </p>
               )}
             </>

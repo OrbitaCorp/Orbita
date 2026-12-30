@@ -40,6 +40,13 @@ describe('deriveStepChips', () => {
     expect(chips.find(c => c.key === 'modoVenta')!.filled).toBe(true)
   })
 
+  it('en el alta de Traslados, ubicacion pregunta por la ciudad y no por un local', () => {
+    const { chips, quickChips } = deriveStepChips('ubicacion', {}, { soloCiudad: true })
+    const todo = JSON.stringify([chips, quickChips])
+    expect(todo).toContain('ciudad')
+    expect(todo).not.toMatch(/local|online/)
+  })
+
   it('ubicacion y subrubros y cuenta: prompts, no fields', () => {
     for (const s of ['ubicacion', 'subrubros', 'cuenta']) {
       const { chips } = deriveStepChips(s, {})

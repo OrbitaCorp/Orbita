@@ -46,4 +46,7 @@ export interface ReporteSemanalData {
   // Detalles de la tienda para mejorar (fotos, descripciones, logo, banner…), ver mejoras-de-la-tienda.ts. Opcional: los
   // reportes generados antes del 18/12/2026 no lo tienen.
   mejoras?: string[];
+  // Solo en Traslados, que no vende online: cuántos tocaron Llamar o WhatsApp en su página. Con esto, el reporte habla de
+  // visitas y contactos en vez de ventas.
+  traslados?: { contactos: number; anterior: number };
 }

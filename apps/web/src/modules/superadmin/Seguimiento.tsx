@@ -288,6 +288,7 @@ function EscribirSeguimiento({ fila, etapas, puedeEnviar, onClose, onEnviado }: 
 
 /** Lo que cargó y lo que le entró, con el nombre que tiene en su módulo. */
 function avance(f: FilaSeguimiento): [string, string] {
+  if (f.esTraslados) return [plural(f.cargados, 'destino', 'destinos'), plural(f.pedidos, 'consulta', 'consultas')]
   if (f.modulo === 'TURNOS') return [plural(f.cargados, 'agenda', 'agendas'), plural(f.pedidos, 'turno', 'turnos')]
   if (f.modulo === 'TIENDA' || f.modulo === 'POS') return [plural(f.cargados, 'producto', 'productos'), plural(f.pedidos, 'pedido', 'pedidos')]
   return [plural(f.cargados, 'espacio', 'espacios'), plural(f.pedidos, 'reserva', 'reservas')]

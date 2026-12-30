@@ -126,7 +126,7 @@ export const MENSAJES_SEGUIMIENTO: Record<Etapa, MensajeDeEtapa> = {
     category: 'MARKETING',
     cuerpo:
       'Hola {{1}}, te escribimos de Órbita. Vimos que pusiste en pausa {{2}} y queríamos saber si está todo bien.\n\n' +
-      'Si fue por vacaciones o falta de stock, no hay apuro: queda todo guardado y volvés a abrir cuando quieras. Y si algo no te convenció, nos ayudaría mucho que nos cuentes.',
+      'Si fue por vacaciones o por algo puntual, no hay apuro: queda todo guardado y volvés a abrir cuando quieras. Y si algo no te convenció, nos ayudaría mucho que nos cuentes.',
     botones: [['Quiero volver a abrir', 'reactivar'], ['Les cuento qué pasó', 'contame']],
   },
   baja: {
@@ -171,7 +171,7 @@ export interface DatosDelSeguimiento {
   vence: string;
   /** El de SubscriptionsService.linkDeActivacion. Solo hace falta en las que llevan «Pagar ahora». */
   link?: string;
-  /** Vende productos (no es de Turnos, Alquileres ni Gimnasio). */
+  /** Usa el panel de una tienda (también Traslados; no Turnos, Alquileres ni Gimnasio). */
   esTienda: boolean;
   /** Tiene el Avanzado (o está en prueba): Orbi le carga los productos por el chat. */
   conOrbi: boolean;
@@ -217,7 +217,7 @@ export function leerBotonDelSeguimiento(payload: string | undefined): { accion: 
 }
 
 /** Lo que se le contesta. Es un mensaje común (tocó el botón: se abren las 24 horas), así que puede cambiar sin pasar por Meta. */
-export function respuestaDelSeguimiento(accion: AccionSeguimiento, subdominio: string): string {
+export function respuestaDelSeguimiento(accion: AccionSeguimiento, subdominio: string, esTraslados = false): string {
   const panel = (seccion: string, vista?: string) => linkDelPanel(subdominio, rutaDelPanel(seccion, vista));
   switch (accion) {
     case 'persona':
@@ -227,15 +227,16 @@ export function respuestaDelSeguimiento(accion: AccionSeguimiento, subdominio: s
     case 'motivo':
       return 'Gracias por contarnos, de verdad nos sirve. Si querés sumar algo más, escribilo por acá: lo lee una persona del equipo.';
     case 'cargar':
+      if (esTraslados) return '¡Buenísimo! Mandame por acá las fotos de tu primer destino y contame a dónde es y cuánto sale. Armo el texto y te lo muestro antes de publicarlo.\n\nSi hacés varios, mandame las fotos juntas y armo cada uno.';
       return '¡Buenísimo! Mandame por acá la foto de tu primer producto. Te propongo el nombre, la categoría y la descripción, y vos me decís el precio y cuántos tenés. Antes de publicarlo te lo muestro.\n\nSi son muchos, también podés mandarme el Excel.';
     case 'panel':
-      return `¡Buenísimo! Entrá a tus productos desde acá y cargá el primero:\n${panel('catalogo')}\n\nSi te trabás en algo, escribinos *hablar con una persona* y te ayudamos.`;
+      return `¡Buenísimo! Entrá a ${esTraslados ? 'tus destinos' : 'tus productos'} desde acá y cargá el primero:\n${panel('catalogo')}\n\nSi te trabás en algo, escribinos *hablar con una persona* y te ayudamos.`;
     case 'publicar':
       return `Es un solo toque: entrá al Inicio de tu panel y tocá *Publicar tienda*, arriba a la derecha.\n${panel('inicio')}\n\nDespués podés seguir cambiando lo que quieras. Si algo no te sale, escribinos *hablar con una persona* y lo vemos juntos.`;
     case 'ideas':
       return 'Tres cosas simples para empezar:\n\n• Poné el link en la biografía de Instagram y en tu estado de WhatsApp.\n• Mostrá algo de lo que ofrecés por día en tus historias, con el link.\n• Mandáselo a tus clientes de siempre y pediles que lo recomienden.\n\nSi querés que miremos tu página, escribinos *hablar con una persona*.';
     case 'reactivar':
-      return `¡Qué bueno! Entrá a Configuración → Zona peligrosa en tu panel y tocá *Reactivar tienda*:\n${panel('configuracion', 'peligro')}\n\nSi no te aparece, escribinos *hablar con una persona* y lo resolvemos.`;
+      return `¡Qué bueno! Entrá a Configuración → Zona peligrosa en tu panel y tocá *Reactivar*:\n${panel('configuracion', 'peligro')}\n\nSi no te aparece, escribinos *hablar con una persona* y lo resolvemos.`;
     case 'bien':
       return '¡Qué alegría! Gracias por contarnos 💙\n\nCualquier cosa que necesites, escribinos por acá.';
   }

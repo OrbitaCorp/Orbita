@@ -7,6 +7,7 @@ import {
 import { useAuth } from '@/hooks/useAuth'
 import { resolverVariables, type Plantilla } from '../mock/mensajes.mock'
 import { OrbiWhatsapp } from './OrbiWhatsapp'
+import { useEsTraslados } from '@/modules/turismo/useEsTraslados'
 import { FormatoWhatsapp } from './FormatoWhatsapp'
 import {
   armarFilas, colorDeAvatar, errorDeFoto, estadoDeEntrega, fotoDelMensaje, hora, iniciales, marcaDeBot, marcaDeLaLista, orbiAtiende, pieDeFoto, puedeResponderHasta,
@@ -40,7 +41,8 @@ interface Props {
   onAbrir: (id: string) => void
   onCerrar: () => void
   onArchivar: (id: string) => void
-  onPerfil: (customerId: string) => void
+  /** Sin esto (Traslados no tiene fichas de clientes) el nombre no se toca. */
+  onPerfil?: (customerId: string) => void
   onToast: (m: string) => void
   /** Abre la ventana para ver o desconectar la cuenta. */
   onAdministrar: () => void
@@ -181,7 +183,7 @@ export function WhatsAppWeb({ charlas, estado, convId, plantillas, onAbrir, onCe
             plantillas={plantillas}
             onVolver={onCerrar}
             onArchivar={() => onArchivar(activa.id)}
-            onPerfil={() => onPerfil(activa.customerId)}
+            onPerfil={onPerfil ? () => onPerfil(activa.customerId) : undefined}
             onToast={onToast}
             onEnviado={onEnviado}
             bot={bot}
@@ -213,7 +215,7 @@ interface ChatProps {
   plantillas: Plantilla[]
   onVolver: () => void
   onArchivar: () => void
-  onPerfil: () => void
+  onPerfil?: () => void
   onToast: (m: string) => void
   onEnviado: () => void
   /** La configuración de Orbi para WhatsApp (null si no se pudo leer). */
@@ -231,6 +233,8 @@ function Chat({ charla, plantillas, onVolver, onArchivar, onPerfil, onToast, onE
   const [texto, setTexto] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [panel, setPanel] = useState<Panel>(null)
+  // En Traslados no hay dónde crear respuestas rápidas.
+  const conPlantillas = !useEsTraslados()
   // La foto elegida para mandar (con su vista previa) y la foto abierta en grande.
   const [foto, setFoto] = useState<{ archivo: File; vista: string } | null>(null)
   const [visor, setVisor] = useState<string | null>(null)
@@ -349,7 +353,7 @@ function Chat({ charla, plantillas, onVolver, onArchivar, onPerfil, onToast, onE
     <div className="wa-chat-interno">
       <header className="wa-cabecera wa-cabecera-chat">
         <button type="button" className="wa-icono wa-volver" onClick={onVolver} aria-label="Volver a los chats"><ArrowLeft size={20} /></button>
-        <button type="button" className="wa-chat-persona" onClick={onPerfil} title="Ver la ficha del cliente">
+        <button type="button" className="wa-chat-persona" onClick={onPerfil} disabled={!onPerfil} title={onPerfil ? 'Ver la ficha del cliente' : undefined}>
           <Avatar nombre={charla.customerName} foto={charla.customerAvatar} />
           <span className="wa-cuenta">
             <span className="wa-cuenta-titulo">{charla.customerName}</span>
@@ -471,9 +475,9 @@ function Chat({ charla, plantillas, onVolver, onArchivar, onPerfil, onToast, onE
         <button type="button" className={`wa-icono wa-emoji-btn${panel === 'emojis' ? ' wa-icono-activo' : ''}`} disabled={!puedeResponder} aria-label="Emojis" aria-expanded={panel === 'emojis'} onClick={() => setPanel((p) => (p === 'emojis' ? null : 'emojis'))}>
           <Smile size={24} />
         </button>
-        <button type="button" className={`wa-icono${panel === 'plantillas' ? ' wa-icono-activo' : ''}`} disabled={!puedeResponder} aria-label="Respuestas rápidas" aria-expanded={panel === 'plantillas'} onClick={() => setPanel((p) => (p === 'plantillas' ? null : 'plantillas'))}>
+        {conPlantillas && <button type="button" className={`wa-icono${panel === 'plantillas' ? ' wa-icono-activo' : ''}`} disabled={!puedeResponder} aria-label="Respuestas rápidas" aria-expanded={panel === 'plantillas'} onClick={() => setPanel((p) => (p === 'plantillas' ? null : 'plantillas'))}>
           <FileText size={22} />
-        </button>
+        </button>}
         <input ref={selector} type="file" accept={TIPOS_DE_FOTO.join(',')} hidden onChange={(e) => { elegirFoto(e.target.files?.[0]); e.target.value = '' }} />
         <button type="button" className="wa-icono" disabled={!puedeResponder || enviando} aria-label="Mandar una foto" title="Mandar una foto" onClick={() => selector.current?.click()}>
           <ImagePlus size={22} />
@@ -700,7 +704,7 @@ const CSS = `
 .wa-fmt-codigo, .wa-fmt-bloque { font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 0.92em; }
 .wa-fmt-bloque { display: block; margin: 2px 0; padding: 4px 6px; border-radius: 4px; background: rgba(11,20,26,0.06); white-space: pre-wrap; }
 .dark .wa-fmt-bloque { background: rgba(255,255,255,0.08); }
-.wa-orbi-tag { display: inline-flex; align-items: center; gap: 3px; margin-bottom: 2px; font-size: 11px; font-weight: 600; color: var(--wa-verde); }
+.wa-orbi-tag { display: flex; align-items: center; gap: 3px; margin-bottom: 2px; font-size: 11px; font-weight: 600; color: var(--wa-verde); }
 .wa-orbi-cta { margin-top: 10px; height: 40px; padding: 0 20px; display: inline-flex; align-items: center; gap: 8px; border: none; border-radius: 20px; cursor: pointer; font-size: 14.5px; font-weight: 500; color: #fff; background: var(--wa-verde); }
 @media (max-width: 768px) {
   .wa-orbi-btn span { display: none; }

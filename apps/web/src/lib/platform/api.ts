@@ -111,12 +111,13 @@ export type FilaSeguimiento = {
   name: string
   subdomain: string
   modulo: ModuloNegocio
+  esTraslados: boolean
   etapa: EtapaSeguimiento
   // Le falta un mensaje por su etapa actual (no se le escribió por esta etapa en los últimos 30 días).
   pendiente: boolean
   createdAt: string
   publicada: boolean
-  // Productos y pedidos en una tienda; agendas o espacios y reservas en los otros módulos.
+  // Productos y pedidos en una tienda; destinos y consultas en Traslados; agendas o espacios y reservas en los otros módulos.
   cargados: number
   pedidos: number
   // El celular del dueño (solo dígitos). null: no hay a dónde escribirle.
@@ -658,7 +659,7 @@ export interface PriceCampaignList {
   campaigns: PriceCampaignRow[]
 }
 /** Un módulo en el alta: si se puede crear y si su alta ya crea el negocio de verdad (listo). */
-export interface AltaModuloFila { modulo: 'tienda' | 'turnos' | 'alquileres' | 'gimnasio'; activo: boolean; listo: boolean; deFabrica: boolean; updatedAt: string | null }
+export interface AltaModuloFila { modulo: 'tienda' | 'turnos' | 'alquileres' | 'gimnasio' | 'traslados'; activo: boolean; listo: boolean; deFabrica: boolean; updatedAt: string | null }
 export type PlanPriceKey = 'mensual' | 'semestral' | 'anual' | 'mensualAvanzado' | 'semestralAvanzado' | 'anualAvanzado'
 export type PlanPricesInput = Record<PlanPriceKey, number>
 export interface PriceCampaignInput {

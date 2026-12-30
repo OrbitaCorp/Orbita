@@ -39,7 +39,7 @@ describe('secciones del panel: coinciden con lo que el panel realmente monta', (
     const src = readFileSync(SHELL, 'utf8')
     const bloque = /ventas:\s*\{([\s\S]*?)\r?\n\s{4}\},?\s*\r?\n\}/.exec(src)
     expect(bloque).not.toBeNull()
-    const claves = [...bloque![1].matchAll(/^\s+(\w+):\s+dynamic\(/gm)].map(x => x[1])
+    const claves = [...bloque![1].matchAll(/^\s+'?([\w-]+)'?:\s+dynamic\(/gm)].map(x => x[1])
     expect(claves).toEqual([...SECCIONES_DEL_PANEL])
   })
 

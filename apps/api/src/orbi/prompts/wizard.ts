@@ -16,6 +16,9 @@
 
 type OptionItem = { key: string; label: string; description?: string };
 
+/** El alta manda "traslados" (el módulo); "turismo" es como queda guardado el rubro. */
+const esTraslados = (rubro?: string) => rubro === 'traslados' || rubro === 'turismo';
+
 /** Lo que la persona ya escribió/eligió. Ver OrbiWizardFormStateDto. */
 export type WizardFormState = {
   nombre?: string;
@@ -171,7 +174,7 @@ function tuNegocio(rubro?: string, opts?: OptionItem[], form?: WizardFormState):
   return `${WIZARD_BASE}
 
 ## Tu tarea
-El usuario está completando los datos de su negocio: nombre, descripción, teléfono, logo, subdominio y tipo de tienda.
+El usuario está completando los datos de su negocio: nombre, descripción, teléfono, logo${esTraslados(rubro) ? ' y subdominio. Es un servicio de traslados (remís, taxi o agencia chica): va a tener una página para que lo llamen o le escriban, no una tienda. No hables de productos, stock, carrito ni pagos online' : ', subdominio y tipo de tienda'}.
 ${rubro ? `\nRubro: "${rubro}" — usalo para hacer sugerencias relevantes.` : ''}
 ${opts?.length ? `\nOpciones de modo de venta:\n${formatOptions(opts)}` : ''}
 ${formatFormState([
@@ -180,7 +183,7 @@ ${formatFormState([
   ['Subdominio', texto(form?.subdominio)],
   ['Teléfono', listo(form?.telefonoCargado)],
   ['Logo', listo(form?.logoCargado)],
-  ['Modo de venta', texto(form?.modoVenta)],
+  ['Modo de venta', esTraslados(rubro) ? undefined : texto(form?.modoVenta)],
 ])}${formatPriorSteps('tu-negocio', rubro, form)}
 ## Herramientas que tenés
 - suggestBusinessName: sugerir 3-5 nombres. Necesita el rubro. Cada nombre que devuelve YA
@@ -214,7 +217,25 @@ ${formatFormState([
 - Si completaste varios campos de una, hacé un mini resumen y preguntá si quiere ajustar algo.`;
 }
 
+/** Traslados: no se pregunta por un local, solo desde qué ciudad sale. */
+function ciudadBase(rubro?: string, form?: WizardFormState): string {
+  return `${WIZARD_BASE}
+
+## Tu tarea
+El usuario tiene un servicio de traslados y está escribiendo la ciudad desde donde sale. Es el único dato de este paso.
+${formatFormState([['Ciudad', form?.direccionCargada === undefined ? undefined : listo(form.direccionCargada)]])}${formatPriorSteps('ubicacion', rubro, form)}
+## Herramientas
+En ESTE paso no tenés ninguna herramienta: la ciudad la escribe el usuario en el campo. Respondé solo con texto.
+
+## Reglas
+- Si pregunta para qué es: sale en su página y ayuda a que lo encuentre en Google quien busca un traslado en esa ciudad.
+- Si sale de varias ciudades, que ponga la principal: los demás lugares van como destinos, en el paso que sigue.
+- No hace falta la dirección. NO preguntes por un local ni por envíos.
+- Sé cálido y breve.`;
+}
+
 function ubicacion(rubro?: string, opts?: OptionItem[], form?: WizardFormState): string {
+  if (esTraslados(rubro)) return ciudadBase(rubro, form);
   return `${WIZARD_BASE}
 
 ## Tu tarea

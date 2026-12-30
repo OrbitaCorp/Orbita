@@ -70,7 +70,7 @@ export const TEMA_SCRIPT = `
           // Las páginas de la landing (PaginaV2) tienen su propia clave (ThemeContext.tsx):
           // oscuras salvo que el visitante haya elegido claro ahí. Sin esto, quien eligió
           // claro veía el primer cuadro oscuro hasta que React hidrataba.
-          var esLanding = !esStorefront && (pathname === '/' || pathname === '/nosotros' || pathname === '/planes' || pathname === '/tiendas');
+          var esLanding = !esStorefront && (pathname === '/' || pathname === '/nosotros' || pathname === '/planes' || pathname === '/traslados' || pathname === '/tiendas');
 
           if (esLanding) {
             if (localStorage.getItem('orbita-theme-landing') === 'light') {
@@ -164,17 +164,25 @@ export interface OpcionesCsp {
 //             Mercado Pago no se embebe.
 // Sin nonce, sin 'unsafe-inline' ni 'unsafe-eval' en script-src: eso es lo
 // que la política va a medir durante la semana de reportes.
+// Google Ads (la conversión de los sitios de Traslados, lib/analytics/googleAds.ts). La lista es la de
+// developers.google.com/tag-platform/security/guides/csp; el dominio de cada país va uno por uno, y acá solo hace falta Argentina.
+const GOOGLE_ADS_SCRIPT = 'https://www.googletagmanager.com https://www.googleadservices.com https://www.google.com'
+const GOOGLE_ADS_CONNECT = [
+  'https://www.googletagmanager.com', 'https://www.googleadservices.com', 'https://googleads.g.doubleclick.net', 'https://pagead2.googlesyndication.com',
+  'https://ad.doubleclick.net', 'https://www.google.com', 'https://www.google.com.ar',
+]
+
 export function armarCspReportOnly({ hashTema, apiOrigin }: OpcionesCsp): string {
-  const connect = ["'self'", apiOrigin, 'https://*.supabase.co', 'https://nominatim.openstreetmap.org', 'https://apis.datos.gob.ar', 'https://*.facebook.com']
+  const connect = ["'self'", apiOrigin, 'https://*.supabase.co', 'https://nominatim.openstreetmap.org', 'https://apis.datos.gob.ar', 'https://*.facebook.com', ...GOOGLE_ADS_CONNECT]
     .filter((o): o is string => Boolean(o))
   const directivas = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-${hashTema}' https://connect.facebook.net`,
+    `script-src 'self' 'sha256-${hashTema}' https://connect.facebook.net ${GOOGLE_ADS_SCRIPT}`,
     `connect-src ${connect.join(' ')}`,
     "img-src 'self' data: blob: https:",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
-    "frame-src 'self' https://*.facebook.com https://www.youtube-nocookie.com",
+    "frame-src 'self' https://*.facebook.com https://www.youtube-nocookie.com https://www.googletagmanager.com",
     "object-src 'none'",
     "base-uri 'self'",
     `report-uri ${CSP_REPORT_PATH}`,

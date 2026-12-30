@@ -5,6 +5,7 @@ import { describeError } from '../../common/utils/describe-error.util';
 import { SELECT_DIRECCION_DE_LA_TIENDA, linksDeLaTienda } from '../../common/utils/links-de-la-tienda';
 import { elegirNumeroDelDueno } from '../../marketing/whatsapp-ventas/numero-del-dueno';
 import { WhatsappVentasService } from '../../marketing/whatsapp-ventas/whatsapp-ventas.service';
+import { RUBRO_TRASLADOS } from '../../onboarding/modulos-alta';
 import { SubscriptionsService } from '../../subscriptions/subscriptions.service';
 import { MENSAJES_SEGUIMIENTO, mensajeSeguimiento, plantillaSeguimiento } from '../../whatsapp/plantillas-seguimiento';
 import { WhatsappService } from '../../whatsapp/whatsapp.service';
@@ -90,6 +91,7 @@ export class SeguimientoService {
         name: n.name,
         subdomain: n.subdomain,
         modulo: moduloDe(n.reservasConfig),
+        esTraslados: n.industry === RUBRO_TRASLADOS,
         etapa,
         pendiente: !!whatsapp && !suyos.some((e) => this.alDia(e, etapa, ahora)),
         createdAt: n.createdAt.toISOString(),
@@ -241,20 +243,25 @@ export class SeguimientoService {
       where: { ...where, isDemo: false, isTest: false, deletedAt: null },
       orderBy: { createdAt: 'desc' },
       select: {
-        id: true, name: true, createdAt: true, isActive: true, isPaused: true, cancelledAt: true,
+        id: true, name: true, industry: true, createdAt: true, isActive: true, isPaused: true, cancelledAt: true,
         ...SELECT_DIRECCION_DE_LA_TIENDA,
         subscription: { select: { status: true, currentPeriodEnd: true, mpPreapprovalId: true } },
         members: { where: { role: { name: 'owner' } }, select: { name: true, email: true, lastAccessAt: true }, orderBy: { createdAt: 'asc' }, take: 1 },
         businessConfig: { select: { whatsapp: true } },
         reservasConfig: { select: { modulo: true } },
+        contactTapsDaily: { select: { taps: true } },
         addons: { where: { type: 'ADVANCED', isActive: true, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, select: { id: true }, take: 1 },
         _count: { select: { products: { where: { deletedAt: null } }, orders: { where: { deletedAt: null } }, reservasRecursos: { where: { eliminadoEn: null } }, reservas: true } },
       },
     });
   }
 
-  /** Lo que cargó y lo que le entró: productos y pedidos en una tienda; agendas o espacios y reservas en los otros módulos. */
+  /**
+   * Lo que cargó y lo que le entró: productos y pedidos en una tienda; agendas o espacios y reservas en los otros módulos. Traslados no
+   * vende online: carga destinos y le entran consultas (los toques en Llamar y WhatsApp de su página).
+   */
   private avance(n: NegocioConDatos): { cargados: number; pedidos: number } {
+    if (n.industry === RUBRO_TRASLADOS) return { cargados: n._count.products, pedidos: n.contactTapsDaily.reduce((t, d) => t + d.taps, 0) };
     return vendeProductos(moduloDe(n.reservasConfig))
       ? { cargados: n._count.products, pedidos: n._count.orders }
       : { cargados: n._count.reservasRecursos, pedidos: n._count.reservas };

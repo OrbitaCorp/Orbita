@@ -32,7 +32,7 @@ export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || '114864222
 
 const HOSTS_PRODUCCION = new Set(['orbita.site', 'www.orbita.site'])
 
-const RUTAS_EXACTAS = new Set(['/', '/nosotros', '/planes', '/tiendas', '/demo', '/turnos-demo', '/alquileres-demo', '/gimnasio-demo'])
+const RUTAS_EXACTAS = new Set(['/', '/nosotros', '/planes', '/traslados', '/tiendas', '/demo', '/turnos-demo', '/alquileres-demo', '/gimnasio-demo'])
 const PREFIJOS = ['/onboarding/']
 
 /** Eventos estándar de Meta que usa Órbita. */

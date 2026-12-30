@@ -8,7 +8,7 @@ import { describeError } from '../common/utils/describe-error.util';
 import { LLM_ADAPTER_DUENO, type LlmAdapter, type LlmMessage } from '../orbi/llm/llm-adapter.interface';
 import { OrbiParaElDuenoService, type PropuestaParaElDueno } from '../orbi/whatsapp/orbi-para-el-dueno.service';
 import { esSoloSaludo, WhatsappService } from './whatsapp.service';
-import { esSoloElNegocio } from './whatsapp-dueno-negocios';
+import { esSoloElNegocio, sonTodasTiendas } from './whatsapp-dueno-negocios';
 import { WhatsappBotService } from './whatsapp-bot.service';
 import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 import { ID_PEDIDO, idDelPedido } from './whatsapp-dueno-pedidos';
@@ -158,7 +158,15 @@ export const esPedidoDeCarga = (t: string): boolean =>
   /\b(carg\w*|sub\w*|agreg\w*|crea\w*|publica\w*|nuevo)\b[^.?!\n]{0,25}\b(productos?|destinos?|traslados?|excursi[oó]n(?:es)?|tours?|paseos?)\b/i.test(t) && !/\b(import|excel|planilla|varios|muchos|masiv)/i.test(t);
 
 export const esFotoParaChofer = (t: string): boolean =>
-  /\b(ch[oó]fer(?:es)?|conductor(?:es|a)?|mi\s+flota|flota\s+de\s+autos|equipo\s+de\s+choferes)\b/i.test(t) && !/\bsobre\s+nosotros\b/i.test(t);
+  /\b(ch[oó]fer(?:es)?|conductor(?:es|a)?|equipo\s+de\s+choferes)\b/i.test(t) && !/\bsobre\s+nosotros\b/i.test(t);
+
+/** Una foto de un vehículo para la flota de la página. "Foto de mi auto", sin más, sigue siendo de Sobre nosotros. */
+export const esFotoParaFlota = (t: string): boolean =>
+  /\b(flota|(?:para|en)\s+(?:mis\s+|los\s+)?veh[ií]culos|veh[ií]culo\s+nuevo|nuevo\s+veh[ií]culo|(?:sum|agreg|carg|sub)\w*[áéíó]?\s+(?:(?:este|esta|mi|otr[oa]|un|una|el|la)\s+)?(?:veh[ií]culo|auto|camioneta|combi|van|minib[uú]s|remis|taxi))\b/i.test(t) &&
+  !/\bsobre\s+nosotros\b|\bch[oó]fer/i.test(t);
+
+export const ultimoMensajePidioFotoFlota = (t: string | null | undefined): boolean =>
+  !!t && /\b(flota|veh[ií]culos?)\b/i.test(t) && /\bfotos?\b/i.test(t) && !/\bsobre\s+nosotros\b|\bch[oó]fer/i.test(t);
 
 export const ultimoMensajePidioFotoChofer = (t: string | null | undefined): boolean =>
   !!t && /\bch[oó]fer(?:es)?\b/i.test(t) && /\b(foto|imagen|auto|veh[ií]culo|sumar|agregar|cargar)\b/i.test(t) && !/\bsobre\s+nosotros\b/i.test(t);
@@ -282,7 +290,7 @@ export class WhatsappAsistenteDelDuenoService {
       const antes = entrantes.slice(0, -1).filter((e) => e.opcionId || e.adjuntos || (e.texto.trim() && !esSoloSaludo({ type: 'text', text: { body: e.texto } })));
       if (antes.length === 0) {
         const nombre = este?.nombre ?? (await this.prisma.business.findFirst({ where: { id: businessId }, select: { name: true } }))?.name;
-        await respuesta(`Listo, ahora estás manejando *${nombre ?? 'tu tienda'}*. ¿Qué necesitás?`);
+        await respuesta(`Listo, ahora estás manejando *${nombre ?? 'tu negocio'}*. ¿Qué necesitás?`);
         return;
       }
       entrantes = antes;
@@ -474,7 +482,8 @@ export class WhatsappAsistenteDelDuenoService {
     }
     // "¿Cómo mejoro mi tienda?": la revisión de la tienda con reglas fijas, la misma del reporte de los lunes (sin IA).
     if (!conFotos && !ultimo.opcionId && esPedidoDeConsejos(textoJunto)) {
-      await this.contestar(c, mensajeDeMejoras(mejorasPara(await revisarTienda(this.prisma, c.businessId), 4)));
+      const revision = await revisarTienda(this.prisma, c.businessId);
+      await this.contestar(c, mensajeDeMejoras(mejorasPara(revision, 4), revision.esTurismo));
       return;
     }
     // Una lista escrita (bloc de notas, un mensaje largo): con un producto a medio armar, solo si es claramente una lista.
@@ -501,18 +510,30 @@ export class WhatsappAsistenteDelDuenoService {
     if (urlsFotos.length > 0 && this.orbi) {
       const bizRubro = await this.prisma.business.findFirst({ where: { id: businessId }, select: { industry: true } });
       if ((bizRubro?.industry ?? '').toLowerCase() === 'turismo') {
-        let esChofer = esFotoParaChofer(textoJunto);
-        let esSobreNosotros = !esChofer && esFotoParaSobreNosotros(textoJunto);
-        if (!esChofer && !esSobreNosotros && !(borradorActivo && tieneContenido(borradorActivo))) {
+        let esFlota = esFotoParaFlota(textoJunto);
+        let esChofer = !esFlota && esFotoParaChofer(textoJunto);
+        let esSobreNosotros = !esFlota && !esChofer && esFotoParaSobreNosotros(textoJunto);
+        // "Mi auto" se entiende según lo último que le pidió Orbi: para la flota o para Sobre nosotros.
+        const dudoso = !esFlota && !esChofer && !/\bsobre\s+nosotros\b/i.test(textoJunto);
+        if (dudoso && !(borradorActivo && tieneContenido(borradorActivo))) {
           const ultimoSaliente = await this.prisma.whatsappOwnerMessage.findFirst({
             where: { businessId, ownerNumberId: actual.id, direction: 'OUT' },
             orderBy: { createdAt: 'desc' },
             select: { texto: true, createdAt: true },
           });
           if (ultimoSaliente && Date.now() - ultimoSaliente.createdAt.getTime() <= VIGENCIA_DEL_RESUMEN_MS) {
-            if (ultimoMensajePidioFotoChofer(ultimoSaliente.texto)) esChofer = true;
+            if (ultimoMensajePidioFotoFlota(ultimoSaliente.texto)) esFlota = true;
+            else if (esSobreNosotros) { /* lo dijo el texto y no se le pidió otra cosa */ }
+            else if (ultimoMensajePidioFotoChofer(ultimoSaliente.texto)) esChofer = true;
             else if (ultimoMensajePidioFotoSobreNosotros(ultimoSaliente.texto)) esSobreNosotros = true;
           }
+        }
+        if (esFlota) {
+          const notaFotos = urlsFotos
+            .map((u, i) => `[Foto ${urlsFotos.length > 1 ? `${i + 1} ` : ''}adjunta para la flota de Vehículos: ${u}]`)
+            .join('\n');
+          await this.gestionar(c, entrantes, [textoJunto, notaFotos].filter(Boolean).join('\n'));
+          return;
         }
         if (esChofer) {
           const notaFotos = urlsFotos
@@ -676,10 +697,10 @@ export class WhatsappAsistenteDelDuenoService {
       if (reporte && (await this.anotarFeedback(c, texto, reporte))) return;
     }
     const [negocio, sub] = await Promise.all([
-      this.prisma.business.findFirst({ where: { id: c.businessId }, select: { name: true } }),
+      this.prisma.business.findFirst({ where: { id: c.businessId }, select: { name: true, industry: true } }),
       this.prisma.subscription.findUnique({ where: { businessId: c.businessId }, select: { esPrueba: true, origin: true } }),
     ]);
-    await this.contestar(c, mensajeSinAvanzado({ tienda: negocio?.name ?? (esTurnos ? 'tu negocio' : 'tu tienda'), pruebaVencida: !!sub?.esPrueba && sub.origin === 'COMP', yaAvisado, esTurnos }));
+    await this.contestar(c, mensajeSinAvanzado({ tienda: negocio?.name ?? (esTurnos ? 'tu negocio' : 'tu tienda'), pruebaVencida: !!sub?.esPrueba && sub.origin === 'COMP', yaAvisado, esTurnos, esTraslados: negocio?.industry === 'turismo' }));
   }
 
   /** Un error o una idea sobre Órbita: queda en Soporte del superadmin y se avisa por mail. Devuelve si quedó anotado. */
@@ -1191,7 +1212,7 @@ export class WhatsappAsistenteDelDuenoService {
   }
 
   private async enviarTiendas(c: Charla, tiendas: NonNullable<MensajeDelDueno['tiendas']>): Promise<void> {
-    const soloTiendas = !tiendas.some((t) => t.esTurnos);
+    const soloTiendas = sonTodasTiendas(tiendas);
     const pregunta = soloTiendas ? '¿Qué tienda querés manejar?' : '¡Hola! ¿Con cuál de tus negocios seguimos?';
     const interactivo = {
       type: 'list',
@@ -1267,7 +1288,7 @@ export class WhatsappAsistenteDelDuenoService {
       select: { industry: true, isActive: true, isPaused: true, ...SELECT_DIRECCION_DE_LA_TIENDA },
     });
     if (!negocio?.subdomain) {
-      await this.contestar(c, 'No encontré la dirección de tu tienda. Probá de nuevo en un rato.');
+      await this.contestar(c, 'No encontré la dirección de tu página. Probá de nuevo en un rato.');
       return;
     }
     await this.contestar(c, mensajeDelLink({
@@ -1361,7 +1382,7 @@ export class WhatsappAsistenteDelDuenoService {
   private async enviarDisenos(c: Charla, pagina: number): Promise<void> {
     const n = await this.negocioParaDisenos(c.businessId);
     if (!n) {
-      await this.contestar(c, 'No encontré la dirección de tu tienda. Probá de nuevo en un rato.');
+      await this.contestar(c, 'No encontré la dirección de tu página. Probá de nuevo en un rato.');
       return;
     }
     const conAvanzado = n.turismo || !this.negocios || (await this.negocios.hasActiveAddon(c.businessId, 'ADVANCED'));

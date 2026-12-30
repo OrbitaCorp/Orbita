@@ -68,13 +68,13 @@ describe('armarCspReportOnly', () => {
   const directiva = (nombre: string) => politica.split('; ').find(d => d.startsWith(`${nombre} `))
 
   it('autoriza scripts propios, el de tema por hash y el SDK de Facebook (conexión de WhatsApp), sin unsafe-inline ni unsafe-eval', () => {
-    expect(directiva('script-src')).toBe("script-src 'self' 'sha256-HASH' https://connect.facebook.net")
+    expect(directiva('script-src')).toBe("script-src 'self' 'sha256-HASH' https://connect.facebook.net https://www.googletagmanager.com https://www.googleadservices.com https://www.google.com")
     expect(directiva('script-src')).not.toContain('unsafe')
   })
 
   it('deja conectar a la API, Supabase, Nominatim, datos.gob.ar y Facebook', () => {
     expect(directiva('connect-src')).toBe(
-      "connect-src 'self' https://api.orbita.site https://*.supabase.co https://nominatim.openstreetmap.org https://apis.datos.gob.ar https://*.facebook.com",
+      "connect-src 'self' https://api.orbita.site https://*.supabase.co https://nominatim.openstreetmap.org https://apis.datos.gob.ar https://*.facebook.com https://www.googletagmanager.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://pagead2.googlesyndication.com https://ad.doubleclick.net https://www.google.com https://www.google.com.ar",
     )
   })
 
@@ -87,7 +87,7 @@ describe('armarCspReportOnly', () => {
     expect(directiva('img-src')).toBe("img-src 'self' data: blob: https:")
     expect(directiva('style-src')).toBe("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com")
     expect(directiva('font-src')).toBe("font-src 'self' data: https://fonts.gstatic.com")
-    expect(directiva('frame-src')).toBe("frame-src 'self' https://*.facebook.com https://www.youtube-nocookie.com")
+    expect(directiva('frame-src')).toBe("frame-src 'self' https://*.facebook.com https://www.youtube-nocookie.com https://www.googletagmanager.com")
     expect(directiva('report-uri')).toBe(`report-uri ${CSP_REPORT_PATH}`)
     expect(CSP_REPORT_PATH).toBe('/api/csp-report')
   })

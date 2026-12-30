@@ -10,7 +10,9 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import * as argon2 from 'argon2';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
+import { PAGINA_CAIDA, avisarYEsperar } from '../google-ads/eventos';
 import { MailService } from '../mail/mail.service';
 import { ListBusinessesQueryDto } from './dto/list-businesses-query.dto';
 import { FILTRO_CARTERA, SELECT_CARTERA, aFilaDeCartera } from './cartera';
@@ -60,6 +62,7 @@ export class PlatformService {
     // esta no tiene transacción y no debe romper el envío si falla el insert.
     // Último y opcional solo para los tests que construyen con 4 argumentos.
     private readonly adminLog?: PlatformAdminLogService,
+    private readonly eventos?: EventEmitter2,
   ) {}
 
   // ── Testeo de plantillas de email (RBT-607) — MailModule es @Global, no
@@ -609,6 +612,7 @@ export class PlatformService {
         },
       });
     });
+    await avisarYEsperar(this.eventos, PAGINA_CAIDA, { businessId });
 
     // CONTRATO_API.md pide { ok: true } — no el negocio completo. El frontend
     // vuelve a pedir el detalle si necesita datos actualizados (mismo patrón

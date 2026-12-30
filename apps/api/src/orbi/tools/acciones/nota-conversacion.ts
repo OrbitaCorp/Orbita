@@ -30,7 +30,7 @@ const ACCIONES: Record<string, { etiqueta: string; pantalla: string }> = {
   updateBusinessInfo: { etiqueta: 'Actualizar los datos del negocio', pantalla: 'Configuración' },
   updatePaymentMethods: { etiqueta: 'Actualizar los medios de pago', pantalla: 'Configuración' },
   updateShipping: { etiqueta: 'Actualizar los envíos', pantalla: 'Configuración' },
-  cambiarPlantillaTurismo: { etiqueta: 'Cambiar plantilla de Turismo', pantalla: 'Mi Página' },
+  cambiarPlantillaTurismo: { etiqueta: 'Cambiar plantilla', pantalla: 'Mi Página' },
   actualizarSobreNosotrosTurismo: { etiqueta: 'Actualizar Sobre nosotros', pantalla: 'Mi Página' },
   gestionarChoferesTurismo: { etiqueta: 'Gestionar choferes', pantalla: 'Mi Página' },
   moderarTestimonio: { etiqueta: 'Moderar testimonio', pantalla: 'Testimonios' },

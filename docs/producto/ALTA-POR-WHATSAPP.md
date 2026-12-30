@@ -403,9 +403,15 @@ existente, «borrá X», «duplicá los precios de las medias» y «cambiale la 
 
 ## Turismo y traslados por WhatsApp (17/12/2026)
 
-El rubro **Turismo / Traslados** es un MVP que no se ofrece en público (en el alta web figura como no disponible).
-Hasta ahora se activaba a mano. Desde esta etapa, Orbi lo reconoce en el WhatsApp de la empresa y arma **la página**
-de ese rubro en la charla, sin pasar por el alta de tiendas.
+**Desde el 30/12/2026 Traslados está abierto**, en la web y por WhatsApp: el rubro se ofrece en público (`orbita.site/traslados`)
+y Orbi sabe qué trae, qué no y cuánto sale, también en Instagram (`trasladosParaPrompt`, en `instagram-ventas/contenido.ts`).
+El alta sigue el interruptor de Superadmin → Wizard: apagado, no se crea ninguna (tampoco a los números de la lista) y el pedido pasa al equipo. Con el link elegido pregunta la ciudad y los
+vehículos, que se pueden dejar para después (`alta/traslados.ts`), y los guarda donde los guarda la web. «Taxi», «chofer» y
+«combi» cuentan solos, salvo que hable de vender productos o de buscar uno. El reporte semanal y el aviso de la prueba tienen
+su plantilla de Traslados (`whatsapp/plantillas.ts`): se le piden a Meta solas al desplegar y, hasta que las aprueba, sale la
+de siempre.
+
+Orbi reconoce el rubro en el WhatsApp de la empresa y arma **la página** en la charla, sin pasar por el alta de tiendas.
 
 **Cómo sabe Orbi que alguien es de turismo.** Alcanza con una de estas tres:
 
@@ -423,7 +429,7 @@ de ese rubro en la charla, sin pasar por el alta de tiendas.
 
 - La presentación habla de «la página de tu servicio de turismo o traslados», no de una tienda. Mismos días gratis y
   mismos precios.
-- Pasos: condiciones → nombre → link → email → términos. **No se pregunta el rubro ni «carrito o catálogo»**: el
+- Pasos: condiciones → nombre → link → ciudad → vehículos → email → términos. **No se pregunta el rubro ni «carrito o catálogo»**: el
   negocio nace con `industry: 'turismo'` y en modo catálogo (`SHOWCASE`), que es como funciona ese rubro (el pasajero
   consulta por WhatsApp).
 - Si entró por el alta de tiendas y recién ahí cuenta que hace traslados, Orbi le propone «Turismo / Traslados» con
@@ -438,7 +444,7 @@ de ese rubro en la charla, sin pasar por el alta de tiendas.
   para siempre y la IA le daba vueltas con que Órbita es para tiendas con stock.
 - Si ya tiene un espacio hecho con ese número, se le dice que sí se puede y el pedido pasa al equipo (se crea uno solo por
   número). Una tienda **borrada** no cuenta: puede empezar de nuevo.
-- Si lo cuenta con otras palabras («tengo una combi y llevo gente»), la IA contesta `[TURISMO]` y arranca el alta.
+- Si lo cuenta con otras palabras («hago viajes a las cataratas en mi camioneta»), la IA contesta `[TURISMO]` y arranca el alta.
 
 **Qué no hace.** Orbi no le escribe primero a nadie: la lista solo cambia cómo contesta cuando esa persona escribe.
 Escribirle primero necesita una plantilla aprobada por Meta (como las de captación), que para turismo no existe.

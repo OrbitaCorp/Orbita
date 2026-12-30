@@ -28,7 +28,7 @@ function makeService() {
         'order', 'onlineOrderDetails', 'payment', 'creditNote', 'cancellationRequest', 'discountRedemption',
         'stockMovement', 'discount', 'gameSession', 'message', 'conversation', 'review', 'emailLog',
         'auditLog', 'notification', 'orbiConversation', 'passwordResetToken', 'emailVerificationToken',
-        'mpCredentials', 'address', 'customer',
+        'mpCredentials', 'googleAdsConnection', 'address', 'customer',
         // Orbi fase 1 (spec §3.11): la purga también borra estas tres tablas.
         'orbiPendingAction', 'orbiTurn', 'dailyQuota',
         // Medición y cupos de Orbi: cupos, ajustes y registro de lecturas.

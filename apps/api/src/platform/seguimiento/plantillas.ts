@@ -5,10 +5,10 @@ import type { Etapa } from './etapas';
 
 export const ETAPAS_EN_EL_PANEL: Record<Etapa, { nombre: string; cuando: string }> = {
   bienvenida: { nombre: 'Recién creada', cuando: 'Se creó hace menos de 3 días y todavía no cargó lo que ofrece.' },
-  sin_productos: { nombre: 'Sin cargar', cuando: 'Tiene 3 días o más y todavía no cargó nada (productos, agendas o espacios).' },
+  sin_productos: { nombre: 'Sin cargar', cuando: 'Tiene 3 días o más y todavía no cargó nada (productos, destinos, agendas o espacios).' },
   sin_publicar: { nombre: 'Sin publicar', cuando: 'Ya cargó lo que ofrece pero la página sigue en borrador.' },
-  sin_ventas: { nombre: 'Publicada sin clientes', cuando: 'Está publicada y todavía no recibió ningún pedido ni reserva.' },
-  vendiendo: { nombre: 'Vendiendo', cuando: 'Ya recibió pedidos o reservas y el dueño entra seguido al panel.' },
+  sin_ventas: { nombre: 'Publicada sin clientes', cuando: 'Está publicada y todavía no recibió ningún pedido, reserva ni consulta.' },
+  vendiendo: { nombre: 'Vendiendo', cuando: 'Ya recibió pedidos, reservas o consultas y el dueño entra seguido al panel.' },
   se_enfrio: { nombre: 'Se enfrió', cuando: 'Está publicada pero el dueño no entra al panel hace más de 14 días.' },
   por_vencer: { nombre: 'Por vencer', cuando: 'El período termina en 5 días o menos y no se renueva solo (cortesía o prueba).' },
   pago_pendiente: { nombre: 'Pago pendiente', cuando: 'Un cobro falló o la suscripción quedó suspendida.' },

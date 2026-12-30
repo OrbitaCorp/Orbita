@@ -93,6 +93,10 @@ describe('ayudaTurismo', () => {
 
         expect(recorridoTurismoDe('descuentos')).toBeNull()
         expect(recorridoTurismoDe('pedidos')).toBeNull()
+        expect(recorridoTurismoDe('vehiculos')).not.toBeNull()
+        expect(recorridoTurismoDe('blog')).not.toBeNull()
+        expect(recorridoTurismoDe('google-ads')).not.toBeNull()
+        expect(recorridoTurismoDe('mensajes')).not.toBeNull()
         expect(recorridoTurismoDe('testimonios')).not.toBeNull()
         expect(recorridoTurismoDe('configuracion/apariencia')).not.toBeNull()
     })

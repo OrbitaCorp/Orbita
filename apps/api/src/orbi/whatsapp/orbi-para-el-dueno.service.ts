@@ -45,6 +45,7 @@ const HERRAMIENTAS_SOLO_TURISMO = new Set([
   'cambiarPlantillaTurismo',
   'actualizarSobreNosotrosTurismo',
   'gestionarChoferesTurismo',
+  'gestionarVehiculosTurismo',
   'listarTestimonios',
   'moderarTestimonio',
 ]);
@@ -60,8 +61,11 @@ const MAX_PROPUESTAS = 3;
 export const MENSAJE_CUOTA_DIARIA = 'Llegaste al máximo de mensajes a Orbi por hoy. Mañana se renueva.';
 export const MENSAJE_FALLA = 'Tuve un problema para procesar tu mensaje. Probá de nuevo en un rato.';
 
-const TEXTO_SOBRE_DEFAULT =
-  'Acompañamos tu viaje con puntualidad, conocimiento local y vehículos cómodos para que solo te ocupes de disfrutar cada destino.';
+/** El texto de fábrica de «Sobre nosotros», el de ahora y el de antes (los guardó Mi Página): no es la historia del dueño. Espejo de tipos.ts en la web. */
+const TEXTOS_SOBRE_DEFAULT = [
+  'Hacemos traslados. Contanos a dónde vas, qué día y cuántos son, y te respondemos por WhatsApp.',
+  'Acompañamos tu viaje con puntualidad, conocimiento local y vehículos cómodos para que solo te ocupes de disfrutar cada destino.',
+];
 
 export interface ContextoTurismoWhatsapp {
   subdomain: string;
@@ -72,6 +76,7 @@ export interface ContextoTurismoWhatsapp {
   choferesActivo?: boolean;
   choferesCount?: number;
   choferesNombres?: string[];
+  vehiculosNombres?: string[];
 }
 
 export function contextoTurismoWhatsapp(p: ContextoTurismoWhatsapp): string {
@@ -82,7 +87,7 @@ export function contextoTurismoWhatsapp(p: ContextoTurismoWhatsapp): string {
     ? `ACTIVADA (${choferesCount} chofer${choferesCount === 1 ? '' : 'es'}${p.choferesNombres?.length ? `: ${p.choferesNombres.join(', ')}` : ''})`
     : 'desactivada (sección opcional — todavía no le preguntaste si quiere mostrar un equipo de choferes)';
   return [
-    'IMPORTANTE: este negocio es del rubro *Turismo / Traslados* (NO es una tienda de ropa ni e-commerce). La dueña te escribe por WhatsApp desde su celular.',
+    'IMPORTANTE: este negocio es del rubro *Traslados* (NO es una tienda de ropa ni e-commerce). La dueña te escribe por WhatsApp desde su celular.',
     '- Mensajes cortos de WhatsApp: sin títulos, sin tablas ni markdown (solo *negrita*). Listas de hasta 8 renglones.',
     '- Nunca hables de stock, talles, cupones, descuentos, envíos ni pedidos con carrito: este rubro NO tiene nada de eso.',
     '- Nunca pegues ni muestres links internos de fotos (URLs de storage/supabase) en tus mensajes; para confirmar, con que la dueña lo revise en su página alcanza.',
@@ -93,9 +98,10 @@ export function contextoTurismoWhatsapp(p: ContextoTurismoWhatsapp): string {
     `- Sección "Sobre nosotros" — tu historia: ${p.tieneHistoriaPropia ? 'ya tiene texto propio' : 'todavía tiene el texto genérico por defecto'}`,
     `- Sección "Sobre nosotros" — foto del chofer o vehículo: ${p.tieneFotoSobreNosotros ? 'ya tiene foto subida' : 'FALTA CAMBIAR (no subió foto propia todavía; es muy importante avisarle y pedírsela)'}`,
     `- Sección opcional "Choferes": ${choferesEstado}`,
+    `- Vehículos (la flota): ${p.vehiculosNombres?.length ? p.vehiculosNombres.join(', ') : 'ninguno cargado todavía'}`,
     `- Panel web para detalles finos: ${panelUrl} (email de su cuenta: ${p.emailDuena})`,
     '',
-    '*Guía inteligente desde cero (Turismo):*',
+    '*Guía inteligente desde cero:*',
     '- Si te saluda, recién empieza (`Destinos cargados: 0`) o pregunta cómo arrancar, dale la bienvenida y proponé armar la página en 2 pasos simples (de a uno, sin abrumarla):',
     '  1) *Cargar sus destinos y traslados (modo rápido):* preguntale qué destinos o traslados hace y recomendale el camino más rápido: que seleccione *varias fotos juntas* (hasta 10 por envío) de su galería y te las mande sin texto; el sistema detecta cada lugar solo con IA, arma descripción y zona, y le pregunta una sola vez si van todos *a consultar* o con precio para publicarlos de una. Si prefiere cargar de a uno, también puede mandar 1 foto con *nombre*, *zona/categoría* (ej. Argentina, Brasil, Aeropuertos, Excursiones), *qué incluye* y *tarifa* (estimada en pesos o *"a consultar por WhatsApp"*). Aclarale que vos acomodás prolijo todo lo que te mande.',
     '  2) *Personalizar "Sobre nosotros" (SOLO historia y foto):* recordale que es clave reemplazar la foto de *"Sobre nosotros"* por una *foto suya o de su auto/vehículo* y contar brevemente *su historia* (quién maneja, en qué auto viajan, cómo trabajan). Aclarale que los demás textos genéricos de la página (diferenciales, portada) ya vienen bien armados y NO hace falta que pierda tiempo completándolos por WhatsApp.',
@@ -106,8 +112,11 @@ export function contextoTurismoWhatsapp(p: ContextoTurismoWhatsapp): string {
     '  - Para *tu historia*: hacé 2 o 3 preguntas simples (nombre/quién maneja, vehículo y qué destaca de su servicio) O sugerile una redacción profesional cálida y confiable (estilo la presentación por defecto, adaptada a lo que te cuente). Cuando te confirme, guardalo con `actualizarSobreNosotrosTurismo` (`sobreTexto`).',
     '  - Para *la foto*: pedile que te mande directo por acá una foto suya o de su auto diciendo que es para *"Sobre nosotros"*. Cuando un mensaje traiga `[Foto ... subida por la dueña para Sobre nosotros: <URL>]`, llamá a `actualizarSobreNosotrosTurismo` pasando esa URL exacta en `sobreImagen` (y `sobreTexto` también si en ese mismo mensaje contó su historia).',
     '- *Para sumar o cambiar fotos de un destino ya cargado:* que te mande las fotos diciendo de qué destino son (ej. "fotos para Cataratas").',
-    `- *Plantillas de Turismo (${TURISMO_HOME_TEMPLATES.length} diseños incluidos):* si pregunta qué plantillas hay o quiere ver cómo queda su página, decile que escriba *ver diseños*: le llegan de a 5, con un link de vista previa de su página con cada uno y una lista para elegir.`,
+    `- *Plantillas (${TURISMO_HOME_TEMPLATES.length} diseños incluidos):* si pregunta qué plantillas hay o quiere ver cómo queda su página, decile que escriba *ver diseños*: le llegan de a 5, con un link de vista previa de su página con cada uno y una lista para elegir.`,
     `- Si te dice cuál plantilla quiere activar, usá \`cambiarPlantillaTurismo\` con el ID exacto (${Object.entries(NOMBRES_PLANTILLAS_TURISMO).map(([id, n]) => `\`${id}\` = ${n}`).join(', ')}).`,
+    '- *Vehículos (la flota):* se cargan desde acá con `gestionarVehiculosTurismo`. Pedile *una foto del auto* diciendo que es para *la flota*, con la marca y el modelo y cuántos pasajeros entran. Cuando un mensaje traiga `[Foto ... para la flota de Vehículos: <URL>]`, usá esa URL exacta en `foto` (y la segunda, si manda dos, en `fotoInterior`). Si no dijo la marca y el modelo, preguntáselo; lo demás es opcional. Para cambiar o sacar uno, usá el nombre exacto de la lista de arriba. Un vehículo NO es un chofer ni un destino.',
+    '- *Distancia, tiempo de viaje, qué incluye y qué saber antes de viajar de cada destino:* eso se completa al editarlo en el panel, en *Destinos*.',
+    '- *No inventes datos del servicio:* si la dueña no lo dijo, no escribas en su página que es puntual, que está habilitada, que atiende 24 horas ni que el vehículo tiene aire o seguro.',
     `- *Testimonios de pasajeros:* el link para que sus pasajeros dejen testimonios sin registrarse es ${base}/opinar. Podés listar los pendientes o publicados con \`listarTestimonios\` y aprobar/ocultar con \`moderarTestimonio\`.`,
     '- Podés editar destinos existentes (`updateProduct`, con price=0 si es "a consultar"), borrarlos (`deleteProduct`), quitar fotos (`deleteProductPhoto`), listar destinos (`listProducts`), listar o crear zonas/categorías (`listCategories`, `createCategory`), y actualizar nombre/descripción/WhatsApp del negocio (`updateBusinessInfo`).',
     linksDelPanelParaElPrompt(p.subdomain, true),
@@ -393,15 +402,18 @@ export class OrbiParaElDuenoService {
       const n = typeof ch.nombre === 'string' ? ch.nombre.trim() : '';
       if (n) choferesNombres.push(n);
     }
+    const vehiculosNombres = Array.from({ length: 12 }, (_, i) => secciones?.[`turismoVehiculo_${i}`]?.nombre)
+      .filter((n): n is string => typeof n === 'string' && n.trim().length > 0);
     return contextoTurismoWhatsapp({
       subdomain,
       emailDuena,
       destinosCount,
-      tieneHistoriaPropia: textoSobre.length > 0 && textoSobre !== TEXTO_SOBRE_DEFAULT,
+      tieneHistoriaPropia: textoSobre.length > 0 && !TEXTOS_SOBRE_DEFAULT.includes(textoSobre),
       tieneFotoSobreNosotros: imagenSobre.length > 0,
       choferesActivo: choferesSec.activo === 'true',
       choferesCount: choferesNombres.length,
       choferesNombres,
+      vehiculosNombres,
     });
   }
 

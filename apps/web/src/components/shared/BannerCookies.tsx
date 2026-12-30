@@ -11,7 +11,8 @@
 //
 // Una tienda con píxel de Meta propio (paquete Avanzado, lib/analytics/pixelTienda.ts) suma la fila "Publicidad":
 // "Solo necesarias" apaga estadísticas y píxel juntos. A quien había elegido antes de que la tienda tuviera píxel
-// se le vuelve a preguntar, igual que en orbita.site.
+// se le vuelve a preguntar, igual que en orbita.site. Lo mismo un sitio de Traslados que mide sus anuncios con Google
+// (lib/analytics/googleAds.ts).
 //
 // No es un muro: no bloquea la página ni le roba el foco a nadie; aparece un
 // instante después de cargar y se puede ignorar. Con "reducir movimiento"
@@ -22,13 +23,16 @@ import { esPreview } from '@/lib/storefront/previewBridge'
 import { esPrevia } from '@/lib/sitio/previa'
 import { EVENTO_ABRIR, guardarConsentimiento, leerConsentimiento } from '@/lib/cookies/consentimiento'
 import { EVENTO_PIXEL_TIENDA, tiendaConPixel } from '@/lib/analytics/pixelTienda'
+import { EVENTO_GOOGLE_ADS, sitioConGoogleAds } from '@/lib/analytics/googleAds'
 
 type Props = {
   variante: 'tienda' | 'orbita'
   /** Página de la política de cookies de este sitio. */
   hrefPolitica: string
-  /** El sitio de un negocio que se reserva, no una tienda: no se habla de carrito. */
+  /** El sitio de un negocio que no es una tienda (Alquileres, Traslados): no se habla de carrito. */
   reservas?: boolean
+  /** Un sitio de Traslados se puede ver en inglés o portugués. */
+  idioma?: 'es' | 'en' | 'pt'
 }
 
 const DEMORA_MS = 900
@@ -36,7 +40,8 @@ const SALIDA_MS = 320
 
 const reducido = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function BannerCookies({ variante, hrefPolitica, reservas = false }: Props) {
+export function BannerCookies({ variante, hrefPolitica, reservas = false, idioma = 'es' }: Props) {
+  const en = (es: string, ingles: string, portugues: string) => (idioma === 'en' ? ingles : idioma === 'pt' ? portugues : es)
   const [abierto, setAbierto] = useState(false)
   const [saliendo, setSaliendo] = useState(false)
   const [detalle, setDetalle] = useState(false)
@@ -46,12 +51,14 @@ export function BannerCookies({ variante, hrefPolitica, reservas = false }: Prop
   const conDetalle = variante === 'tienda'
   // La tienda tiene píxel de Meta propio: se sabe cuando llega su config (puede ser después de montar el aviso).
   const [conPixel, setConPixel] = useState(false)
+  const [conGoogle, setConGoogle] = useState(false)
+  const conPublicidad = conPixel || conGoogle
   useEffect(() => {
     if (!conDetalle) return
     const alSaber = () => {
-      const hay = tiendaConPixel()
-      setConPixel(hay)
-      if (!hay) return
+      setConPixel(tiendaConPixel())
+      setConGoogle(sitioConGoogleAds())
+      if (!tiendaConPixel() && !sitioConGoogleAds()) return
       const guardado = leerConsentimiento()
       setPublicidad(guardado?.publicidad ?? true)
       // Eligió antes de que la tienda tuviera píxel: esa elección no habla del píxel, se vuelve a preguntar.
@@ -63,7 +70,11 @@ export function BannerCookies({ variante, hrefPolitica, reservas = false }: Prop
     }
     alSaber()
     window.addEventListener(EVENTO_PIXEL_TIENDA, alSaber)
-    return () => window.removeEventListener(EVENTO_PIXEL_TIENDA, alSaber)
+    window.addEventListener(EVENTO_GOOGLE_ADS, alSaber)
+    return () => {
+      window.removeEventListener(EVENTO_PIXEL_TIENDA, alSaber)
+      window.removeEventListener(EVENTO_GOOGLE_ADS, alSaber)
+    }
   }, [conDetalle])
 
   useEffect(() => {
@@ -101,7 +112,7 @@ export function BannerCookies({ variante, hrefPolitica, reservas = false }: Prop
   const decidir = (conEstadisticas: boolean, conPublicidad = conEstadisticas) => {
     // El aviso de una tienda sin píxel no pregunta por publicidad (se conserva lo que haya); el de orbita.site y el
     // de una tienda con píxel deciden las dos cosas.
-    if (conDetalle && !conPixel) guardarConsentimiento(conEstadisticas)
+    if (conDetalle && !conPublicidad) guardarConsentimiento(conEstadisticas)
     else guardarConsentimiento(conEstadisticas, conPublicidad)
     cerrar()
   }
@@ -112,21 +123,31 @@ export function BannerCookies({ variante, hrefPolitica, reservas = false }: Prop
     <div
       className={`ckb ckb--${variante}${saliendo ? ' ckb--sale' : ''}`}
       role="dialog"
-      aria-label="Cookies y privacidad"
+      aria-label={en('Cookies y privacidad', 'Cookies and privacy', 'Cookies e privacidade')}
       aria-live="polite"
     >
       <style>{CSS}</style>
       <div className="ckb-cab">
         <span className="ckb-ico" aria-hidden="true"><Cookie size={17} strokeWidth={1.8} /></span>
-        <div className="ckb-titulo">Cookies y privacidad</div>
+        <div className="ckb-titulo">{en('Cookies y privacidad', 'Cookies and privacy', 'Cookies e privacidade')}</div>
       </div>
 
       <p className="ckb-texto">
-        {conDetalle && conPixel
+        {conDetalle && conGoogle
+          ? en(
+              `Usamos cookies necesarias para que el sitio funcione y, si nos dejás, contamos las visitas de forma anónima y ${conPixel ? 'usamos la medición de Google y el píxel de Meta' : 'le avisamos a Google cuando alguien nos contacta'}, para saber qué nos traen nuestros anuncios.`,
+              `We use cookies that the site needs to work and, if you allow it, we count visits anonymously and ${conPixel ? 'use Google measurement and the Meta pixel' : 'let Google know when someone contacts us'}, to learn what our ads bring us.`,
+              `Usamos cookies necessários para o site funcionar e, se você permitir, contamos as visitas de forma anônima e ${conPixel ? 'usamos a medição do Google e o pixel da Meta' : 'avisamos ao Google quando alguém entra em contato'}, para saber o que nossos anúncios nos trazem.`,
+            )
+          : conDetalle && conPixel
           ? 'Usamos cookies necesarias para que la tienda funcione (tu sesión y tu carrito) y, si nos dejás, contamos las visitas de forma anónima y usamos el píxel de Meta para medir nuestros anuncios en Instagram y Facebook.'
           : conDetalle
           ? reservas
-            ? 'Usamos cookies necesarias para que el sitio funcione y, si nos dejás, contamos las visitas de forma anónima para mejorarlo.'
+            ? en(
+                'Usamos cookies necesarias para que el sitio funcione y, si nos dejás, contamos las visitas de forma anónima para mejorarlo.',
+                'We use cookies that the site needs to work and, if you allow it, we count visits anonymously to improve it.',
+                'Usamos cookies necessários para o site funcionar e, se você permitir, contamos as visitas de forma anônima para melhorá-lo.',
+              )
             : 'Usamos cookies necesarias para que la tienda funcione (tu sesión y tu carrito) y, si nos dejás, contamos las visitas de forma anónima para mejorarla.'
           : 'Usamos cookies necesarias para que el sitio funcione y el píxel de Meta para saber qué nos traen nuestros anuncios en Instagram y Facebook. Si no querés que lo usemos, elegí "Solo necesarias".'}
       </p>
@@ -136,38 +157,41 @@ export function BannerCookies({ variante, hrefPolitica, reservas = false }: Prop
           <div>
             <div className="ckb-fila">
               <div className="ckb-fila-txt">
-                <span className="ckb-fila-nombre">Necesarias</span>
-                <span className="ckb-fila-det">Mantienen tu sesión, el carrito y tus preferencias. Siempre activas.</span>
+                <span className="ckb-fila-nombre">{en('Necesarias', 'Necessary', 'Necessários')}</span>
+                <span className="ckb-fila-det">{reservas ? en('Mantienen el sitio andando y tus preferencias.', 'They keep the site running and your preferences.', 'Mantêm o site funcionando e suas preferências.') : 'Mantienen tu sesión, el carrito y tus preferencias.'} {en('Siempre activas.', 'Always on.', 'Sempre ativos.')}</span>
               </div>
-              <span className="ckb-sw ckb-sw--fijo" role="switch" aria-checked="true" aria-disabled="true" aria-label="Necesarias, siempre activas"><i /></span>
+              <span className="ckb-sw ckb-sw--fijo" role="switch" aria-checked="true" aria-disabled="true" aria-label={en('Necesarias, siempre activas', 'Necessary, always on', 'Necessários, sempre ativos')}><i /></span>
             </div>
             <div className="ckb-fila">
               <div className="ckb-fila-txt">
-                <span className="ckb-fila-nombre">Estadísticas</span>
-                <span className="ckb-fila-det">Cuentan las visitas a la tienda, sin datos personales.</span>
+                <span className="ckb-fila-nombre">{en('Estadísticas', 'Statistics', 'Estatísticas')}</span>
+                <span className="ckb-fila-det">{en(`Cuentan las visitas ${reservas ? 'al sitio' : 'a la tienda'}, sin datos personales.`, 'They count visits to the site, without personal data.', 'Contam as visitas ao site, sem dados pessoais.')}</span>
               </div>
               <button
                 type="button"
                 className="ckb-sw"
                 role="switch"
                 aria-checked={estadisticas}
-                aria-label="Estadísticas"
+                aria-label={en('Estadísticas', 'Statistics', 'Estatísticas')}
                 tabIndex={detalle ? 0 : -1}
                 onClick={() => setEstadisticas(v => !v)}
               ><i /></button>
             </div>
-            {conPixel && (
+            {conPublicidad && (
               <div className="ckb-fila">
                 <div className="ckb-fila-txt">
-                  <span className="ckb-fila-nombre">Publicidad</span>
-                  <span className="ckb-fila-det">El píxel de Meta: le cuenta a Meta qué mirás y qué comprás acá, para mostrarte anuncios de la tienda.</span>
+                  <span className="ckb-fila-nombre">{en('Publicidad', 'Advertising', 'Publicidade')}</span>
+                  <span className="ckb-fila-det">
+                    {conGoogle && en('Le avisa a Google si tocás Llamar o WhatsApp después de ver un anuncio nuestro. ', 'Lets Google know if you tap Call or WhatsApp after seeing one of our ads. ', 'Avisa ao Google se você tocar em Ligar ou WhatsApp depois de ver um anúncio nosso. ')}
+                    {conPixel && en('El píxel de Meta: le cuenta a Meta qué mirás y qué comprás acá, para mostrarte anuncios de la tienda.', 'The Meta pixel: tells Meta what you look at here, to show you ads from this business.', 'O pixel da Meta: conta à Meta o que você olha aqui, para mostrar anúncios deste negócio.')}
+                  </span>
                 </div>
                 <button
                   type="button"
                   className="ckb-sw"
                   role="switch"
                   aria-checked={publicidad}
-                  aria-label="Publicidad"
+                  aria-label={en('Publicidad', 'Advertising', 'Publicidade')}
                   tabIndex={detalle ? 0 : -1}
                   onClick={() => setPublicidad(v => !v)}
                 ><i /></button>
@@ -179,20 +203,20 @@ export function BannerCookies({ variante, hrefPolitica, reservas = false }: Prop
 
       <div className="ckb-acciones">
         <button ref={primerBoton} type="button" className="ckb-btn ckb-btn--principal" onClick={() => (conDetalle && detalle ? decidir(estadisticas, publicidad) : decidir(true))}>
-          {conDetalle && detalle ? 'Guardar elección' : 'Aceptar'}
+          {conDetalle && detalle ? en('Guardar elección', 'Save choice', 'Salvar escolha') : en('Aceptar', 'Accept', 'Aceitar')}
         </button>
         <button type="button" className="ckb-btn ckb-btn--suave" onClick={() => decidir(conDetalle && detalle ? true : false)}>
-          {conDetalle && detalle ? 'Aceptar todo' : 'Solo necesarias'}
+          {conDetalle && detalle ? en('Aceptar todo', 'Accept all', 'Aceitar tudo') : en('Solo necesarias', 'Only necessary', 'Só necessários')}
         </button>
       </div>
 
       <div className="ckb-pie">
         {conDetalle && (
           <button type="button" className="ckb-link" onClick={() => setDetalle(d => !d)} aria-expanded={detalle}>
-            Personalizar <ChevronDown size={13} strokeWidth={2.2} className={detalle ? 'girada' : ''} />
+            {en('Personalizar', 'Customize', 'Personalizar')} <ChevronDown size={13} strokeWidth={2.2} className={detalle ? 'girada' : ''} />
           </button>
         )}
-        <a className="ckb-link" href={hrefPolitica}>Política de cookies</a>
+        <a className="ckb-link" href={hrefPolitica}>{en('Política de cookies', 'Cookie policy', 'Política de cookies')}</a>
       </div>
     </div>
   )

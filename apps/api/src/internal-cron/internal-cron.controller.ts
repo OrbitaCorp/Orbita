@@ -33,6 +33,7 @@ import { AvisoPagoWhatsappService } from '../marketing/whatsapp-ventas/aviso-pag
 import { AvisoPedidoWhatsappService } from '../marketing/whatsapp-ventas/aviso-pedido.service';
 import { WeeklyReportsService } from '../weekly-reports/weekly-reports.service';
 import { CaptacionService } from '../marketing/captacion/captacion.service';
+import { AnunciosGoogleAdsService } from '../google-ads/anuncios.service';
 import { ConexionesService } from '../notificaciones-app/sistema/conexiones.service';
 import { VigilanciaService } from '../notificaciones-app/vigilancia/vigilancia.service';
 import type { Falla, Paso } from '../notificaciones-app/vigilancia/tareas';
@@ -169,6 +170,8 @@ export class InternalCronController {
     private readonly reservasAvisos?: ReservasAvisosService,
     // El aviso de puntos por vencer de Turnos.
     private readonly puntos?: ReservasPuntosService,
+    // Traslados: pausa los anuncios de Google de las páginas que se cayeron.
+    private readonly googleAds?: AnunciosGoogleAdsService,
   ) {}
 
   // Antes: @Cron(EVERY_DAY_AT_3AM) + @Cron(EVERY_DAY_AT_4AM), por separado.
@@ -190,6 +193,12 @@ export class InternalCronController {
         }
         await this.subscriptions.reconcileOverdueSubscriptions();
         await this.subscriptions.processLifecycleNotices();
+        // Después de las suspensiones de arriba y antes del borrado definitivo, que se lleva la conexión con Google.
+        try {
+          await this.googleAds?.pausarSinPagina();
+        } catch (e) {
+          this.logger.error(`Anuncios de Google: no se pudo correr — ${describeError(e)}`);
+        }
         await this.subscriptions.processCancellationWindow();
         await this.subscriptions.cleanupExpiredPendingSignups();
         // Descuentos de activación a medias: devolver el precio de lista tras el

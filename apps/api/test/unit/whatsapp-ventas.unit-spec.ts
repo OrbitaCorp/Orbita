@@ -491,6 +491,25 @@ describe('Orbi en el WhatsApp de la empresa: el día que termina la prueba grati
     expect(t.prisma.message.create.mock.calls[0][0].data).toMatchObject({ conversationId: 'conv-1', externalId: 'wamid-p', viaOrbi: true });
   });
 
+  it('a Traslados le sale su mensaje solo si Meta ya lo aprobó; si no, el de siempre. Si no se pidió nunca, lo pide', async () => {
+    for (const [suya, nombre, dice] of [['APPROVED', 'orbita_prueba_vencida_traslados', 'tu página de traslados'], [null, 'orbita_prueba_vencida', 'tu tienda']] as const) {
+      const t = preparar({ pago: { traslados: true } } as never);
+      t.plantillas.estadoPlantilla.mockImplementation(async (_b: string, n: string) => (n.endsWith('_traslados') ? (suya ? { estado: suya, motivo: null } : null) : { estado: n === 'orbita_pagar_plan' ? 'PENDING' : 'APPROVED', motivo: null }));
+      expect(await t.svc.avisarPruebasVencidas(DE_DIA)).toEqual({ enviados: 1, plantilla: 'APPROVED' });
+      expect(t.plantillas.enviarPlantilla.mock.calls[0][2]).toBe(nombre);
+      expect(t.prisma.message.create.mock.calls[0][0].data.text).toContain(dice);
+      expect(t.plantillas.asegurarPlantilla.mock.calls.map((c) => c[1].name)).toEqual(suya ? [] : ['orbita_prueba_vencida_traslados']);
+    }
+  });
+
+  it('si Meta no deja pedir la de Traslados, el aviso sale igual con la de siempre', async () => {
+    const t = preparar({ pago: { traslados: true } } as never);
+    t.plantillas.estadoPlantilla.mockImplementation(async (_b: string, n: string) => (n.endsWith('_traslados') ? null : { estado: n === 'orbita_pagar_plan' ? 'PENDING' : 'APPROVED', motivo: null }));
+    t.plantillas.asegurarPlantilla.mockRejectedValue(new Error('Meta no responde'));
+    expect(await t.svc.avisarPruebasVencidas(DE_DIA)).toEqual({ enviados: 1, plantilla: 'APPROVED' });
+    expect(t.plantillas.enviarPlantilla.mock.calls[0][2]).toBe('orbita_prueba_vencida');
+  });
+
   it('cuando Meta aprueba la de "Pagar ahora" esta no sale más; mientras la revisa, sigue', async () => {
     const t = preparar({ nueva: 'APPROVED' });
     expect(await t.svc.avisarPruebasVencidas(DE_DIA)).toEqual({ enviados: 0, plantilla: null });
@@ -915,7 +934,7 @@ describe('Orbi en el WhatsApp de la empresa: turismo y traslados', () => {
 
   it('si lo cuenta con otras palabras, lo marca la IA y arranca la página; la marca nunca llega al chat', async () => {
     const t = conAlta({ textos: ['[TURISMO]'] });
-    await t.svc.atender([mensaje({ texto: 'tengo una combi y llevo gente a las cataratas' })]);
+    await t.svc.atender([mensaje({ texto: 'hago viajes a las cataratas en mi camioneta' })]);
     expect(conTurismo(t.alta.empezar.mock.calls[0])).toBe(true);
     const sistema = (t.llm.streamChat.mock.calls[0] as unknown as [{ messages: { content: string }[] }])[0].messages[0].content;
     expect(sistema).toContain('[TURISMO]');

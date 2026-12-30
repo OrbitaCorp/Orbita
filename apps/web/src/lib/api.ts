@@ -197,6 +197,16 @@ export type WizardData = {
   // Solo el alta de Turnos (rubro "turnos"): la agenda con la que nace el
   // negocio. La API la siembra al crearlo (ver altaTurnos.ts).
   turnos?: AltaTurnos
+  // Solo el alta de Traslados (rubro "turismo"): con qué abre su página (ver altaTraslados.ts).
+  traslados?: AltaTraslados
+}
+
+/** Lo que el alta de Traslados le deja a la API: ver modules/onboarding/alta/altaTraslados.ts. Las fotos son data URL achicadas. */
+export interface AltaTraslados {
+  destinos: { nombre: string; precio: number; foto?: string }[]
+  vehiculos: { nombre: string; pasajeros: number; valijas: number; aire: boolean; foto?: string }[]
+  plantilla?: string
+  fotoPortada?: string
 }
 
 /** Lo que el alta de Turnos le deja a la API: ver modules/onboarding/alta/altaTurnos.ts. */
@@ -228,13 +238,15 @@ export async function completeOnboarding(
   const result = await registerBusiness(account)
   setOnboardingSession({ token: result.token, businessId: result.business.id, branchId: result.branch.id })
 
+  // Traslados siempre es por consulta y su dirección es la ciudad base, igual que en el alta paga (confirmAndCreate).
+  const traslados = wizard.rubro === 'turismo'
   const tareas: Promise<unknown>[] = [
     updateOnboardingBusiness({
       industry: wizard.rubro,
       subrubros: wizard.subrubros,
       description: wizard.descripcion,
       subdomain: wizard.subdominio || undefined,
-      ...(wizard.modoVenta ? { mode: wizard.modoVenta === 'vidriera' ? 'SHOWCASE' : 'FULL' } : {}),
+      ...(traslados ? { mode: 'SHOWCASE' as const } : wizard.modoVenta ? { mode: wizard.modoVenta === 'vidriera' ? 'SHOWCASE' : 'FULL' } : {}),
       operatesPhysical: wizard.operatesPhysical,
       operatesOnline: wizard.operatesOnline,
     }),
@@ -255,11 +267,17 @@ export async function completeOnboarding(
       latitude: wizard.latLng[0],
       longitude: wizard.latLng[1],
     }))
+  } else if (traslados && wizard.direccion) {
+    tareas.push(updateBranch(result.branch.id, { address: wizard.direccion }))
   }
   await Promise.all(tareas)
   // Turnos: la agenda del alta, igual que la siembra el alta paga (confirmAndCreate).
   if (wizard.rubro === 'turnos' && wizard.turnos) {
     await request('/onboarding/turnos', { method: 'POST', body: JSON.stringify(wizard.turnos) })
+  }
+  // Traslados: su página, con los destinos y la flota del alta (este atajo no guarda las fotos).
+  if (traslados && wizard.traslados) {
+    await request('/onboarding/traslados', { method: 'POST', body: JSON.stringify(wizard.traslados) })
   }
 
   return result
@@ -470,6 +488,7 @@ export function startPendingCheckout(
         // tiene opcionales y el backend aplica sus defaults al crear la config.
         logoDataUrl: wizard.logoDataUrl || undefined,
         ...(wizard.rubro === 'turnos' && wizard.turnos ? { turnos: wizard.turnos } : {}),
+        ...(wizard.rubro === 'turismo' && wizard.traslados ? { traslados: wizard.traslados } : {}),
         ...(origen ? { origen } : {}),
       },
     }),
@@ -1008,6 +1027,8 @@ export function confirmPlanActivation(mpPreapprovalId: string) {
 export type ActivacionDePrueba = {
   negocio: string
   subdominio: string | null
+  /** Un negocio de Traslados: se habla de su página, no de su tienda. Ausente con una API anterior. */
+  traslados?: boolean
   // false: una tienda que no está en prueba (desde el 14/12 el link sirve para todas). Ausente con una API anterior.
   esPrueba?: boolean
   vence: string
@@ -1418,6 +1439,179 @@ export function panelSetTurismoTemplate(template: string) {
     method: 'POST',
     body: JSON.stringify({ template }),
   })
+}
+
+// ─── El blog de un sitio de Traslados ───────────────────────────────────────
+
+export interface ApiNotaDatos {
+  title: string
+  excerpt: string
+  /** Texto plano: nunca HTML. */
+  sections: { titulo: string; texto: string }[]
+  imageUrl: string | null
+  /** El destino del que habla. */
+  productId: string | null
+  status: 'DRAFT' | 'PUBLISHED'
+}
+
+export interface ApiNota extends ApiNotaDatos {
+  id: string
+  slug: string
+  /** La primera vez que se publicó: sigue aunque después se oculte. */
+  publishedAt: string | null
+  updatedAt: string
+}
+
+export function panelListarNotas() {
+  return panelRequest<ApiNota[]>('/blog')
+}
+
+export function panelCrearNota(datos: ApiNotaDatos) {
+  return panelRequest<ApiNota>('/blog', { method: 'POST', body: JSON.stringify(datos) })
+}
+
+export function panelEditarNota(id: string, datos: ApiNotaDatos) {
+  return panelRequest<ApiNota>(`/blog/${id}`, { method: 'PUT', body: JSON.stringify(datos) })
+}
+
+export function panelBorrarNota(id: string) {
+  return panelRequest<{ deleted: true }>(`/blog/${id}`, { method: 'DELETE' })
+}
+
+/** Orbi escribe una nota y la devuelve sin guardarla. */
+export function panelBorradorNota(datos: { tema: string; productId?: string }) {
+  return panelRequest<Pick<ApiNotaDatos, 'title' | 'excerpt' | 'sections'>>('/blog/borrador', { method: 'POST', body: JSON.stringify(datos) })
+}
+
+// ─── Contactos desde el sitio de Traslados (apps/api/src/contactos) ─────────
+
+export interface ApiResumenContactos {
+  dias: number
+  total: number
+  totalAnterior: number
+  llamadas: number
+  whatsapp: number
+  deAnuncios: number
+  visitas: number
+  lugares: { id: string; nombre: string; contactos: number }[]
+}
+
+export interface ApiConversionGoogle { conversionId: string; label: string }
+
+export function panelResumenContactos() {
+  return panelRequest<ApiResumenContactos>('/contactos')
+}
+
+export function panelConversionGoogle() {
+  return panelRequest<{ conversion: ApiConversionGoogle | null }>('/contactos/google')
+}
+
+export function panelGuardarConversionGoogle(codigo: string) {
+  return panelRequest<{ conversion: ApiConversionGoogle | null }>('/contactos/google', { method: 'PUT', body: JSON.stringify({ codigo }) })
+}
+
+export function panelQuitarConversionGoogle() {
+  return panelRequest<{ conversion: ApiConversionGoogle | null }>('/contactos/google', { method: 'DELETE' })
+}
+
+// ─── La página de Traslados en otros idiomas (src/idiomas en la API) ────────
+
+export interface ApiIdiomas {
+  /** Tiene el plan Avanzado. */
+  disponible: boolean
+  idiomas: ('en' | 'pt')[]
+  /** Cuántos textos quedan en español, entre todos los idiomas prendidos. */
+  faltan: number
+}
+
+export function panelIdiomas() {
+  return panelRequest<ApiIdiomas>('/idiomas')
+}
+
+export function panelElegirIdiomas(idiomas: ('en' | 'pt')[]) {
+  return panelRequest<ApiIdiomas>('/idiomas', { method: 'PUT', body: JSON.stringify({ idiomas }) })
+}
+
+/** Traduce lo que falte y espera a que esté. */
+export function panelIdiomasAlDia() {
+  return panelRequest<ApiIdiomas>('/idiomas/al-dia', { method: 'POST' })
+}
+
+// ─── Google Ads de Traslados (src/google-ads en la API) ─────────────────────
+
+export interface ApiEstadoGoogleAds {
+  /** Está en el paquete Avanzado. */
+  disponible: boolean
+  /** Órbita ya tiene el permiso de Google. */
+  configurado: boolean
+  conectado: boolean
+  /** null = conectado, pero falta elegir con qué cuenta anuncia. */
+  cuenta: { customerId: string; nombre: string | null; moneda: string } | null
+}
+
+export interface ApiCuentaGoogleAds { customerId: string; nombre: string; moneda: string; dePrueba: boolean }
+
+/** Gasto, vistas, clics y contactos son de los últimos 30 días. */
+export interface ApiAnuncioGoogle {
+  id: string
+  productId: string
+  destino: string
+  publicado: boolean
+  estado: 'prendido' | 'pausado'
+  aviso: string | null
+  presupuestoDiario: number
+  gasto: number
+  clics: number
+  vistas: number
+  contactos: number
+}
+
+export interface ApiBorradorAnuncio { titulos: string[]; descripciones: string[]; palabras: string[]; url: string; ciudad: string | null }
+
+export function panelEstadoGoogleAds() {
+  return panelRequest<ApiEstadoGoogleAds>('/google-ads')
+}
+
+export function panelConectarGoogleAds() {
+  return panelRequest<{ authUrl: string }>('/google-ads/conectar')
+}
+
+export function panelTerminarGoogleAds(code: string, state: string) {
+  return panelRequest<ApiEstadoGoogleAds>('/google-ads/conectar', { method: 'POST', body: JSON.stringify({ code, state }) })
+}
+
+export function panelDesconectarGoogleAds() {
+  return panelRequest<{ pausados: boolean }>('/google-ads', { method: 'DELETE' })
+}
+
+export function panelCuentasGoogleAds() {
+  return panelRequest<ApiCuentaGoogleAds[]>('/google-ads/cuentas')
+}
+
+export function panelElegirCuentaGoogleAds(customerId: string) {
+  return panelRequest<ApiEstadoGoogleAds>('/google-ads/cuenta', { method: 'PUT', body: JSON.stringify({ customerId }) })
+}
+
+export function panelLugaresGoogle(q: string) {
+  return panelRequest<{ id: string; nombre: string }[]>(`/google-ads/lugares?q=${encodeURIComponent(q)}`)
+}
+
+export function panelAnunciosGoogle() {
+  return panelRequest<{ dias: number; moneda: string; anuncios: ApiAnuncioGoogle[] }>('/google-ads/anuncios')
+}
+
+export function panelBorradorAnuncioGoogle(productId: string) {
+  return panelRequest<ApiBorradorAnuncio>('/google-ads/borrador', { method: 'POST', body: JSON.stringify({ productId }) })
+}
+
+export function panelCrearAnuncioGoogle(datos: {
+  id: string; productId: string; titulos: string[]; descripciones: string[]; palabras: string[]; lugares: string[]; presupuestoDiario: number
+}) {
+  return panelRequest<{ id: string }>('/google-ads/anuncios', { method: 'POST', body: JSON.stringify(datos) })
+}
+
+export function panelCambiarAnuncioGoogle(id: string, cambio: { estado?: 'prendido' | 'pausado'; presupuestoDiario?: number }) {
+  return panelRequest<{ ok: true }>(`/google-ads/anuncios/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(cambio) })
 }
 
 // ─── Testimonios públicos de pasajeros (Turismo y rubros sin órdenes) ───────

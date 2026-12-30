@@ -1,5 +1,5 @@
-// Panel Admin → Inicio exclusivo para el rubro Turismo.
-// Cero métricas de e-commerce (sin facturación de carrito, sin stock bajo, sin
+// Panel Admin → Inicio exclusivo para el rubro Traslados.
+// Cuántos contactos trajo la página y cero métricas de e-commerce (sin facturación de carrito, sin stock bajo, sin
 // pedidos pendientes). Foco total en compartir la página, cargar destinos con
 // fotos, moderar testimonios y elegir plantilla.
 
@@ -16,6 +16,8 @@ import {
   panelGetAppearance,
 } from '@/lib/api'
 import { obtenerPlantillaTurismo } from '../tipos'
+import { ANCLA_GOOGLE_ADS } from './ConversionGoogle'
+import { ResultadosContacto } from './ResultadosContacto'
 
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? 'orbita.site'
 
@@ -29,7 +31,7 @@ export default function TurismoDashboard() {
   const [destinosTotal, setDestinosTotal] = useState(0)
   const [pendientes, setPendientes] = useState(0)
   const [aprobados, setAprobados] = useState(0)
-  const [plantillaNombre, setPlantillaNombre] = useState('Selva Editorial')
+  const [plantillaNombre, setPlantillaNombre] = useState('')
   const [cargando, setCargando] = useState(true)
   const [copiadoSitio, setCopiadoSitio] = useState(false)
   const [copiadoOpinar, setCopiadoOpinar] = useState(false)
@@ -95,10 +97,10 @@ export default function TurismoDashboard() {
               background: 'var(--color-primary-bg)', color: 'var(--chip-primary-fg)', marginBottom: 8,
             }}
           >
-            <Compass size={13} /> Panel de Turismo
+            <Compass size={13} /> Panel de Traslados
           </span>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: 'var(--color-text)' }}>
-            ¡Hola, {business?.name || 'tu página de Turismo'}!
+            ¡Hola, {business?.name || 'tu página'}!
           </h1>
           <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--color-muted)' }}>
             Administrá tus destinos con fotos, elegí tu plantilla y publicá testimonios de tus pasajeros.
@@ -137,6 +139,8 @@ export default function TurismoDashboard() {
           </div>
         )}
       </div>
+
+      <ResultadosContacto alMedirAnuncios={() => router.push(`${adminPath(slug || business?.id || '', 'ventas', 'configuracion')}#${ANCLA_GOOGLE_ADS}`)} />
 
       {/* KPIs relevantes para Turismo */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 24 }}>
@@ -182,7 +186,7 @@ export default function TurismoDashboard() {
           }}
         >
           <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-muted)' }}>Plantilla activa</span>
-          <div style={{ fontSize: 18, fontWeight: 800, marginTop: 10 }}>{plantillaNombre}</div>
+          <div style={{ fontSize: 18, fontWeight: 800, marginTop: 10 }}>{cargando ? '—' : plantillaNombre}</div>
           <span style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 600 }}>Cambiar entre 10 diseños →</span>
         </div>
       </div>

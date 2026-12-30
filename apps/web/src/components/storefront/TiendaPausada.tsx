@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Store, Clock, SearchX, Wrench } from 'lucide-react'
-import type { StoreStatusSSR } from '@/lib/storefront/forceSSR'
+import { Store, Clock, SearchX, Wrench, MessageCircle, Phone } from 'lucide-react'
+import type { StoreMetaSSR, StoreStatusSSR } from '@/lib/storefront/forceSSR'
 import { apexUrl } from '@/lib/tenant'
 
 type Props = {
   status: Exclude<StoreStatusSSR, 'ok'>
   nombre?: string | null
   logo?: string | null
+  /** Un sitio de Traslados: no tiene catálogo ni pedidos. */
+  traslados?: boolean
+  contacto?: StoreMetaSSR['contacto']
 }
 
 const COPY: Record<Props['status'], { icon: typeof Store; titulo: string; cuerpo: string }> = {
@@ -28,8 +31,18 @@ const COPY: Record<Props['status'], { icon: typeof Store; titulo: string; cuerpo
   maintenance: {
     icon: Wrench,
     titulo: 'Estamos haciendo mantenimiento',
-    cuerpo: 'La tienda vuelve a estar disponible en unos minutos. Si ya tenías productos en el carrito, quedan guardados.',
+    cuerpo: 'La página vuelve a estar disponible en unos minutos. Si tenías productos en el carrito, quedan guardados.',
   },
+}
+
+const COPY_TRASLADOS: Partial<Record<Props['status'], { titulo: string; cuerpo: string }>> = {
+  paused: { titulo: 'Esta página está en pausa', cuerpo: 'Por ahora no se puede ver. Volvé a entrar más tarde.' },
+  inactive: { titulo: 'Esta página todavía no está disponible', cuerpo: 'Volvé a entrar más tarde.' },
+}
+
+const boton: React.CSSProperties = {
+  minHeight: 48, padding: '0 22px', borderRadius: 10, fontSize: 16, fontWeight: 700,
+  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, textDecoration: 'none',
 }
 
 // Cada cuánto se fija, en mantenimiento, si la tienda ya volvió.
@@ -41,8 +54,9 @@ const REINTENTO_MS = 30_000
 // está caída (maintenance: un problema nuestro, no del vendedor) — a propósito NO
 // se parece a una pantalla de error (nada de rojo, nada de "algo salió
 // mal"): es un estado esperado, no una falla del sistema.
-export function TiendaPausada({ status, nombre, logo }: Props) {
-  const { icon: Icon, titulo, cuerpo } = COPY[status]
+export function TiendaPausada({ status, nombre, logo, traslados, contacto }: Props) {
+  const { icon: Icon, titulo, cuerpo } = { ...COPY[status], ...(traslados && COPY_TRASLADOS[status]) }
+  const hayContacto = status === 'paused' && !!(contacto?.llamar || contacto?.whatsapp)
 
   // apexUrl() lee window.location — esta pantalla se resuelve en SSR
   // (forceSSR.ts + _app.tsx). Si se llamara directo en el render, el commit
@@ -96,10 +110,23 @@ export function TiendaPausada({ status, nombre, logo }: Props) {
         {titulo}
       </h1>
       <p style={{ fontSize: 14, color: 'var(--color-muted)', lineHeight: 1.6, maxWidth: 380, margin: 0 }}>
-        {cuerpo}
+        {hayContacto ? 'Igual podés llamar o escribir para pedir tu traslado.' : cuerpo}
       </p>
 
-      {status === 'not_found' ? (
+      {hayContacto ? (
+        <div style={{ display: 'flex', gap: 10, marginTop: 28, flexWrap: 'wrap', justifyContent: 'center' }}>
+          {contacto?.whatsapp && (
+            <a href={contacto.whatsapp} target="_blank" rel="noopener noreferrer" className="ds-hover" style={{ ...boton, background: '#15803D', color: '#FFFFFF' }}>
+              <MessageCircle size={18} aria-hidden="true" /> WhatsApp
+            </a>
+          )}
+          {contacto?.llamar && (
+            <a href={contacto.llamar} className="ds-hover" style={{ ...boton, color: 'var(--color-text)', border: '1px solid var(--color-border-strong)' }}>
+              <Phone size={18} aria-hidden="true" /> Llamar
+            </a>
+          )}
+        </div>
+      ) : status === 'not_found' ? (
         <div style={{ display: 'flex', gap: 10, marginTop: 28, flexWrap: 'wrap', justifyContent: 'center' }}>
           <a
             href={ctaHref ?? 'https://orbita.site'}

@@ -18,7 +18,7 @@ export const RUBROS: readonly Rubro[] = TIENDA_SUBRUBROS.map((r) => ({ key: r.ke
 // web. En el alta por WhatsApp se llega solo si la persona lo nombra (mencionaTurismo), si la IA lo reconoce en lo que
 // cuenta, o si su número ya vino marcado desde el super panel.
 export const RUBRO_TURISMO = 'turismo';
-const NOMBRE_TURISMO = 'Turismo / Traslados';
+const NOMBRE_TURISMO = 'Traslados';
 
 /** Los 9 que se ofrecen en la lista, más "Otro" (= De todo un poco). */
 export const RUBROS_COMUNES = ['indumentaria', 'calzado', 'cosmetica', 'alimentos', 'hogar', 'jugueteria', 'electronica', 'celulares', 'petshop'];
@@ -39,13 +39,20 @@ const PALABRAS_TURISMO = [
   'paseos guiados', 'guia de cataratas', 'pasajeros', 'destinos', 'remis', 'pagina de transporte',
 ];
 
+// Las que también dice quien no hace traslados: "repuestos para taxi", "necesito un remisero"... Cuentan solo si no habla de
+// vender productos ni de buscar uno (DE_OTRA_COSA). Con espacio al final van las que tienen que ser la palabra entera:
+// "combi" sí, "combinado" no.
+const PALABRAS_DE_QUIEN_MANEJA = ['taxi', 'chofer', 'combi ', 'combis ', 'minibus', 'llevo gente', 'llevo turistas', 'llevo personas', 'llevamos gente', 'llevamos turistas'];
+const DE_OTRA_COSA = / (repuesto|autoparte|funda|cubreasiento|neumatico|cubierta|bateria|taller|mecanic|lavadero|lavado|escuela de|calcomania|ploteo|licencia|curso)|(busco|buscamos|necesito|necesitamos|contratar|pedir|tomar|tomo|pido) (a )?(un |una |el |la )?(taxi|chofer|combi|minibus)/;
+
 const palabrasDe = (texto: string) => ` ${normalizar(texto).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()} `;
 
 /** ¿Lo que escribió habla de turismo o traslados? Sin IA: por palabras. */
 export function mencionaTurismo(texto: string | null | undefined): boolean {
   if (!texto) return false;
   const t = palabrasDe(texto);
-  return PALABRAS_TURISMO.some((p) => t.includes(` ${p}`));
+  if (PALABRAS_TURISMO.some((p) => t.includes(` ${p}`))) return true;
+  return PALABRAS_DE_QUIEN_MANEJA.some((p) => t.includes(` ${p}`)) && !vendeProductos(texto) && !DE_OTRA_COSA.test(t);
 }
 
 /**
@@ -164,8 +171,8 @@ export function rubrosPorPalabras(texto: string): string[] {
  * (`conTurnos`), además decide si es una tienda o un negocio que da turnos (ver clasificacionDeRespuesta).
  */
 export function promptDeRubros(conTurnos = false): string {
-  const turismo = `Si no vende productos sino que ofrece traslados, transfers, excursiones, paseos o paquetes, o es una agencia o un guía de turismo, respondé solo ["${RUBRO_TURISMO}"], sin ningún otro rubro.`;
-  const filaTurismo = `- ${RUBRO_TURISMO}: ${NOMBRE_TURISMO} (traslados, excursiones y agencias de turismo; no es una tienda de productos)`;
+  const turismo = `Si no vende productos sino que ofrece traslados, transfers, excursiones, paseos o paquetes, lleva pasajeros (taxi, remís, chofer particular, combi o minibús), o es una agencia o un guía de turismo, respondé solo ["${RUBRO_TURISMO}"], sin ningún otro rubro.`;
+  const filaTurismo = `- ${RUBRO_TURISMO}: ${NOMBRE_TURISMO} (traslados, taxis, remises, choferes, combis, excursiones y agencias de turismo; no es una tienda de productos)`;
   if (!conTurnos) {
     return [
       'Clasificás un negocio argentino en los rubros de una tienda online. Te paso lo que la persona dijo que vende.',

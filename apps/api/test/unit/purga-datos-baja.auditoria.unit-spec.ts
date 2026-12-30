@@ -50,6 +50,7 @@ const MODELOS = [
   'passwordResetToken',
   'emailVerificationToken',
   'mpCredentials',
+  'googleAdsConnection',
   'address',
   'customer',
   'member',
@@ -208,6 +209,7 @@ describe('Baja definitiva de un negocio: se borran los datos de las personas', (
     const { svc, prisma } = armar();
     await svc.processCancellationWindow();
     expect(prisma.mpCredentials.deleteMany).toHaveBeenCalledWith({ where: { businessId: BIZ } });
+    expect(prisma.googleAdsConnection.deleteMany).toHaveBeenCalledWith({ where: { businessId: BIZ } });
   });
 });
 

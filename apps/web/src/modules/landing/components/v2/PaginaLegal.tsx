@@ -41,7 +41,7 @@ export function PaginaLegal({ documento, path, descripcion, sitio = null }: Prop
 
                     <div className="mt-8 space-y-7">
                         {documento.sections.map(s => (
-                            <section key={s.subtitle}>
+                            <section key={s.subtitle} id={s.id} className="scroll-mt-28">
                                 <h2 className="mb-2 text-[15px] font-bold" style={{ color: 'var(--oc-accent)' }}>
                                     {s.subtitle}
                                 </h2>

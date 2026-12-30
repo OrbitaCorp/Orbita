@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
+import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { Check, type LucideIcon, Orbit, CalendarDays, Settings2, Key, Rocket } from 'lucide-react'
 
 const MENSAJES: { Icon: LucideIcon; texto: string }[] = [
@@ -44,54 +45,8 @@ export default function TurnosSuccessPage() {
       padding: 24, gap: 40,
     }}>
 
-      {/* ── Logo orbital animando ── */}
-      {fase === 'cargando' && (
-        <div style={{ position: 'relative', width: 120, height: 120 }}>
-
-          <div style={{
-            position: 'absolute', inset: 0, borderRadius: '50%',
-            border: '2px dashed rgba(99,102,241,0.35)',
-            animation: 'orbitSpin 3s linear infinite',
-          }} />
-
-          <div style={{
-            position: 'absolute',
-            top: '50%', left: '50%',
-            width: 12, height: 12,
-            marginTop: -6, marginLeft: -6,
-            animation: 'satelliteOrbit 3s linear infinite',
-          }}>
-            <div style={{
-              width: 12, height: 12, borderRadius: '50%',
-              background: 'linear-gradient(135deg, #6366F1, #3B82F6)',
-              boxShadow: '0 0 8px rgba(99,102,241,0.8)',
-            }} />
-          </div>
-
-          <div style={{
-            position: 'absolute', inset: 18, borderRadius: '50%',
-            border: '1.5px solid rgba(59,130,246,0.2)',
-          }} />
-
-          <div style={{
-            position: 'absolute', inset: 0,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <div style={{
-              width: 54, height: 54, borderRadius: '50%',
-              background: 'linear-gradient(135deg, #1e3a8a 0%, #2563EB 100%)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              boxShadow: '0 0 24px rgba(37,99,235,0.4)',
-            }}>
-              <svg viewBox="0 0 30 30" fill="none" style={{ width: 32, height: 32 }}>
-                <circle cx="15" cy="15" r="13" stroke="rgba(255,255,255,0.5)" strokeWidth="3.2" strokeDasharray="60 22" strokeLinecap="round"/>
-                <circle cx="25.5" cy="7.5" r="4" fill="rgba(255,255,255,0.85)"/>
-                <circle cx="15" cy="15" r="4.5" fill="white"/>
-              </svg>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* ── El logo girando ── */}
+      {fase === 'cargando' && <OrbitaLogo size={96} cargando />}
 
       {/* ── Check de éxito ── */}
       {fase === 'listo' && (

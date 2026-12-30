@@ -39,6 +39,7 @@ export const DISALLOWED_PATHS = [
     '/nueva-home',
     '/turnos-demo',
     '/alquileres-demo',
+    '/traslados-demo',
 ]
 
 export const getServerSideProps: GetServerSideProps = async ({ req, res }) => {

@@ -44,6 +44,9 @@ const MODULO_DE_LA_SECCION: Record<SeccionDelPanel, ModuloDeOrbi | undefined> = 
   avanzado: undefined,
   manual: undefined,
   testimonios: undefined,
+  vehiculos: undefined,
+  blog: undefined,
+  'google-ads': undefined,
   facturacion: undefined,
 };
 

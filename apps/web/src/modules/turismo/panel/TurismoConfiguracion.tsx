@@ -3,7 +3,9 @@
 // esencial: nombre, logo, número de WhatsApp para consultas, ciudad base,
 // horario e Instagram.
 
-import { useEffect, useState } from 'react'
+import { Cargando } from '@/design-system/reservas/Cargando'
+import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/router'
 import { CheckCircle2, MapPin, MessageCircle, Save, Upload } from 'lucide-react'
 import {
   panelGetBusiness,
@@ -16,8 +18,13 @@ import {
   panelUpdateBranch,
   uploadLogo,
 } from '@/lib/api'
+import { horarioDelNegocio, limpiarTelefonoWhatsapp, telefonoCompleto, telefonoLegible } from '../tipos'
+import { ANCLA_GOOGLE_ADS, ConversionGoogle } from './ConversionGoogle'
+
+const AVISO_TELEFONO = 'Revisá el número de WhatsApp: escribilo con el código de área (por ejemplo 3757 61-4539). Si no es de Argentina, empezá con + y el código del país.'
 
 export default function TurismoConfiguracion() {
+  const vieneDeResultados = useRouter().asPath.endsWith(`#${ANCLA_GOOGLE_ADS}`)
   const [nombre, setNombre] = useState('')
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
   const [whatsapp, setWhatsapp] = useState('')
@@ -26,25 +33,28 @@ export default function TurismoConfiguracion() {
   const [horario, setHorario] = useState('')
   const [instagram, setInstagram] = useState('')
   const [cargando, setCargando] = useState(true)
+  const [falloCarga, setFalloCarga] = useState(false)
+  const [intento, setIntento] = useState(0)
   const [guardando, setGuardando] = useState(false)
   const [subiendoLogo, setSubiendoLogo] = useState(false)
   const [guardadoOk, setGuardadoOk] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const telefonoRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     let cancelado = false
     Promise.all([
-      panelGetBusiness().catch(() => null),
-      panelGetBusinessConfig().catch(() => null),
-      panelGetAppearance().catch(() => null),
-      panelListBranches().catch(() => []),
+      panelGetBusiness(),
+      panelGetBusinessConfig(),
+      panelGetAppearance(),
+      panelListBranches(),
     ])
       .then(([biz, cfg, app, branches]) => {
         if (cancelado) return
         setNombre(app?.storeName || biz?.name || '')
         setLogoUrl(app?.logoUrl ?? null)
         setWhatsapp(cfg?.whatsapp ?? '')
-        setHorario(cfg?.scheduleText ?? 'Todos los días · 24 hs')
+        setHorario(horarioDelNegocio(cfg?.scheduleText))
         setInstagram(cfg?.instagram ?? '')
         const principal = branches.find((b) => b.isDefault) ?? branches[0] ?? null
         if (principal) {
@@ -52,9 +62,11 @@ export default function TurismoConfiguracion() {
           setCiudad(principal.address ?? '')
         }
       })
+      // Con los campos vacíos, guardar borraría el teléfono y el horario que ya estaban.
+      .catch(() => { if (!cancelado) setFalloCarga(true) })
       .finally(() => { if (!cancelado) setCargando(false) })
     return () => { cancelado = true }
-  }, [])
+  }, [intento])
 
   const handleSubirLogo = async (file: File) => {
     setSubiendoLogo(true)
@@ -71,21 +83,30 @@ export default function TurismoConfiguracion() {
 
   const handleGuardar = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!telefonoCompleto(whatsapp)) {
+      setError(AVISO_TELEFONO)
+      telefonoRef.current?.focus()
+      return
+    }
     setGuardando(true)
     setError(null)
     setGuardadoOk(false)
     try {
       const limpioNombre = nombre.trim()
+      const numero = limpiarTelefonoWhatsapp(whatsapp)
+      // El «+» deja claro que ya tiene el código de país.
+      const telefono = numero.startsWith('549') ? numero : `+${numero}`
       await Promise.all([
         limpioNombre ? updateBusiness({ name: limpioNombre }) : Promise.resolve(),
         limpioNombre ? panelUpdateAppearance({ storeName: limpioNombre }) : Promise.resolve(),
         panelUpdateBusinessConfig({
-          whatsapp: whatsapp.trim(),
+          whatsapp: telefono,
           scheduleText: horario.trim(),
           instagram: instagram.trim(),
         }),
         branchId ? panelUpdateBranch(branchId, { address: ciudad.trim() }) : Promise.resolve(),
       ])
+      setWhatsapp(telefono)
       setGuardadoOk(true)
       setTimeout(() => setGuardadoOk(false), 3000)
     } catch (err) {
@@ -96,8 +117,24 @@ export default function TurismoConfiguracion() {
   }
 
   if (cargando) {
-    return <div style={{ padding: 24, color: 'var(--color-muted)' }}>Cargando configuración...</div>
+    return <Cargando forma="pagina" texto="Buscando tus datos" />
   }
+  if (falloCarga) {
+    return (
+      <div role="alert" style={{ maxWidth: 740, margin: '0 auto', padding: '40px 20px', textAlign: 'center', color: 'var(--color-text)' }}>
+        <p style={{ margin: '0 0 16px', fontSize: 16 }}>No pudimos cargar tus datos.</p>
+        <button
+          type="button"
+          onClick={() => { setFalloCarga(false); setCargando(true); setIntento((n) => n + 1) }}
+          style={{ minHeight: 44, padding: '0 20px', borderRadius: 10, border: '1px solid var(--color-border-strong)', background: 'var(--color-surface)', color: 'var(--color-text)', fontSize: 14.5, fontWeight: 600, cursor: 'pointer' }}
+        >
+          Probar de nuevo
+        </button>
+      </div>
+    )
+  }
+
+  const numeroIncompleto = whatsapp.trim() !== '' && !telefonoCompleto(whatsapp)
 
   return (
     <div style={{ maxWidth: 740, margin: '0 auto', padding: '8px 4px 40px', color: 'var(--color-text)' }}>
@@ -165,14 +202,21 @@ export default function TurismoConfiguracion() {
               <MessageCircle size={15} style={{ color: 'var(--color-success)' }} /> Número de WhatsApp para consultas *
             </span>
             <input
+              ref={telefonoRef}
               required
+              type="tel"
+              maxLength={30}
               value={whatsapp}
               onChange={(e) => setWhatsapp(e.target.value)}
-              placeholder="Ej: 5493757614539"
+              placeholder="Ej: 3757 61-4539"
               style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 14.5 }}
             />
-            <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--color-muted)' }}>
-              Incluí código de país y área (ej. 5493757...). Todos los botones y el cotizador abren este chat.
+            <span style={{ fontSize: 13, fontWeight: 400, lineHeight: 1.5, color: numeroIncompleto ? 'var(--chip-error-fg)' : 'var(--color-muted)' }}>
+              {numeroIncompleto
+                ? 'Falta algo: escribilo con el código de área. Si no es de Argentina, empezá con + y el código del país.'
+                : whatsapp.trim()
+                  ? `En tu página se ve: ${telefonoLegible(whatsapp)}. Todos los botones abren este chat.`
+                  : 'Escribilo con el código de área, como lo dirías por teléfono. Todos los botones abren este chat.'}
             </span>
           </label>
 
@@ -205,7 +249,7 @@ export default function TurismoConfiguracion() {
             <input
               value={horario}
               onChange={(e) => setHorario(e.target.value)}
-              placeholder="Ej: Atención 24/7 con reserva previa"
+              placeholder="Ej: Todos los días de 6 a 22"
               style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 14 }}
             />
           </label>
@@ -226,6 +270,8 @@ export default function TurismoConfiguracion() {
           </button>
         </div>
       </form>
+
+      <ConversionGoogle abierta={vieneDeResultados} />
     </div>
   )
 }

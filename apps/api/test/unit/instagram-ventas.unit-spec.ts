@@ -89,6 +89,18 @@ describe('bot de ventas de Instagram: contenido', () => {
     expect(prompt).toContain('$16.500');
   });
 
+  it('explica Traslados solo si está abierto: qué trae, los mismos precios y qué no tiene', () => {
+    const con = promptDeVentas(enlaces, precios, 'Instagram', undefined, null, true);
+    expect(con).toContain('/traslados');
+    expect(con).toContain('eligiendo Traslados');
+    expect(con).toContain('los mismos que los de una tienda');
+    expect(con).toMatch(/NO tiene.*seña.*agenda.*asientos/);
+    expect(con).not.toContain('"crear mi página"');
+    // En WhatsApp se arma en la misma charla.
+    expect(promptDeVentas(enlaces, precios, 'WhatsApp', { dias: 25 }, null, true)).toContain('"crear mi página"');
+    expect(promptDeVentas(enlaces, precios)).not.toContain('Traslados');
+  });
+
   it('la IA conoce todas las funcionalidades con su plan, sin precios escritos a mano', () => {
     const prompt = promptDeVentas(enlaces, precios);
     expect(prompt).toContain('Orbi atiende tu WhatsApp');

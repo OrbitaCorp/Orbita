@@ -22,10 +22,13 @@ export function SeoHead({ seo }: { seo: SeoPagina | null | undefined }) {
         <meta key={`google-site-verification-${token}`} name="google-site-verification" content={token} />
       ))}
       {seo.canonical && <link key="canonical" rel="canonical" href={seo.canonical} />}
+      {seo.alternativas?.map((a) => <link key={`hreflang-${a.idioma}`} rel="alternate" hrefLang={a.idioma} href={a.url} />)}
+      {/* A quien busca en cualquier otro idioma, la versión en español. */}
+      {seo.alternativas?.filter((a) => a.idioma === 'es').map((a) => <link key="hreflang-default" rel="alternate" hrefLang="x-default" href={a.url} />)}
 
-      <meta key="og:type" property="og:type" content={seo.tipo === 'product' ? 'product' : 'website'} />
+      <meta key="og:type" property="og:type" content={seo.tipo} />
       <meta key="og:site_name" property="og:site_name" content={seo.siteName} />
-      <meta key="og:locale" property="og:locale" content="es_AR" />
+      <meta key="og:locale" property="og:locale" content={seo.locale ?? 'es_AR'} />
       <meta key="og:title" property="og:title" content={seo.title} />
       {seo.description && <meta key="og:description" property="og:description" content={seo.description} />}
       {seo.canonical && <meta key="og:url" property="og:url" content={seo.canonical} />}

@@ -179,7 +179,7 @@ export function PasoUbicacion({ d, poner, error, tocar, rubro }: PropsPaso & { r
       <NotaObligatorios />
       <div className={reglas.horario ? 'tuob-columnas tuob-columnas--ubic' : undefined} style={reglas.horario ? undefined : { display: 'grid', gap: 14 }}>
         <div className="tuob-form">
-          {/* Con una sola opción (Alquileres, Gimnasio) no se pregunta: va directo a la dirección. */}
+          {/* Con una sola opción (Alquileres, Gimnasio, Traslados) no se pregunta: va directo a la dirección o a la ciudad. */}
           {opciones && ofrecidas.length > 1 && (
             <fieldset className="tuob-campo" aria-describedby={errorModalidades ? 'tuob-modalidades-error' : undefined}>
               <legend className="tuob-leyenda">{textos.leyenda}<Obligatorio leer /></legend>
@@ -202,9 +202,9 @@ export function PasoUbicacion({ d, poner, error, tocar, rubro }: PropsPaso & { r
           )}
 
           {/* Sin local no hay dirección que pedir: alcanza con la ciudad. */}
-          {turnos && !local && remoto && (
+          {reglas.ciudad && !local && remoto && (
             <div className="tuo-entra">
-              <Entrada id="tuob-ciudad" label="¿En qué ciudad atendés?" valor={d.ciudad} onCambio={v => poner('ciudad', v)} onTocar={() => tocar('ciudad')}
+              <Entrada id="tuob-ciudad" label={textos.ciudadSinLocal ?? 'Ciudad'} ayuda={textos.ayudaCiudadSinLocal} valor={d.ciudad} onCambio={v => poner('ciudad', v)} onTocar={() => tocar('ciudad')}
                 error={error('ciudad')} placeholder="Puerto Iguazú" autoComplete="address-level2" maxLength={60} required />
             </div>
           )}
@@ -216,7 +216,7 @@ export function PasoUbicacion({ d, poner, error, tocar, rubro }: PropsPaso & { r
               {!local && ' Como no tenés local, tu página no muestra una dirección.'}
             </Aviso>
           )}
-          {!turnos && remoto && (
+          {modulo === 'tienda' && remoto && (
             <Aviso tono="ok" Icon={Check}>
               <strong>{local ? 'Perfecto, también vendés de forma remota.' : 'Perfecto, tu negocio opera sin dirección fija.'}</strong>{' '}
               {local ? 'Vas a poder configurar zonas de envío o de entrega a domicilio desde tu panel.' : 'Podés agregar una dirección después, desde tu panel, si en algún momento abrís un local.'}

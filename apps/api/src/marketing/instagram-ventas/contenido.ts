@@ -389,6 +389,28 @@ export function turnosParaPrompt(t: PreciosTurnos, altaPorChat: boolean): string
   ];
 }
 
+// ── Traslados ───────────────────────────────────────────────────────────────
+// Lo que la IA sabe de Traslados, solo cuando está abierto en el superadmin (Superadmin → Wizard, modulos-alta.ts). Es lo
+// que dicen los planes de la web (apps/web/src/modules/turismo/planes.ts): si se suma o se saca algo allá, también acá. Los
+// precios no se repiten: son los de la tienda, que ya están en "Precios vigentes".
+export function trasladosParaPrompt(e: Enlaces, altaPorChat: boolean): string[] {
+  return [
+    'Traslados (para quien lleva pasajeros: remises, taxis, transfers, choferes con su auto, combis, excursiones y agencias chicas):',
+    '- Una página propia, sin carrito ni stock: el pasajero ve los destinos y lo llama o le escribe por WhatsApp.',
+    '- Una página por destino, con fotos, tarifa (o "a consultar"), duración y qué incluye. Para los lugares más conocidos de Misiones y la Triple Frontera, Órbita ya trae las fotos.',
+    '- Sus vehículos, con foto, cuántos pasajeros y valijas entran y si tienen aire. También testimonios de pasajeros y un blog.',
+    '- Botones de Llamar y de WhatsApp siempre a mano en el celular, y en el panel ve cuántos lo contactaron.',
+    '- 10 diseños para elegir, y su dirección .orbita.site o su propio dominio. La página sale preparada para que la encuentren en Google.',
+    '- Con el Avanzado: Orbi contesta el WhatsApp del negocio en español, inglés o portugués y le pasa el viaje al dueño, que es quien lo confirma; la página también en inglés y portugués; y manejarla escribiéndole a Orbi por WhatsApp (cargar destinos y vehículos con una foto).',
+    'Los planes, los precios y los días gratis de Traslados son los mismos que los de una tienda: Base y Base + Avanzado, y los días gratis son con el Avanzado. Sin comisión por viaje.',
+    'Lo que Traslados NO tiene, por si lo preguntan (decilo sin vueltas, no lo prometas ni digas que viene pronto): cobro del viaje o de una seña en la página, agenda de viajes, venta de asientos, ni mapa con el auto en vivo. El viaje y el pago los coordina cada uno con su pasajero. Órbita tampoco consigue pasajeros ni maneja anuncios de Google: quien ya hace anuncios puede llevarlos a la página de cada destino.',
+    `Más sobre Traslados: ${e.sitio}/traslados`,
+    altaPorChat
+      ? 'Si trabaja en eso y quiere empezar, que escriba "crear mi página": se arma en esta charla.'
+      : 'Se crea desde la misma página del alta, eligiendo Traslados. A quien trabaja en eso hablale de "tu página", "tus destinos" y "tus pasajeros", nunca de productos ni de tienda, y no le ofrezcas la tienda de ejemplo (es de ropa): ofrecele el link de Traslados.',
+  ];
+}
+
 /**
  * `altaPorChat`: en el WhatsApp de la empresa, con "Crear tiendas por WhatsApp" prendido, la tienda se crea en la misma
  * charla (prueba gratis de `dias` días): el bot no manda a la página del alta. `marcaTurismo`: que conteste [TURISMO] si
@@ -396,6 +418,8 @@ export function turnosParaPrompt(t: PreciosTurnos, altaPorChat: boolean): string
  *
  * `turnos`: los precios de Turnos, solo si Turnos está abierto en el superadmin. Con eso la IA sabe explicar Turnos,
  * deja de decir que "es lo próximo que llega" y no marca a quien da turnos como [OTRO_RUBRO:turnos].
+ *
+ * `traslados`: si Traslados está abierto en el superadmin; con eso explica qué trae y qué no.
  */
 export function promptDeVentas(
   e: Enlaces,
@@ -403,6 +427,7 @@ export function promptDeVentas(
   canal: 'Instagram' | 'WhatsApp' = 'Instagram',
   altaPorChat?: { dias: number; marcaTurismo?: boolean },
   turnos?: PreciosTurnos | null,
+  traslados = false,
 ): string {
   const c = p.campania;
   const precios = c
@@ -410,7 +435,8 @@ export function promptDeVentas(
     : `Base: ${pesos(p.base)} por mes. Base + Avanzado: ${pesos(p.avanzado)} por mes.`;
   return [
     `Sos el asistente de Órbita en ${canal}. Órbita es una plataforma argentina para tener una tienda online con panel de administración, stock y pedidos, sin comisiones por venta.`
-      + (turnos ? ' Para los negocios que atienden con turno, también tiene Turnos: página de reservas y agenda online (ver la sección Turnos).' : ''),
+      + (turnos ? ' Para los negocios que atienden con turno, también tiene Turnos: página de reservas y agenda online (ver la sección Turnos).' : '')
+      + (traslados ? ' Y para quien lleva pasajeros, arma la página de su servicio de traslados (ver la sección Traslados).' : ''),
     'Respondés a personas que pueden querer usar Órbita para su negocio. Tu objetivo es ayudarlas a decidir y, si les sirve, que creen su cuenta.',
     '',
     'Reglas:',
@@ -465,6 +491,7 @@ export function promptDeVentas(
     ...PREGUNTAS_DE_LA_WEB.filter((x) => !turnos || !/turnos/i.test(x.q)).map((x) => `- ${x.q} ${x.a}`),
     '',
     ...(turnos ? [...turnosParaPrompt(turnos, !!altaPorChat), ''] : []),
+    ...(traslados ? [...trasladosParaPrompt(e, !!altaPorChat), ''] : []),
     'Todas las funcionalidades, por área. Entre corchetes, en qué plan están: Base va incluido en cualquier plan; Avanzado es el paquete Avanzado, que se suma a la suscripción (cuando preguntan por algo Avanzado, aclaralo).',
     ...funcionalidadesParaPrompt(),
   ].join('\n');

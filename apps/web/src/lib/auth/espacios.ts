@@ -4,6 +4,7 @@
 // Qué los vincula y por qué: apps/api/src/auth/espacios.ts.
 import { ROOT_DOMAIN, sesionViajaASubdominios, tenantUrl } from '@/lib/tenant'
 import { sitioDelNegocio } from '@/lib/reservas/destinoPanel'
+import { esRubroTurismo } from '@/modules/turismo/tipos'
 import { AuthError, authedFetch } from './authClient'
 import type { Vuelta } from './volverAlPanel'
 
@@ -24,8 +25,9 @@ export interface ElegirEspacio {
 
 const RUBROS = { tienda: 'Tienda', turnos: 'Turnos', alquileres: 'Alquileres', gimnasio: 'Gimnasio' } as const
 
-/** El módulo del espacio: "Tienda", "Turnos"… */
-export const moduloDe = (e: Pick<Espacio, 'industry' | 'subrubros'>) => RUBROS[sitioDelNegocio(e.industry, e.subrubros)]
+/** El módulo del espacio: "Tienda", "Turnos"… Traslados comparte el panel de Tienda, pero no es una. */
+export const moduloDe = (e: Pick<Espacio, 'industry' | 'subrubros'>) =>
+  esRubroTurismo(e.industry) ? 'Traslados' : RUBROS[sitioDelNegocio(e.industry, e.subrubros)]
 
 /** "Turnos · barberia-norte.orbita.site": lo que distingue un espacio de otro con un nombre parecido. */
 export const detalleDe = (e: Pick<Espacio, 'industry' | 'subrubros' | 'subdominio'>): string =>

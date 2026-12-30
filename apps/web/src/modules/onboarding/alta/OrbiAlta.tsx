@@ -57,6 +57,8 @@ const OPCIONES_UBICACION: Opcion[] = [
 const OPCIONES_POR_PASO: Partial<Record<PasoId, Opcion[]>> = {
   get modulo() { return opcionesModulo() }, tipo: OPCIONES_TIPO, negocio: OPCIONES_MODO_VENTA, ubicacion: OPCIONES_UBICACION,
 }
+// Lo que solo se pregunta en Tienda (cómo vende, si tiene local) no se le ofrece a un negocio de Traslados.
+const opcionesDe = (id: PasoId, m: Modulo | null) => (m === 'traslados' && (id === 'negocio' || id === 'ubicacion') ? undefined : OPCIONES_POR_PASO[id])
 const MODALIDAD_DE: Record<string, 'local' | 'domicilio'> = { fisico: 'local', online: 'domicilio' }
 
 // Campos que Orbi puede completar (tool fillWizardField) y a qué dato del alta van.
@@ -72,6 +74,7 @@ const OFERTA: Record<string, string> = {
   ubicacion: '¿Te ayudo a configurar dónde vendés?',
   cuenta: '¿Alguna duda para crear tu cuenta?',
 }
+const OFERTA_CIUDAD = '¿Alguna duda con la ciudad?'
 const PEDIDO_DE_AYUDA: Record<string, string> = {
   'elegir-rubro': 'Ayudame a elegir con qué arrancar',
   subrubros: 'Ayudame a elegir el tipo de productos',
@@ -99,6 +102,7 @@ interface Props {
 
 export function OrbiAlta({ id, paso, total, datos, errores, pie, onElegirModulo, onPoner, onSugerido, onContinuar }: Props) {
   const stepName = PASO_ORBI[id]
+  const traslados = datos.modulo === 'traslados'
   const toggle = useOrbiStore(s => s.toggle)
   const { send } = useOrbiChat()
   const contexto = useOrbiContext()
@@ -122,12 +126,12 @@ export function OrbiAlta({ id, paso, total, datos, errores, pie, onElegirModulo,
     nombre: datos.negocio,
     descripcion: datos.descripcion,
     subdominio: aSlug(datos.slug),
-    modoVenta: datos.modoVenta,
-    subrubros: datos.tipos,
-    tipoLocal: [...(modalidades.includes('local') ? ['fisico'] : []), ...(modalidades.includes('domicilio') ? ['online'] : [])],
+    modoVenta: traslados ? '' : datos.modoVenta,
+    subrubros: traslados ? [] : datos.tipos,
+    tipoLocal: traslados ? [] : [...(modalidades.includes('local') ? ['fisico'] : []), ...(modalidades.includes('domicilio') ? ['online'] : [])],
     telefonoCargado: datos.telefono.trim().length > 0,
     logoCargado: !!datos.logo,
-    direccionCargada: datos.direccion.trim().length > 0,
+    direccionCargada: (traslados ? datos.ciudad : datos.direccion).trim().length > 0,
   }
   useEffect(() => { setWizardFormState(form) })
 
@@ -140,12 +144,12 @@ export function OrbiAlta({ id, paso, total, datos, errores, pie, onElegirModulo,
   const rubro = datos.modulo ?? undefined
   const llenos = [form.nombre, form.descripcion, form.subdominio, form.modoVenta].map(v => (v ? '1' : '0')).join('')
   useEffect(() => {
-    const { chips, quickChips } = stepName ? deriveStepChips(stepName, getWizardFormState(), { conModoVenta: true }) : { chips: [], quickChips: [] }
+    const { chips, quickChips } = stepName ? deriveStepChips(stepName, getWizardFormState(), { conModoVenta: !traslados, soloCiudad: traslados }) : { chips: [], quickChips: [] }
     setWizardContext({
       step: paso,
       stepName,
       rubro,
-      availableOptions: OPCIONES_POR_PASO[id],
+      availableOptions: opcionesDe(id, datos.modulo),
       stepChips: chips,
       quickChips,
       totalSteps: total,
@@ -153,7 +157,7 @@ export function OrbiAlta({ id, paso, total, datos, errores, pie, onElegirModulo,
       canAdvance,
       blockReason,
     })
-  }, [id, stepName, paso, total, rubro, canAdvance, blockReason, llenos])
+  }, [id, stepName, paso, total, rubro, traslados, datos.modulo, canAdvance, blockReason, llenos])
 
   // Al irse de la pantalla no queda contexto colgado para la próxima.
   useEffect(() => () => { setWizardContext({}); resetWizardFormState() }, [])
@@ -163,6 +167,7 @@ export function OrbiAlta({ id, paso, total, datos, errores, pie, onElegirModulo,
     const alElegir = (e: Event) => {
       const key = String((e as CustomEvent<{ key?: unknown }>).detail?.key ?? '')
       const { datos: d, onElegirModulo: elegirModulo, onPoner: poner } = ultimo.current
+      if (id !== 'modulo' && !opcionesDe(id, d.modulo)) return
       if (id === 'modulo') {
         if (esModulo(key) && moduloHabilitado(key, true)) elegirModulo(key)
       } else if (id === 'tipo') {
@@ -213,7 +218,7 @@ export function OrbiAlta({ id, paso, total, datos, errores, pie, onElegirModulo,
       if (store.isOpen || !puedeOfrecer(sk)) return
       marcarPasoOfrecido(sk)
       store.showBubble({
-        message: OFERTA[sk] ?? '¿Te doy una mano con este paso?',
+        message: (traslados && sk === 'ubicacion' ? OFERTA_CIUDAD : OFERTA[sk]) ?? '¿Te doy una mano con este paso?',
         chips: [
           { label: 'Sí, dale', actionKey: 'help-step' },
           { label: 'No, gracias', actionKey: 'dismiss' },
@@ -231,7 +236,7 @@ export function OrbiAlta({ id, paso, total, datos, errores, pie, onElegirModulo,
     }
     if (actionKey === 'help-step') {
       useOrbiStore.getState().open()
-      send(PEDIDO_DE_AYUDA[stepKey] ?? 'Ayudame con este paso', contexto)
+      send((traslados && stepKey === 'ubicacion' ? 'Tengo una duda con la ciudad' : PEDIDO_DE_AYUDA[stepKey]) ?? 'Ayudame con este paso', contexto)
     }
   }
 

@@ -73,7 +73,7 @@ describe('mejoras de la tienda: las reglas', () => {
 
   it('en Turismo no habla de banner, categorías, promos ni cantidad de productos', () => {
     const m = mejorasPara(completa({ esTurismo: true, bannerConFoto: false, categorias: 0, promosActivas: 0, productos: [producto('Cataratas', { fotos: 0 })] }), 10);
-    expect(m).toEqual(['«Cataratas» no tiene foto. Sin foto casi nadie compra: subile una desde Mi página en el panel.']);
+    expect(m).toEqual(['«Cataratas» no tiene foto. Sin foto casi nadie consulta: subile una desde Destinos en el panel.']);
   });
 
   it('el mensaje de WhatsApp las numera', () => {

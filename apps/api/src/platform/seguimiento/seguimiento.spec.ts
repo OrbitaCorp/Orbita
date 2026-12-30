@@ -113,6 +113,8 @@ describe('mensajes de seguimiento', () => {
   it('todas las acciones contestan algo', () => {
     for (const a of ACCIONES_SEGUIMIENTO) expect(respuestaDelSeguimiento(a, 'sol')).not.toMatch(/undefined/);
     expect(respuestaDelSeguimiento('publicar', 'sol')).toContain('sol.');
+    // A Traslados no se le habla de productos.
+    for (const a of ACCIONES_SEGUIMIENTO) expect(respuestaDelSeguimiento(a, 'sol', true)).not.toMatch(/producto/);
     expect(idDelSeguimiento('bien', 'b1')).toBe('seguimiento:bien:b1');
   });
 
@@ -134,7 +136,7 @@ describe('SeguimientoService', () => {
   const NEGOCIO = {
     id: 'b1', name: 'Kiosco Sol', subdomain: 'sol', customDomains: [], createdAt: en(-30), isActive: true, isPaused: false, cancelledAt: null,
     subscription: null as unknown, members: [{ name: 'Ana Paz', email: 'ana@example.com', lastAccessAt: en(0) }],
-    businessConfig: { whatsapp: '+54 9 3757 11-1111' }, reservasConfig: [] as unknown, addons: [{ id: 'a1' }],
+    businessConfig: { whatsapp: '+54 9 3757 11-1111' }, reservasConfig: [] as unknown, industry: 'Almacén', contactTapsDaily: [], addons: [{ id: 'a1' }],
     _count: { products: 3, orders: 0, reservasRecursos: 0, reservas: 0 },
   };
   type Opciones = { negocio?: object; estado?: string | null; atiende?: boolean; pago?: object | null; logs?: object[]; correos?: object[]; estados?: object[]; duenos?: object[] };
@@ -221,6 +223,11 @@ describe('SeguimientoService', () => {
   it('un negocio que no es tienda se mide con sus agendas y reservas', async () => {
     const [f] = await armar({ negocio: { reservasConfig: [{ modulo: 'ALQUILERES' }], _count: { products: 0, orders: 0, reservasRecursos: 2, reservas: 5 } } }).svc.listar();
     expect(f).toMatchObject({ modulo: 'ALQUILERES', cargados: 2, pedidos: 5, etapa: 'vendiendo' });
+  });
+
+  it('Traslados se mide con sus destinos y las consultas que le entran', async () => {
+    const [f] = await armar({ negocio: { industry: 'turismo', contactTapsDaily: [{ taps: 2 }, { taps: 1 }] } }).svc.listar();
+    expect(f).toMatchObject({ esTraslados: true, cargados: 3, pedidos: 3, etapa: 'vendiendo' });
   });
 
   it('le pide a Meta las que faltan, una vez; si una falla, las otras salen igual y esa se reintenta', async () => {

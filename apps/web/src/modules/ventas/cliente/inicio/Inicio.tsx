@@ -49,6 +49,7 @@ import { EsqueletoPlantilla } from '@/modules/ventas/panel/avanzado/plantillas/e
 import { CSS as PLANTILLA_CSS, cargarFuentes as cargarFuentesDePlantillas } from '@/modules/ventas/panel/avanzado/plantillas/piezas'
 import { TurismoHome } from '@/modules/turismo/storefront/TurismoHome'
 import { esRubroTurismo, esPlantillaTurismo } from '@/modules/turismo/tipos'
+import { hrefsDeDestinos } from '@/modules/turismo/direcciones'
 
 // Fallback si el negocio nunca guardó su propia barra de stats (Apariencia →
 // statsBar) — mismos valores decorativos que antes eran 100% hardcodeados.
@@ -96,7 +97,7 @@ const PORTADAS = new Map<string, PortadaCargada>()
 // `todosTopVentas`).
 const MIN_TOP_VENTAS = 3
 
-export default function Inicio({ __homeTemplate = null, __storeMeta = null }: { __homeTemplate?: string | null; __storeMeta?: { nombre?: string | null } | null } = {}) {
+export default function Inicio({ __homeTemplate = null, __storeMeta = null, __industry = null }: { __homeTemplate?: string | null; __storeMeta?: { nombre?: string | null } | null; __industry?: string | null } = {}) {
     const router = useRouter()
     const { slug } = router.query as { slug: string }
     const base = `/tienda/${slug}`
@@ -202,7 +203,8 @@ export default function Inicio({ __homeTemplate = null, __storeMeta = null }: { 
         Promise.all([
             getStorefrontConfig(slug),
             getStorefrontCategories(slug),
-            getStorefrontProducts(slug, { limit: 16 }),
+            // Traslados muestra todos sus destinos en la portada: no tiene catálogo adonde ir a ver el resto.
+            getStorefrontProducts(slug, { limit: esRubroTurismo(__industry) ? 100 : 16 }),
             getStorefrontProducts(slug, { featured: true, limit: 8 }),
         ]).then(([cfg, cats, general, feat]) => {
             if (cancelado) return
@@ -217,7 +219,7 @@ export default function Inicio({ __homeTemplate = null, __storeMeta = null }: { 
         }).catch(() => { /* tienda no encontrada / backend caído: se muestra vacía, no rompe la página */ })
             .finally(() => { if (!cancelado) setCargando(false) })
         return () => { cancelado = true }
-    }, [slug])
+    }, [slug, __industry])
 
     // "Recomendados" y "Top ventas" aparte del Promise.all de arriba: si
     // alguno falla (o la API todavía no conoce el orden 'recommended', en la
@@ -563,6 +565,7 @@ export default function Inicio({ __homeTemplate = null, __storeMeta = null }: { 
                 destinos={productos}
                 plantillaOverride={plantillaQuery}
                 previewLinkMode={!!plantillaQuery}
+                hrefDestino={hrefsDeDestinos(slug, router.asPath, productos)}
             />
         )
     }

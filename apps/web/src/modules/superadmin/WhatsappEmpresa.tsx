@@ -228,9 +228,9 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios, pedida = null }:
 
             {bot.numerosTurismo !== undefined && (
               <div>
-                <h3 className="sa-subtitulo">Turismo y traslados</h3>
+                <h3 className="sa-subtitulo">Traslados</h3>
                 <p className="sa-nota">
-                  Cuando escribe uno de estos números, Orbi no le ofrece una tienda: le presenta la página de turismo (destinos con fotos y consulta por WhatsApp) y se la arma en la charla. No hace falta cargar a todos: a quien nombra «turismo», «traslados» o «excursiones» lo reconoce solo. Necesita «Crear tiendas por WhatsApp» prendido.
+                  Cuando escribe uno de estos números, Orbi no le ofrece una tienda: le presenta la página de traslados (destinos con fotos y consulta por WhatsApp) y se la arma en la charla. No hace falta cargar a todos: a quien nombra «traslados», «taxi», «remís», «chofer», «combi» o «excursiones» lo reconoce solo. Necesita «Crear tiendas por WhatsApp» prendido y Traslados habilitado en el alta (Wizard); si no, el pedido pasa al equipo.
                 </p>
                 <div className="mk-numeros-lista">
                   {form.numerosTurismo.map((s, i) => (

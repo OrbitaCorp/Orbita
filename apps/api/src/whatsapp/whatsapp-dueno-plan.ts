@@ -2,8 +2,9 @@
 // Órbita, era para todos los planes). Los días de prueba son con el Avanzado, así que ahí anda todo. Con el plan normal (Base), o
 // con la prueba vencida, Orbi contesta esto; pagar, entrar al panel, hablar con una persona y avisar de un error siguen andando.
 
-export function mensajeSinAvanzado(p: { tienda: string; pruebaVencida: boolean; yaAvisado: boolean; esTurnos?: boolean }): string {
+export function mensajeSinAvanzado(p: { tienda: string; pruebaVencida: boolean; yaAvisado: boolean; esTurnos?: boolean; esTraslados?: boolean }): string {
   if (p.esTurnos) return sinAvanzadoEnTurnos(p);
+  const lugar = p.esTraslados ? 'tu página' : 'tu tienda';
   if (p.pruebaVencida) {
     return [
       `Lo lamento, se terminaron los días de prueba de *${p.tienda}*, y con ellos las funciones avanzadas, como tenerme de asistente por acá.`,
@@ -11,12 +12,14 @@ export function mensajeSinAvanzado(p: { tienda: string; pruebaVencida: boolean; 
     ].join('\n\n');
   }
   if (p.yaAvisado) {
-    return 'Eso es del plan *Avanzado*, y tu tienda tiene el plan normal. Lo cambiás en tu panel, en Configuración → Suscripción. Si querés hablar con una persona del equipo, escribime *hablar con una persona*.';
+    return `Eso es del plan *Avanzado*, y ${lugar} tiene el plan normal. Lo cambiás en tu panel, en Configuración → Suscripción. Si querés hablar con una persona del equipo, escribime *hablar con una persona*.`;
   }
   return [
     `Lo lamento, *${p.tienda}* tiene el plan normal, y las funciones avanzadas, como tenerme de asistente por WhatsApp, son del plan *Avanzado*.`,
-    'Con el Avanzado te cargo productos desde una foto, te armo la imagen para publicar, cambio precios y stock, creo descuentos y te cuento tus ventas, todo desde este chat.',
-    'Lo cambiás en tu panel, en Configuración → Suscripción. Mientras tanto, tu tienda y tu panel siguen andando como siempre.',
+    p.esTraslados
+      ? 'Con el Avanzado te cargo destinos y vehículos desde una foto, cambio tu diseño y publico los testimonios de tus pasajeros, todo desde este chat.'
+      : 'Con el Avanzado te cargo productos desde una foto, te armo la imagen para publicar, cambio precios y stock, creo descuentos y te cuento tus ventas, todo desde este chat.',
+    `Lo cambiás en tu panel, en Configuración → Suscripción. Mientras tanto, ${lugar} y tu panel siguen andando como siempre.`,
   ].join('\n\n');
 }
 
