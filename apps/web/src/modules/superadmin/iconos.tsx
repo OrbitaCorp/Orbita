@@ -186,6 +186,12 @@ export const IconoReloj = icono('IconoReloj', <>
   <path d="M12 7.3V12l3.1 2.1" />
 </>)
 
+/** El logo entero, con el planeta: el arranque de la app. */
+export const IconoArranque = icono('IconoArranque', <>
+  <path d="M20.11 9.29A8.55 8.55 0 1 1 14.71 3.89" />
+  <circle cx={12} cy={12} r={2.95} fill="currentColor" stroke="none" />
+</>)
+
 /** Por id de sección (los de `NAV`), más `mas` y `notificaciones`. */
 export const ICONOS: Record<string, IconoOrbita> = {
   resumen: IconoResumen,

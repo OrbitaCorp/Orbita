@@ -92,7 +92,7 @@ describe('no redibuja de más', () => {
 })
 
 describe('convienePreguntarSola()', () => {
-  const base = { trabada: true, puede: true, enPrimerPlano: true, enCurso: false, saliendo: false, milisegundosDesdeElUltimo: 60_000 }
+  const base = { trabada: true, puede: true, arrancando: false, enPrimerPlano: true, enCurso: false, saliendo: false, milisegundosDesdeElUltimo: 60_000 }
 
   it('trabada, con cómo desbloquear y sin un pedido reciente: sí', () => {
     expect(convienePreguntarSola(base)).toBe(true)
@@ -106,6 +106,10 @@ describe('convienePreguntarSola()', () => {
   it('no si no está trabada, ni si el teléfono no tiene con qué', () => {
     expect(convienePreguntarSola({ ...base, trabada: false })).toBe(false)
     expect(convienePreguntarSola({ ...base, puede: false })).toBe(false)
+  })
+
+  it('no encima del arranque animado: sale cuando termina', () => {
+    expect(convienePreguntarSola({ ...base, arrancando: true })).toBe(false)
   })
 
   it('no hasta que la app esté en primer plano, ni mientras se cierra la sesión para entrar con el email', () => {

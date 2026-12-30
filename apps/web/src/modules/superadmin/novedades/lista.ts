@@ -14,7 +14,7 @@
 //   · Algo que se publicó en la web, que llega a la app sin actualizarla: sin
 //     `version`. Solo si vale la pena interrumpir a alguien para contárselo.
 
-import { IconoNotificaciones, IconoReloj, IconoResumen, IconoRostro, type IconoOrbita } from '../iconos'
+import { IconoArranque, IconoNotificaciones, IconoReloj, IconoResumen, IconoRostro, type IconoOrbita } from '../iconos'
 
 export interface Cambio {
   icono: IconoOrbita
@@ -33,6 +33,13 @@ export interface Novedad {
 }
 
 export const NOVEDADES: Novedad[] = [
+  {
+    id: 'app-1.0.3',
+    version: '1.0.3',
+    cambios: [
+      { icono: IconoArranque, titulo: 'Un arranque nuevo', texto: 'Al abrir la app, el satélite dibuja la órbita y te acerca al panel. Si tenés apuro, tocá la pantalla y lo salteás.' },
+    ],
+  },
   {
     id: 'app-1.0.2',
     version: '1.0.2',

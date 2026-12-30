@@ -5,12 +5,22 @@
 // cielo y los anillos salen de apps/web/src/modules/superadmin/cielo.ts, y la
 // hoja, clara u oscura según el teléfono, de estilo.ts, en esa misma carpeta.
 // Si esos cambian, se cambian acá. El color del cielo está también en app.json
-// (la imagen de arranque) y los de los anillos, en scripts/generar-iconos.cjs.
+// (la imagen de arranque) y los de los anillos y el logo, en scripts/generar-iconos.cjs,
+// que dibuja el horizonte quieto; acá los usa el arranque animado (pantallas/Arranque.tsx).
 
 export const COLORES = {
   fondo: '#050A18',
   sobreFondo: '#FFFFFF',
 } as const
+
+/** Los anillos de la atmósfera, del suelo hacia afuera. */
+export const ANILLOS = ['#2F6BF0', '#1C50C9', '#143A94', '#0D2560', '#0A1839'] as const
+/** Hasta dónde llega cada anillo desde el planeta, en anchos de anillo: el último es más ancho. */
+export const ALCANCE_DE_LOS_ANILLOS = [1, 2, 3, 4, 5.8] as const
+/** El filo claro entre el planeta y el primer anillo. */
+export const BORDE_DEL_PLANETA = { color: '#E3EEFF', ancho: 1.5 } as const
+/** El logo sobre el cielo: apps/web/public/logo.svg, con el planeta en blanco. */
+export const LOGO = { aro: '#3B82F6', satelite: '#93C5FD', planeta: '#FFFFFF' } as const
 
 /** Cuánto baja la curva del planeta en los costados y el ancho de cada anillo: --flecha y --anillo de la web. */
 export const HORIZONTE = {
