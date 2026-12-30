@@ -13,6 +13,12 @@ mkdir -p "$SALIDA"
 
 xcrun simctl bootstatus "$ID" -b
 xcrun simctl install "$ID" "$APP"
+# La imagen de arranque la arma iOS después de instalar, y en un simulador recién prendido no llega: se ve negro.
+xcrun simctl launch "$ID" "$PAQUETE"
+sleep 15
+xcrun simctl shutdown "$ID"
+xcrun simctl boot "$ID"
+xcrun simctl bootstatus "$ID" -b
 
 cerrar() { xcrun simctl terminate "$ID" "$PAQUETE" 2>/dev/null || true; }
 
@@ -31,19 +37,24 @@ grabar() {
   wait "$video" || true
 }
 
-# La primera apertura después de instalar es más lenta que las demás: no se graba.
+# La primera apertura es más lenta que las demás: no se graba.
 xcrun simctl launch "$ID" "$PAQUETE"
 sleep 15
 
 grabar claro light
 grabar oscuro dark
 
-# Con una sesión anotada de la vez anterior (src/bloqueo/guardado.ts) la app abre tapada, y el pedido de Face ID tiene
-# que salir solo, cuando el arranque llega. La cara se carga en el simulador con estos dos avisos.
-cerrar
+# Con una sesión anotada de la vez anterior (src/bloqueo/guardado.ts) la app abre tapada, y el pedido del teléfono
+# tiene que salir solo, cuando el arranque llega. Como acá no hay una sesión de verdad, si la página contesta antes la
+# app se destapa y el pedido no sale: también está bien.
+sesion() { cerrar; printf '{"cuenta":"equipo"}' > "$(xcrun simctl get_app_container "$ID" "$PAQUETE" data)/Documents/bloqueo.json"; }
+# Una apertura antes de grabar prende en el simulador el servicio de Face ID; recién ahí se le carga una cara.
+sesion
+xcrun simctl launch "$ID" "$PAQUETE"
+sleep 8
 xcrun simctl spawn "$ID" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
 xcrun simctl spawn "$ID" notifyutil -p com.apple.BiometricKit.enrollmentChanged
-printf '{"cuenta":"equipo"}' > "$(xcrun simctl get_app_container "$ID" "$PAQUETE" data)/Documents/bloqueo.json"
+sesion
 grabar con-bloqueo light
 
 cerrar

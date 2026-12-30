@@ -265,7 +265,10 @@ nos acercamos, y el planeta crece hasta volverse el suelo de la pantalla (`src/p
 - **Si la tocás, dos cosas que no se ven en el código:** nada de `borderWidth` en los círculos (un iPhone los
   dibujaría como imágenes de cientos de megas) y todo lo que se mueve va por `useNativeDriver`, solo posición,
   giro, tamaño y opacidad. El porqué está arriba de `Arranque.tsx`.
-- **Una red por las dudas:** si el teléfono nunca avisa que terminó, se saca sola a los 3,7 segundos.
+- **Cuándo empieza lo dice el teléfono**, no React: `onLayout` puede avisar antes de que un iPhone ponga la pantalla,
+  y entre la imagen de arranque y la animación se veía el cielo vacío (se vio en el iPhone simulado, no en Android).
+- **Dos redes por las dudas:** si el teléfono no avisa que la puso en la pantalla, empieza igual al segundo; y si no
+  avisa que terminó, se saca sola. Tapa toda la app: no puede quedar puesta.
 
 ### El bloqueo
 

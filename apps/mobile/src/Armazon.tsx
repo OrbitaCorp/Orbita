@@ -610,7 +610,7 @@ export function Armazon() {
   const abajo = conPagina ? bordes.abajo : COLORES.fondo
 
   return (
-    <View style={[estilos.raiz, { backgroundColor: abajo }]} onLayout={quitarArranque}>
+    <View style={[estilos.raiz, { backgroundColor: abajo }]}>
       {/* Con la invitación encima, la página queda oscurecida: íconos claros. */}
       <StatusBar style={animacion !== 'termino' || invitando || bloqueo.trabada || esOscuro(arriba) ? 'light' : 'dark'} animated />
       <View style={{ height: margenes.top, backgroundColor: arriba }} />
@@ -686,14 +686,16 @@ export function Armazon() {
         />
       )}
 
-      {animacion !== 'termino' && <Arranque haciaLaEntrada={alArrancar().haciaLaEntrada} alLlegar={alLlegarElArranque} alTerminar={alTerminarElArranque} />}
+      {animacion !== 'termino' && (
+        <Arranque haciaLaEntrada={alArrancar().haciaLaEntrada} alAparecer={quitarArranque} alLlegar={alLlegarElArranque} alTerminar={alTerminarElArranque} />
+      )}
     </View>
   )
 }
 
-// La imagen de arranque del teléfono se saca apenas la app dibujó lo suyo: el
-// arranque animado, que empieza igual (el cielo y el planeta del logo en el
-// medio). No se nota el cambio.
+// La imagen de arranque del teléfono se saca cuando el arranque animado ya está
+// en la pantalla: empieza igual (el cielo y el planeta del logo en el medio), así
+// que no se nota el cambio.
 function quitarArranque() {
   SplashScreen.hide()
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-native'
-import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { SafeAreaListener, useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { medidasDelArranque, type MedidasDelArranque } from '../arranque/medidas'
 import { ARCO, DURACION, lineaDeTiempo, MOMENTOS, type Tabla } from '../arranque/tiempos'
 import { ALCANCE_DE_LOS_ANILLOS, ANILLOS, BORDE_DEL_PLANETA, COLORES, CUBRE_TODO, LOGO } from '../tema'
@@ -42,6 +42,8 @@ import { useHoja } from './Marca'
 interface Props {
   /** No hay sesión: lo que viene es el formulario de la entrada, y el planeta termina donde lo tiene él. */
   haciaLaEntrada: boolean
+  /** Ya está en la pantalla: se puede sacar la imagen de arranque del teléfono, que es igual. */
+  alAparecer: () => void
   /** El planeta ya está en su lugar: se puede mostrar algo encima, como el pedido de huella o cara del sistema. */
   alLlegar: () => void
   /** Terminó de desvanecerse: se puede sacar. */
@@ -49,10 +51,12 @@ interface Props {
 }
 
 const FUNDIDO_AL_SALTEAR_MS = 160
-// Si por lo que sea el teléfono no avisa que terminó, a este rato de más se saca igual: esta pantalla tapa toda la app.
+// Si por lo que sea el teléfono no avisa que ya la puso en la pantalla, a este rato se empieza igual.
+const ESPERA_PARA_EMPEZAR_MS = 1000
+// Y si no avisa que terminó, a este rato de más se saca igual: esta pantalla tapa toda la app.
 const MARGEN_MS = 1500
 
-export function Arranque({ haciaLaEntrada, alLlegar, alTerminar }: Props) {
+export function Arranque({ haciaLaEntrada, alAparecer, alLlegar, alTerminar }: Props) {
   const { width: ancho, height: alto } = useSafeAreaFrame()
   const { top: margenDeArriba, bottom: margenDeAbajo } = useSafeAreaInsets()
   const suelo = useHoja().fondo
@@ -66,6 +70,7 @@ export function Arranque({ haciaLaEntrada, alLlegar, alTerminar }: Props) {
 
   const llego = useRef(false)
   const termino = useRef(false)
+  const alAparecerRef = useUltimo(alAparecer)
   const alLlegarRef = useUltimo(alLlegar)
   const alTerminarRef = useUltimo(alTerminar)
   const llegar = useCallback(() => {
@@ -80,11 +85,19 @@ export function Arranque({ haciaLaEntrada, alLlegar, alTerminar }: Props) {
     alTerminarRef.current()
   }, [alTerminarRef, llegar])
 
-  // Arranca cuando el teléfono ya acomodó la pantalla: antes está armando la vista web, y se perderían los primeros cuadros.
-  const [acomodada, setAcomodada] = useState(false)
-  const alAcomodar = useCallback(() => setAcomodada(true), [])
+  // Cuándo empezar lo dice el teléfono, con un aviso que sale de la vista ya puesta en la pantalla (SafeAreaListener,
+  // más abajo). `onLayout` no sirve: avisa cuando están hechas las cuentas, y en un iPhone eso puede ser un cuarto de
+  // segundo antes de que se vea. La imagen de arranque se iba, y por un instante no había planeta.
+  const [aLaVista, setALaVista] = useState(false)
+  const aparecer = useCallback(() => setALaVista(true), [])
   useEffect(() => {
-    if (!acomodada) return
+    const espera = setTimeout(aparecer, ESPERA_PARA_EMPEZAR_MS)
+    return () => clearTimeout(espera)
+  }, [aparecer])
+
+  useEffect(() => {
+    if (!aLaVista) return
+    alAparecerRef.current()
     let vivo = true
     let animacion: Animated.CompositeAnimation | undefined
     let aviso: ReturnType<typeof setTimeout> | undefined
@@ -104,7 +117,7 @@ export function Arranque({ haciaLaEntrada, alLlegar, alTerminar }: Props) {
       clearTimeout(aviso)
       clearTimeout(tope)
     }
-  }, [acomodada, llegar, reloj, terminar])
+  }, [aLaVista, alAparecerRef, llegar, reloj, terminar])
 
   const saltear = useCallback(() => {
     llegar()
@@ -114,16 +127,17 @@ export function Arranque({ haciaLaEntrada, alLlegar, alTerminar }: Props) {
   return (
     <View
       style={estilos.todo}
-      onLayout={alAcomodar}
       // Mientras dura, lo de abajo no se toca: todavía no se ve. Un toque la saltea.
       onStartShouldSetResponder={siempre}
       onResponderRelease={saltear}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Animated.View style={[estilos.todo, { opacity: alSaltear }]} needsOffscreenAlphaCompositing>
-        <DibujoDelArranque m={m} reloj={reloj} suelo={suelo} />
-      </Animated.View>
+      <SafeAreaListener style={estilos.todo} onChange={aparecer}>
+        <Animated.View style={[estilos.todo, { opacity: alSaltear }]} needsOffscreenAlphaCompositing>
+          <DibujoDelArranque m={m} reloj={reloj} suelo={suelo} />
+        </Animated.View>
+      </SafeAreaListener>
     </View>
   )
 }
