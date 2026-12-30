@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "60b01ef250853f97",
+  "version": "0ccd24ecf6721160",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1373,7 +1373,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Reservas",
           "titulo": "Conectar WhatsApp y que Orbi conteste",
           "pista": "WhatsApp Business, número del negocio, respuestas automáticas",
-          "texto": "1. Conectá el número: En Recordatorios y mensajes, en WhatsApp Business, tocá \"Conectar con Meta\" y seguí los pasos en la ventana de Meta. La app del celular sigue funcionando igual.\n2. Prendé a Orbi, si querés: Con el número conectado aparece Orbi en WhatsApp: contesta con los servicios, los precios y los horarios libres, y saca el turno él mismo. Es del Avanzado, que se suma a cualquier plan; Centro ya lo trae.\n3. Dale indicaciones: Opcional: escribí cómo querés que conteste y tocá \"Guardar indicaciones\".\n\nTodo lo que escribe Orbi se ve en la app WhatsApp Business. Para desconectar el número, \"Desconectar\"."
+          "texto": "1. Conectá el número: En Recordatorios y mensajes, en WhatsApp Business, tocá \"Conectar con Meta\" y seguí los pasos en la ventana de Meta. Ahí mismo hay un video corto que muestra lo que se puede hacer. La app del celular sigue funcionando igual.\n2. Prendé a Orbi, si querés: Con el número conectado aparece Orbi en WhatsApp: contesta con los servicios, los precios y los horarios libres, y saca el turno él mismo. Es del Avanzado, que se suma a cualquier plan; Centro ya lo trae.\n3. Dale indicaciones: Opcional: escribí cómo querés que conteste y tocá \"Guardar indicaciones\".\n\nTodo lo que escribe Orbi se ve en la app WhatsApp Business. Para desconectar el número, \"Desconectar\"."
         },
         {
           "id": "turnos.orbi-saca-turnos",

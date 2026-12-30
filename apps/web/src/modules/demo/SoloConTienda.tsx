@@ -17,11 +17,16 @@ import { apexUrl } from '@/lib/tenant'
 
 export type FuncionSoloConTienda = 'whatsapp' | 'difusion'
 
-const R2 = 'https://pub-4c590787fd69461f8d464b91d826c1b4.r2.dev/demo/videos'
+/** Las que tienen video. WhatsApp en Turnos se muestra en su tarjeta (WhatsappTurnos.tsx), no en la demo de Tienda. */
+type FuncionConVideo = FuncionSoloConTienda | 'turnos-whatsapp'
 
-const VIDEOS: Record<FuncionSoloConTienda, { src: string; portada: string; duracion: string }> = {
+// NEXT_PUBLIC_VIDEOS_DEMO: para ver en local un video que todavía no se subió a R2 (una carpeta de public/).
+const R2 = process.env.NEXT_PUBLIC_VIDEOS_DEMO || 'https://pub-4c590787fd69461f8d464b91d826c1b4.r2.dev/demo/videos'
+
+const VIDEOS: Record<FuncionConVideo, { src: string; portada: string; duracion: string }> = {
   whatsapp: { src: `${R2}/whatsapp-en-tu-panel.mp4`, portada: `${R2}/whatsapp-en-tu-panel.jpg`, duracion: '1:01' },
   difusion: { src: `${R2}/difusion.mp4`, portada: `${R2}/difusion.jpg`, duracion: '1:08' },
+  'turnos-whatsapp': { src: `${R2}/turnos-whatsapp.mp4`, portada: `${R2}/turnos-whatsapp.jpg`, duracion: '0:40' },
 }
 
 const TEXTOS: Record<FuncionSoloConTienda, { titulo: string; bajada: string; puntos: string[]; porQue: string }> = {
@@ -49,7 +54,7 @@ const TEXTOS: Record<FuncionSoloConTienda, { titulo: string; bajada: string; pun
   },
 }
 
-function VideoDemo({ titulo, video }: { titulo: string; video: (typeof VIDEOS)[FuncionSoloConTienda] }) {
+function VideoDemo({ titulo, video }: { titulo: string; video: (typeof VIDEOS)[FuncionConVideo] }) {
   const [estado, setEstado] = useState<'portada' | 'reproduciendo' | 'error'>('portada')
   if (estado === 'error') return null
   return (
@@ -80,12 +85,12 @@ function VideoDemo({ titulo, video }: { titulo: string; video: (typeof VIDEOS)[F
   )
 }
 
-// El mismo video, suelto: Difusión se lo muestra a quien todavía no conectó su Instagram.
-export function VideoDeFuncion({ funcion }: { funcion: FuncionSoloConTienda }) {
+// El mismo video, suelto: se lo muestra a quien todavía no conectó su Instagram (Difusión) o su WhatsApp (Mensajes y Turnos).
+export function VideoDeFuncion({ funcion }: { funcion: FuncionConVideo }) {
   return (
     <>
       <style>{CSS}</style>
-      <VideoDemo titulo={TEXTOS[funcion].titulo} video={VIDEOS[funcion]} />
+      <VideoDemo titulo={funcion === 'turnos-whatsapp' ? 'WhatsApp en tus turnos' : TEXTOS[funcion].titulo} video={VIDEOS[funcion]} />
     </>
   )
 }

@@ -523,7 +523,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     pista: 'WhatsApp Business, número del negocio, respuestas automáticas',
                     bloques: [
                         { tipo: 'pasos', items: [
-                            { titulo: 'Conectá el número', texto: 'En Recordatorios y mensajes, en WhatsApp Business, tocá [[Conectar con Meta]] y seguí los pasos en la ventana de Meta. La app del celular sigue funcionando igual.' },
+                            { titulo: 'Conectá el número', texto: 'En Recordatorios y mensajes, en WhatsApp Business, tocá [[Conectar con Meta]] y seguí los pasos en la ventana de Meta. Ahí mismo hay un video corto que muestra lo que se puede hacer. La app del celular sigue funcionando igual.' },
                             { titulo: 'Prendé a Orbi, si querés', texto: 'Con el número conectado aparece **Orbi en WhatsApp**: contesta con los servicios, los precios y los horarios libres, y saca el turno él mismo. Es del Avanzado, que se suma a cualquier plan; Centro ya lo trae.' },
                             { titulo: 'Dale indicaciones', texto: 'Opcional: escribí cómo querés que conteste y tocá [[Guardar indicaciones]].' },
                         ] },

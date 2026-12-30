@@ -72,3 +72,6 @@ apps/api/src/background-removal/models/birefnet*.onnx
 
 # Configuración personal de Claude Code (permisos, rutas de cada máquina): no se comparte.
 .claude/settings.local.json
+
+# Videos del panel para verlos en local antes de subirlos a R2 (NEXT_PUBLIC_VIDEOS_DEMO=/videos-local).
+apps/web/public/videos-local/
