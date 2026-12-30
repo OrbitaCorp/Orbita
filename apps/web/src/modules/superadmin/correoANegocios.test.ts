@@ -5,7 +5,7 @@ import {
   avisoDe, correoDe, enTandas, enviarEnTandas, ponerVariable, queFalta, resumenDe, salio, seReintenta, ultimoCorreo,
 } from './correoANegocios'
 
-// Escribirles a los negocios desde el CRM: lo que se decide en el panel. Que cada negocio reciba su correo, que no se
+// Escribirles a los negocios desde la cartera: lo que se decide en el panel. Que cada negocio reciba su correo, que no se
 // repita y que el tope del día corte lo cuida la API (a-negocios.spec.ts); acá, que el panel mande de a poco, que no
 // pierda a nadie por el camino y que diga la verdad de lo que salió.
 

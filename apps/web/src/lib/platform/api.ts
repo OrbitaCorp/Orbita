@@ -696,7 +696,7 @@ export interface UpdateDiscountCodeInput {
 
 export type BusinessStatus = 'draft' | 'active' | 'paused'
 
-// «CRM» (GET /platform/cartera): los negocios reales con su plan, si pagan y renovaron, cómo vienen armando, cómo
+// La cartera (GET /platform/cartera): los negocios reales con su plan, si pagan y renovaron, cómo vienen armando, cómo
 // venden, su tamaño y su contacto. Es lo único de los negocios que ve el rol MARKETING, y no trae plata: ni lo que
 // paga cada uno ni lo que vende (apps/api/src/platform/cartera.ts).
 export type ArmadoDeNegocio = 'bienvenida' | 'sin_productos' | 'sin_publicar' | 'se_enfrio' | 'sin_ventas' | 'vendiendo'
@@ -735,7 +735,7 @@ export interface FilaDeCartera {
   armado: ArmadoDeNegocio
   pausada: boolean
   ultimoAcceso: string | null
-  /** La última vez que el equipo le escribió un correo desde el panel (CRM o Seguimiento). null: nunca. */
+  /** La última vez que el equipo le escribió un correo desde el panel (la cartera o Seguimiento). null: nunca. */
   ultimoCorreo: string | null
   owner: { name: string; email: string } | null
   contact: { email: string | null; whatsapp: string | null; instagram: string | null; tiktok: string | null; facebook: string | null }

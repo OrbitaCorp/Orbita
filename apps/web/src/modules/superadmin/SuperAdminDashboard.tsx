@@ -48,14 +48,14 @@ import { BarSeriesChart, BarDistribution, BarraApilada, ChartSkeleton, RangePick
 const ES_TAB = (v: unknown): v is Tab => typeof v === 'string' && NAV.some((n) => n.id === v)
 
 // El rol de marketing ve solo estas secciones (el servidor además le cierra todo lo demás, aunque llame a la API a mano).
-// De los negocios ve el «CRM» (plan, pago, armado y contacto, sin plata), no la lista de siempre ni la ficha. De
+// De los negocios ve la cartera (plan, pago, armado y contacto, sin plata), no la lista de siempre ni la ficha. De
 // WhatsApp, cómo es el recorrido (Plantillas) y la lista de leads, no quién escribe (29/12/2026).
-const SECCIONES_DE_MARKETING: Tab[] = ['resumen', 'crm', 'marketing', 'plantillas', 'correo', 'wizard']
+const SECCIONES_DE_MARKETING: Tab[] = ['resumen', 'clientes', 'marketing', 'plantillas', 'correo', 'wizard']
 /**
  * La sección que le toca a esa persona cuando pide otra. Hoy, una sola: a marketing «negocios» (un enlace viejo, el
- * aviso de un negocio nuevo en el teléfono) le abre el «CRM», que es lo que ve de los negocios.
+ * aviso de un negocio nuevo en el teléfono) le abre la cartera, que es lo que ve de los negocios.
  */
-export const seccionDelRol = (rol: string | undefined, seccion: unknown): unknown => (rol === 'MARKETING' && seccion === 'negocios' ? 'crm' : seccion)
+export const seccionDelRol = (rol: string | undefined, seccion: unknown): unknown => (rol === 'MARKETING' && seccion === 'negocios' ? 'clientes' : seccion)
 // Lo que un permiso le suma a quien no ve esa sección por su rol (Superadmin → Admins → Editar). Hoy, a alguien de
 // marketing con el permiso «sitio» le aparece «Sitio web» (la API lo deja entrar con ese mismo permiso).
 const SECCION_DE_PERMISO: Partial<Record<Tab, PermisoDePlataforma>> = { sitio: 'sitio' }
@@ -146,8 +146,8 @@ export function SuperAdminDashboard() {
       {/* Publicar es de superadmin, o de quien tenga el permiso «sitio»; el operador solo mira (lo mismo que exige la API). */}
       {tab === 'sitio' && <TabSitio puedeEditar={tienePermiso(user.admin, 'sitio')} />}
       {tab === 'negocios' && <TabNegocios />}
-      {/* La ficha de cada negocio es de superadmin y operador: marketing ve el detalle del «CRM» y nada más. */}
-      {tab === 'crm' && (
+      {/* La ficha de cada negocio es de superadmin y operador: marketing ve el detalle de la cartera y nada más. */}
+      {tab === 'clientes' && (
         <TabCartera
           conFicha={user.admin.role !== 'MARKETING'}
           puedeEscribir={user.admin.role !== 'OPERATOR'}
@@ -172,7 +172,7 @@ export function SuperAdminDashboard() {
           puedeEnviar={user.admin.role !== 'OPERATOR'}
           puedeEditarCasillas={user.admin.role === 'SUPERADMIN'}
           adminEmail={user.admin.email}
-          onIrACartera={visibles.some((n) => n.id === 'crm') ? () => setTab('crm') : undefined}
+          onIrACartera={visibles.some((n) => n.id === 'clientes') ? () => setTab('clientes') : undefined}
         />
       )}
       {/* Los leads los lleva el superadmin y marketing los lee. El WhatsApp de la empresa es solo de superadmin: el operador nunca lo vio y a marketing se le cerró. */}
@@ -183,7 +183,7 @@ export function SuperAdminDashboard() {
   )
 }
 
-export type Tab = 'plantillas' | 'resumen' | 'wizard' | 'negocios' | 'crm' | 'seguimiento' | 'soporte' | 'dominios' | 'duenos' | 'descuentos' | 'campanias' | 'modulos' | 'auditoria' | 'admins' | 'logs' | 'testeo' | 'costos' | 'orbi' | 'correo' | 'marketing' | 'sitio'
+export type Tab = 'plantillas' | 'resumen' | 'wizard' | 'negocios' | 'clientes' | 'seguimiento' | 'soporte' | 'dominios' | 'duenos' | 'descuentos' | 'campanias' | 'modulos' | 'auditoria' | 'admins' | 'logs' | 'testeo' | 'costos' | 'orbi' | 'correo' | 'marketing' | 'sitio'
 // Las mismas secciones de siempre, agrupadas por lo que se va a hacer: atender
 // a los clientes, cobrar, salir a buscar más, construir el producto y manejar el
 // equipo. Dentro de cada grupo, primero lo que más se abre. `barra` es el lugar
@@ -194,9 +194,10 @@ export const NAV: ItemNav<Tab>[] = [
   { id: 'negocios', label: 'Negocios', Icono: ICONOS.negocios, grupo: 'Clientes', barra: 2 },
   // Los mismos negocios, mirados de otra manera: qué plan tienen, si pagan y renovaron, cómo vienen armando y cómo
   // contactarlos. Es lo que ve marketing en lugar de Negocios: por eso su lugar en la barra del celular va después de
-  // las cuatro del resto del equipo (no les saca ninguna) y antes de Marketing. En pantalla se llama «CRM»; en el
-  // código es la cartera (de clientes): Cartera.tsx, carteraFilas.ts y GET /platform/cartera.
-  { id: 'crm', label: 'CRM', Icono: ICONOS.cartera, grupo: 'Clientes', barra: 4.5 },
+  // las cuatro del resto del equipo (no les saca ninguna) y antes de Marketing. En pantalla se llama «Clientes» (acá y
+  // en el título de Cartera.tsx); en el código es la cartera: Cartera.tsx, carteraFilas.ts y GET /platform/cartera. Los
+  // comentarios hablan de la cartera, así un cambio de nombre toca solo lo que se ve.
+  { id: 'clientes', label: 'Clientes', Icono: ICONOS.cartera, grupo: 'Clientes', barra: 4.5 },
   // Las consultas son de los clientes y se responden mirando su ficha. La pastilla con las abiertas la pone el dashboard.
   { id: 'soporte', label: 'Soporte', Icono: ICONOS.soporte, grupo: 'Clientes', barra: 3 },
   // En qué etapa está cada tienda y el correo de seguimiento de esa etapa, con botón de WhatsApp al número de la casilla.
@@ -922,7 +923,7 @@ export function AdminFormModal({ admin, onClose, onSaved }: { admin: AdminRow | 
           <Field label="Rol" hint={esRevisor ? 'Es la cuenta que se les da a Apple y a Google para revisar la app. Entra sin el código por mail, ve negocios y consultas de ejemplo y no puede leer ni cambiar nada real.' : undefined}>
             <select value={role} onChange={(e) => setRole(e.target.value as PlatformAdminRole)} className="ds-field" style={inputStyle}>
               <option value="OPERATOR">Operador</option>
-              <option value="MARKETING">Marketing (Resumen, CRM, Wizard, Marketing, Plantillas y Correo)</option>
+              <option value="MARKETING">Marketing (Resumen, Clientes, Wizard, Marketing, Plantillas y Correo)</option>
               <option value="SUPERADMIN">Super administrador</option>
               <option value="REVISOR">Revisor de las tiendas (demostración)</option>
             </select>

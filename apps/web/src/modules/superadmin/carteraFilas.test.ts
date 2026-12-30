@@ -6,7 +6,7 @@ import {
   type FiltroDeCartera,
 } from './carteraFilas'
 
-// Lo que el «CRM» dice de cada negocio. Es lo que lee marketing para saber quién paga, quién renovó y quién quedó a
+// Lo que la cartera dice de cada negocio. Es lo que lee marketing para saber quién paga, quién renovó y quién quedó a
 // medio armar: si una frase miente, alguien le escribe al negocio equivocado.
 
 const pago = (extra: Partial<PagoDeCartera> = {}): PagoDeCartera => ({

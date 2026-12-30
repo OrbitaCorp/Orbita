@@ -65,7 +65,7 @@ export class CorreoPlataformaController {
     return this.correo.enviar(req.user.adminId, dto);
   }
 
-  // Escribirle a los negocios de la cartera, desde el CRM: a uno, a varios o a un grupo. Cada uno recibe su propio
+  // Escribirle a los negocios de la cartera, desde el panel: a uno, a varios o a un grupo. Cada uno recibe su propio
   // correo con sus datos completados, y a quién se le escribe sale del negocio (viajan ids, no direcciones): ver
   // a-negocios.ts. Los mismos roles que mandar un correo suelto.
   @Get('cupo')

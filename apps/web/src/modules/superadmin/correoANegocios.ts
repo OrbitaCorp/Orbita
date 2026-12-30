@@ -1,4 +1,4 @@
-// Escribirle a los negocios desde el CRM, a uno o a varios: lo que se decide sin dibujar nada. El cuadro está en
+// Escribirle a los negocios desde la cartera, a uno o a varios: lo que se decide sin dibujar nada. El cuadro está en
 // EscribirANegocios.tsx y las reglas del envío, en la API (apps/api/src/platform/correo/a-negocios.ts): cada negocio
 // recibe su propio correo, a quién se le escribe lo resuelve el servidor, y el mismo correo no le llega dos veces.
 

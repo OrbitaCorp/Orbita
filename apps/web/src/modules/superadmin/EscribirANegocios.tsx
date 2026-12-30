@@ -5,7 +5,7 @@ import { VentanaDeCorreo } from './Correo'
 import { useFetch, ErrorBox, Loader, ModalShell, btnGhost, btnPrimary } from './ui'
 import { VARIABLES, avisoDe, correoDe, enviarEnTandas, ponerVariable, queFalta, resumenDe, salio, seReintenta, ultimoCorreo } from './correoANegocios'
 
-// Escribirle a los negocios desde el CRM (29/12/2026): a uno, desde su detalle, o a todos los que se están viendo
+// Escribirle a los negocios desde la cartera (29/12/2026): a uno, desde su detalle, o a todos los que se están viendo
 // (un grupo, una búsqueda), sin copiar direcciones. Se escribe una vez y cada negocio recibe su propio correo, con su
 // nombre, su negocio y la dirección de su tienda donde se pongan; nadie ve a quién más se le escribió. Sale desde una
 // casilla del equipo, con su firma, y queda en Correo → Enviados.

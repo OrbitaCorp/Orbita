@@ -1,4 +1,4 @@
-// Lo que el «CRM» dice de cada negocio y cómo se filtra, sin dibujar nada (eso está en Cartera.tsx). Los datos llegan
+// Lo que la cartera dice de cada negocio y cómo se filtra, sin dibujar nada (eso está en Cartera.tsx). Los datos llegan
 // de GET /platform/cartera ya resueltos por la API (apps/api/src/platform/cartera.ts): acá se ponen en palabras.
 
 import type { ArmadoDeNegocio, FilaDeCartera, ModuloNegocio } from '@/lib/platform/api'

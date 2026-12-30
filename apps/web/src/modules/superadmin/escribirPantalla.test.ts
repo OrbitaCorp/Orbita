@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CasillaCorreo, FilaDeCartera } from '@/lib/platform/api'
 import { EscribirANegocios } from './EscribirANegocios'
 
-// El cuadro para escribirles a los negocios desde el CRM, pintado: a quiénes va, desde qué casilla y qué se le dice a
+// El cuadro para escribirles a los negocios desde la cartera, pintado: a quiénes va, desde qué casilla y qué se le dice a
 // quien escribe antes de mandar. El envío en sí (tandas, cortes, resumen) está en correoANegocios.test.ts.
 
 const estado = vi.hoisted(() => ({ casillas: null as unknown, cupo: null as unknown, errorCasillas: false }))

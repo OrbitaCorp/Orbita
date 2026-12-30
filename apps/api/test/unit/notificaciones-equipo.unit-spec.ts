@@ -54,7 +54,7 @@ describe('avisos al equipo (lógica pura)', () => {
 
   it('cada aviso le llega a quien puede abrir su pantalla', () => {
     // Lo que ve marketing en el menú (apps/web, SuperAdminDashboard.tsx, SECCIONES_DE_MARKETING). '' es el Resumen, y
-    // «negocios» le abre el CRM, que es lo que ve de los negocios (seccionDelRol).
+    // «negocios» le abre la cartera, que es lo que ve de los negocios (seccionDelRol).
     const DE_MARKETING = ['', 'negocios', 'marketing', 'correo'];
     for (const e of eventos) {
       const seccion = /seccion=([a-z]+)/.exec(EVENTOS_DEL_EQUIPO[e].ruta)?.[1] ?? '';

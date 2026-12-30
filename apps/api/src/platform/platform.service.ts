@@ -252,7 +252,7 @@ export class PlatformService {
     };
   }
 
-  // ── La cartera, «CRM» en el panel (lo que ve de los negocios el rol MARKETING, y también el resto del equipo) ──
+  // ── La cartera (lo que ve de los negocios el rol MARKETING, y también el resto del equipo) ──
   // Los negocios reales con su plan, si pagan y renovaron, cómo vienen armando, cómo venden, su tamaño y su contacto,
   // sin plata: ver cartera.ts. Van todos juntos, sin paginar, como Seguimiento: la pantalla filtra y cuenta sobre el total.
   async cartera() {

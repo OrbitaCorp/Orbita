@@ -1,4 +1,4 @@
-// Lo propio de Negocios, CRM, la ficha, Dueños, Dominios, Admins, Actividad y Testeo. Lo compartido está en ./estilo.ts; esto va después y puede ajustarlo.
+// Lo propio de Negocios, la cartera, la ficha, Dueños, Dominios, Admins, Actividad y Testeo. Lo compartido está en ./estilo.ts; esto va después y puede ajustarlo.
 export const ESTILO_CLIENTES = `
 /* ─── Lo que comparten estas secciones ─────────────────────────────────────── */
 .cl { --cl-pasar: var(--color-surface); }
@@ -68,7 +68,7 @@ html.dark .cl { --cl-pasar: color-mix(in srgb, var(--color-surface-alt) 55%, var
   .cl-negocios .sa-solapas { grid-column: 1 / -1; }
 }
 
-/* ─── CRM ──────────────────────────────────────────────────────────────────── */
+/* ─── Cartera ──────────────────────────────────────────────────────────────── */
 /* Los negocios reales con su plan, su pago, su armado y su contacto (lo que ve marketing, y también el resto del
    equipo). Todo va en palabras: el color aparece solo donde hay algo para mirar. */
 .ca-web { color: var(--color-primary); text-decoration: none; overflow-wrap: break-word; }
@@ -133,7 +133,7 @@ span.cl-canal > b { text-decoration: none; color: var(--color-subtle); }
 /* El renglón que, en vez de salir del panel, abre el cuadro para escribirle. */
 button.cl-canal { width: 100%; border: 0; background: transparent; font-family: inherit; text-align: left; }
 
-/* ─── CRM · escribirles ──────────────────────────────────────────────────────
+/* ─── Cartera · escribirles ──────────────────────────────────────────────────
    El cuadro es el de Seguimiento (.me-escribir: a la izquierda el correo, a la derecha cómo le llega) y suma lo suyo:
    a quiénes, lo que se completa solo, el avance y lo que no salió. */
 .ca-para > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 44px; padding: 0 4px 0 0; border: 0; background: transparent; color: var(--color-text); font-family: inherit; font-size: 14px; text-align: left; }

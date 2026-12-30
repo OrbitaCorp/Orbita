@@ -12,11 +12,11 @@ import {
   type FiltroDeCartera,
 } from './carteraFilas'
 
-// Superadmin → CRM (29/12/2026, para marketing y para todo el equipo): los negocios reales, uno por
+// Superadmin → Clientes (29/12/2026, para marketing y para todo el equipo): los negocios reales, uno por
 // uno. Qué plan tienen, si pagan y si renovaron, cómo vienen armando, cómo venden, de qué tamaño son y por dónde
 // escribirles. Es lo que ve de los negocios el rol MARKETING, y no trae plata: ni lo que paga cada uno ni lo que vende
 // (GET /platform/cartera, apps/api/src/platform/cartera.ts). Los que abandonaron antes de crear su negocio no están
-// acá: esos se ven en Wizard. En pantalla la sección se llama «CRM»; en el código, la cartera (de clientes).
+// acá: esos se ven en Wizard. En pantalla la sección se llama «Clientes»; en el código, la cartera (de clientes).
 //
 // En la compu es una tabla para recorrer y comparar. En el teléfono, una lista. Tocar un negocio abre su detalle, con
 // el contacto completo; quien puede ver la ficha de siempre (superadmin y operador) la abre desde ahí.
@@ -98,7 +98,7 @@ export function TabCartera({ conFicha, puedeEscribir, adminEmail, onVerWizard }:
   return (
     <div className="sa-pantalla cl cl-cartera">
       <PageHeader
-        title="CRM"
+        title="Clientes"
         accion="flota"
         action={puedeEscribir && data ? (
           <button type="button" onClick={() => escribir(visibles)} disabled={!visibles.some((f) => correoDe(f))} className="ds-hover" style={btnPrimary}>

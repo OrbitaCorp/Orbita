@@ -543,12 +543,12 @@ Hoy puede: Resumen (sin facturación: `overview` le saca el MRR y las suscripcio
 contenido, videos, tutoriales, prospección, el conector de Claude y la lista de Leads, que solo lee), Plantillas (el recorrido de las plantillas
 de WhatsApp: `captacion/flujo`), Wizard (la analítica del alta; abrir o cerrar un módulo sigue siendo de SUPERADMIN) y Correo (ver, vista previa y
 enviar; las casillas siguen siendo de SUPERADMIN).
-De los negocios ve el **CRM** (en el código, la cartera: `GET /platform/cartera`, `src/platform/cartera.ts`, desde el 29/12; antes, desde el 12/11, solo el contacto):
+De los negocios ve la **cartera** (en el panel, la sección «Clientes»: `GET /platform/cartera`, `src/platform/cartera.ts`, desde el 29/12; antes, desde el 12/11, solo el contacto):
 los reales, sin los de prueba ni la demo, con su rubro, su plan, si pagan y si renovaron, cómo vienen armando, cómo venden, de qué tamaño son y
 su contacto (dueño/a, email, WhatsApp, redes y la dirección de la tienda). Es una lectura aparte cuyo `select` no lee plata: ni lo que paga cada
 negocio ni lo que vende (de los cobros, cuántos se aprobaron; de los pedidos, solo si ya vendió). La lista de Negocios y la ficha le siguen cerradas.
-El CRM lo ven también SUPERADMIN y OPERATOR.
-Desde el CRM se les escribe a los negocios por correo (desde el 29/12; SUPERADMIN y MARKETING, los mismos que mandan un correo suelto;
+La cartera la ven también SUPERADMIN y OPERATOR.
+Desde la cartera se les escribe a los negocios por correo (desde el 29/12; SUPERADMIN y MARKETING, los mismos que mandan un correo suelto;
 `POST /platform/correo/negocios/enviar` y `.../vista-previa`, `GET /platform/correo/cupo`, reglas en `src/platform/correo/a-negocios.ts`):
 a uno o a los que se están viendo. Cada negocio recibe su propio correo, con su nombre, su negocio y su tienda completados; el panel manda
 ids y la dirección la resuelve la API (la cuenta de su dueño/a y, si no tiene, el email de contacto de la tienda), así que no sirve para

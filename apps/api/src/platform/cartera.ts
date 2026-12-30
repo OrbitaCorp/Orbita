@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { etapaDe, type Etapa } from './seguimiento/etapas';
 import { moduloDe, type ModuloNegocio } from './modulos-negocio';
 
-// El «CRM» del super panel (29/12/2026, para marketing y para todo el equipo): la cartera, los negocios reales,
+// La cartera del super panel (29/12/2026, para marketing y para todo el equipo): los negocios reales,
 // uno por uno, con lo que hace falta para conocerlos y escribirles. Rubro, plan, si pagan y si renovaron, cómo vienen
 // armando, cómo venden, de qué tamaño son y por dónde contactarlos.
 //
@@ -106,7 +106,7 @@ export interface FilaDeCartera {
   pausada: boolean;
   /** La última vez que su dueño/a entró al panel. */
   ultimoAcceso: string | null;
-  /** La última vez que el equipo le escribió un correo desde el panel (CRM o Seguimiento). null: nunca. */
+  /** La última vez que el equipo le escribió un correo desde el panel (la cartera o Seguimiento). null: nunca. */
   ultimoCorreo: string | null;
   owner: { name: string; email: string } | null;
   contact: { email: string | null; whatsapp: string | null; instagram: string | null; tiktok: string | null; facebook: string | null };

@@ -14,7 +14,7 @@ import { CorreoPlataformaController } from './correo.controller';
 import { EnviarANegociosDto } from './correo.dto';
 import { CorreoPlataformaService } from './correo.service';
 
-// Escribirle a los negocios desde el CRM: a uno, a varios o a un grupo. Lo que no puede pasar: que un negocio vea a
+// Escribirle a los negocios desde la cartera: a uno, a varios o a un grupo. Lo que no puede pasar: que un negocio vea a
 // quién más se le escribió, que este camino sirva para escribirle a cualquiera, o que el mismo correo le llegue dos veces.
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -88,9 +88,9 @@ describe('a quién se le escribe y con qué se completa', () => {
     expect(completar('Hola {negocio}', { ...v, negocio: '{tienda}' })).toBe('Hola {tienda}');
   });
 
-  it('del negocio se lee lo justo, y la dueña o el dueño es quien muestra el CRM', () => {
+  it('del negocio se lee lo justo, y la dueña o el dueño es quien muestra la cartera', () => {
     expect(Object.keys(SELECT_PARA_ESCRIBIR).sort()).toEqual(['businessConfig', 'customDomains', 'id', 'members', 'name', 'subdomain']);
-    // El más antiguo con ese rol, sin los accesos de solo lectura: el mismo que arma la fila del CRM.
+    // El más antiguo con ese rol, sin los accesos de solo lectura: el mismo que arma la fila de la cartera.
     expect(SELECT_PARA_ESCRIBIR.members).toMatchObject({ where: { readOnly: false, role: { name: 'owner' } }, orderBy: { createdAt: 'asc' }, take: 1 });
     expect(Object.keys(SELECT_PARA_ESCRIBIR.members.select).sort()).toEqual(['email', 'name']);
     expect(SELECT_PARA_ESCRIBIR.businessConfig.select).toEqual({ email: true });

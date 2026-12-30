@@ -5,7 +5,7 @@ import { PlatformController } from './platform.controller';
 import { PlatformService } from './platform.service';
 import { FILTRO_CARTERA, SELECT_CARTERA, aFilaDeCartera, armadoDe, pagoDe, type NegocioDeCartera } from './cartera';
 
-// El «CRM» (la cartera): lo que ve de los negocios el rol MARKETING y, con ese rol, todo el equipo. Estas pruebas cuidan
+// La cartera: lo que ve de los negocios el rol MARKETING y, con ese rol, todo el equipo. Estas pruebas cuidan
 // las dos mitades del corte: qué endpoints le abre el guard y qué datos salen de la lectura (nada de plata), y que lo
 // que se cuenta de cada negocio (si paga, si renovó, cómo viene armando) sea lo que dice.
 
@@ -61,7 +61,7 @@ const negocio = (extra: Partial<NegocioDeCartera> = {}): NegocioDeCartera => ({
   ...extra,
 });
 
-describe('CRM: la cartera (lo que ve de los negocios el rol MARKETING)', () => {
+describe('La cartera (lo que ve de los negocios el rol MARKETING)', () => {
   describe('guard', () => {
     it.each(['MARKETING', 'SUPERADMIN', 'OPERATOR'])('%s entra a la cartera', (rol) => {
       expect(guard.canActivate(contexto(rol, 'cartera'))).toBe(true);

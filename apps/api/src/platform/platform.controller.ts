@@ -115,7 +115,7 @@ export class PlatformController {
     return this.platformService.revenueSeries(query);
   }
 
-  // El «CRM» (en el código, la cartera): los negocios reales con su plan, si pagan y renovaron, cómo vienen armando,
+  // La cartera (la sección de los clientes del panel): los negocios reales con su plan, si pagan y renovaron, cómo vienen armando,
   // cómo venden, su tamaño y cómo contactarlos, sin plata (ver cartera.ts). Es lo único de los negocios que ve el rol
   // MARKETING: la lista completa y la ficha de abajo le siguen cerradas (no llevan decorador de rol, y el guard deja
   // afuera a MARKETING de todo lo que no lo nombra).

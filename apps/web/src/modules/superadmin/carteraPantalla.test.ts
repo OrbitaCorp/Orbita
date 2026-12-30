@@ -6,7 +6,7 @@ import type { Cartera, FilaDeCartera } from '@/lib/platform/api'
 import { TabCartera } from './Cartera'
 import { SuperAdminDashboard, seccionDelRol } from './SuperAdminDashboard'
 
-// El «CRM» pintado con datos, y lo que cambia en el menú y en Marketing según quién entra. Lo que le llega a cada rol
+// La cartera pintada con datos, y lo que cambia en el menú y en Marketing según quién entra. Lo que le llega a cada rol
 // lo decide la API (cartera.spec.ts y platform.rol-marketing.unit-spec.ts): acá se cuida que la pantalla no le
 // ofrezca a nadie algo que no va a poder abrir, y que diga lo que tiene que decir.
 
@@ -85,7 +85,7 @@ beforeEach(() => {
   estado.status = null
 })
 
-describe('la pantalla del CRM', () => {
+describe('la pantalla de la cartera', () => {
   const pintar = (conFicha = false, puedeEscribir = true) => renderToStaticMarkup(createElement(TabCartera, { conFicha, puedeEscribir, adminEmail: 'equipo@ejemplo.com', onVerWizard: () => {} }))
   /** El botón de arriba para escribirles a los que se están viendo (en el teléfono, el que flota). */
   const escribirles = (html: string) => /<div class="sa-encabezado"[^>]*>[\s\S]*?<\/div>(<button[^>]*>[\s\S]*?<\/button>)?<\/div>/.exec(html)?.[1] ?? null
@@ -186,47 +186,47 @@ describe('la pantalla del CRM', () => {
 })
 
 describe('quién ve qué', () => {
-  it('superadmin y operador ven el CRM además de Negocios; la cuenta de demostración, no', () => {
+  it('superadmin y operador ven la cartera además de Negocios; la cuenta de demostración, no', () => {
     for (const rol of ['SUPERADMIN', 'OPERATOR']) {
-      const html = tablero(rol, { seccion: 'crm' })
+      const html = tablero(rol, { seccion: 'clientes' })
       expect(menuDe(html), rol).toContain('Negocios')
-      expect(menuDe(html), rol).toContain('CRM')
-      expect(abiertaEn(html), rol).toBe('CRM')
+      expect(menuDe(html), rol).toContain('Clientes')
+      expect(abiertaEn(html), rol).toBe('Clientes')
       // «Negocios» sigue siendo la lista de siempre.
       expect(abiertaEn(tablero(rol, { seccion: 'negocios' })), rol).toBe('Negocios')
     }
-    const demo = tablero('REVISOR', { seccion: 'crm' })
-    expect(menuDe(demo)).not.toContain('CRM')
+    const demo = tablero('REVISOR', { seccion: 'clientes' })
+    expect(menuDe(demo)).not.toContain('Clientes')
     expect(abiertaEn(demo)).toBe('Resumen')
   })
 
-  it('escribirles desde el CRM es de superadmin y marketing; el operador la mira y nada más', () => {
-    for (const rol of ['SUPERADMIN', 'MARKETING']) expect(tablero(rol, { seccion: 'crm' }), rol).toMatch(/<button type="button"[^>]*>(?:<svg[\s\S]*?<\/svg>)? ?Escribirles<\/button>/)
-    expect(texto(tablero('OPERATOR', { seccion: 'crm' }))).not.toContain('Escribirle')
+  it('escribirles desde la cartera es de superadmin y marketing; el operador la mira y nada más', () => {
+    for (const rol of ['SUPERADMIN', 'MARKETING']) expect(tablero(rol, { seccion: 'clientes' }), rol).toMatch(/<button type="button"[^>]*>(?:<svg[\s\S]*?<\/svg>)? ?Escribirles<\/button>/)
+    expect(texto(tablero('OPERATOR', { seccion: 'clientes' }))).not.toContain('Escribirle')
   })
 
-  it('en el menú, el CRM va pegado a Negocios', () => {
+  it('en el menú, la cartera va pegada a Negocios', () => {
     const menu = menuDe(tablero('SUPERADMIN'))
-    expect(menu.indexOf('CRM')).toBe(menu.indexOf('Negocios') + 1)
+    expect(menu.indexOf('Clientes')).toBe(menu.indexOf('Negocios') + 1)
   })
 
-  it('marketing ve el CRM en lugar de Negocios, y un enlace viejo a Negocios le abre el CRM', () => {
-    const html = tablero('MARKETING', { seccion: 'crm' })
-    expect(menuDe(html)).toEqual(['Resumen', 'CRM', 'Marketing', 'Plantillas', 'Correo', 'Wizard', 'Cerrar sesión'])
-    expect(abiertaEn(html)).toBe('CRM')
+  it('marketing ve la cartera en lugar de Negocios, y un enlace viejo a Negocios le abre la cartera', () => {
+    const html = tablero('MARKETING', { seccion: 'clientes' })
+    expect(menuDe(html)).toEqual(['Resumen', 'Clientes', 'Marketing', 'Plantillas', 'Correo', 'Wizard', 'Cerrar sesión'])
+    expect(abiertaEn(html)).toBe('Clientes')
     expect(texto(html)).toContain('Rama Indumentaria')
     const porNegocios = tablero('MARKETING', { seccion: 'negocios' })
-    expect(abiertaEn(porNegocios)).toBe('CRM')
+    expect(abiertaEn(porNegocios)).toBe('Clientes')
     // No es la lista de siempre: no hay ficha ni «de prueba».
     expect(texto(porNegocios)).not.toMatch(/De prueba|Crear negocio/)
-    expect(seccionDelRol('MARKETING', 'negocios')).toBe('crm')
+    expect(seccionDelRol('MARKETING', 'negocios')).toBe('clientes')
     expect(seccionDelRol('MARKETING', 'marketing')).toBe('marketing')
     for (const rol of ['SUPERADMIN', 'OPERATOR', 'REVISOR', undefined]) expect(seccionDelRol(rol, 'negocios')).toBe('negocios')
   })
 
   it('en la barra de abajo del celular, a marketing le entran sus cuatro y al resto no le cambia nada', () => {
     const barra = (html: string) => [.../<nav class="sa-pestanas"[\s\S]*?<\/nav>/.exec(html)![0].matchAll(/<span>([^<]+)<\/span><\/button>/g)].map((m) => m[1])
-    expect(barra(tablero('MARKETING'))).toEqual(['Resumen', 'CRM', 'Marketing', 'Correo', 'Más'])
+    expect(barra(tablero('MARKETING'))).toEqual(['Resumen', 'Clientes', 'Marketing', 'Correo', 'Más'])
     expect(barra(tablero('SUPERADMIN'))).toEqual(['Resumen', 'Negocios', 'Soporte', 'Módulos', 'Más'])
     expect(barra(tablero('OPERATOR'))).toEqual(['Resumen', 'Negocios', 'Soporte', 'Módulos', 'Más'])
   })

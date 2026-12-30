@@ -11,7 +11,7 @@ import {
 // Correo: escribirle a alguien de afuera (un proveedor, un hotel, un posible
 // cliente) con la plantilla de Órbita, desde una de las casillas del equipo y
 // con su firma. No es para campañas: un destinatario por correo. A los
-// negocios de Órbita se les escribe desde el CRM, sin copiar direcciones y a
+// negocios de Órbita se les escribe desde la cartera, sin copiar direcciones y a
 // cada uno por separado (EscribirANegocios.tsx); acá queda dicho, con el atajo.
 //
 // El cuerpo se escribe como texto. Una línea en blanco separa párrafos, las
@@ -92,7 +92,7 @@ export function TabCorreo({ puedeEnviar, puedeEditarCasillas, adminEmail, onIrAC
   puedeEnviar: boolean
   puedeEditarCasillas: boolean
   adminEmail?: string
-  /** Si esa persona ve el CRM, cómo ir: desde ahí se les escribe a los negocios. */
+  /** Si esa persona ve la cartera, cómo ir: desde ahí se les escribe a los negocios. */
   onIrACartera?: () => void
 }) {
   const esCeo = !!adminEmail && CORREOS_CEO.has(adminEmail.trim().toLowerCase())
@@ -286,7 +286,7 @@ export function TabCorreo({ puedeEnviar, puedeEditarCasillas, adminEmail, onIrAC
               </label>
               {puedeEnviar && onIrACartera && (
                 <p className="sa-nota me-a-cartera">
-                  ¿Es para negocios de Órbita? No hace falta copiar sus direcciones: <button type="button" className="cl-texto" onClick={onIrACartera}>elegilos en el CRM</button> y le llega a cada uno por separado.
+                  ¿Es para negocios de Órbita? No hace falta copiar sus direcciones: <button type="button" className="cl-texto" onClick={onIrACartera}>elegilos en Clientes</button> y le llega a cada uno por separado.
                 </p>
               )}
               <label className="sa-redactar-fila">

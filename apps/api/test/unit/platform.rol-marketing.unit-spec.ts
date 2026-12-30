@@ -64,7 +64,7 @@ const guard = new PlatformAdminGuard(new Reflector());
 const ABIERTO_A_MARKETING = [
   // Resumen (sin plata: overview le saca la facturación) y canales
   'PlatformController.overview', 'PlatformController.growthSeries', 'MarketingController.estadoDeLosCanales',
-  // CRM: los negocios reales con su plan, si pagan, cómo vienen armando y su contacto, sin plata (cartera.ts); la
+  // La cartera: los negocios reales con su plan, si pagan, cómo vienen armando y su contacto, sin plata (cartera.ts); la
   // lista completa y la ficha siguen cerradas
   'PlatformController.cartera',
   // Wizard: en qué paso del alta se traba la gente (visitas sin nombre ni cuenta) y qué módulos están abiertos; abrir o
@@ -100,7 +100,7 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
     }
   });
 
-  it('lo que sí puede es exactamente la lista de lo habilitado (redes, videos, correo, prospección, conector, resumen, CRM, wizard, leads y plantillas)', () => {
+  it('lo que sí puede es exactamente la lista de lo habilitado (redes, videos, correo, prospección, conector, resumen, cartera, wizard, leads y plantillas)', () => {
     // Los de videos, tutoriales, TikTok e Instagram contenido se listan aparte por tamaño; el resto está pinchado arriba.
     const aparte = abiertas.filter((n) => /^(VideosController|TutorialesController|TiktokController|InstagramContenidoController|InstagramBandejaController|InstagramVentasController|WhatsappVentasController)\./.test(n));
     expect(abiertas.filter((n) => !aparte.includes(n))).toEqual(ABIERTO_A_MARKETING);

@@ -3,7 +3,7 @@ import { linksDeLaTienda, SELECT_DIRECCION_DE_LA_TIENDA } from '../../common/uti
 import { esDestinatarioUnico } from '../../mail/mail.service';
 import { nombreDePila } from '../seguimiento/plantillas';
 
-// Escribirle a los negocios desde el CRM (29/12/2026): a uno, a varios o a un grupo entero, sin copiar direcciones.
+// Escribirle a los negocios desde la cartera (29/12/2026): a uno, a varios o a un grupo entero, sin copiar direcciones.
 //
 //   - Cada negocio recibe SU correo. Nunca van todos en el mismo «Para»: nadie ve a quién más se le escribió.
 //   - A quién se le escribe lo resuelve el servidor a partir del negocio: el panel manda ids, no direcciones. Así este
@@ -28,7 +28,7 @@ export const MINUTOS_SIN_REPETIR = 10;
 
 /**
  * Lo que se lee de un negocio para escribirle: a quién y con qué se completa el mensaje. La dueña o el dueño es el
- * mismo que muestra el CRM (el primero con ese rol, sin los accesos de solo lectura): la dirección que se ve ahí es
+ * mismo que muestra la cartera (el primero con ese rol, sin los accesos de solo lectura): la dirección que se ve ahí es
  * la dirección a la que sale.
  */
 export const SELECT_PARA_ESCRIBIR = {

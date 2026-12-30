@@ -17,7 +17,7 @@ describe('adónde lleva cada aviso del equipo', () => {
     for (const { evento, roles: losQueLoReciben, ruta } of avisos) {
       expect(ruta.pathname, evento).toBe('/superadmin')
       const seccion = ruta.searchParams.get('seccion') ?? 'resumen'
-      // Lo que cada persona termina viendo: a marketing «negocios» le abre el «CRM».
+      // Lo que cada persona termina viendo: a marketing «negocios» le abre la cartera.
       for (const rol of losQueLoReciben) expect(navDelRol(rol).map((n) => n.id), `${evento} para ${rol}`).toContain(seccionDelRol(rol, seccion))
     }
   })
