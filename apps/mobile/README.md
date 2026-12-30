@@ -578,6 +578,11 @@ PIN sale solo a los 2,2 segundos de tocar el ícono, cuando el planeta ya llegó
 pantalla «Sin conexión», que sigue sola cuando vuelve. En tablet, acostado y en un teléfono chico se miró el mismo
 dibujo en un navegador.
 
+En un **iPhone simulado** (iPhone 17, iOS 26; § 6 de Cómo se prueba): en claro, en oscuro y con la sesión anotada. La
+animación sigue a la imagen de arranque sin salto, y **Face ID sale solo**, cuando el planeta ya llegó. Dos cosas que ahí
+no se pueden juzgar y hay que mirar en un iPhone de verdad: un negro corto antes de la imagen de arranque, y alguna
+pausa mientras se carga la página (en la Mac virtual se congela hasta la ruedita del propio iOS).
+
 **De la versión solo del equipo (22/12/2026):** pasan las pruebas automáticas (207 de la app al
 23/12, las de `lib/app` de la web y las de la API) y se recorrió esto en un navegador que se hace pasar por
 la app (con su marca en el User-Agent y la app simulada adentro de la página), contra la web y la
@@ -614,10 +619,10 @@ Falta:
 - [ ] **Un teléfono Android de verdad:** velocidad con una GPU real, la cámara de verdad, y la
       huella de verdad.
 - [ ] **Android 16:** la imagen del emulador se cae sola en esta computadora; todo se probó en 15.
-- [ ] **iPhone y iPad: nada.** No hay Mac. Se revisó la configuración (permisos, orientaciones,
-      iPad), no el funcionamiento. **Face ID:** Ale lo usó en su iPhone con la app de la App Store
-      (28/12) y anda, pero había que tocar el botón. Falta ver ahí la 1.0.2: que salga solo al abrir,
-      y que después de dos intentos el iPhone ofrezca «Usar email y contraseña».
+- [ ] **Un iPhone de verdad.** En el simulado se ve que abre, cómo se ve y que Face ID sale solo. En el de
+      Ale falta mirar: que el arranque corra fluido y sin negro antes del planeta, y que después de dos
+      intentos de Face ID el iPhone ofrezca «Usar email y contraseña».
+- [ ] **Un iPad: nada.** Se revisó la configuración (orientaciones, iPad), no el funcionamiento.
 - [ ] **El desbloqueo con la cara en Android** y un teléfono que solo tenga patrón.
 - [ ] **Contra producción con la app compilada.** Todo fue contra la web local con `next dev`.
 

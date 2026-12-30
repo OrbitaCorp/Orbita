@@ -128,15 +128,15 @@ App del gobierno: no. Funciones financieras: ninguna. Salud: ninguna. Noticias: 
 
 Las capturas se sacan de la cuenta de demostración: datos de ejemplo, nunca de clientes.
 
-## Estado al 28/12/2026
+## Estado al 30/12/2026
 
-- **App Store:** la 1.0.0 (compilación 3) se envió el 24/12 y Apple la aprobó: está publicada como
-  «Órbita Equipo». La 1.0.1 (compilación 4) se envió a revisión el 28/12: lleva el diseño nuevo de las
-  pantallas propias de la app (arranque, bloqueo, avisos) y capturas nuevas, y se publica sola cuando Apple
-  la apruebe. Las versiones siguientes: subir el número en `app.json` y `package.json`,
-  correr `orbita-ios` en Codemagic sobre `main` y elegir esa compilación en App Store Connect. La que
-  sigue es la 1.0.2: Face ID sale solo al abrir la app y, si no reconoce a la persona, se entra con el email;
-  y con la sesión hecha abre directo en el panel. Cada versión lleva además su entrada en el cartel de
-  novedades (README, § Compilar y publicar).
+- **App Store:** está publicada como «Órbita Equipo», en la 1.0.2 (compilación 6). La **1.0.3 (compilación 7)**,
+  con el arranque animado, se envió a revisión el 30/12 a las 03:31 y se publica sola cuando Apple la apruebe
+  (hasta 48 horas). Para la siguiente: subir el número en `app.json` y `package.json`, sumar su entrada en el
+  cartel de novedades (README, § Compilar y publicar), mirarla en el iPhone simulado (README, § Cómo se prueba),
+  correr `orbita-ios` en Codemagic sobre `main` (5 minutos) y, en App Store Connect, versión nueva, «Novedades»,
+  elegir esa compilación, «Añadir a revisión» y «Enviar a revisión». Las capturas y los datos para la revisión
+  pasan solos de una versión a la otra.
 - **Google Play:** la 1.0.0 (2) está en la prueba cerrada «Alpha». Google exige 12 testers durante 14 días
-  seguidos antes de dejar publicar; sin notificaciones en Android por decisión de Ale.
+  seguidos antes de dejar publicar; sin notificaciones en Android por decisión de Ale. La 1.0.3 (3) está
+  compilada en EAS (perfil `production`) y falta subirla: el `.aab` lo sube Ale a mano.
