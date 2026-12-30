@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "0ccd24ecf6721160",
+  "version": "7b11df844d1c1f40",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1373,7 +1373,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Reservas",
           "titulo": "Conectar WhatsApp y que Orbi conteste",
           "pista": "WhatsApp Business, número del negocio, respuestas automáticas",
-          "texto": "1. Conectá el número: En Recordatorios y mensajes, en WhatsApp Business, tocá \"Conectar con Meta\" y seguí los pasos en la ventana de Meta. Ahí mismo hay un video corto que muestra lo que se puede hacer. La app del celular sigue funcionando igual.\n2. Prendé a Orbi, si querés: Con el número conectado aparece Orbi en WhatsApp: contesta con los servicios, los precios y los horarios libres, y saca el turno él mismo. Es del Avanzado, que se suma a cualquier plan; Centro ya lo trae.\n3. Dale indicaciones: Opcional: escribí cómo querés que conteste y tocá \"Guardar indicaciones\".\n\nTodo lo que escribe Orbi se ve en la app WhatsApp Business. Para desconectar el número, \"Desconectar\"."
+          "texto": "1. Conectá el número: En Recordatorios y mensajes, en WhatsApp Business, tocá \"Conectar con Meta\". Conviene hacerlo desde la computadora, con el celular a mano: iniciás sesión con Facebook, escribís el número de tu app WhatsApp Business, elegís tu negocio y escaneás con el celular el código QR que muestra la ventana de Meta (te llega un mensaje de Facebook Business para hacerlo). Te pregunta si querés compartir tus chats anteriores: lo elegís vos. Ahí mismo hay un video corto con lo que se puede hacer y estos pasos. La app del celular sigue funcionando igual.\n2. Prendé a Orbi, si querés: Con el número conectado aparece Orbi en WhatsApp: contesta con los servicios, los precios y los horarios libres, y saca el turno él mismo. Es del Avanzado, que se suma a cualquier plan; Centro ya lo trae.\n3. Dale indicaciones: Opcional: escribí cómo querés que conteste y tocá \"Guardar indicaciones\".\n\nTodo lo que escribe Orbi se ve en la app WhatsApp Business. Para desconectar el número, \"Desconectar\"."
         },
         {
           "id": "turnos.orbi-saca-turnos",

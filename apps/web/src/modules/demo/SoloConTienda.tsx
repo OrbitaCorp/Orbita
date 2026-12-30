@@ -26,7 +26,7 @@ const R2 = process.env.NEXT_PUBLIC_VIDEOS_DEMO || 'https://pub-4c590787fd69461f8
 const VIDEOS: Record<FuncionConVideo, { src: string; portada: string; duracion: string }> = {
   whatsapp: { src: `${R2}/whatsapp-en-tu-panel.mp4`, portada: `${R2}/whatsapp-en-tu-panel.jpg`, duracion: '1:01' },
   difusion: { src: `${R2}/difusion.mp4`, portada: `${R2}/difusion.jpg`, duracion: '1:08' },
-  'turnos-whatsapp': { src: `${R2}/turnos-whatsapp.mp4`, portada: `${R2}/turnos-whatsapp.jpg`, duracion: '0:40' },
+  'turnos-whatsapp': { src: `${R2}/turnos-whatsapp.mp4`, portada: `${R2}/turnos-whatsapp.jpg`, duracion: '1:05' },
 }
 
 const TEXTOS: Record<FuncionSoloConTienda, { titulo: string; bajada: string; puntos: string[]; porQue: string }> = {
