@@ -1,6 +1,6 @@
 // DEMO INTERNA — pasos, datos y validaciones del alta única de Órbita: un solo
-// recorrido que arranca eligiendo el módulo (Tienda, Turnos, Alquileres o
-// Gimnasio) y después pide lo que ese módulo necesita. Todo vive en el
+// recorrido que arranca eligiendo el módulo (Tienda, Turnos, Alquileres,
+// Gimnasio o Traslados) y después pide lo que ese módulo necesita. Todo vive en el
 // navegador: no hay API ni se crea ningún negocio. Las reglas de validación
 // copian las del alta real de Tienda (modules/onboarding/SetupUnificado) para
 // que el recorrido se sienta igual.
@@ -23,14 +23,20 @@ import { moduloAbierto } from './modulosAlta'
 
 // ─── Pasos ───────────────────────────────────────────────────────────────────
 
-export type Modulo = 'tienda' | 'turnos' | 'alquileres' | 'gimnasio'
-export const MODULOS_ORDEN: readonly Modulo[] = ['tienda', 'turnos', 'alquileres', 'gimnasio']
+export type Modulo = 'tienda' | 'turnos' | 'alquileres' | 'gimnasio' | 'traslados'
+export const MODULOS_ORDEN: readonly Modulo[] = ['tienda', 'turnos', 'alquileres', 'gimnasio', 'traslados']
+
+/** Con qué rubro se guarda un negocio de Traslados (Business.industry): se llamó Turismo hasta el 27/12. */
+export const RUBRO_TRASLADOS = 'turismo'
+/** De qué módulo es lo que quedó cargado en el wizard (useOnboardingStore), según su rubro. */
+export const moduloDelWizard = (rubro: string): Modulo => (rubro === 'turnos' ? 'turnos' : rubro === RUBRO_TRASLADOS ? 'traslados' : 'tienda')
 /** Para leer el ?modulo= de la URL sin confiar en lo que venga. */
 export const esModulo = (x: unknown): x is Modulo => typeof x === 'string' && (MODULOS_ORDEN as readonly string[]).includes(x)
 
 export type PasoId =
   | 'modulo' | 'tipo' | 'rubro' | 'servicios'
   | 'tipo-alquiler' | 'que-alquilas' | 'rubro-gym' | 'actividades' | 'planes'
+  | 'destinos' | 'flota'
   | 'negocio' | 'ubicacion' | 'pagina' | 'cuenta' | 'pago'
 export interface Paso { id: PasoId; label: string }
 
@@ -38,6 +44,7 @@ export interface Paso { id: PasoId; label: string }
 const ROTULO: Record<PasoId, string> = {
   modulo: 'Módulo', tipo: 'Qué vendés', rubro: 'Rubro', servicios: 'Servicios',
   'tipo-alquiler': 'Qué alquilás', 'que-alquilas': 'Tus espacios', 'rubro-gym': 'Rubro', actividades: 'Actividades', planes: 'Precios',
+  destinos: 'Tus destinos', flota: 'Tus vehículos',
   negocio: 'Tu negocio', ubicacion: 'Ubicación', pagina: 'Tu página', cuenta: 'Tu cuenta', pago: 'Pago',
 }
 const lista = (ids: PasoId[]): readonly Paso[] => ids.map(id => ({ id, label: ROTULO[id] }))
@@ -50,6 +57,8 @@ const PASOS: Record<Modulo | 'ninguno', readonly Paso[]> = {
   turnos: lista(['modulo', 'rubro', 'servicios', 'negocio', 'ubicacion', 'pagina', 'cuenta', 'pago']),
   alquileres: lista(['modulo', 'tipo-alquiler', 'que-alquilas', 'negocio', 'ubicacion', 'pagina', 'cuenta', 'pago']),
   gimnasio: lista(['modulo', 'rubro-gym', 'actividades', 'planes', 'negocio', 'ubicacion', 'pagina', 'cuenta', 'pago']),
+  // Un solo rubro, sin subrubros. Lo suyo va después de la ciudad: con ella se sugieren los destinos.
+  traslados: lista(['modulo', 'negocio', 'ubicacion', 'destinos', 'flota', 'pagina', 'cuenta', 'pago']),
 }
 
 /** Los pasos del módulo. `rotulos` cambia el nombre de alguna estación (ej. "Tu salón" en vez de "Tus espacios"). */
@@ -73,12 +82,20 @@ export const esPasoReservas = (id: PasoId) => PASOS_RESERVAS.includes(id)
 
 // Qué módulos deja elegir el alta REAL: los prende y los apaga el superadmin
 // (Superadmin → Wizard, ver modulosAlta.ts). Uno apagado sale como
-// "Próximamente". En las demos (localhost) se recorren los cuatro.
+// "Próximamente". En las demos (localhost) se recorren todos.
 export const moduloHabilitado = (m: Modulo | null, real: boolean): m is Modulo => m !== null && (!real || moduloAbierto(m))
 
 // ─── Datos ───────────────────────────────────────────────────────────────────
 
 export interface ServicioAlta { id: string; nombre: string; duracion: number; precio: number }
+
+/** Traslados: un destino con el que abre la página. `precio` 0 = a consultar. `foto` es una data URL achicada, o ''. */
+export interface DestinoAlta { id: string; nombre: string; precio: number; foto: string }
+/** Traslados: un vehículo de la flota. 0 pasajeros o valijas = la página no muestra el dato. */
+export interface VehiculoAlta { id: string; nombre: string; pasajeros: number; valijas: number; aire: boolean; foto: string }
+/** En el alta alcanza con los principales (y todas las fotos juntas tienen que entrar en un envío): en el panel se suman más. */
+export const MAX_DESTINOS_ALTA = 12
+export const MAX_VEHICULOS_ALTA = 4
 
 export interface DatosAlta {
   modulo: Modulo | null
@@ -111,6 +128,13 @@ export interface DatosAlta {
   cuentas: BeneficiosCuenta
   /** Alquileres y Gimnasio: la foto de portada elegida en "Tu página" (null = la primera que se ofrece). */
   portada: string | null
+  /** Traslados: con qué abre la página. */
+  destinos: DestinoAlta[]
+  flota: VehiculoAlta[]
+  /** Traslados: el diseño elegido (id de PLANTILLAS_TURISMO). null = el primero. */
+  plantilla: string | null
+  /** Traslados: una foto propia para la portada (data URL achicada), o ''. */
+  fotoPortada: string
   nombre: string
   email: string
   clave: string
@@ -131,6 +155,7 @@ export const DATOS_INICIALES: DatosAlta = {
   modalidades: null, direccion: '', ciudad: '', latLng: PUERTO_IGUAZU, zonas: '', tamano: null,
   dias: [0, 1, 2, 3, 4, 5], jornada: JORNADA_INICIAL,
   forma: 'web', cuentas: BENEFICIOS_INICIALES, portada: null,
+  destinos: [], flota: [], plantilla: null, fotoPortada: '',
   nombre: '', email: '', clave: '', clave2: '', acepta: false,
   plan: 'base', codigo: '',
 }
@@ -184,6 +209,8 @@ export const UBICACION: Record<Modulo, ReglasUbicacion> = {
   turnos: { modalidades: modalidadesPosibles(), ciudad: true, horario: true },
   alquileres: { modalidades: ['local'], ciudad: true, horario: false },
   gimnasio: { modalidades: ['local'], ciudad: true, horario: false },
+  // Va a buscar al pasajero: no hay local que ubicar, alcanza con la ciudad desde donde sale (es la que lee Google).
+  traslados: { modalidades: ['domicilio'], ciudad: true, horario: false },
 }
 
 /** Qué opciones se ofrecen en "¿Dónde atendés?". */
@@ -278,6 +305,18 @@ export function validar(id: PasoId, d: DatosAlta, c: ContextoAlta): Errores {
     if (c.servicios.length === 0) e.servicios = 'Cargá al menos un servicio para abrir tu agenda.'
     c.servicios.forEach(s => { if (!s.nombre.trim()) e[`servicio-${s.id}`] = 'Ponele un nombre.' })
   }
+  if (id === 'destinos') {
+    if (d.destinos.length === 0) e.destinos = 'Cargá al menos un destino para seguir.'
+    const vistos = new Set<string>()
+    d.destinos.forEach(x => {
+      const n = plano(x.nombre.trim())
+      if (!n) e[`destino-${x.id}`] = 'Escribí a dónde es.'
+      else if (vistos.has(n)) e[`destino-${x.id}`] = 'Ya cargaste ese destino.'
+      vistos.add(n)
+    })
+  }
+  // Los vehículos son opcionales: se puede seguir sin ninguno.
+  if (id === 'flota') d.flota.forEach(v => { if (!v.nombre.trim()) e[`vehiculo-${v.id}`] = 'Escribí la marca y el modelo.' })
   if (id === 'negocio') {
     if (d.negocio.trim().length < 2) e.negocio = 'Escribí el nombre de tu negocio.'
     if (d.telefono.replace(/\D/g, '').length < 8) e.telefono = 'Escribí un teléfono con código de área.'

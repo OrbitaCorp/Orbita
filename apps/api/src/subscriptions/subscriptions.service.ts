@@ -20,8 +20,10 @@ import { Prisma } from '@prisma/client';
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { OnboardingService } from '../onboarding/onboarding.service';
+import type { AltaTrasladosDto, VehiculoAltaDto } from '../onboarding/dto/alta-traslados.dto';
 import { BusinessesService } from '../businesses/businesses.service';
 import { suspendidoPorPlataforma } from '../businesses/suspension';
+import { PAGINA_CAIDA, avisarYEsperar } from '../google-ads/eventos';
 import { BranchesService } from '../branches/branches.service';
 import { AuthService } from '../auth/auth.service';
 import { RegisterBusinessDto } from '../onboarding/dto/register-business.dto';
@@ -31,7 +33,7 @@ import { AuditService } from '../audit/audit.service';
 import { MailService } from '../mail/mail.service';
 import { describeError } from '../common/utils/describe-error.util';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { leerModulosAlta, moduloDelRubro } from '../onboarding/modulos-alta';
+import { RUBRO_TRASLADOS, leerModulosAlta, moduloDelRubro } from '../onboarding/modulos-alta';
 import {
   avanzadoIncluido, CLAVE_AVANZADO_INDEPENDIENTE, CLAVE_AVANZADO_TURNOS, copiarPrecios, esPlanTurnos, grupoDeRubro, leerClaveTurnos, montoDeTurnos, NOMBRE_PLAN_TURNOS,
   PRECIOS_TURNOS_POR_DEFECTO, preciosDelAvanzado,
@@ -1138,9 +1140,12 @@ export class SubscriptionsService implements OnModuleInit {
     let memberId: string;
     let branchId: string;
     try {
-      const result = await (sumarA
-        ? this.onboardingService.registerBusiness(account, passwordHash, { memberId: sumarA, pendiente: ref })
-        : this.onboardingService.registerBusiness(account, passwordHash));
+      const sumar = sumarA ? { memberId: sumarA, pendiente: ref } : undefined;
+      const result = await (wizard?.rubro === RUBRO_TRASLADOS
+        ? this.onboardingService.registerBusiness(account, passwordHash, sumar, RUBRO_TRASLADOS)
+        : sumar
+          ? this.onboardingService.registerBusiness(account, passwordHash, sumar)
+          : this.onboardingService.registerBusiness(account, passwordHash));
       business = result.business;
       memberId = result.member.id;
       branchId = result.branch.id;
@@ -1173,13 +1178,15 @@ export class SubscriptionsService implements OnModuleInit {
     // iban secuenciales y sumaban varios segundos al tiempo de confirmación,
     // que el usuario ve como "tarda mucho" en /onboarding/pago-retorno.
     const pagos = wizard.pagos ?? [];
+    // Traslados no vende online: siempre le consultan por teléfono o WhatsApp, igual que en el alta por WhatsApp.
+    const traslados = wizard.rubro === RUBRO_TRASLADOS;
     const tareas: Promise<unknown>[] = [
       this.onboardingService.updateDraft(business.id, {
         industry: wizard.rubro,
         description: wizard.descripcion,
-        subrubros: wizard.subrubros,
+        subrubros: traslados ? [] : wizard.subrubros,
         subdomain: wizard.subdominio || undefined,
-        mode: wizard.modoVenta ? (wizard.modoVenta === 'vidriera' ? 'SHOWCASE' : 'FULL') : undefined,
+        mode: traslados ? 'SHOWCASE' : wizard.modoVenta ? (wizard.modoVenta === 'vidriera' ? 'SHOWCASE' : 'FULL') : undefined,
         teamSize: wizard.teamSize || undefined,
         operatesPhysical: wizard.operatesPhysical,
         operatesOnline: wizard.operatesOnline,
@@ -1209,8 +1216,11 @@ export class SubscriptionsService implements OnModuleInit {
         }),
       );
     }
+    // La ciudad base de Traslados: no es un local (no va al mapa), pero sale en su página y en lo que lee Google.
+    const ciudadBase = traslados && !wizard.operatesPhysical ? wizard.direccion?.trim() : undefined;
+    if (ciudadBase) tareas.push(this.branchesService.update(business.id, branchId, { address: ciudadBase }));
     const nombres = ['updateDraft', 'updateConfig'];
-    if (wizard.operatesPhysical) nombres.push('branch.update');
+    if (wizard.operatesPhysical || ciudadBase) nombres.push('branch.update');
     if (wizard.logoDataUrl) {
       tareas.push(this.businessesService.uploadLogo(business.id, this.decodeDataUrl(wizard.logoDataUrl)));
       nombres.push('uploadLogo');
@@ -1221,6 +1231,11 @@ export class SubscriptionsService implements OnModuleInit {
     if (wizard.rubro === 'turnos' && wizard.turnos) {
       tareas.push(this.onboardingService.sembrarTurnos(business.id, memberId, wizard.turnos));
       nombres.push('sembrarTurnos');
+    }
+    // Y uno de Traslados, con sus destinos, su flota y su diseño. Mismo criterio: si falla, se cargan desde el panel.
+    if (traslados && wizard.traslados) {
+      tareas.push(this.armarPaginaDeTraslados(business.id, wizard.traslados));
+      nombres.push('armarPaginaDeTraslados');
     }
     const resultados = await Promise.allSettled(tareas);
     resultados.forEach((r, i) => {
@@ -1442,13 +1457,17 @@ export class SubscriptionsService implements OnModuleInit {
     turnos?: { alta: AltaTurnosDto; operatesPhysical: boolean; operatesOnline: boolean; direccion?: string | null };
     /** Turismo / Traslados (MVP): el negocio nace con ese rubro (su panel, sus plantillas y su Orbi) en vez de como tienda. */
     rubro?: 'turismo';
+    /** Solo Traslados: lo mismo que pregunta el alta web, la ciudad base y la flota (sin fotos). */
+    traslados?: { ciudad: string | null; vehiculos: Omit<VehiculoAltaDto, 'foto'>[] };
   }): Promise<{ businessId: string; memberId: string; subdomain: string; vence: Date }> {
     await this.cargarPrecios();
     // Nadie conoce esta contraseña: el dueño elige la suya con el link que le llega por WhatsApp
     // (AuthService.crearAccesoPorWhatsapp). Así nunca se escribe una contraseña en el chat.
     const passwordHash = await argon2.hash(randomBytes(32).toString('base64url'), { type: argon2.argon2id });
     const cuenta: RegisterBusinessDto = { ownerName: d.ownerName, email: d.email, businessName: d.businessName, password: '' };
-    const { business, member, branch } = await this.onboardingService.registerBusiness(cuenta, passwordHash);
+    const { business, member, branch } = await (d.rubro
+      ? this.onboardingService.registerBusiness(cuenta, passwordHash, undefined, d.rubro)
+      : this.onboardingService.registerBusiness(cuenta, passwordHash));
     const t = d.turnos;
 
     // Lo mismo que hace el alta web (confirmAndCreate). Si el subdominio elegido se lo llevó otro en estos segundos,
@@ -1486,6 +1505,21 @@ export class SubscriptionsService implements OnModuleInit {
       await this.onboardingService
         .sembrarTurnos(business.id, member.id, t.alta)
         .catch((err) => this.logger.error(`crearNegocioDePrueba — sembrarTurnos falló para ${business.id}: ${describeError(err)}`));
+    }
+
+    if (d.traslados) {
+      // Donde los guarda el alta web (confirmAndCreate). Si falla, la página igual existe y se cargan desde el panel.
+      const { ciudad, vehiculos } = d.traslados;
+      if (ciudad && branch?.id) {
+        await this.branchesService
+          .update(business.id, branch.id, { address: ciudad })
+          .catch((err) => this.logger.warn(`crearNegocioDePrueba — la ciudad falló para ${business.id}: ${describeError(err)}`));
+      }
+      if (vehiculos.length) {
+        await this.onboardingService
+          .sembrarTraslados(business.id, { destinos: [], vehiculos })
+          .catch((err) => this.logger.error(`crearNegocioDePrueba — sembrarTraslados falló para ${business.id}: ${describeError(err)}`));
+      }
     }
 
     const ahora = new Date();
@@ -1541,7 +1575,7 @@ export class SubscriptionsService implements OnModuleInit {
    */
   private async verificarPruebaDelRubro(email: string, rubro: string): Promise<void> {
     // El rubro de una tienda se puede escribir a mano en Configuración: es tienda todo lo que no es de otro módulo.
-    const otrosModulos = ['turnos', 'alquileres', 'gimnasio'];
+    const otrosModulos = ['turnos', 'alquileres', 'gimnasio', RUBRO_TRASLADOS];
     const industry = otrosModulos.includes(rubro) ? rubro : { notIn: otrosModulos };
     const yaProbo = await this.prisma.subscription.findFirst({
       where: { esPrueba: true, business: { industry, members: { some: { email, role: { name: 'owner' } } } } },
@@ -1621,7 +1655,7 @@ export class SubscriptionsService implements OnModuleInit {
    * su link de activación, que no pide sesión; cualquier otra suscripción, desde el panel. `hasta` es el último día
    * online si no paga (con la gracia).
    */
-  async comoPagar(businessId: string): Promise<{ nombre: string; esPrueba: boolean; alDia: boolean; pausada: boolean; vence: Date; hasta: Date; link: string; turnos: boolean } | null> {
+  async comoPagar(businessId: string): Promise<{ nombre: string; esPrueba: boolean; alDia: boolean; pausada: boolean; vence: Date; hasta: Date; link: string; turnos: boolean; traslados: boolean } | null> {
     const [sub, business] = await Promise.all([
       this.prisma.subscription.findUnique({ where: { businessId } }),
       this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true, industry: true } }),
@@ -1645,6 +1679,7 @@ export class SubscriptionsService implements OnModuleInit {
       link: this.linkDeActivacion(businessId),
       // Un negocio de Turnos elige entre Independiente, Equipo y Centro (no Base o Avanzado): cambia lo que se le dice.
       turnos: business.industry === 'turnos',
+      traslados: business.industry === 'turismo',
     };
   }
 
@@ -1666,13 +1701,15 @@ export class SubscriptionsService implements OnModuleInit {
   async activacionDePrueba(token: string) {
     const { businessId, sub, pagado, desde, puedeActivar } = await this.pruebaDelToken(token);
     const [business, oferta, turnos] = await Promise.all([
-      this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true } }),
+      this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true, industry: true } }),
       this.ofertaPublica(),
       this.turnosDe(sub),
     ]);
     return {
       negocio: business?.name ?? '',
       subdominio: business?.subdomain ?? null,
+      // Cambia las palabras de la pantalla ("tu página" y no "tu tienda"); los planes son los mismos.
+      traslados: business?.industry === RUBRO_TRASLADOS,
       esPrueba: sub.esPrueba,
       vence: sub.currentPeriodEnd.toISOString(),
       pausada: sub.status === 'SUSPENDED',
@@ -1718,6 +1755,25 @@ export class SubscriptionsService implements OnModuleInit {
     if (!puedeActivar) return { initPoint: null, plan: elegido };
     // activatePlan no usa el miembro (queda en audit_logs como cambio sin actor, igual que el cron).
     return this.activatePlan(businessId, '');
+  }
+
+  /** Sube las fotos del alta y siembra la página. Una foto que no se pudo subir no frena lo demás: ese destino o vehículo nace sin ella. */
+  private async armarPaginaDeTraslados(businessId: string, alta: AltaTrasladosDto): Promise<void> {
+    const subir = async (foto?: string): Promise<string | undefined> => {
+      if (!foto) return undefined;
+      try {
+        return (await this.businessesService.uploadStorefrontImage(businessId, this.decodeDataUrl(foto))).url;
+      } catch (err) {
+        this.logger.warn(`Alta de Traslados ${businessId}: no se pudo subir una foto (${describeError(err)})`);
+        return undefined;
+      }
+    };
+    const [portadaUrl, destinos, vehiculos] = await Promise.all([
+      subir(alta.fotoPortada),
+      Promise.all(alta.destinos.map(async ({ nombre, precio, foto }) => ({ nombre, precio, fotoUrl: await subir(foto) }))),
+      Promise.all(alta.vehiculos.map(async ({ nombre, pasajeros, valijas, aire, foto }) => ({ nombre, pasajeros, valijas, aire, fotoUrl: await subir(foto) }))),
+    ]);
+    await this.onboardingService.sembrarTraslados(businessId, { plantilla: alta.plantilla, portadaUrl, destinos, vehiculos });
   }
 
   private decodeDataUrl(dataUrl: string): { buffer: Buffer; mimetype: string; originalname: string } {
@@ -2743,6 +2799,8 @@ export class SubscriptionsService implements OnModuleInit {
       }),
     ]);
 
+    await avisarYEsperar(this.eventEmitter, PAGINA_CAIDA, { businessId });
+
     const { emails } = await this.destinatarios(businessId);
     const deletionDate = scheduledDeletionAt.toISOString().slice(0, 10);
     const undoUrl = this.manageUrl(business.subdomain);
@@ -3703,6 +3761,7 @@ export class SubscriptionsService implements OnModuleInit {
       p.passwordResetToken.deleteMany(delNegocio),
       p.emailVerificationToken.deleteMany({ where: { member: { businessId } } }),
       p.mpCredentials.deleteMany(delNegocio),
+      p.googleAdsConnection.deleteMany(delNegocio),
 
       // 4. Y recién ahora las personas: ya no queda nada que las referencie.
       p.address.deleteMany({ where: { customer: { businessId } } }),

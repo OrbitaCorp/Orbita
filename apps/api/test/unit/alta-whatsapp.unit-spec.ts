@@ -31,7 +31,7 @@ function coincide(f: Fila, where: Record<string, unknown>): boolean {
   });
 }
 
-function armar(o: { iaResponde?: string; iaDuda?: string; iaFalla?: boolean; emailUsado?: boolean; subdominioUsado?: boolean; creadasHoy?: number; tope?: string; crearFalla?: boolean; borradas?: string[] } = {}) {
+function armar(o: { iaResponde?: string; iaDuda?: string; iaFalla?: boolean; emailUsado?: boolean; subdominioUsado?: boolean; creadasHoy?: number; tope?: string; crearFalla?: boolean; borradas?: string[]; traslados?: boolean } = {}) {
   const filas: Fila[] = [];
   let n = 0;
   const altaWhatsapp = {
@@ -76,7 +76,9 @@ function armar(o: { iaResponde?: string; iaDuda?: string; iaFalla?: boolean; ema
     comoPagar: jest.fn(async (id: string) => ({ nombre: 'Ropa Lucía', esPrueba: true, alDia: false, pausada: false, vence, hasta: new Date(vence.getTime() + 7 * 86_400_000), link: `https://orbita.site/activar/tok-${id}` })),
     pruebasVencidas: jest.fn().mockResolvedValue([]),
   };
+  const modulos = { tienda: true, turnos: false, alquileres: false, gimnasio: false, traslados: o.traslados ?? true };
   const onboarding = {
+    modulosAlta: jest.fn(async () => ({ ...modulos })),
     suggestSubdomains: jest.fn().mockResolvedValue(['ropalucia']),
     checkSubdomain: jest.fn().mockResolvedValue(o.subdominioUsado ? { available: false, reason: 'Ese link ya está usado' } : { available: true }),
     checkEmail: jest.fn().mockResolvedValue({ available: !o.emailUsado }),
@@ -112,7 +114,7 @@ function armar(o: { iaResponde?: string; iaDuda?: string; iaFalla?: boolean; ema
   /** Como cuando el bot de ventas detecta que la persona trabaja en turismo. */
   const empiezaTurismo = () => svc.empezar(msg('hago traslados'), canal, { turismo: true });
   const ultimo = () => dichos[dichos.length - 1] ?? '';
-  return { svc, filas, prisma, suscripciones, onboarding, auth, llm, canal, dichos, escribe, empieza, empiezaTurismo, ultimo, vence, msg };
+  return { svc, filas, prisma, suscripciones, onboarding, auth, llm, canal, dichos, escribe, empieza, empiezaTurismo, ultimo, vence, msg, modulos };
 }
 
 /** Lleva el alta hasta los términos con respuestas válidas. */
@@ -544,7 +546,7 @@ describe('Alta por WhatsApp: frenos', () => {
   });
 });
 
-// Turismo / Traslados: un MVP que no se ofrece en público. El alta lo toma si la persona lo nombra, si la IA lo reconoce
+// Traslados: un MVP que no se ofrece en público. El alta lo toma si la persona lo nombra, si la IA lo reconoce
 // o si el bot de ventas ya lo sabía (empezar con { turismo: true }).
 describe('Alta por WhatsApp: turismo y traslados', () => {
   it('reconoce el rubro por palabras, sin confundir a una tienda', () => {
@@ -557,7 +559,7 @@ describe('Alta por WhatsApp: turismo y traslados', () => {
     // Va solo: no se mezcla con rubros de tienda, ni por palabras ni cuando lo dice la IA.
     expect(rubrosPorPalabras('traslados y también vendo remeras')).toEqual([RUBRO_TURISMO]);
     expect(rubrosDeRespuesta('{"rubros":["indumentaria","turismo"]}')).toEqual([RUBRO_TURISMO]);
-    expect(promptDeRubros()).toContain('- turismo: Turismo / Traslados');
+    expect(promptDeRubros()).toContain('- turismo: Traslados');
     // No es público: no está en la lista de rubros que se ofrece.
     expect(RUBROS_COMUNES).not.toContain(RUBRO_TURISMO);
   });
@@ -574,7 +576,12 @@ describe('Alta por WhatsApp: turismo y traslados', () => {
     await a.escribe('Destino Selva');
     expect(a.ultimo()).toContain('Tu página va a estar en');
     await a.escribe('Sí, ese', BOTON.LINK_SI);
-    // Del link va directo al email: ni "¿qué vendés?" ni "carrito o catálogo".
+    // Del link va a lo suyo, la ciudad y los vehículos: ni "¿qué vendés?" ni "carrito o catálogo".
+    expect(a.ultimo()).toContain('¿Desde qué ciudad salís?');
+    await a.escribe('Soy de Puerto Iguazú, Misiones');
+    expect(a.ultimo()).toContain('¿En qué vehículos');
+    expect(a.ultimo()).toContain(BOTON.VEHICULOS_DESPUES);
+    await a.escribe('Después los cargo', BOTON.VEHICULOS_DESPUES);
     expect(a.filas[0].paso).toBe('email');
     expect(a.dichos.join(' ')).not.toContain('¿Qué vendés?');
     expect(a.dichos.join(' ')).not.toContain('¿Cómo querés vender?');
@@ -584,11 +591,14 @@ describe('Alta por WhatsApp: turismo y traslados', () => {
     expect(a.suscripciones.crearNegocioDePrueba).toHaveBeenCalledWith({
       ownerName: 'Lucía', email: 'lu@gmail.com', businessName: 'Destino Selva', subdominio: 'ropalucia',
       subrubros: [], modo: 'SHOWCASE', whatsapp: NUMERO, dias: 25, rubro: 'turismo',
+      traslados: { ciudad: 'Puerto Iguazú, Misiones', vehiculos: [] },
     });
     expect(a.llm.streamChat).not.toHaveBeenCalled();
     const todo = a.dichos.join('\n');
     expect(todo).toContain('estoy creando tu página');
-    expect(todo).toContain('Rubro: Turismo / Traslados');
+    expect(todo).toContain('Rubro: Traslados');
+    expect(todo).toContain('Salís desde Puerto Iguazú, Misiones');
+    expect(todo).not.toContain('Tu vehículo');
     expect(todo).toContain('te consultan por WhatsApp a este número');
     expect(todo).not.toContain('Con carrito');
     // El cierre explica cómo cargar destinos, con su botón (no el de productos).
@@ -613,9 +623,12 @@ describe('Alta por WhatsApp: turismo y traslados', () => {
     expect(a.ultimo()).toContain('¿Qué vendés?');
     await a.escribe('hago traslados y excursiones a las Cataratas');
     expect(a.llm.streamChat).not.toHaveBeenCalled();
-    expect(a.ultimo()).toContain('Turismo / Traslados');
+    expect(a.ultimo()).toContain('Traslados');
     expect(a.ultimo()).toContain(BOTON.RUBRO_NO_TURISMO);
     await a.escribe('Sí', BOTON.RUBRO_SI);
+    expect(a.filas[0].paso).toBe('traslados_ciudad');
+    await a.escribe('después');
+    await a.escribe('no');
     expect(a.filas[0].paso).toBe('email');
     expect(a.filas[0].datos).toMatchObject({ vertical: 'turismo', rubros: ['turismo'], modo: 'SHOWCASE' });
     await a.escribe('lu@gmail.com');
@@ -630,7 +643,7 @@ describe('Alta por WhatsApp: turismo y traslados', () => {
     await a.escribe('Regalos Turismo Iguazú');
     await a.escribe('Sí, ese', BOTON.LINK_SI);
     expect(a.filas[0].paso).toBe('rubro_confirma');
-    expect(a.ultimo()).toContain('Turismo / Traslados');
+    expect(a.ultimo()).toContain('Traslados');
     await a.escribe('No, vendo productos', BOTON.RUBRO_NO_TURISMO);
     expect(a.ultimo()).toContain('¿Qué vendés?');
     // Vuelve a nombrar turismo, pero ya dijo que no lo es: no se le propone de nuevo (sin IA ni otra palabra, va a la lista).
@@ -652,7 +665,7 @@ describe('Alta por WhatsApp: turismo y traslados', () => {
     await a.escribe('Empezar', BOTON.EMPEZAR);
     await a.escribe('Ropa Lucía');
     await a.escribe('Sí, ese', BOTON.LINK_SI);
-    await a.escribe('llevo gente a conocer la selva en mi camioneta');
+    await a.escribe('muestro la selva en mi camioneta');
     expect(a.llm.streamChat).toHaveBeenCalledTimes(1);
     expect(a.filas[0].datos.rubrosPropuestos).toEqual(['turismo']);
     expect(a.ultimo()).toContain(BOTON.RUBRO_NO_TURISMO);

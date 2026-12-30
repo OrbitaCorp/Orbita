@@ -15,3 +15,7 @@ export const AI_ASSIST_DIA_NEGOCIO = 100;
 // gratis). Exclusivo del paquete Avanzado, con este tope por negocio y por día
 // para que una importación grande no se coma el cupo.
 export const FOTOS_WEB_DIA_NEGOCIO = 300;
+
+// La página de Traslados en inglés y portugués (src/idiomas): tandas de hasta 30 textos. Un sitio entero con 40 destinos
+// son unas 30 por los dos idiomas, y cada texto se traduce una sola vez. La puede disparar un visitante: por eso el tope.
+export const TRADUCCIONES_DIA_NEGOCIO = 80;

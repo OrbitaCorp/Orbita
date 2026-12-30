@@ -1,28 +1,44 @@
-// Página pública `/opinar` (`destino-iguazu.orbita.site/opinar`):
-// pensada para que el chofer o agencia mande este link por WhatsApp al pasajero
-// apenas termina el viaje y deje su testimonio en 20 segundos sin registrarse.
+// Página pública `/opinar` (`destino-iguazu.orbita.site/opinar`): el chofer manda este link por WhatsApp al terminar el
+// viaje y el pasajero deja su testimonio en 20 segundos, sin registrarse. En inglés, `/en/opinar`; en portugués, `/pt/opinar`.
 
-import { useEffect, useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { ArrowLeft, CheckCircle2, Send, Star } from 'lucide-react'
-import {
-  getStorefrontConfig,
-  getStorefrontProducts,
-  createPublicTestimonial,
-  type StorefrontConfigResponse,
-} from '@/lib/storefront/api'
-import { obtenerPlantillaTurismo } from '../tipos'
+import { createPublicTestimonial, getStorefrontConfig } from '@/lib/storefront/api'
+import { RUTA_OPINAR, cargarOpinar, type DatosPaginaOpinar } from '../cargarOpinar'
+import { inicioDelSitio } from '../direcciones'
+import { prefijoDeIdioma, type Idioma } from '../idiomas'
+import { temaDelNegocio } from '../tipos'
+import { SinDatos, useCargaDelSitio } from './cargaDelSitio'
+import { IdiomaDelSitio, SelectorDeIdioma, useTraductor } from './IdiomaDelSitio'
 
-export default function PaginaOpinar() {
+interface Props { __slug?: string | null; __opinar?: DatosPaginaOpinar | null; idioma?: Idioma }
+
+export default function PaginaOpinar({ __slug, __opinar = null, idioma = 'es' }: Props) {
   const router = useRouter()
-  const slug = typeof router.query.slug === 'string' ? router.query.slug : ''
+  const slug = __slug ?? ''
+  const raiz = inicioDelSitio(slug, router.asPath)
+  const { datos, ...estado } = useCargaDelSitio(__opinar, slug && `${slug}/${idioma}`, async () => {
+    const d = await cargarOpinar(slug, await getStorefrontConfig(slug), idioma)
+    if (idioma === 'es' || d.idioma) return d
+    // El dueño apagó ese idioma.
+    void router.replace(`${raiz}/${RUTA_OPINAR}`)
+    return null
+  })
+  if (!datos) return <SinDatos {...estado} />
+  return (
+    <IdiomaDelSitio slug={slug} pagina={datos.idioma} disponibles={datos.idiomas} href={(i) => `${raiz}${prefijoDeIdioma(i)}/${RUTA_OPINAR}`}>
+      <Opinar slug={slug} datos={datos} hrefInicio={`${raiz}${prefijoDeIdioma(idioma)}` || '/'} />
+    </IdiomaDelSitio>
+  )
+}
 
-  const [config, setConfig] = useState<StorefrontConfigResponse | null>(null)
-  const [destinos, setDestinos] = useState<string[]>([])
-  const [cargando, setCargando] = useState(true)
-
+function Opinar({ slug, datos, hrefInicio }: { slug: string; datos: DatosPaginaOpinar; hrefInicio: string }) {
+  const { t, d, idioma } = useTraductor()
+  const { nombreNegocio: nombre, destinos } = datos
+  const tema = temaDelNegocio(datos.plantilla, datos.colorPrimario)
   const [authorName, setAuthorName] = useState('')
   const [authorOrigin, setAuthorOrigin] = useState('')
   const [serviceName, setServiceName] = useState('')
@@ -33,29 +49,8 @@ export default function PaginaOpinar() {
   const [error, setError] = useState<string | null>(null)
   const [enviado, setEnviado] = useState(false)
 
-  useEffect(() => {
-    if (!slug) return
-    let cancelado = false
-    Promise.all([
-      getStorefrontConfig(slug),
-      getStorefrontProducts(slug, { limit: 50 }).catch(() => ({ data: [] })),
-    ])
-      .then(([cfg, prods]) => {
-        if (cancelado) return
-        setConfig(cfg)
-        setDestinos(prods.data.map((p) => p.name))
-      })
-      .catch(() => {})
-      .finally(() => { if (!cancelado) setCargando(false) })
-    return () => { cancelado = true }
-  }, [slug])
-
-  const tema = obtenerPlantillaTurismo(config?.appearance?.homeTemplate)
-  const nombreNegocio = config?.appearance?.storeName || config?.business?.name || 'Tu viaje'
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const enviar = async (e: FormEvent) => {
     e.preventDefault()
-    if (!slug) return
     setError(null)
     setEnviando(true)
     try {
@@ -69,116 +64,73 @@ export default function PaginaOpinar() {
       })
       setEnviado(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pudimos guardar tu testimonio. Intentá nuevamente.')
+      // Los errores de la API vienen en español.
+      setError(idioma === 'es' && err instanceof Error ? err.message : t('No pudimos enviar tu testimonio. Intentá de nuevo.'))
     } finally {
       setEnviando(false)
     }
   }
 
+  const campo: React.CSSProperties = {
+    width: '100%', minHeight: 48, padding: '11px 13px', borderRadius: 10, boxSizing: 'border-box',
+    background: tema.surfaceSoft, color: tema.text, border: `1px solid ${tema.border}`, fontSize: 16, fontFamily: 'inherit',
+  }
+  const etiqueta: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14, fontWeight: 600, color: tema.muted }
+  const titulo: React.CSSProperties = { margin: 0, fontFamily: tema.fontHeading, fontSize: 26, fontWeight: 800, lineHeight: 1.15 }
+
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        background: tema.bg,
-        color: tema.text,
-        fontFamily: tema.fontBody,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '32px 16px',
-      }}
-    >
+    <div style={{ minHeight: '100vh', background: tema.bg, color: tema.text, fontFamily: tema.fontBody, display: 'grid', placeItems: 'center', padding: '32px 16px', boxSizing: 'border-box' }}>
       <Head>
-        <title>Dejá tu testimonio — {nombreNegocio}</title>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
           rel="stylesheet"
         />
       </Head>
 
-      <div
-        style={{
-          width: '100%',
-          maxWidth: 500,
-          background: tema.surface,
-          border: `1px solid ${tema.border}`,
-          borderRadius: 20,
-          padding: '28px 24px',
-          boxShadow: tema.oscuro ? '0 24px 60px rgba(0,0,0,0.45)' : '0 20px 50px rgba(15,23,42,0.08)',
-        }}
-      >
-        <Link
-          href={`/tienda/${slug}`}
-          style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6,
-            fontSize: 13, fontWeight: 600, color: tema.muted, textDecoration: 'none', marginBottom: 18,
-          }}
-        >
-          <ArrowLeft size={15} /> Volver a {nombreNegocio}
-        </Link>
+      <main style={{ width: '100%', maxWidth: 500, boxSizing: 'border-box', background: tema.surface, border: `1px solid ${tema.border}`, borderRadius: 20, padding: '20px 24px 28px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
+          <Link href={hrefInicio} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, fontSize: 14, fontWeight: 600, color: tema.muted, textDecoration: 'none' }}>
+            <ArrowLeft size={16} aria-label={t('Volver a la página de')} /> {nombre}
+          </Link>
+          <SelectorDeIdioma color={tema.text} />
+        </div>
 
-        {cargando ? (
-          <p style={{ color: tema.muted, fontSize: 14 }}>Cargando...</p>
-        ) : enviado ? (
-          <div style={{ textAlign: 'center', padding: '18px 4px' }}>
-            <CheckCircle2 size={48} style={{ color: '#16A34A', marginBottom: 12 }} />
-            <h1 style={{ margin: 0, fontFamily: tema.fontHeading, fontSize: 26, fontWeight: 800 }}>
-              ¡Gracias por tu testimonio!
-            </h1>
-            <p style={{ margin: '10px 0 24px', fontSize: 15, color: tema.muted, lineHeight: 1.6 }}>
-              Tu opinión quedó registrada. {nombreNegocio} la va a revisar para publicarla en su página.
+        {enviado ? (
+          <div role="status" style={{ textAlign: 'center', padding: '18px 4px' }}>
+            <CheckCircle2 size={48} style={{ color: '#16A34A', marginBottom: 12 }} aria-hidden="true" />
+            <h1 style={titulo}>{t('¡Muchas gracias!')}</h1>
+            <p style={{ margin: '10px 0 24px', fontSize: 16, color: tema.muted, lineHeight: 1.6 }}>
+              {t('Recibimos tu testimonio. En breve {nombre} lo va a aprobar para que aparezca publicado en la página.', { nombre })}
             </p>
-            <Link
-              href={`/tienda/${slug}`}
-              style={{
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                padding: '12px 22px', borderRadius: 12,
-                background: tema.primary, color: tema.onPrimary,
-                fontWeight: 700, fontSize: 14.5, textDecoration: 'none',
-              }}
-            >
-              Ver página de {nombreNegocio}
+            <Link href={hrefInicio} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48, padding: '0 22px', borderRadius: 12, background: tema.primary, color: tema.onPrimary, fontWeight: 700, fontSize: 16, textDecoration: 'none' }}>
+              {t('Volver a la página')}
             </Link>
           </div>
         ) : (
           <>
-            <h1 style={{ margin: 0, fontFamily: tema.fontHeading, fontSize: 26, fontWeight: 800, lineHeight: 1.15 }}>
-              ¿Cómo fue tu experiencia con {nombreNegocio}?
-            </h1>
-            <p style={{ margin: '8px 0 22px', fontSize: 14.5, color: tema.muted, lineHeight: 1.55 }}>
-              Te toma menos de un minuto y ayuda a otros viajeros a elegir con tranquilidad.
+            <h1 style={titulo}>{t('¿Cómo fue tu viaje con {nombre}?', { nombre })}</h1>
+            <p style={{ margin: '8px 0 22px', fontSize: 16, color: tema.muted, lineHeight: 1.55 }}>
+              {t('Tu experiencia ayuda a otros pasajeros a elegir con confianza.')}
             </p>
 
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
+            <form onSubmit={enviar} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <input
-                type="text"
-                name="website"
-                tabIndex={-1}
-                autoComplete="off"
-                value={website}
-                onChange={(e) => setWebsite(e.target.value)}
+                type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true"
+                value={website} onChange={(e) => setWebsite(e.target.value)}
                 style={{ position: 'absolute', left: -9999, width: 1, height: 1, opacity: 0 }}
               />
 
-              <div>
-                <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: tema.muted, marginBottom: 8 }}>
-                  Calificación
-                </span>
+              <div role="group" aria-label={t('Tu calificación')}>
+                <span style={{ ...etiqueta, marginBottom: 8 }}>{t('Tu calificación')}</span>
                 <div style={{ display: 'flex', gap: 8 }}>
                   {[1, 2, 3, 4, 5].map((n) => (
                     <button
-                      key={n}
-                      type="button"
-                      onClick={() => setRating(n)}
-                      aria-label={`${n} estrellas`}
+                      key={n} type="button" onClick={() => setRating(n)}
+                      aria-label={t('{n} de 5 estrellas', { n })} aria-pressed={n === rating}
                       style={{
-                        flex: 1, padding: '10px 0', borderRadius: 12,
+                        flex: 1, minHeight: 48, borderRadius: 12, color: '#F59E0B', cursor: 'pointer', display: 'grid', placeItems: 'center',
                         background: n <= rating ? (tema.oscuro ? 'rgba(245,158,11,0.16)' : '#FEF3C7') : tema.surfaceSoft,
                         border: `1px solid ${n <= rating ? '#F59E0B' : tema.border}`,
-                        color: '#F59E0B', cursor: 'pointer', display: 'inline-flex', justifyContent: 'center',
                       }}
                     >
                       <Star size={22} fill={n <= rating ? '#F59E0B' : 'none'} />
@@ -187,110 +139,42 @@ export default function PaginaOpinar() {
                 </div>
               </div>
 
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: tema.muted }}>Tu nombre *</span>
-                <input
-                  required
-                  minLength={2}
-                  maxLength={80}
-                  placeholder="Ej: Martín Rodríguez"
-                  value={authorName}
-                  onChange={(e) => setAuthorName(e.target.value)}
-                  style={{
-                    width: '100%', padding: '11px 13px', borderRadius: 10,
-                    background: tema.surfaceSoft, color: tema.text, border: `1px solid ${tema.border}`,
-                    fontSize: 14.5, fontFamily: 'inherit',
-                  }}
-                />
+              <label style={etiqueta}>{t('Tu nombre *')}
+                <input required minLength={2} maxLength={80} autoComplete="name" placeholder={t('Ej: Laura Gómez')} value={authorName} onChange={(e) => setAuthorName(e.target.value)} style={campo} />
+              </label>
+              <label style={etiqueta}>{t('De dónde sos (opcional)')}
+                <input maxLength={80} placeholder={t('Ej: Buenos Aires')} value={authorOrigin} onChange={(e) => setAuthorOrigin(e.target.value)} style={campo} />
+              </label>
+              <label style={etiqueta}>{t('Traslado / destino')}
+                {destinos.length > 0 ? (
+                  // Se guarda el nombre en español, que es el que conoce el dueño.
+                  <select value={serviceName} onChange={(e) => setServiceName(e.target.value)} style={campo}>
+                    <option value="">{t('Elegir (opcional)')}</option>
+                    {destinos.map((x) => <option key={x} value={x}>{d(x)}</option>)}
+                  </select>
+                ) : (
+                  <input maxLength={100} placeholder={t('Ej: Cataratas')} value={serviceName} onChange={(e) => setServiceName(e.target.value)} style={campo} />
+                )}
+              </label>
+              <label style={etiqueta}>{t('Contanos tu experiencia *')}
+                <textarea required rows={4} minLength={10} maxLength={800} placeholder={t('¿Cómo estuvo el viaje, la puntualidad y la atención?')} value={text} onChange={(e) => setText(e.target.value)} style={{ ...campo, resize: 'vertical' }} />
               </label>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: tema.muted }}>Ciudad / País</span>
-                  <input
-                    maxLength={80}
-                    placeholder="Ej: Córdoba"
-                    value={authorOrigin}
-                    onChange={(e) => setAuthorOrigin(e.target.value)}
-                    style={{
-                      width: '100%', padding: '11px 13px', borderRadius: 10,
-                      background: tema.surfaceSoft, color: tema.text, border: `1px solid ${tema.border}`,
-                      fontSize: 14, fontFamily: 'inherit',
-                    }}
-                  />
-                </label>
-
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: tema.muted }}>Destino / Traslado</span>
-                  {destinos.length > 0 ? (
-                    <select
-                      value={serviceName}
-                      onChange={(e) => setServiceName(e.target.value)}
-                      style={{
-                        width: '100%', padding: '11px 10px', borderRadius: 10,
-                        background: tema.surfaceSoft, color: tema.text, border: `1px solid ${tema.border}`,
-                        fontSize: 14, fontFamily: 'inherit',
-                      }}
-                    >
-                      <option value="">Opcional</option>
-                      {destinos.map((d) => (
-                        <option key={d} value={d}>{d}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      maxLength={100}
-                      placeholder="Ej: Cataratas"
-                      value={serviceName}
-                      onChange={(e) => setServiceName(e.target.value)}
-                      style={{
-                        width: '100%', padding: '11px 13px', borderRadius: 10,
-                        background: tema.surfaceSoft, color: tema.text, border: `1px solid ${tema.border}`,
-                        fontSize: 14, fontFamily: 'inherit',
-                      }}
-                    />
-                  )}
-                </label>
-              </div>
-
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: tema.muted }}>Tu comentario *</span>
-                <textarea
-                  required
-                  rows={4}
-                  minLength={10}
-                  maxLength={800}
-                  placeholder="Contanos qué te pareció el traslado, la puntualidad, el vehículo..."
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  style={{
-                    width: '100%', padding: '11px 13px', borderRadius: 10,
-                    background: tema.surfaceSoft, color: tema.text, border: `1px solid ${tema.border}`,
-                    fontSize: 14.5, fontFamily: 'inherit', resize: 'vertical',
-                  }}
-                />
-              </label>
-
-              {error && <p style={{ margin: 0, fontSize: 13.5, color: '#DC2626', fontWeight: 600 }}>{error}</p>}
+              {error && <p role="alert" style={{ margin: 0, fontSize: 15, color: tema.oscuro ? '#FCA5A5' : '#B91C1C', fontWeight: 600 }}>{error}</p>}
 
               <button
-                type="submit"
-                disabled={enviando}
+                type="submit" disabled={enviando}
                 style={{
-                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                  padding: '13px 20px', borderRadius: 12, border: 'none',
-                  background: tema.primary, color: tema.onPrimary,
-                  fontSize: 15, fontWeight: 700, cursor: enviando ? 'not-allowed' : 'pointer',
-                  opacity: enviando ? 0.65 : 1,
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 50, padding: '0 20px', borderRadius: 12, border: 'none',
+                  background: tema.primary, color: tema.onPrimary, fontSize: 16, fontWeight: 700, cursor: enviando ? 'default' : 'pointer', opacity: enviando ? 0.65 : 1,
                 }}
               >
-                <Send size={16} />
-                <span>{enviando ? 'Enviando...' : 'Enviar mi testimonio'}</span>
+                <Send size={17} aria-hidden="true" /> {enviando ? t('Enviando...') : t('Enviar testimonio')}
               </button>
             </form>
           </>
         )}
-      </div>
+      </main>
     </div>
   )
 }

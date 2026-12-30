@@ -16,7 +16,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import { CHARLA_NUEVA_MS, quePodesHacer } from './whatsapp-dueno-negocios';
+import { CHARLA_NUEVA_MS, quePodesHacer, rubroDelNegocio } from './whatsapp-dueno-negocios';
 import { describeError } from '../common/utils/describe-error.util';
 import { ConnectWhatsappDto } from './dto/connect-whatsapp.dto';
 import { WhatsappRuteoService } from './whatsapp-ruteo.service';
@@ -372,7 +372,7 @@ export class WhatsappService {
       const tienda = r?.ok && r.businessId ? await this.prisma.business.findUnique({ where: { id: r.businessId }, select: { name: true, industry: true } }) : null;
       await contestar(
         r?.ok
-          ? `Listo, tu número quedó vinculado a *${tienda?.name ?? 'tu negocio'}* ✅\n\n${quePodesHacer([{ esTurnos: tienda?.industry === 'turnos' }])}`
+          ? `Listo, tu número quedó vinculado a *${tienda?.name ?? 'tu negocio'}* ✅\n\n${quePodesHacer([{ esTurnos: tienda?.industry === 'turnos', rubro: rubroDelNegocio(tienda?.industry, null) }])}`
           : r && r.motivo === 'limite'
             ? 'Ese negocio ya tiene el máximo de números vinculados. Quitá uno desde el panel para sumar este.'
             : 'Ese código no es válido o ya venció. Generá uno nuevo desde el panel y mandalo de nuevo.',

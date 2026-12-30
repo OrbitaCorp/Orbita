@@ -16,9 +16,12 @@ import { MailService } from '../mail/mail.service';
 import { RegisterBusinessDto } from './dto/register-business.dto';
 import { UpdateOnboardingBusinessDto } from './dto/update-onboarding-business.dto';
 import { AltaTurnosDto } from './dto/alta-turnos.dto';
+import type { PaginaDeTraslados } from './dto/alta-traslados.dto';
 import { errorDeHorario } from '../reservas/dominio/horario';
 import { motivoSubdominioInvalido } from '../common/utils/subdominio';
+import { buscarSucursalPrincipal } from '../common/utils/sucursal-principal';
 import { PERMISSIONS } from '../common/permisos/catalogo';
+import { randomUUID } from 'crypto';
 import * as argon2 from 'argon2';
 
 // Plazo para verificar el email desde "Mi perfil" del panel. Vive acá porque
@@ -39,7 +42,7 @@ const CATEGORIAS = [
   { key: 'turnos', label: 'Turnos & Agenda', icon: 'CalendarDays' },
   { key: 'gastro', label: 'Gastronomía', icon: 'UtensilsCrossed' },
   { key: 'servicios', label: 'Servicios', icon: 'Wrench' },
-  { key: 'turismo', label: 'Turismo', icon: 'Plane' },
+  { key: 'turismo', label: 'Traslados', icon: 'Plane' },
   { key: 'educacion', label: 'Educación', icon: 'GraduationCap' },
   { key: 'eventos', label: 'Eventos', icon: 'PartyPopper' },
 ] as const;
@@ -112,7 +115,7 @@ const RUBROS = [
   { key: 'gomeria', icon: 'Disc3', label: 'Gomería', descripcion: 'Atención rápida y alta rotación', categoria: 'servicios', disponible: false, subrubros: [] },
   { key: 'vet', icon: 'PawPrint', label: 'Veterinaria', descripcion: 'Múltiples mascotas por cliente', categoria: 'servicios', disponible: false, subrubros: [] },
   { key: 'inmobiliaria', icon: 'Home', label: 'Inmobiliaria', descripcion: 'Propiedades, clientes e inquilinos', categoria: 'servicios', disponible: false, subrubros: [] },
-  { key: 'turismo', icon: 'Plane', label: 'Turismo / Excursiones', descripcion: 'Paquetes, pasajes y reservas', categoria: 'turismo', disponible: false, subrubros: [] },
+  { key: 'turismo', icon: 'Plane', label: 'Traslados', descripcion: 'Remises, taxis y viajes a destinos', categoria: 'turismo', disponible: false, subrubros: [] },
   { key: 'hospedaje', icon: 'Hotel', label: 'Hotel / Hospedaje', descripcion: 'Habitaciones, check-in y reservas', categoria: 'turismo', disponible: false, subrubros: [] },
   { key: 'academia', icon: 'GraduationCap', label: 'Academia / Escuela', descripcion: 'Clases, cupos y seguimiento de alumnos', categoria: 'educacion', disponible: false, subrubros: [] },
   { key: 'clases', icon: 'BookOpen', label: 'Clases Particulares', descripcion: 'Agenda de clases y seguimiento', categoria: 'educacion', disponible: false, subrubros: [] },
@@ -245,7 +248,9 @@ export class OnboardingService {
   // `sumarA`: el espacio se suma a una cuenta que ya existe, de quien ya demostró
   // que sabe la contraseña (startCheckoutPending). Nace con el MISMO hash que esa
   // cuenta, que es lo que los deja como espacios de una sola (auth/espacios.ts).
-  async registerBusiness(dto: RegisterBusinessDto, passwordHashPrevio?: string, sumarA?: { memberId: string; pendiente: string }) {
+  // `rubro`: lo pasan las altas que ya lo saben (hoy, Traslados). Sin él, el negocio nace sin rubro y se completa después
+  // con updateDraft; pero la bienvenida sale desde acá, y tiene que saber si le habla a una tienda o a una página.
+  async registerBusiness(dto: RegisterBusinessDto, passwordHashPrevio?: string, sumarA?: { memberId: string; pendiente: string }, rubro?: string) {
     const cuenta = sumarA
       ? await this.prisma.member.findFirst({
           where: { id: sumarA.memberId, email: dto.email, hasTempPassword: false, passwordHash: { not: null } },
@@ -293,7 +298,7 @@ export class OnboardingService {
         const business = await tx.business.create({
           data: {
             name: dto.businessName,
-            industry: '',
+            industry: rubro ?? '',
             subdomain,
             mode: 'FULL',
             isActive: false,
@@ -543,5 +548,57 @@ export class OnboardingService {
       });
       return { creado: true };
     });
+  }
+
+  // La página con la que nace un negocio de Traslados: sus destinos publicados, la flota, el diseño y la foto de portada.
+  // Se guarda igual que desde el panel (TurismoDestinos.tsx y TurismoVehiculos.tsx): cada destino es un producto por
+  // pedido, sin stock, en la zona "Destinos", y la flota va en las secciones de la página. No mira el rubro del negocio:
+  // en el alta corre a la par del updateDraft que lo escribe.
+  //
+  // Una sola vez: si ya hay algún destino no se toca nada, así un reintento del pago no duplica.
+  async sembrarTraslados(businessId: string, pagina: PaginaDeTraslados): Promise<{ creado: boolean }> {
+    const sucursal = await buscarSucursalPrincipal(this.prisma, businessId);
+    if (!sucursal) throw new UnprocessableEntityException('El negocio no tiene una sucursal principal configurada');
+    return this.prisma.$transaction(async (tx) => {
+      if (await tx.product.count({ where: { businessId } })) return { creado: false };
+
+      const vistos = new Set<string>();
+      const destinos = pagina.destinos
+        .map((d) => ({ ...d, nombre: d.nombre.trim(), id: randomUUID(), variante: randomUUID() }))
+        // El panel no deja repetir el nombre dentro de una zona.
+        .filter((d) => d.nombre && !vistos.has(d.nombre.toLowerCase()) && vistos.add(d.nombre.toLowerCase()));
+      if (destinos.length) {
+        const zona = await tx.category.create({ data: { businessId, name: 'Destinos', slug: 'destinos' } });
+        await tx.product.createMany({
+          data: destinos.map((d, position) => ({
+            id: d.id, businessId, categoryId: zona.id, name: d.nombre, basePrice: d.precio, status: 'PUBLISHED' as const, byOrder: true, position,
+          })),
+        });
+        await tx.productVariant.createMany({
+          data: destinos.map((d) => ({ id: d.variante, productId: d.id, price: d.precio, isDefault: true, showStock: false })),
+        });
+        await tx.variantStock.createMany({ data: destinos.map((d) => ({ variantId: d.variante, branchId: sucursal.id, quantity: 0 })) });
+        const fotos = destinos.flatMap((d) => (d.fotoUrl ? [{ productId: d.id, url: d.fotoUrl, position: 0, isPrimary: true }] : []));
+        if (fotos.length) await tx.productImage.createMany({ data: fotos });
+      }
+
+      const secciones: Record<string, Record<string, string>> = {};
+      if (pagina.portadaUrl) secciones.turismoHero = { imagen: pagina.portadaUrl };
+      pagina.vehiculos.filter((v) => v.nombre.trim()).forEach((v, i) => {
+        secciones[`turismoVehiculo_${i}`] = {
+          id: `vehiculo-${i + 1}`, nombre: v.nombre.trim(), foto: v.fotoUrl ?? '', foto2: '',
+          pasajeros: v.pasajeros > 0 ? String(v.pasajeros) : '', valijas: v.valijas > 0 ? String(v.valijas) : '',
+          aire: String(v.aire), detalle: '',
+        };
+      });
+      await tx.storefrontConfig.update({
+        where: { businessId },
+        data: {
+          ...(pagina.plantilla ? { homeTemplate: pagina.plantilla } : {}),
+          ...(Object.keys(secciones).length ? { homeTemplateData: { secciones } } : {}),
+        },
+      });
+      return { creado: true };
+    }, { timeout: 30000 });
   }
 }

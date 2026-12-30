@@ -130,6 +130,13 @@ model Business {
   messageTemplates     MessageTemplate[]
   reviews              Review[]
   testimonials         Testimonial[]
+  blogPosts            BlogPost[]
+  contactTapsDaily     ContactTapDaily[]
+  googleAdsTag         GoogleAdsTag?
+  siteLanguages        SiteLanguage[]
+  siteTranslations     SiteTranslation[]
+  googleAdsConnection  GoogleAdsConnection?
+  googleAdsCampaigns   GoogleAdsCampaign[]
   auditLogs            AuditLog[]
   emailLogs            EmailLog[]
   subscription         Subscription?
@@ -990,6 +997,7 @@ model Product {
   images      ProductImage[]
   reviews     Review[]
   dailyViews  ProductViewDaily[]
+  blogPosts BlogPost[]
 
   @@index([businessId])
   @@index([categoryId])
@@ -5257,6 +5265,124 @@ enum TestimonialStatus {
   PENDING
   APPROVED
   HIDDEN
+}
+
+// El blog del sitio de Traslados (src/blog). `sections` es [{ titulo, texto }], texto plano. La dirección (slug) queda
+// fija desde la primera vez que se publica: `publishedAt` marca ese momento y no se borra al ocultar la nota.
+model BlogPost {
+  id          String         @id @default(uuid())
+  businessId  String         @map("business_id")
+  productId   String?        @map("product_id")
+  slug        String
+  title       String
+  excerpt     String         @default("")
+  sections    Json           @default("[]")
+  imageUrl    String?        @map("image_url")
+  status      BlogPostStatus @default(DRAFT)
+  publishedAt DateTime?      @map("published_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  product  Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, slug])
+  @@index([businessId, status, publishedAt])
+  @@index([productId])
+  @@map("blog_posts")
+}
+
+enum BlogPostStatus {
+  DRAFT
+  PUBLISHED
+}
+
+// Los toques en Llamar y WhatsApp del sitio de Traslados, sumados por día (de Argentina). Es un contador: no guarda nada de
+// la persona. `channel`: llamar | whatsapp. `place`: inicio | blog | id del destino. Ver src/contactos.
+model ContactTapDaily {
+  businessId String   @map("business_id")
+  day        DateTime @db.Date
+  channel    String
+  place      String
+  fromAds    Boolean  @map("from_ads")
+  taps       Int      @default(0)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@id([businessId, day, channel, place, fromAds])
+  @@map("contact_taps_daily")
+}
+
+// La conversión de Google Ads del dueño: su sitio le avisa a Google cuando alguien toca Llamar o WhatsApp. No es un secreto,
+// viaja en la página.
+model GoogleAdsTag {
+  businessId   String   @id @map("business_id")
+  conversionId String   @map("conversion_id")
+  label        String
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("google_ads_tags")
+}
+
+/// Los idiomas, además del español, en los que se ve la página de un negocio de Traslados (src/idiomas).
+model SiteLanguage {
+  businessId String   @map("business_id")
+  language   String // 'en' | 'pt'
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@id([businessId, language])
+  @@map("site_languages")
+}
+
+/// Un texto del dueño ya traducido. `hash` es el del texto en español: si lo cambia, se traduce de nuevo.
+model SiteTranslation {
+  businessId String   @map("business_id")
+  language   String
+  hash       String
+  translated String
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@id([businessId, language, hash])
+  @@map("site_translations")
+}
+
+/// La cuenta de Google Ads que conectó un negocio de Traslados (src/google-ads). Los anuncios los paga él, en Google.
+model GoogleAdsConnection {
+  businessId   String   @id @map("business_id")
+  refreshToken String   @map("refresh_token") // CIFRADO (pgp_sym_encrypt con GOOGLE_ADS_TOKEN_KEY)
+  customerId   String?  @map("customer_id") // null = todavía no eligió con cuál de sus cuentas anuncia
+  customerName String?  @map("customer_name")
+  currency     String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("google_ads_connections")
+}
+
+/// Un anuncio creado desde Órbita: los únicos que Órbita muestra, cambia o pausa. Estado, gasto y clics se le piden a Google.
+model GoogleAdsCampaign {
+  id          String   @id // el del formulario: repetir el pedido no crea otro
+  businessId  String   @map("business_id")
+  customerId  String   @map("customer_id")
+  campaignId  String   @map("campaign_id")
+  budgetId    String   @map("budget_id")
+  productId   String   @map("product_id")
+  destination String // el nombre del destino al crearlo, por si después lo borra
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, customerId])
+  @@map("google_ads_campaigns")
 }
 
 // ── Facturación electrónica ARCA (14/12/2026) ────────────────────────────

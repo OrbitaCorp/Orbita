@@ -165,6 +165,74 @@ Vi que diste de baja {negocio}. Lamento que no haya funcionado y no te quiero in
   },
 };
 
+// Traslados no vende online: carga destinos y vehículos, y lo contactan por teléfono o WhatsApp. Acá va lo que cambia de
+// fondo; en lo demás alcanza con decir «página» en vez de «tienda».
+const DE_TRASLADOS: Partial<Record<Etapa, Partial<PlantillaSeguimiento>>> = {
+  bienvenida: {
+    cuerpo: `Hola {nombre}:
+
+Soy {remitente}, de Órbita. Vi que creaste {negocio} y quería presentarme: cualquier duda que tengas mientras armás la página, la resolvemos juntos.
+
+El primer paso es cargar los destinos a los que llevás gente y tus vehículos. Con una foto de cada uno alcanza para empezar.
+
+¿Qué viajes hacés más seguido?`,
+  },
+  sin_productos: {
+    asunto: '{nombre}, ¿te ayudo a cargar los destinos?',
+    cuerpo: `Hola {nombre}:
+
+Vi que {negocio} todavía no tiene destinos cargados. Es el paso que más cuesta al principio, así que te ofrezco una mano.
+
+Contame a dónde llevás gente y pasame las fotos que tengas, y te digo la forma más rápida de cargarlo. Muchas veces lo resolvemos en una llamada corta.
+
+¿Qué te frenó?`,
+    mensajeWhatsapp: 'Hola {remitente}, soy {nombre} de {negocio}. Necesito ayuda para cargar los destinos.',
+  },
+  sin_publicar: {
+    cuerpo: `Hola {nombre}:
+
+{negocio} ya tiene destinos cargados, ¡buenísimo! Lo único que falta es publicarla para que tus pasajeros la puedan ver en {tienda}.
+
+Si hay algo que te hace dudar (las tarifas, las fotos o el WhatsApp al que te escriben), contame y lo vemos.
+
+¿Qué te falta para publicarla?`,
+  },
+  // A esta etapa se llega por no tener pedidos, y Traslados nunca los tiene: el correo no puede hablar de ventas.
+  sin_ventas: {
+    cuerpo: `Hola {nombre}:
+
+Tu página ya está en línea en {tienda}. Las primeras consultas suelen llegar cuando la página empieza a circular, así que te dejo tres ideas:
+
+- Poné el link en la biografía de Instagram y en tu estado de WhatsApp.
+- Compartí un destino por día en tus historias, con su link.
+- Pedile un testimonio a los pasajeros que ya viajaron con vos.
+
+¿Querés que la miremos juntos y te diga qué mejoraría?`,
+  },
+  vendiendo: {
+    cuerpo: `Hola {nombre}:
+
+Te escribo para saber cómo te está resultando la página de {negocio}.
+
+¿Hay algo que te complique el día a día, o algo que te gustaría que la página hiciera y todavía no hace? Lo que me cuentes lo usamos para mejorarla.`,
+  },
+  pausada: {
+    cuerpo: `Hola {nombre}:
+
+Vi que {negocio} está pausada. Si fue por algo puntual, no hay problema: escribime cuando quieras volver a mostrarla y la activamos.
+
+Si la pausaste porque algo no funcionó como esperabas, me gustaría saberlo. ¿Qué pasó?`,
+  },
+};
+
+/** El correo de una etapa, con las palabras del rubro. */
+export function plantillaDe(etapa: Etapa, esTraslados: boolean): PlantillaSeguimiento {
+  if (!esTraslados) return PLANTILLAS[etapa];
+  const p = { ...PLANTILLAS[etapa], ...DE_TRASLADOS[etapa] };
+  const pagina = (t: string) => t.replace(/\bla tienda\b/g, 'la página');
+  return { ...p, asunto: pagina(p.asunto), cuerpo: pagina(p.cuerpo), botonWhatsapp: pagina(p.botonWhatsapp), mensajeWhatsapp: pagina(p.mensajeWhatsapp) };
+}
+
 export type VariablesSeguimiento = { nombre: string; negocio: string; tienda: string; remitente: string; vence: string };
 
 // Reemplaza solo las variables conocidas: una llave que no es variable queda

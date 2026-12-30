@@ -77,6 +77,29 @@ const prueba = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe('crear la tienda de prueba', () => {
+  it('una de Traslados guarda la ciudad y los vehículos donde los guarda la web; si eso falla, el negocio se crea igual', async () => {
+    const vehiculos = [{ nombre: 'Toyota Corolla', pasajeros: 4, valijas: 0, aire: true }];
+    for (const falla of [false, true]) {
+      const a = armar();
+      const update = falla ? jest.fn().mockRejectedValue(new Error('x')) : jest.fn().mockResolvedValue({});
+      a.onboarding.sembrarTraslados = falla ? jest.fn().mockRejectedValue(new Error('x')) : jest.fn().mockResolvedValue({ creado: true });
+      (a.service as any).branchesService = { update };
+      const r = await a.service.crearNegocioDePrueba(datos({ rubro: 'turismo', subrubros: [], traslados: { ciudad: 'Posadas', vehiculos } }));
+      expect(r.businessId).toBe('b1');
+      expect(update).toHaveBeenCalledWith('b1', 'br1', { address: 'Posadas' });
+      expect(a.onboarding.sembrarTraslados).toHaveBeenCalledWith('b1', { destinos: [], vehiculos });
+    }
+  });
+
+  it('una de Traslados nace ya con su rubro, así la bienvenida habla de una página; las demás, sin él', async () => {
+    const a = armar();
+    await a.service.crearNegocioDePrueba(datos({ rubro: 'turismo', subrubros: [] }));
+    expect(a.onboarding.registerBusiness.mock.calls[0][3]).toBe('turismo');
+    const b = armar();
+    await b.service.crearNegocioDePrueba(datos());
+    expect(b.onboarding.registerBusiness.mock.calls[0]).toHaveLength(2);
+  });
+
   it('queda publicada con una cortesía de prueba: Avanzado hasta que vence y Base al activar', async () => {
     const { service, prisma, onboarding, businesses, addon } = armar();
     const antes = Date.now();
@@ -377,6 +400,54 @@ describe('prueba gratis desde la web (sin pagar ni tarjeta)', () => {
     expect(t.addon).toHaveBeenCalledWith(t.prisma, 'b1', 'mensualAvanzado', sub.currentPeriodEnd);
     expect(t.businesses.publish).toHaveBeenCalledWith('b1');
     expect(sub).toMatchObject({ turnosPlan: null, turnosAvanzado: false });
+  });
+
+  describe('alta web de Traslados', () => {
+    const wizard = { rubro: 'turismo', subrubros: ['indumentaria'], subdominio: 'trasladosrios', modoVenta: '', direccion: ' Puerto Iguazú ', latitude: -34, longitude: -58, operatesPhysical: false, operatesOnline: true };
+    const abierto = (t: ReturnType<typeof conAlta>, activo: boolean) => { t.prisma.altaModulo = { findMany: jest.fn().mockResolvedValue([{ modulo: 'traslados', activo }]) }; };
+
+    it('con el interruptor apagado se rechaza y no queda nada pendiente', async () => {
+      const t = conAlta();
+      abierto(t, false);
+      await expect(t.service.startCheckoutPending(alta({ wizard }) as any)).rejects.toThrow();
+      expect(t.prisma.pendingSignup.create).not.toHaveBeenCalled();
+    });
+
+    it('nace por consulta, sin subrubros y con su ciudad base, sin inventarle un punto en el mapa', async () => {
+      const t = conAlta();
+      abierto(t, true);
+      await t.service.startCheckoutPending(alta({ wizard }) as any);
+      const { preapprovalId, payload } = t.prisma.pendingSignup.create.mock.calls[0][0].data;
+      t.prisma.pendingSignup.findUnique.mockResolvedValue({ preapprovalId, payload });
+      await t.service.confirmAndCreate(preapprovalId);
+      expect(t.onboarding.updateDraft.mock.calls[0][1]).toMatchObject({ industry: 'turismo', subrubros: [], mode: 'SHOWCASE', operatesPhysical: false });
+      expect((t.service as any).branchesService.update.mock.calls).toEqual([['b1', 'br1', { address: 'Puerto Iguazú' }]]);
+    });
+
+    it('nace con sus destinos, su flota y su diseño; una foto que no sube no frena lo demás', async () => {
+      const t = conAlta();
+      abierto(t, true);
+      t.onboarding.sembrarTraslados = jest.fn().mockResolvedValue({ creado: true });
+      (t.businesses as any).uploadStorefrontImage = jest.fn()
+        .mockResolvedValueOnce({ url: 'https://f/portada.webp' })
+        .mockRejectedValueOnce(new Error('storage'))
+        .mockResolvedValueOnce({ url: 'https://f/auto.webp' });
+      const foto = 'data:image/jpeg;base64,AAAA';
+      const traslados = {
+        plantilla: 'turismo-ruta', fotoPortada: foto,
+        destinos: [{ nombre: 'Aeropuerto', precio: 25000, foto }, { nombre: 'Terminal', precio: 0 }],
+        vehiculos: [{ nombre: 'Prisma', pasajeros: 4, valijas: 2, aire: true, foto }],
+      };
+      await t.service.startCheckoutPending(alta({ wizard: { ...wizard, traslados } }) as any);
+      const { preapprovalId, payload } = t.prisma.pendingSignup.create.mock.calls[0][0].data;
+      t.prisma.pendingSignup.findUnique.mockResolvedValue({ preapprovalId, payload });
+      await expect(t.service.confirmAndCreate(preapprovalId)).resolves.toMatchObject({ activated: true });
+      expect(t.onboarding.sembrarTraslados).toHaveBeenCalledWith('b1', {
+        plantilla: 'turismo-ruta', portadaUrl: 'https://f/portada.webp',
+        destinos: [{ nombre: 'Aeropuerto', precio: 25000, fotoUrl: undefined }, { nombre: 'Terminal', precio: 0, fotoUrl: undefined }],
+        vehiculos: [{ nombre: 'Prisma', pasajeros: 4, valijas: 2, aire: true, fotoUrl: 'https://f/auto.webp' }],
+      });
+    });
   });
 
   it('en Turnos guarda el plan y si va a sumar el Avanzado al terminar la prueba', async () => {

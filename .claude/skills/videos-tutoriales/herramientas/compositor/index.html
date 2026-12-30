@@ -72,10 +72,12 @@ canvas{position:absolute;left:0;top:0}
 /* ── Intro / cierre ─────────────────────────────────────────── */
 #veil{position:absolute;inset:0;background:#fff}
 #veil .glow{position:absolute;inset:0;background:radial-gradient(ellipse 900px 900px at 50% 44%, rgba(59,130,246,.09) 0%, transparent 70%)}
+/* El logo de Órbita: el del home (apps/web/src/design-system/components/OrbitaLogo.tsx) + "Órbita" al lado. Es el único. */
 #logo{position:absolute;left:50%;top:0;width:0;height:0}
-#logoSpin{position:absolute;left:-110px;top:-110px;width:220px;height:220px}
-.ring{position:absolute;left:-110px;top:-110px;width:220px;height:220px;border-radius:50%}
-#brand{position:absolute;left:0;width:1920px;text-align:center;font:700 56px/1 'Geist';letter-spacing:-.02em;color:var(--text)}
+#logoSpin{position:absolute;top:-90px;width:180px;height:180px;overflow:visible}
+#hub{filter:drop-shadow(0 0 9px rgba(59,130,246,.45))}
+#sat{filter:drop-shadow(0 0 3px rgba(147,197,253,.8))}
+#palabra{position:absolute;top:-60px;font:900 104px/120px 'Geist';letter-spacing:-.02em;color:#0F172A;white-space:nowrap}
 #title{position:absolute;left:0;width:1920px;text-align:center;font:600 46px/1.15 'Sora';letter-spacing:-.03em;color:var(--text)}
 #site{position:absolute;left:50%;transform:translateX(-50%);padding:12px 26px;border-radius:999px;background:#EFF6FF;color:#1D4ED8;font:600 26px/1 'Geist';letter-spacing:-.01em;border:1px solid #DBEAFE}
 </style>
@@ -133,19 +135,13 @@ canvas{position:absolute;left:0;top:0}
   <div id="veil">
     <div class="glow"></div>
     <div id="logo">
-      <div class="ring" id="ring1"></div>
-      <div class="ring" id="ring2"></div>
       <svg id="logoSpin" viewBox="0 0 88 88" fill="none">
-        <circle id="hubHalo" cx="44" cy="44" r="18" fill="rgba(59,130,246,.10)"/>
-        <g id="spinG">
-          <circle id="arc" cx="44" cy="44" r="32" stroke-width="3" stroke="#3B82F6" stroke-linecap="round" stroke-dasharray="151 50" transform="rotate(-90 44 44)"/>
-          <circle id="satHalo" cx="44" cy="12" r="9" fill="rgba(37,99,235,.22)"/>
-          <circle id="sat" cx="44" cy="12" r="5.5" fill="#2563EB"/>
-        </g>
-        <circle id="hub" cx="44" cy="44" r="10" fill="#0F172A"/>
+        <circle id="arc" cx="44" cy="44" r="30.9" stroke-width="2.3" stroke="rgba(59,130,246,.4)" transform="rotate(-90 44 44)"/>
+        <circle id="hub" cx="44" cy="44" r="10.9" fill="#3B82F6"/>
+        <g id="spinG"><circle id="sat" cx="44" cy="13.1" r="5.4" fill="#93C5FD"/></g>
       </svg>
+      <div id="palabra">Órbita</div>
     </div>
-    <div id="brand">Órbita</div>
     <div id="title"></div>
     <div id="site">orbita.site</div>
   </div>
@@ -184,28 +180,22 @@ function drawRings(t) {
   $('rings').innerHTML = html
 }
 
-// ── Logo del loader ───────────────────────────────────────────────────────
+// ── El logo de Órbita (el del home, el único) ─────────────────────────────
 function drawLogo(a, cy, alpha) {
-  const L = $('logo')
+  const L = $('logo'), P = $('palabra')
   L.style.top = cy + 'px'; L.style.opacity = alpha
-  $('hub').setAttribute('r', (10 * spring(prog(a, 0, .55))).toFixed(3))
-  $('hubHalo').setAttribute('r', (18 * spring(prog(a, .08, .65))).toFixed(3))
-  const arcU = eo(prog(a, .12, .85)), C = 2 * Math.PI * 32
-  $('arc').setAttribute('stroke-dasharray', `${(151 * arcU).toFixed(2)} ${(C - 151 * arcU).toFixed(2)}`)
-  $('arc').style.opacity = arcU > 0 ? 1 : 0
-  const satU = eo(prog(a, .35, .7))
-  $('sat').setAttribute('r', (5.5 * satU).toFixed(3)); $('satHalo').setAttribute('r', (9 * satU).toFixed(3))
-  const ang = (a < .9 ? 360 * (a * a / 1.8) : 360 * (.45 + (a - .9))) % 360
-  $('spinG').setAttribute('transform', `rotate(${ang.toFixed(2)} 44 44)`)
-  const ringsOn = prog(a, .55, 1)
-  ;[['ring1', 0, .35], ['ring2', .75, .20]].forEach(([id, d, op]) => {
-    const el = $(id), k = a - .55 - d
-    if (k < 0) { el.style.opacity = 0; return }
-    const u = (k % 2) / 2, e = 1 - Math.pow(1 - u, 2)
-    el.style.border = `3.75px solid rgba(59,130,246,${op})`
-    el.style.transform = `scale(${lerp(.85, 2.2, e)})`
-    el.style.opacity = (1 - e) * ringsOn
-  })
+  // planeta con rebote, anillo que se dibuja, satélite que aparece y la palabra al lado
+  $('hub').setAttribute('r', (10.9 * spring(prog(a, 0, .55))).toFixed(3))
+  const C = 2 * Math.PI * 30.9, u = eo(prog(a, .12, .85))
+  $('arc').setAttribute('stroke-dasharray', `${(C * u).toFixed(2)} ${(C * (1 - u) + .01).toFixed(2)}`)
+  $('arc').style.opacity = u > 0 ? 1 : 0
+  $('sat').setAttribute('r', (5.4 * eo(prog(a, .35, .7))).toFixed(3))
+  // una vuelta cada 3,2 s, y arranca a 40° hacia la derecha (nunca arriba en el medio)
+  $('spinG').setAttribute('transform', `rotate(${((40 + Math.max(0, a) * 112.5) % 360).toFixed(2)} 44 44)`)
+  // el conjunto queda centrado: 134 px de logo + 34 de aire + la palabra
+  const ancho = 134 + 34 + P.offsetWidth, w = eo(prog(a, .5, 1.05))
+  $('logoSpin').style.left = (-ancho / 2 - 23) + 'px'
+  P.style.left = (-ancho / 2 + 168 - (1 - w) * 26) + 'px'; P.style.opacity = w
 }
 function fadeUp(el, t, a, dur = .6, dist = 34) { const u = eo5(prog(t, a, a + dur)); el.style.opacity = u; return (1 - u) * dist }
 
@@ -599,9 +589,7 @@ async function seek(t) {
     const leave = eio(prog(t, 2.05, 2.6))
     drawLogo(t, LOGO_Y, 1 - leave)
     $('logo').style.transform = `scale(${lerp(1, .82, leave)})`
-    const bY = 580
-    $('brand').style.top = (bY + fadeUp($('brand'), t, .62, .6, 30)) + 'px'
-    $('brand').style.opacity = Math.min(+$('brand').style.opacity, 1 - leave)
+    const bY = 500
     $('title').textContent = TL.title
     $('title').style.top = (bY + 92 + fadeUp($('title'), t, 1.0, .65, 30)) + 'px'
     $('title').style.opacity = Math.min(+$('title').style.opacity, 1 - leave)
@@ -611,7 +599,6 @@ async function seek(t) {
     veil.style.clipPath = `path("${circlePath(960, 540, lerp(0, 2300, eio(prog(t, OUT + .35, OUT + 1.25))))}")`
     const a0 = OUT + 1.0, LY = 400
     drawLogo(t - a0, LY, 1); $('logo').style.transform = 'none'
-    $('brand').style.opacity = 0
     const tY = LY + 165
     $('title').textContent = TL.endTitle
     $('title').style.top = (tY + fadeUp($('title'), t, a0 + .7, .65, 30)) + 'px'

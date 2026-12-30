@@ -15,10 +15,11 @@ import { InstagramModule } from '../instagram/instagram.module';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { ReservasModule } from '../reservas/reservas.module';
 import { MarketingModule } from '../marketing/marketing.module';
+import { GoogleAdsModule } from '../google-ads/google-ads.module';
 import { WeeklyReportsModule } from '../weekly-reports/weekly-reports.module';
 
 @Module({
-  imports: [SubscriptionsModule, NotificationsModule, WizardAnalyticsModule, DomainsModule, MemberProfileModule, CostsModule, SearchConsoleModule, TiktokModule, InstagramModule, ReservasModule, WhatsappModule, MarketingModule, WeeklyReportsModule],
+  imports: [SubscriptionsModule, NotificationsModule, WizardAnalyticsModule, DomainsModule, MemberProfileModule, CostsModule, SearchConsoleModule, TiktokModule, InstagramModule, ReservasModule, WhatsappModule, MarketingModule, WeeklyReportsModule, GoogleAdsModule],
   controllers: [InternalCronController],
   providers: [InternalCronSecretGuard, CronRunsService, RetencionLogsService],
 })

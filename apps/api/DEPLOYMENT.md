@@ -726,6 +726,35 @@ muestra los datos de todos los negocios. Por eso existe un rol de `platform_admi
   app). Nunca en el repositorio, que es público. Conviene cambiarla cuando termina una revisión.
 - **Si hay que cortarla:** desactivar la cuenta en Admins. Deja de valer en el pedido siguiente.
 
+## Google Ads (Traslados, plan Avanzado)
+
+El dueño conecta SU cuenta de Google Ads desde el panel (`src/google-ads/`) y crea, pausa y cambia anuncios de búsqueda de
+sus destinos. Los anuncios los paga él a Google; Órbita no toca esa plata. API v26 por REST, sin librería.
+
+**Estado al 30/12/2026:** la pantalla de permisos y el cliente OAuth ya están creados; falta que Google dé el nivel de acceso a la
+API. Lo que sus políticas exigen decirle al dueño ya está escrito (panel, `/privacidad#google-ads`, eliminación de datos, página de
+venta y el correo `google-ads-conectado`): si cambia qué datos se leen o se guardan, hay que cambiar también la privacidad.
+
+**Está apagado hasta hacer esto, una sola vez:**
+
+1. En Google Cloud (proyecto `orbita-api-corp`): habilitar **Google Ads API** y pedir el nivel de acceso **Explorer** (2.880
+   operaciones por día entre todos los negocios; si no alcanza, Basic). Sin ese permiso Google contesta
+   `CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`.
+2. En la pantalla de consentimiento OAuth, sumar el permiso `https://www.googleapis.com/auth/adwords` y publicarla. Google
+   puede pedir una verificación: hasta que la apruebe, el dueño ve un aviso de «app no verificada».
+3. Crear un cliente OAuth web nuevo (no el del login) con la vuelta `https://api.orbita.site/api/v1/google-ads/callback`.
+4. En `deploy/env-vars.yaml`: `GOOGLE_ADS_CLIENT_ID` y `GOOGLE_ADS_REDIRECT_URI` (esa misma dirección).
+5. En Secret Manager: `GOOGLE_ADS_CLIENT_SECRET` y `GOOGLE_ADS_TOKEN_KEY` (`openssl rand -hex 32`), con lectura para la cuenta
+   de servicio de Cloud Run. **Recién después** sumarlos a `SECRETS=` en `deploy.sh`: con un secret que no existe, el deploy falla.
+6. Migración `20261229150000_google_ads` (aditiva) y `deploy.sh`.
+7. Probar con una cuenta propia entrando a `/admin/ventas/google-ads`: conectar, crear un anuncio con poco presupuesto, verlo en
+   Google Ads y pausarlo.
+8. Poner `GOOGLE_ADS_ABIERTO = true` en `apps/web/src/modules/turismo/googleAds.ts`: recién ahí aparece en el menú, en los
+   planes y en la página de venta.
+
+- Si la página se cae (falta de pago, pausa o baja), el mantenimiento nocturno pausa sus anuncios. No se prenden solos.
+- Sin el Avanzado, el dueño puede pausar y desconectar, pero no crear ni reanudar.
+
 ## Facturación ARCA (cada negocio factura con su CUIT)
 
 Sirve a Tienda (pedidos) y a Turnos (turnos atendidos), con las migraciones `20261214180000_facturacion_arca` y
@@ -1456,6 +1485,7 @@ anonimiza nada: no quedan filas con "Cliente eliminado" ni mails tipo
 | `audit_logs` | guardan `member_name`, el nombre del empleado que hizo cada cosa |
 | `notifications`, `orbi_conversations` | pueden citar nombres de clientes / conversaciones del panel |
 | `mp_credentials` | secreto que permite operar sobre la cuenta de MP de alguien que ya se fue |
+| `google_ads_connections` | ídem, sobre su cuenta de Google Ads |
 
 **El límite exacto:** si el dato personal vive DENTRO del comprobante fiscal,
 se queda; si es un dato de la cuenta (login, contacto, preferencias,

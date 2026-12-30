@@ -2,6 +2,7 @@
 // Permite moderar en 1 clic (Publicar / Ocultar / Eliminar), copiar o compartir
 // por WhatsApp el enlace público `/opinar` y cargar testimonios manualmente.
 
+import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useState } from 'react'
 import { Check, Copy, Eye, EyeOff, MessageCircle, Plus, Star, Trash2, X } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
@@ -219,7 +220,7 @@ export default function TurismoTestimonios() {
       )}
 
       {cargando ? (
-        <p style={{ color: 'var(--color-muted)', fontSize: 14 }}>Cargando testimonios...</p>
+        <Cargando forma="pagina" texto="Buscando tus testimonios" />
       ) : items.length === 0 ? (
         <div
           style={{

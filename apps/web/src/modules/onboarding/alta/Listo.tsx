@@ -19,6 +19,8 @@ import { Aviso } from './campos'
 import { diasTxt, horarioTxt, slugDe, type DatosAlta } from './modelo'
 
 const TIENDA_DEMO = 'https://demo.orbita.site'
+// La muestra interna de Traslados: esta pantalla solo se ve en las demos locales.
+const TRASLADOS_DEMO = '/traslados-demo'
 
 function Planeta() {
   return (
@@ -67,6 +69,7 @@ export function Listo({ d, rubro, cantServicios, onReiniciar }: { d: DatosAlta; 
   const negocio = d.negocio.trim() || 'Tu negocio'
   const copiado = copia === 'ok'
   const turnos = d.modulo === 'turnos' && rubro !== null
+  const traslados = d.modulo === 'traslados'
   const simple = d.forma === 'simple'
   const beneficios = turnos ? beneficiosTxt(d.cuentas, rubro) : []
 
@@ -101,7 +104,9 @@ export function Listo({ d, rubro, cantServicios, onReiniciar }: { d: DatosAlta; 
       <p style={{ fontSize: 15, lineHeight: 1.6, color: 'var(--color-body)', margin: '12px 0 0', maxWidth: 520 }}>
         {turnos
           ? `Tu agenda de ${rubro.label.toLowerCase()} quedó armada. Compartí el link o el QR y tus clientes ya pueden reservar, sin registrarse.`
-          : 'Tu tienda quedó creada. Compartí el link o el QR y empezá a cargar tus productos desde el panel.'}
+          : traslados
+            ? 'Tu página quedó creada con tus destinos. Compartí el link o el QR, o ponela en tu anuncio de Google.'
+            : 'Tu tienda quedó creada. Compartí el link o el QR y empezá a cargar tus productos desde el panel.'}
       </p>
 
       {armado.length > 0 && (
@@ -113,7 +118,7 @@ export function Listo({ d, rubro, cantServicios, onReiniciar }: { d: DatosAlta; 
       <div className="tuob-pase">
         <div className="tuob-qr"><QR texto={`https://${link}`} size={140} titulo={`Código QR del link de ${negocio}`} /></div>
         <div style={{ minWidth: 0 }}>
-          <span className="tuo-rotulo">{turnos ? 'Tu link de reservas' : 'El link de tu tienda'}</span>
+          <span className="tuo-rotulo">{turnos ? 'Tu link de reservas' : traslados ? 'El link de tu página' : 'El link de tu tienda'}</span>
           <div className="tuob-link">
             <code ref={texto}>{link}</code>
             <button type="button" className="tuo-btn tuo-btn--sm" onClick={copiar} aria-label="Copiar el link" style={{ minWidth: 96 }}>
@@ -140,6 +145,12 @@ export function Listo({ d, rubro, cantServicios, onReiniciar }: { d: DatosAlta; 
           <button type="button" className="tuo-btn tuo-btn--fantasma tuo-btn--lg" onClick={onReiniciar}>
             <RotateCcw size={16} aria-hidden /> Empezar de nuevo
           </button>
+        </div>
+      ) : traslados ? (
+        <div className="tuob-listo-acciones">
+          <Link href={`${TRASLADOS_DEMO}/panel`} className="tuo-btn tuo-btn--primario tuo-btn--lg">Ver el panel de muestra <ArrowRight size={17} className="tuob-flecha" aria-hidden /></Link>
+          <Link href={TRASLADOS_DEMO} className="tuo-btn tuo-btn--lg">Ver la página de muestra</Link>
+          <button type="button" className="tuo-btn tuo-btn--fantasma tuo-btn--lg" onClick={onReiniciar}><RotateCcw size={16} aria-hidden /> Empezar de nuevo</button>
         </div>
       ) : (
         <>

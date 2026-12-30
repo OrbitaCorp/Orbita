@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
+import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import type { Tema } from '@/modules/ventas/panel/avanzado/plantillas/tipos'
 
 // Lo que dura el desvanecido (la transición de opacidad de abajo), con margen.
@@ -24,20 +25,12 @@ const DESVANECIDO_MS = 400
 type Props = { visible: boolean; message?: string; title?: string | null; tema?: Tema | null }
 
 export function PageLoader({ visible, message, title = 'Órbita', tema = null }: Props) {
-  // El satélite es el punto que gira: tiene que despegarse del fondo, así que
-  // va más oscuro que el primario en una paleta clara y más claro en una
-  // oscura. `--color-primary-h` (el hover del primario) ya es exactamente ese
-  // par —#2563EB en claro, #93C5FD en oscuro, que es el celeste que este
-  // archivo tenía clavado— así que se reusa en vez de inventar otro tono. Con
-  // plantilla no hay clase `.dark` de la que colgarse: el `oscuro` del tema
-  // dice para qué lado mezclar.
   const vars = (tema
     ? {
         '--color-bg':        tema.bg,
         '--color-text':      tema.text,
         '--color-muted':     tema.muted,
         '--color-primary':   tema.primary,
-        '--color-primary-h': `color-mix(in srgb, ${tema.primary} ${tema.oscuro ? '70%, white' : '80%, black'})`,
       }
     : {}) as CSSProperties
 
@@ -88,64 +81,9 @@ export function PageLoader({ visible, message, title = 'Órbita', tema = null }:
         pointerEvents:'none',
       }} />
 
-      {/* Spinner */}
-      <div style={{ position: 'relative', width: 88, height: 88 }}>
-
-        {/* Anillo pulsante 1 */}
-        <div style={{
-          position:     'absolute',
-          inset:        0,
-          borderRadius: '50%',
-          border:       '1.5px solid color-mix(in srgb, var(--color-primary) 35%, transparent)',
-          animation:    'pulseRing 2s ease-out infinite',
-        }} />
-
-        {/* Anillo pulsante 2 — desfasado */}
-        <div style={{
-          position:     'absolute',
-          inset:        0,
-          borderRadius: '50%',
-          border:       '1.5px solid color-mix(in srgb, var(--color-primary) 20%, transparent)',
-          animation:    'pulseRing 2s ease-out infinite 0.75s',
-        }} />
-
-        {/* Capa giratoria: arco orbital + satélite */}
-        <svg
-          viewBox="0 0 88 88"
-          fill="none"
-          className="animate-spin"
-          style={{ width: '100%', height: '100%' }}
-        >
-          {/* Arco — 75% del círculo, arranca en 12 en punto */}
-          <circle
-            cx="44" cy="44" r="32"
-            strokeWidth="3"
-            strokeDasharray="151 50"
-            strokeLinecap="round"
-            transform="rotate(-90 44 44)"
-            style={{ stroke: 'var(--color-primary)' }}
-          />
-
-          {/* Halo suave del satélite */}
-          <circle cx="44" cy="12" r="9" style={{ fill: 'color-mix(in srgb, var(--color-primary-h) 22%, transparent)' }} />
-
-          {/* Satélite — ver el comentario de `--color-primary-h` arriba */}
-          <circle cx="44" cy="12" r="5.5" style={{ fill: 'var(--color-primary-h)' }} />
-        </svg>
-
-        {/* Capa estática: hub central */}
-        <svg
-          viewBox="0 0 88 88"
-          fill="none"
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
-        >
-          {/* Halo interior del hub */}
-          <circle cx="44" cy="44" r="18" style={{ fill: 'color-mix(in srgb, var(--color-primary) 10%, transparent)' }} />
-          {/* Hub */}
-          <circle cx="44" cy="44" r="10" style={{ fill: 'var(--color-text)' }} />
-        </svg>
-
-      </div>
+      {/* El logo del home, girando. En la tienda de un negocio va con los
+          colores de la tienda, no con el azul de Órbita. */}
+      <OrbitaLogo size={72} cargando tono={title === 'Órbita' ? 'marca' : 'tema'} />
 
       {/* Texto — entra con fadeUp */}
       <div style={{
@@ -159,7 +97,7 @@ export function PageLoader({ visible, message, title = 'Órbita', tema = null }:
         {title && (
           <span style={{
             fontSize:      20,
-            fontWeight:    700,
+            fontWeight:    title === 'Órbita' ? 900 : 700,
             letterSpacing: '-0.02em',
             color:         'var(--color-text)',
           }}>

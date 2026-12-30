@@ -9,7 +9,8 @@ import { Type } from 'class-transformer';
 // de cada campo lo impone el panel (cada plantilla declara su `max` por campo,
 // ver secciones.ts). Lo de acá es el cinturón: que nadie guarde un JSON
 // gigante ni estructuras anidadas.
-const MAX_SECCIONES = 24;
+// Traslados es quien más usa: 12 vehículos + 12 choferes + los textos de la página.
+const MAX_SECCIONES = 40;
 const MAX_CAMPOS_POR_SECCION = 24;
 const MAX_LARGO_CAMPO = 2000;
 const MAX_LARGO_CLAVE = 40;

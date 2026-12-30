@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import { ChevronRight, MessageSquareText } from 'lucide-react'
+import { useEsTraslados } from '@/modules/turismo/useEsTraslados'
 import type { VistaMensaje } from './components/MsgTabs'
 import { BandejaLista } from './components/BandejaLista'
 import { ChatPanel } from './components/ChatPanel'
@@ -124,17 +125,19 @@ interface BandejaProps {
   onCerrar: () => void
   ir:       (v: VistaMensaje) => void
   onToast:  (m: string) => void
-  onPerfil: (customerId: string) => void
+  onPerfil: ((customerId: string) => void) | undefined
   onPedido: (orderId: string) => void
+  /** Traslados: la página no tiene chat propio, así que hay una sola bandeja. */
+  soloWhatsapp: boolean
 }
 
-function BandejaMensajes({ canalPedido, conConversacion, onCanal, convId, onAbrir, onCerrar, ir, onToast, onPerfil, onPedido }: BandejaProps) {
+function BandejaMensajes({ canalPedido, conConversacion, onCanal, convId, onAbrir, onCerrar, ir, onToast, onPerfil, onPedido, soloWhatsapp }: BandejaProps) {
   const [loading, setLoading] = useState(true)
   const [rows, setRows] = useState<ConversationRow[]>([])
   const [plantillas, setPlantillas] = useState<Plantilla[]>([])
   const [whatsapp, setWhatsapp] = useState<EstadoDeWhatsapp>('cargando')
   const [modalWhatsapp, setModalWhatsapp] = useState(false)
-  const canal = canalVisible(canalPedido, conConversacion, whatsapp === 'no-disponible')
+  const canal = soloWhatsapp ? 'whatsapp' : canalVisible(canalPedido, conConversacion, whatsapp === 'no-disponible')
 
   // Si hay una cuenta conectada, y si WhatsApp está habilitado para este negocio. 403/404: no está disponible
   // (negocio no habilitado, o la API todavía no tiene el endpoint).
@@ -213,7 +216,7 @@ function BandejaMensajes({ canalPedido, conConversacion, onCanal, convId, onAbri
   }
 
   // En el celular, con un chat abierto, el selector no se ve (el chat ocupa toda la pantalla).
-  const selector = <div className="msg-sel-caja"><SelectorDeCanal canal={canal} onCanal={onCanal} sinLeer={sinLeer} whatsapp={whatsapp} /></div>
+  const selector = !soloWhatsapp && <div className="msg-sel-caja"><SelectorDeCanal canal={canal} onCanal={onCanal} sinLeer={sinLeer} whatsapp={whatsapp} /></div>
 
   // ── WhatsApp: el chat con el aspecto de WhatsApp Web, o cómo conectar la cuenta ──
   if (canal === 'whatsapp') {
@@ -291,7 +294,7 @@ function BandejaMensajes({ canalPedido, conConversacion, onCanal, convId, onAbri
           <BandejaLista conversaciones={conversaciones} activaId={convId} onSelect={handleSelect} onArchivar={handleArchivar} />
         </div>
         <div className="msg-chat">
-          <ChatPanel cv={activaCV} onToast={onToast} onPerfil={onPerfil} onPedido={onPedido} onArchivar={handleArchivar} plantillas={plantillas} onIrAPlantillas={() => ir('plantillas')} />
+          <ChatPanel cv={activaCV} onToast={onToast} onPerfil={onPerfil ?? (() => undefined)} onPedido={onPedido} onArchivar={handleArchivar} plantillas={plantillas} onIrAPlantillas={() => ir('plantillas')} />
         </div>
       </div>
     </>
@@ -361,7 +364,8 @@ export function MensajesHub() {
     })
   }
 
-  const esPlantillas = vista === 'plantillas'
+  const traslados = useEsTraslados()
+  const esPlantillas = !traslados && vista === 'plantillas'
   const irInstagram = () => {
     router.push({
       pathname: adminPath(negocioId, moduloPadre, 'difusion'),
@@ -374,10 +378,10 @@ export function MensajesHub() {
       <style>{CSS_HUB}</style>
       {esPlantillas
         ? <PlantillasInline onToast={setToast} />
-        : <BandejaMensajes canalPedido={canalPedido} conConversacion={!!convId} onCanal={cambiarCanal} convId={convId} onAbrir={abrirConv} onCerrar={cerrarConv} ir={ir} onToast={setToast} onPerfil={irPerfil} onPedido={irPedido} />
+        : <BandejaMensajes canalPedido={canalPedido} conConversacion={!!convId} onCanal={cambiarCanal} convId={convId} onAbrir={abrirConv} onCerrar={cerrarConv} ir={ir} onToast={setToast} onPerfil={traslados ? undefined : irPerfil} onPedido={irPedido} soloWhatsapp={traslados} />
       }
       {/* Celular: lo que en la compu está en el menú lateral, al pie de la bandeja. */}
-      {!esPlantillas && !convId && (
+      {!traslados && !esPlantillas && !convId && (
         <nav className="msg-extra" aria-label="Más de Mensajes">
           <div className="msg-extra-lista">
             <button type="button" className="msg-extra-fila" onClick={() => ir('plantillas')}>

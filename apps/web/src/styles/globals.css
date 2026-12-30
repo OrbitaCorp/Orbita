@@ -17,7 +17,6 @@
   --animate-fade-up:      fadeUp 1s ease forwards;
   --animate-blink:        blink 1.4s infinite;
   --animate-float:        float 4s ease-in-out infinite;
-  --animate-pulse-ring:   pulseRing 1.8s ease-out infinite;
 }
 
 /* ─── Tokens de color (admin / design system) ───────────────────────────── */
@@ -679,10 +678,6 @@ html[data-tema-fundido] .tema-boton > svg { animation: temaBotonIco 360ms cubic-
   0%, 100% { transform: translateY(0);   }
   50%       { transform: translateY(-8px); }
 }
-@keyframes pulseRing {
-  0%   { transform: scale(0.85); opacity: 1; }
-  100% { transform: scale(2.2);  opacity: 0; }
-}
 @keyframes slideInRight {
   0%   { transform: translateX(110%); opacity: 0; }
   100% { transform: translateX(0);    opacity: 1; }
@@ -714,10 +709,6 @@ html[data-tema-fundido] .tema-boton > svg { animation: temaBotonIco 360ms cubic-
 @keyframes scaleIn {
   from { transform: scale(0);  opacity: 0; }
   to   { transform: scale(1);  opacity: 1; }
-}
-@keyframes satelliteOrbit {
-  from { transform: rotate(0deg)   translateX(52px) rotate(0deg);    }
-  to   { transform: rotate(360deg) translateX(52px) rotate(-360deg); }
 }
 @keyframes legalIn {
   from { opacity: 0; transform: scale(0.97) translateY(8px); }

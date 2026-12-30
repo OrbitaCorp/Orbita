@@ -1,5 +1,6 @@
 import {
-  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_REPORTE_SEMANAL, NOMBRE_VOLVER,
+  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_PRUEBA_VENCIDA_TRASLADOS, NOMBRE_REPORTE_SEMANAL,
+  NOMBRE_REPORTE_SEMANAL_TRASLADOS, NOMBRE_VOLVER,
   mensajeAvisoTiendaPorWhatsapp, nombreRecordatorio, nombreRecordatorioConBotones, plantillaAvisoTiendaPorWhatsapp, plantillaPedidoConBotones, plantillaPedidoNuevo, plantillaPruebaVencida,
   plantillaRecordatorio, plantillaRecordatorioConBotones, plantillaReporteSemanal, plantillaVolver,
 } from '../../whatsapp/plantillas';
@@ -300,8 +301,14 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
     nodos: [
       conPlantillas('pedido', 0, 'Entró un pedido', pedidos.map((p) => deMeta(p.nombre, p.titulo, p.texto)), pedidos[0].botones, 'Los que ya entran pagados con Mercado Pago, y todos mientras Meta revisa la otra.'),
       conPlantillas('pedido-botones', 0, 'Entró un pedido pendiente', conAcciones.map((p) => deMeta(p.nombre, p.titulo, p.texto)), conAcciones[0].botones, 'Con cada pedido online sin pagar. Plan Avanzado o en prueba. Si es muy distinto de los de siempre, lo avisa.'),
-      conPlantillas('reporte', 0, 'Reporte de la semana', [deMeta(NOMBRE_REPORTE_SEMANAL, 'Reporte semanal', reporte.texto)], reporte.botones, 'Los lunes.'),
-      conPlantillas('vencida', 0, 'Terminó la prueba gratis', [deMeta(NOMBRE_PRUEBA_VENCIDA, 'Prueba vencida', vencida.texto)], vencida.botones, 'El día que se terminan los días gratis, a quien creó su tienda por WhatsApp.'),
+      conPlantillas('reporte', 0, 'Reporte de la semana', [
+        deMeta(NOMBRE_REPORTE_SEMANAL, 'Reporte semanal', reporte.texto),
+        deMeta(NOMBRE_REPORTE_SEMANAL_TRASLADOS, 'De Traslados', textoDe(plantillaReporteSemanal(WEB, true)).texto),
+      ], reporte.botones, 'Los lunes. A Traslados le sale la suya cuando Meta la aprueba.'),
+      conPlantillas('vencida', 0, 'Terminó la prueba gratis', [
+        deMeta(NOMBRE_PRUEBA_VENCIDA, 'Prueba vencida', vencida.texto),
+        deMeta(NOMBRE_PRUEBA_VENCIDA_TRASLADOS, 'De Traslados', textoDe(plantillaPruebaVencida([BOTON_PAGAR, BOTON_NO_PAGAR], true)).texto),
+      ], vencida.botones, 'El día que se terminan los días gratis, a quien creó su negocio por WhatsApp. A Traslados le sale la suya cuando Meta la aprueba.'),
       conPlantillas('aviso', 0, 'La tienda se maneja por WhatsApp', [deMeta(NOMBRE_AVISO_TIENDA_POR_WHATSAPP, 'Aviso a dueños', mensajeAvisoTiendaPorWhatsapp(EJEMPLO.negocio).texto, !!enviadas[NOMBRE_AVISO_TIENDA_POR_WHATSAPP])], aviso.botones, 'Fue un envío único.'),
       fin('ver-pedido', 1, 'Abre el pedido en el panel'),
       mensaje('confirmado', 1, 'Confirma el pedido', { detalle: 'Descuenta el stock y le manda el correo al cliente. Después lo va pasando de estado con los botones.', texto: confirmado.texto, opciones: confirmado.botones!.map((b) => b[1]) }),

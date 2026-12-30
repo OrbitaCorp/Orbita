@@ -16,6 +16,7 @@ import {
 } from 'class-validator';
 import { RegisterBusinessDto } from '../../onboarding/dto/register-business.dto';
 import { AltaTurnosDto } from '../../onboarding/dto/alta-turnos.dto';
+import { AltaTrasladosDto } from '../../onboarding/dto/alta-traslados.dto';
 import { EsSubdominio } from '../../common/utils/subdominio';
 
 // Datos del wizard de onboarding (ver WizardData en apps/web/src/lib/api.ts),
@@ -67,6 +68,8 @@ export class PendingWizardDto {
   // Solo el alta de Turnos (rubro "turnos"): horario, seña, primera agenda y
   // servicios, que confirmAndCreate() siembra con OnboardingService.sembrarTurnos().
   @IsOptional() @ValidateNested() @Type(() => AltaTurnosDto) turnos?: AltaTurnosDto;
+  // Solo el alta de Traslados (rubro "turismo"): destinos, flota, diseño y portada, con los que nace su página.
+  @IsOptional() @ValidateNested() @Type(() => AltaTrasladosDto) traslados?: AltaTrasladosDto;
 }
 
 export class StartPendingCheckoutDto {

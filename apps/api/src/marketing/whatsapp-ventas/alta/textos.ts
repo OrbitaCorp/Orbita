@@ -75,7 +75,7 @@ export function condiciones(
     : 'Eso incluye tenerme de asistente en este chat: me mandás la foto de un producto y lo cargo, o me pedís un cambio de precio y lo hago.';
   return [
     turismo
-      ? 'Te armo la página de tu servicio de turismo o traslados acá mismo, en un par de minutos: tus destinos con fotos y un botón para que te consulten por WhatsApp.'
+      ? 'Te armo la página de tu servicio de turismo o traslados acá mismo, en un par de minutos: tus destinos, tus vehículos y un botón para que te consulten por WhatsApp.'
       : 'Te armo tu tienda online acá mismo, en un par de minutos.',
     `Los primeros ${dias} días son gratis y sin tarjeta, con el plan *Avanzado*, el más completo.${porWhatsapp ? ` ${asistente}` : ''}`,
     `Después, ${precioDespues(p)}.${porWhatsapp ? ` ${SEGUIR_CONMIGO}` : ''} ${final}`,
@@ -93,7 +93,7 @@ export const arrancaAlActivar = (dias: number, p: PreciosDeAlta, turismo: boolea
       'Necesito el nombre del negocio, tus servicios, tus horarios y un email. Son un par de minutos.\n\n' +
       `Los primeros ${dias} días son gratis y sin tarjeta.${turnos.desde ? ` Después, el plan sale desde ${pesos(turnos.desde)} por mes, según cuántos atienden,` : ' Después elegís tu plan,'} sin permanencia.`
     : `¡Hola! Soy Orbi, el asistente de Órbita. Veo que querés armar ${turismo ? 'tu página' : 'tu tienda'}, así que seguimos por acá.\n\n` +
-  `Necesito el nombre del negocio, ${turismo ? 'qué servicio ofrecés' : 'qué vendés'} y un email. Son un par de minutos.\n\n` +
+  `Necesito el nombre del negocio, ${turismo ? 'tu ciudad, tus vehículos' : 'qué vendés'} y un email. Son un par de minutos.\n\n` +
   `Los primeros ${dias} días son gratis y sin tarjeta. Después, ${precioDespues(p)}, sin permanencia.`;
 export const NOMBRE_AL_ACTIVAR = 'Empecemos: ¿cómo se llama tu negocio?';
 /** Había dejado el alta por la mitad: se sigue desde la pregunta donde quedó. */
@@ -153,8 +153,8 @@ export const CREANDO_TURNOS = 'Perfecto, estoy creando tu página de reservas...
  * Solo nombra lo que la página de turismo tiene de verdad (apps/web/src/modules/turismo).
  */
 export const SABE_DE_TURISMO =
-  'Esta persona trabaja en turismo: tiene una agencia, hace traslados o excursiones. Para ese rubro Órbita no arma una tienda con carrito: ' +
-  'arma una página con sus destinos y traslados (fotos, qué incluye y la tarifa, o "a consultar"), un botón para que le consulten por WhatsApp, ' +
+  'Esta persona trabaja en turismo o traslados: tiene una agencia, un taxi, un remís o una combi, o hace excursiones. Para ese rubro Órbita no arma una tienda con carrito: ' +
+  'arma una página con sus destinos y traslados (fotos, qué incluye y la tarifa, o "a consultar"), sus vehículos (foto, cuántos pasajeros entran y si tiene aire), un botón para que lo llamen o le consulten por WhatsApp, ' +
   'opiniones de pasajeros, una sección Sobre nosotros, una sección opcional de Choferes y 10 diseños para elegir. ' +
   'Los días gratis y los precios son los mismos. Hablale de "tu página" y "tus destinos", nunca de productos, stock, carrito ni pedidos. ' +
   'No le ofrezcas la tienda de ejemplo: es de ropa. Si quiere arrancar, que escriba "crear mi página".';
@@ -163,6 +163,14 @@ export const PIDE_NOMBRE_TURISMO = '¡Buenísimo! ¿Cómo se llama tu agencia o 
 export const NOMBRE_INVALIDO_TURISMO = 'Contame el nombre, de 2 a 60 letras. Por ejemplo: Traslados Iguazú.';
 export const PIDE_LINK_TURISMO =
   '¿Qué link querés? Escribí solo la primera parte, sin espacios. Por ejemplo: trasladosiguazu (queda trasladosiguazu.orbita.site).';
+export const PIDE_CIUDAD = '¿Desde qué ciudad salís? Aparece en tu página y ayuda a que te encuentren en Google. Por ejemplo: Puerto Iguazú, Misiones.';
+export const CIUDAD_INVALIDA = 'Escribime solo la ciudad y la provincia. Por ejemplo: Puerto Iguazú, Misiones.';
+export const PIDE_VEHICULOS =
+  '¿En qué vehículos llevás a la gente? Contame el modelo y cuántos pasajeros entran. Por ejemplo: Toyota Corolla, 4 pasajeros con aire, y una Trafic para 8. Las fotos me las mandás después.';
+export const VEHICULOS_INVALIDOS = 'No te entendí los vehículos. Escribilos uno por renglón, con el modelo y cuántos pasajeros entran. Por ejemplo: Toyota Corolla, 4 pasajeros.';
+export const confirmaVehiculos = (lista: string) => `Anoté:\n${lista}\n\n¿Está bien?`;
+/** Traslados apagado en Superadmin → Wizard: no se crea por acá, igual que en la web. El pedido pasa al equipo. */
+export const TRASLADOS_CERRADO = 'Las páginas para traslados todavía no las puedo crear por acá. Ya le pasé tu pedido al equipo y te escriben por este mismo chat.';
 export const CREANDO_TURISMO = 'Perfecto, estoy creando tu página...';
 export const DUDAS_TURISMO = 'Dale, preguntame lo que quieras. Cuando quieras arrancar, escribí "crear mi página".';
 export const CANCELADA_TURISMO = 'Listo, lo dejamos acá. Cuando quieras retomarlo, escribí "crear mi página".';
@@ -174,12 +182,14 @@ const lineaDelPlan = (t: { vence: Date; precios: PreciosDeAlta; porWhatsapp?: bo
   `- Plan *Avanzado* gratis hasta el ${fechaCorta(t.vence)}, sin tarjeta${t.porWhatsapp ? ' (conmigo de asistente en este chat)' : ''}. Después, ${precioDespues(t.precios)}.${t.porWhatsapp ? ` ${SEGUIR_CONMIGO}` : ''} Antes de que venza te avisamos por email con el link para activarlo.`;
 
 /** Cierre del alta de turismo, mensaje 1 de 3. */
-export function resumenDeTurismo(t: { nombre: string; url: string; rubro: string; email: string; vence: Date; precios: PreciosDeAlta; porWhatsapp?: boolean }): string {
+export function resumenDeTurismo(t: { nombre: string; url: string; rubro: string; ciudad?: string | null; vehiculos?: string[]; email: string; vence: Date; precios: PreciosDeAlta; porWhatsapp?: boolean }): string {
   return [
     `¡Listo! *${t.nombre}* ya está online: ${t.url}`,
     '',
     'Te dejo el resumen:',
     `- Rubro: ${t.rubro}`,
+    ...(t.ciudad ? [`- Salís desde ${t.ciudad}`] : []),
+    ...(t.vehiculos?.length ? [`- ${t.vehiculos.length === 1 ? 'Tu vehículo' : 'Tus vehículos'}: ${t.vehiculos.join(', ')}`] : []),
     '- Tus destinos y traslados se muestran con fotos y tarifa (o "a consultar"), y te consultan por WhatsApp a este número.',
     `- Email de la cuenta: ${t.email}`,
     lineaDelPlan(t),
@@ -193,6 +203,7 @@ export function resumenDeTurismo(t: { nombre: string; url: string; rubro: string
 export function primerosPasosTurismo(): string {
   const pasos = [
     'Cargá tus destinos y traslados en tu panel, en Destinos: fotos, qué incluye y la tarifa (o "a consultar").',
+    'Subí las fotos de tus vehículos en Mi Página.',
     'Completá Sobre nosotros y elegí una de las 10 plantillas de turismo en Mi Página.',
     'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
   ];
@@ -405,9 +416,10 @@ export const SIN_TERMINOS_TURNOS = 'Sin problema. Si después querés crearla, e
 export const TURNOS_CERRADO_AL_CREAR = 'Justo ahora no puedo crear páginas de turnos por acá. Le paso tu pedido al equipo y te escriben por acá para terminarla.';
 export const DUDAS = 'Dale, preguntame lo que quieras. Cuando quieras arrancar, escribí "crear mi tienda".';
 export const TRABADO = 'Me parece que me estoy trabando. Le paso la charla al equipo y te ayudan a terminarla por acá.';
+export const FALLO_AL_CREAR_TURISMO = 'Uy, no pude crear tu página por un problema de nuestro lado. Ya le avisé al equipo y te escriben por acá.';
 export const FALLO_AL_CREAR = 'Uy, no pude crear la tienda por un problema de nuestro lado. Ya le avisé al equipo y te escriben por acá.';
 export const FALLO_AL_CREAR_TURNOS = 'Uy, no pude crear tu página de reservas por un problema de nuestro lado. Ya le avisé al equipo y te escriben por acá.';
-export const TOPE_DIARIO = 'Hoy se crearon muchas tiendas y tengo que esperar un rato. Le paso tu pedido al equipo y te escriben por acá para terminarla.';
+export const TOPE_DIARIO = 'Hoy se crearon muchas páginas y tengo que esperar un rato. Le paso tu pedido al equipo y te escriben por acá para terminarla.';
 
 /**
  * Pide un rubro que el alta por WhatsApp no crea (turnos, gimnasio, alquileres: ver OTROS_RUBROS en rubros.ts). Se le dice

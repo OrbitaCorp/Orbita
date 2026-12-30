@@ -21,6 +21,9 @@ describe('moduloDeOrbiParaSeccion', () => {
     avanzado: undefined,
     manual: undefined,
     testimonios: undefined,
+    vehiculos: undefined,
+    blog: undefined,
+    'google-ads': undefined,
     facturacion: undefined,
   };
 

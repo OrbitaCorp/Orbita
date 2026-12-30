@@ -47,6 +47,9 @@ const componentMap: Record<string, Record<SeccionDelPanel, ComponentType>> = {
         avanzado:       dynamic(() => import('@/modules/ventas/panel/avanzado/Avanzado'), { ssr: false }),
         manual:         dynamic(() => import('@/modules/ventas/panel/manual/Manual'), { ssr: false }),
         testimonios:    dynamic(() => import('@/modules/turismo/panel/TurismoTestimonios'), { ssr: false }),
+        vehiculos:      dynamic(() => import('@/modules/turismo/panel/TurismoVehiculos'), { ssr: false }),
+        blog:           dynamic(() => import('@/modules/turismo/panel/TurismoBlog'), { ssr: false }),
+        'google-ads':   dynamic(() => import('@/modules/turismo/panel/TurismoGoogleAds'), { ssr: false }),
         facturacion:    dynamic(() => import('@/modules/ventas/panel/facturacion/Facturacion'), { ssr: false }),
     },
 }
@@ -57,7 +60,7 @@ const TurismoMiPagina = dynamic(() => import('@/modules/turismo/panel/TurismoMiP
 const TurismoConfiguracion = dynamic(() => import('@/modules/turismo/panel/TurismoConfiguracion'), { ssr: false })
 
 const SECCIONES_BLOQUEADAS_TURISMO = new Set([
-    'pedidos', 'clientes', 'reportes', 'descuentos', 'cupones', 'mensajes', 'difusion', 'avanzado',
+    'pedidos', 'clientes', 'reportes', 'descuentos', 'cupones', 'difusion', 'avanzado',
 ])
 const VISTAS_CONFIG_BLOQUEADAS_TURISMO = new Set([
     'envios', 'pagos', 'postventa', 'notificaciones', 'actividad', 'equipo', 'peligro',
@@ -140,6 +143,9 @@ export default function AdminSeccionShell() {
   if (!Componente) return <div>Página no encontrada</div>
 
   const vistaStr = typeof vista === 'string' ? vista : ''
+
+  // La flota, el blog y los anuncios son solo de Traslados: en una tienda no hay dónde mostrarlos.
+  if ((seccion === 'vehiculos' || seccion === 'blog' || seccion === 'google-ads') && user?.type === 'member' && !esRubroTurismo(user.business.industry)) return <div>Página no encontrada</div>
 
   if (user?.type === 'member' && !esRubroTurismo(user.business.industry) && esVidriera(user.business?.mode)
     && soloConCheckout(seccion, vistaStr || null)) {

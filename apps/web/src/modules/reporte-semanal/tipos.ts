@@ -25,6 +25,9 @@ export interface ReporteSemanalData {
   consejos: string[]
   // Detalles de la tienda para mejorar. Los reportes de antes del 18/12/2026 no lo tienen.
   mejoras?: string[]
+  // Solo en Traslados, que no vende online: cuántos tocaron Llamar o WhatsApp en su página. Con esto, el reporte habla de
+  // visitas y contactos en vez de ventas.
+  traslados?: { contactos: number; anterior: number }
 }
 
 export type RespuestaReporte = { data: ReporteSemanalData; generadoEl: string }

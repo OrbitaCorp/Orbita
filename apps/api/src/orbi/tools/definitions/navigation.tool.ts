@@ -27,6 +27,9 @@ const QUE_ES: Record<SeccionDelPanel, string> = {
   facturacion: 'facturación con ARCA',
   manual: 'manual de uso',
   testimonios: 'testimonios de pasajeros',
+  vehiculos: 'vehículos de la flota (solo rubro traslados)',
+  blog: 'notas del blog de la página (solo rubro traslados)',
+  'google-ads': 'anuncios de Google (solo rubro traslados)',
 };
 
 const SECCIONES_TXT = SECCIONES_DEL_PANEL.map(s => `${s} (${QUE_ES[s]})`).join(', ');

@@ -5,7 +5,8 @@ import { MailService } from '../../mail/mail.service';
 import { normalizarWhatsapp, type BotonWhatsapp } from '../../mail/correo-directo';
 import { CorreoPlataformaService } from '../correo/correo.service';
 import { ETAPAS, etapaDe, type Etapa } from './etapas';
-import { nombreDePila, PLANTILLAS, rellenar, type VariablesSeguimiento } from './plantillas';
+import { nombreDePila, PLANTILLAS, plantillaDe, rellenar, type VariablesSeguimiento } from './plantillas';
+import { RUBRO_TRASLADOS } from '../../onboarding/modulos-alta';
 import { BorradorSeguimientoDto, EnviarSeguimientoDto, VistaPreviaSeguimientoDto } from './seguimiento.dto';
 
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -79,9 +80,9 @@ export class SeguimientoService {
   // mandar otra a propósito.
   async borrador(dto: BorradorSeguimientoDto) {
     const { negocio, casilla } = await this.contexto(dto.businessId, dto.senderId);
-    const p = PLANTILLAS[dto.etapa];
+    const p = plantillaDe(dto.etapa, negocio.industry === RUBRO_TRASLADOS);
     const v = this.variables(negocio, casilla);
-    const whatsapp = this.boton(casilla, dto.etapa, v);
+    const whatsapp = this.boton(casilla, dto.etapa, v, negocio);
     return {
       to: negocio.members[0]?.email ?? null,
       subject: rellenar(p.asunto, v),
@@ -92,7 +93,7 @@ export class SeguimientoService {
 
   async vistaPrevia(dto: VistaPreviaSeguimientoDto) {
     const { negocio, casilla } = await this.contexto(dto.businessId, dto.senderId);
-    const whatsapp = this.boton(casilla, dto.etapa, this.variables(negocio, casilla)) ?? undefined;
+    const whatsapp = this.boton(casilla, dto.etapa, this.variables(negocio, casilla), negocio) ?? undefined;
     return { html: this.mail.directoHtml(dto.body, this.correo.firma(casilla), whatsapp) };
   }
 
@@ -100,7 +101,7 @@ export class SeguimientoService {
     const { negocio, casilla } = await this.contexto(dto.businessId, dto.senderId);
     const to = negocio.members[0]?.email;
     if (!to) throw new BadRequestException('Este negocio no tiene un dueño con email: no hay a quién escribirle');
-    const whatsapp = this.boton(casilla, dto.etapa, this.variables(negocio, casilla));
+    const whatsapp = this.boton(casilla, dto.etapa, this.variables(negocio, casilla), negocio);
     if (!whatsapp) {
       throw new BadRequestException(`La casilla ${casilla.email} no tiene un número de WhatsApp ni un teléfono con código de país: cargalo en Correo → Casillas para que el correo lleve el botón`);
     }
@@ -117,7 +118,7 @@ export class SeguimientoService {
       where: { ...where, isDemo: false, isTest: false, deletedAt: null },
       orderBy: { createdAt: 'desc' },
       select: {
-        id: true, name: true, subdomain: true, createdAt: true, isActive: true, isPaused: true, cancelledAt: true,
+        id: true, name: true, subdomain: true, industry: true, createdAt: true, isActive: true, isPaused: true, cancelledAt: true,
         subscription: { select: { status: true, currentPeriodEnd: true, mpPreapprovalId: true } },
         members: { where: { role: { name: 'owner' } }, select: { name: true, email: true, lastAccessAt: true }, orderBy: { createdAt: 'asc' }, take: 1 },
         _count: { select: { products: { where: { deletedAt: null } }, orders: { where: { deletedAt: null } } } },
@@ -162,12 +163,12 @@ export class SeguimientoService {
     };
   }
 
-  private boton(casilla: PlatformMailSender, etapa: Etapa, v: VariablesSeguimiento): BotonWhatsapp | null {
+  private boton(casilla: PlatformMailSender, etapa: Etapa, v: VariablesSeguimiento, n: Pick<NegocioConDatos, 'industry'>): BotonWhatsapp | null {
     // Sin WhatsApp propio, el teléfono de la firma (si tiene código de país):
     // casi siempre es el mismo número y es el campo que se completa primero.
     const numero = normalizarWhatsapp(casilla.whatsapp) ?? normalizarWhatsapp(casilla.phone);
     if (!numero) return null;
-    const p = PLANTILLAS[etapa];
+    const p = plantillaDe(etapa, n.industry === RUBRO_TRASLADOS);
     return { numero, texto: p.botonWhatsapp, mensaje: rellenar(p.mensajeWhatsapp, v) };
   }
 }

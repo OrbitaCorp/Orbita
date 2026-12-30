@@ -90,6 +90,12 @@ export type StorefrontConfigResponse = {
     operatesPhysical?: boolean; operatesOnline?: boolean; direccion?: string | null
     // Píxel de Meta del dueño (Difusión → Anuncios, Avanzado). null sin píxel, sin Avanzado o en la demo.
     metaPixelId?: string | null
+    // La conversión de Google Ads del dueño (solo Traslados). null sin configurar; una API anterior no la manda.
+    googleAds?: { conversionId: string; label: string } | null
+    // Traslados: la pausó el propio dueño, así que la pantalla de «en pausa» puede mostrar cómo contactarlo.
+    contactoEnPausa?: boolean
+    // En qué idiomas se ve su página, además del español (solo Traslados con Avanzado).
+    idiomas?: ('en' | 'pt')[]
   }
   appearance: {
     storeName: string | null
@@ -975,6 +981,29 @@ export function recordProductView(slug: string, productId: string): void {
     .catch(() => {})
 }
 
+// Alguien tocó Llamar o WhatsApp en un sitio de Traslados (modules/turismo/contactos.ts). Nunca falla hacia el visitante.
+export type CanalContacto = 'llamar' | 'whatsapp'
+
+export function registrarContacto(slug: string, datos: { canal: CanalContacto; lugar: string; deAnuncio: boolean }): void {
+  storefrontRequest<{ ok: boolean }>(`/${slug}/contacto`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos), keepalive: true,
+  }).catch(() => {})
+}
+
+// ─── La página en otro idioma (solo Traslados, src/idiomas en la API) ───────
+
+/** `textos`: lo que escribió el dueño, español → traducido. `faltan`: cuántos quedan en español. */
+export type StorefrontTextos = { textos: Record<string, string>; faltan: number }
+
+export function getStorefrontTextos(slug: string, idioma: 'en' | 'pt') {
+  return storefrontRequest<StorefrontTextos>(`/${slug}/textos/${idioma}`)
+}
+
+/** Traduce lo que falte y espera a que esté: puede tardar varios segundos. */
+export function completarStorefrontTextos(slug: string, idioma: 'en' | 'pt') {
+  return storefrontRequest<StorefrontTextos>(`/${slug}/textos/${idioma}`, { method: 'POST' })
+}
+
 // ─── Testimonios públicos de pasajeros (Turismo y rubros sin órdenes) ───────
 
 export type PublicTestimonial = {
@@ -1008,3 +1037,28 @@ export function createPublicTestimonial(
   })
 }
 
+// ─── El blog de un sitio de Traslados ──────────────────────────────────────
+
+/** Una parte de la nota. Texto plano: nunca HTML. */
+export type ParteDeNota = { titulo: string; texto: string }
+
+export type NotaResumen = {
+  slug: string
+  title: string
+  excerpt: string
+  imageUrl: string | null
+  /** El destino del que habla. */
+  productId: string | null
+  publishedAt: string | null
+  updatedAt: string
+}
+
+export type NotaPublica = NotaResumen & { sections: ParteDeNota[] }
+
+export function getStorefrontBlog(slug: string) {
+  return storefrontRequest<{ items: NotaResumen[] }>(`/${slug}/blog`)
+}
+
+export function getStorefrontNota(slug: string, nota: string) {
+  return storefrontRequest<NotaPublica>(`/${slug}/blog/${encodeURIComponent(nota)}`)
+}

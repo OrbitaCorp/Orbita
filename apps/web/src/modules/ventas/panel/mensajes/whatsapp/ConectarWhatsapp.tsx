@@ -1,4 +1,5 @@
 import { Button } from '@/design-system/components/Button'
+import { useEsTraslados } from '@/modules/turismo/useEsTraslados'
 import type { EstadoDeConexion } from './useConexionIntegrada'
 import { IconoWhatsapp } from './WhatsAppWeb'
 import { VideoDeFuncion } from '@/modules/demo/SoloConTienda'
@@ -24,11 +25,12 @@ interface Props {
 
 const PASOS = [
   { titulo: 'Tocá el botón de abajo', texto: 'Se abre una ventana de Meta, la empresa dueña de WhatsApp.' },
-  { titulo: 'Iniciá sesión con Facebook y conectá tu número', texto: 'Escribís el número de tu app WhatsApp Business, Meta te manda un código y lo ingresás en la app. Te pregunta si querés traer el historial de tus chats.' },
+  { titulo: 'Iniciá sesión con Facebook y conectá tu número', texto: 'Escribís el número de tu app WhatsApp Business, y con el celular escaneás el código QR que muestra la ventana (por eso conviene hacerlo desde la compu). Te pregunta si querés traer el historial de tus chats.' },
   { titulo: 'Seguí usando tu app y atendé también desde acá', texto: 'Tu app WhatsApp Business del celular sigue funcionando igual: lo que escribas ahí también se ve en Órbita, y lo que respondas desde Órbita le llega a tu cliente.' },
 ]
 
 export function ConectarWhatsapp({ caso, estado = 'libre', error, aviso, onConectar, onManual, onCancelar }: Props) {
+  const traslados = useEsTraslados()
   const ocupado = estado !== 'libre'
   if (caso === 'no-disponible') {
     return (
@@ -46,11 +48,14 @@ export function ConectarWhatsapp({ caso, estado = 'libre', error, aviso, onConec
   return (
     <section className="cw-raiz cw-partido" aria-label="Conectar WhatsApp">
       <style>{CSS}</style>
-      <div className="cw-video"><VideoDeFuncion funcion="whatsapp" /></div>
+      {/* Cada rubro ve el suyo: el de una tienda a un remisero lo confunde. */}
+      <div className="cw-video"><VideoDeFuncion funcion={traslados ? 'whatsapp-traslados' : 'whatsapp'} /></div>
       <div className="cw-lado">
           <h2 className="cw-titulo">Conectá tu WhatsApp Business</h2>
           <p className="cw-texto">
-            Atendé a tus clientes por WhatsApp sin salir de Órbita: los chats llegan acá, con el mismo aspecto que WhatsApp Web, y respondés desde el panel por tu propio número.
+            {traslados
+              ? 'Los mensajes de tus pasajeros llegan también acá. Con el plan Avanzado, Orbi les contesta mientras manejás, en español, inglés o portugués, y te pasa el viaje para que lo confirmes.'
+              : 'Atendé a tus clientes por WhatsApp sin salir de Órbita: los chats llegan acá, con el mismo aspecto que WhatsApp Web, y respondés desde el panel por tu propio número.'}
           </p>
           <ol className="cw-pasos">
             {PASOS.map((p, i) => (

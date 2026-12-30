@@ -399,6 +399,13 @@ existente, «borrá X», «duplicá los precios de las medias» y «cambiale la 
 
 ## Turismo y traslados por WhatsApp (17/12/2026)
 
+**Desde el 29/12/2026** el alta por WhatsApp de Traslados sigue el interruptor de Superadmin → Wizard: apagado, no se crea
+ninguna (tampoco a los números de la lista) y el pedido pasa al equipo. Con el link elegido pregunta la ciudad y los
+vehículos, que se pueden dejar para después (`alta/traslados.ts`), y los guarda donde los guarda la web. «Taxi», «chofer» y
+«combi» cuentan solos, salvo que hable de vender productos o de buscar uno. El reporte semanal y el aviso de la prueba tienen
+su plantilla de Traslados (`whatsapp/plantillas.ts`): se le piden a Meta solas al desplegar y, hasta que las aprueba, sale la
+de siempre.
+
 El rubro **Turismo / Traslados** es un MVP que no se ofrece en público (en el alta web figura como no disponible).
 Hasta ahora se activaba a mano. Desde esta etapa, Orbi lo reconoce en el WhatsApp de la empresa y arma **la página**
 de ese rubro en la charla, sin pasar por el alta de tiendas.
@@ -434,7 +441,7 @@ de ese rubro en la charla, sin pasar por el alta de tiendas.
   para siempre y la IA le daba vueltas con que Órbita es para tiendas con stock.
 - Si ya tiene un espacio hecho con ese número, se le dice que sí se puede y el pedido pasa al equipo (se crea uno solo por
   número). Una tienda **borrada** no cuenta: puede empezar de nuevo.
-- Si lo cuenta con otras palabras («tengo una combi y llevo gente»), la IA contesta `[TURISMO]` y arranca el alta.
+- Si lo cuenta con otras palabras («hago viajes a las cataratas en mi camioneta»), la IA contesta `[TURISMO]` y arranca el alta.
 
 **Qué no hace.** Orbi no le escribe primero a nadie: la lista solo cambia cómo contesta cuando esa persona escribe.
 Escribirle primero necesita una plantilla aprobada por Meta (como las de captación), que para turismo no existe.

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { TestimonialStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePublicTestimonialDto } from './dto/create-public-testimonial.dto';
@@ -15,9 +16,12 @@ export interface PublicTestimonialItem {
   createdAt: Date;
 }
 
+/** Con más que esto en una hora ya no se avisa uno por uno: es alguien llenando el formulario a propósito. */
+const AVISOS_POR_HORA = 5;
+
 @Injectable()
 export class TestimonialsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly eventos: EventEmitter2) {}
 
   private async resolveActiveBusinessBySlug(slug: string) {
     const business = await this.prisma.business.findFirst({
@@ -86,11 +90,24 @@ export class TestimonialsService {
       },
       select: { id: true, status: true, createdAt: true },
     });
+    await this.avisarAlDueno(business.id, created.id, { autor: authorName, estrellas: dto.rating, texto: text });
 
     return {
       ...created,
       message: '¡Gracias por compartir tu experiencia! El dueño lo revisará para publicarlo en la página.',
     };
+  }
+
+  /** El testimonio ya quedó guardado: si el aviso falla, al pasajero no le importa. */
+  private async avisarAlDueno(businessId: string, testimonialId: string, datos: { autor: string; estrellas: number; texto: string }) {
+    try {
+      const recientes = await this.prisma.testimonial.count({
+        where: { businessId, status: TestimonialStatus.PENDING, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
+      });
+      if (recientes <= AVISOS_POR_HORA) this.eventos.emit('notification.testimonio_nuevo', { businessId, testimonialId, ...datos });
+    } catch {
+      // Queda en Testimonios → Pendientes igual.
+    }
   }
 
   /** Lista del panel (todos los estados) + conteos por estado. */

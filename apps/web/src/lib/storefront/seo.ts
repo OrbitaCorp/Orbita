@@ -26,7 +26,7 @@ export type SeoPagina = {
   /** URL absoluta de la imagen para compartir (ya convertida a JPEG por /api/og). */
   image: string | null
   imageAlt: string
-  tipo: 'website' | 'product'
+  tipo: 'website' | 'product' | 'article'
   siteName: string
   /** Para `og:product:price`. */
   precio: { monto: number; moneda: string } | null
@@ -36,6 +36,10 @@ export type SeoPagina = {
    * dueña del dominio propio ante Google Search Console. Solo la portada la lleva.
    */
   googleVerificacion?: string[]
+  /** La misma página en otros idiomas (con ella misma adentro), para `hreflang`. Solo los sitios de Traslados. */
+  alternativas?: { idioma: 'es' | 'en' | 'pt'; url: string }[]
+  /** `og:locale`. Sin esto, es_AR. */
+  locale?: string
 }
 
 /** Lo que cualquier página sabe de la tienda. */
@@ -55,9 +59,9 @@ export type ContextoSeo = {
   googleVerificacion?: string[]
 }
 
-const MONEDA = 'ARS'
+export const MONEDA = 'ARS'
 const LARGO_TITULO = 60
-const LARGO_DESCRIPCION = 160
+export const LARGO_DESCRIPCION = 160
 
 // ─── Dónde vive la tienda ──────────────────────────────────────────────────
 
@@ -143,7 +147,7 @@ export function imagenParaCompartir(origen: string, urlImagen: string | null | u
 
 const unico = <T>(xs: (T | null | undefined | false)[]): T[] => [...new Set(xs.filter((x): x is T => !!x))]
 
-function perfilesSociales(ctx: ContextoSeo): string[] {
+export function perfilesSociales(ctx: ContextoSeo): string[] {
   // Los handles se guardan sueltos ("@mitienda") o como URL: se normalizan a URL.
   const url = (base: string, v: string | null) => {
     if (!v) return null
@@ -382,6 +386,25 @@ export function sitemapDeTienda(origen: string, datos: DatosSitemap, esHostPrinc
     for (const c of datos.categories) urls.push({ loc: `${origen}/catalogo/${encodeURIComponent(c.slug)}`, lastmod: c.updatedAt })
     for (const p of datos.products) urls.push({ loc: `${origen}/producto/${encodeURIComponent(p.id)}`, lastmod: p.updatedAt })
   }
+  return xmlDeSitemap(urls)
+}
+
+/** El de un sitio de Traslados: la portada, la página de cada destino y el blog. No tiene catálogo ni fichas de producto. */
+export function sitemapDeTraslados(origen: string, datos: DatosSitemap, direcciones: ReadonlyMap<string, string>, notas: readonly { slug: string; updatedAt: string }[] = [], idiomas: readonly string[] = []): string {
+  const modificado = new Map(datos.products.map((p) => [p.id, p.updatedAt]))
+  const enUnIdioma = (base: string, portada: string) => [
+    { loc: portada, lastmod: [...modificado.values()].sort().pop() },
+    ...[...direcciones].map(([id, direccion]) => ({ loc: `${base}/traslados/${encodeURIComponent(direccion)}`, lastmod: modificado.get(id) })),
+  ]
+  return xmlDeSitemap([
+    ...enUnIdioma(origen, `${origen}/`),
+    ...idiomas.flatMap((i) => enUnIdioma(`${origen}/${i}`, `${origen}/${i}`)),
+    ...(notas.length > 0 ? [{ loc: `${origen}/blog`, lastmod: notas.map((n) => n.updatedAt).sort().pop() }] : []),
+    ...notas.map((n) => ({ loc: `${origen}/blog/${encodeURIComponent(n.slug)}`, lastmod: n.updatedAt })),
+  ])
+}
+
+function xmlDeSitemap(urls: { loc: string; lastmod?: string }[]): string {
   const filas = urls
     .map((u) => `  <url>\n    <loc>${escaparXml(u.loc)}</loc>${u.lastmod ? `\n    <lastmod>${u.lastmod}</lastmod>` : ''}\n  </url>`)
     .join('\n')
