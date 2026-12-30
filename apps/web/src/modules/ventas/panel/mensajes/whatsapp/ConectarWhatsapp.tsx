@@ -24,7 +24,7 @@ interface Props {
 
 const PASOS = [
   { titulo: 'Tocá el botón de abajo', texto: 'Se abre una ventana de Meta, la empresa dueña de WhatsApp.' },
-  { titulo: 'Iniciá sesión con Facebook y conectá tu número', texto: 'Escribís el número de tu app WhatsApp Business, Meta te manda un código y lo ingresás en la app. Te pregunta si querés traer el historial de tus chats.' },
+  { titulo: 'Iniciá sesión con Facebook y conectá tu número', texto: 'Escribís el número de tu app WhatsApp Business, y con el celular escaneás el código QR que muestra la ventana (por eso conviene hacerlo desde la compu). Te pregunta si querés traer el historial de tus chats.' },
   { titulo: 'Seguí usando tu app y atendé también desde acá', texto: 'Tu app WhatsApp Business del celular sigue funcionando igual: lo que escribas ahí también se ve en Órbita, y lo que respondas desde Órbita le llega a tu cliente.' },
 ]
 
