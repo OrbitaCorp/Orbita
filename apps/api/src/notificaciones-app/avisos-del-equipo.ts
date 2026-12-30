@@ -53,7 +53,7 @@ export const TIPOS_DE_AVISO: Readonly<Record<TipoDeAviso, { nombre: string; deta
   soporte: { nombre: 'Consultas de soporte', detalle: 'Las nuevas, las respuestas de los negocios y las que siguen sin responder.' },
   altas: { nombre: 'Negocios nuevos', detalle: 'Alguien se registró y creó su negocio.' },
   ventas: { nombre: 'Ventas y captación', detalle: 'Un interesado, el resultado de la captación y los problemas con el número o las plantillas.' },
-  pagos: { nombre: 'Pagos y suscripciones', detalle: 'Un pago recibido o rechazado, un negocio suspendido o una cancelación.' },
+  pagos: { nombre: 'Pagos y suscripciones', detalle: 'Un pago recibido o rechazado, una suscripción vencida, un negocio suspendido o una cancelación.' },
   resolver: { nombre: 'Requieren una acción', detalle: 'Un cobro, un dominio o un CUIT que espera a alguien del equipo.' },
   sistema: { nombre: 'Fallas y seguridad', detalle: 'Un servicio caído o desconectado, Orbi sin responder, el gasto del mes o un ingreso desde un dispositivo nuevo.' },
   resumenes: { nombre: 'Resúmenes', detalle: 'El del día, el de la semana y el del mes.' },
@@ -112,6 +112,8 @@ export const EVENTOS_DEL_EQUIPO = {
   pago_recibido: { tipo: 'pagos', nivel: 'normal', canal: 'avisos', roles: SOCIOS, ruta: '/superadmin?seccion=negocios' },
   // 11. Se rechaza un pago.
   pago_rechazado: { tipo: 'pagos', nivel: 'normal', canal: 'avisos', roles: SOCIOS, ruta: '/superadmin?seccion=negocios' },
+  // Aparte del PDF, pedido por Ale: a un negocio se le terminó el período y no pagó. Sale a la mañana (vigilancia/vencidas.ts).
+  suscripcion_vencida: { tipo: 'pagos', nivel: 'normal', canal: 'avisos', roles: SOCIOS, ruta: '/superadmin?seccion=negocios' },
   // 12. Un cliente queda suspendido por falta de pago.
   negocio_suspendido: { tipo: 'pagos', nivel: 'normal', canal: 'avisos', roles: SOCIOS, ruta: '/superadmin?seccion=negocios' },
   // 13. Un negocio cancela su suscripción, con el motivo si lo dejó.
@@ -295,7 +297,7 @@ const VIDA_DEL_AVISO_S = 3 * 24 * 60 * 60;
 const LARGO_DEL_TITULO = 100;
 const LARGO_DEL_CUERPO = 240;
 
-const recortar = (texto: string, largo: number) => {
+export const recortar = (texto: string, largo: number): string => {
   const limpio = texto.replace(/\s+/g, ' ').trim();
   return limpio.length > largo ? `${limpio.slice(0, largo - 1).trimEnd()}…` : limpio;
 };

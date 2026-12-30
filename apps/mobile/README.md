@@ -378,12 +378,12 @@ la que lleva, según su rol:
 
 | Tipo | Cuándo | Quién lo recibe | Abre |
 |---|---|---|---|
-| Conversaciones por responder | Alguien pide hablar con una persona, Orbi no supo contestarle o vuelve a escribir en una charla que ya es nuestra, por WhatsApp o Instagram. Después, si nadie contesta: a los 30 minutos, a las 2 horas y cuando están por cumplirse las 24 horas de WhatsApp | Todo el equipo | La charla, en Marketing |
-| Mensajes de WhatsApp | Alguien empieza una charla con el WhatsApp de Órbita, o vuelve después de seis horas, aunque le conteste Orbi | Superadmin y marketing | La charla, en Marketing |
+| Conversaciones por responder | Alguien pide hablar con una persona, Orbi no supo contestarle o vuelve a escribir en una charla que ya es nuestra, por WhatsApp o Instagram. Después, si nadie contesta: a los 30 minutos, a las 2 horas y cuando están por cumplirse las 24 horas de WhatsApp | Todo el equipo (marketing, solo las de Instagram) | La charla, en Marketing |
+| Mensajes de WhatsApp | Alguien empieza una charla con el WhatsApp de Órbita, o vuelve después de seis horas, aunque le conteste Orbi | Superadmin | La charla, en Marketing |
 | Consultas de soporte | Una nueva, la respuesta de un negocio, o una que lleva más de 4 horas sin contestar | Superadmin y operador | La consulta, en Soporte |
-| Negocios nuevos | Se registró alguien y creó su negocio: qué rubro y de dónde vino | Todo el equipo | La ficha (marketing no la ve: va a Negocios) |
-| Ventas y captación | Un interesado, un lote de captación que terminó o se frenó, una plantilla rechazada, la calidad de nuestro número | Superadmin y marketing | Marketing |
-| Pagos y suscripciones | Entra un pago (el plan, el monto y si es el primero), se rechaza, un negocio queda suspendido o se da de baja (con el motivo, si lo dejó) | Superadmin | La ficha |
+| Negocios nuevos | Se registró alguien y creó su negocio: qué rubro y de dónde vino | Todo el equipo | La ficha (marketing no la ve: va a Clientes) |
+| Ventas y captación | Un interesado, un lote de captación que terminó o se frenó, una plantilla rechazada, la calidad de nuestro número | Superadmin | Marketing |
+| Pagos y suscripciones | Entra un pago (el plan, el monto y si es el primero), se rechaza, vence una suscripción sin pagar (a las 9, con los días que le quedan; más de tres juntas son un solo aviso, con los nombres), un negocio queda suspendido o se da de baja (con el motivo, si lo dejó) | Superadmin | La ficha |
 | Requieren una acción | Un cobro que no se resolvió solo, un dominio pagado que no quedó andando, un CUIT que hay que habilitar | Superadmin | La ficha, Negocios o Dominios |
 | Fallas y seguridad | Órbita no responde (y cuando vuelve), Orbi no responde o se quedó sin cupo, falló una tarea automática, se cortó una conexión nuestra. Solo a los superadmin: el gasto del mes y un ingreso desde un dispositivo nuevo | Superadmin y operador | La sección que corresponda |
 | Resúmenes | Lo pendiente (todos los días a las 9), cómo cerró el día (a las 21), la semana y Orbi (los lunes) y el mes (el 1) | Superadmin; el de Orbi, también operador | Resumen u Orbi |
