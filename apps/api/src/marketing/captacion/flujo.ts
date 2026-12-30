@@ -1,5 +1,5 @@
 import {
-  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PAGAR_PLAN, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_REPORTE_SEMANAL, NOMBRE_VOLVER,
+  BOTON_PAGAR_AHORA, NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PAGAR_PLAN, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_REPORTE_SEMANAL, NOMBRE_VOLVER,
   mensajeAvisoTiendaPorWhatsapp, nombreRecordatorio, nombreRecordatorioConBotones, plantillaAvisoTiendaPorWhatsapp, plantillaPagarPlan, plantillaPedidoConBotones, plantillaPedidoNuevo, plantillaPruebaVencida,
   plantillaRecordatorio, plantillaRecordatorioConBotones, plantillaReporteSemanal, plantillaVolver,
 } from '../../whatsapp/plantillas';
@@ -14,6 +14,9 @@ import { rubroTurnos } from '../../onboarding/rubros-turnos';
 import { NO_CANCELAR, pedidoCambiado, preguntarSiCancela, type PedidoParaElDueno } from '../../whatsapp/whatsapp-dueno-pedidos';
 import { BOTONES_LISTA, DIAS_DE_MUESTRA, FOTOS_MINIMAS, PIDE_FOTOS, conEjemplo, muestraLista, preguntarQueLesParecio, recordarFotos } from '../whatsapp-ventas/muestra/muestra';
 import { DIAS_PARA_EL_SEGUNDO } from './algoritmo';
+import { ETAPAS } from '../../platform/seguimiento/etapas';
+import { ETAPAS_EN_EL_PANEL } from '../../platform/seguimiento/plantillas';
+import { MENSAJES_SEGUIMIENTO, plantillaSeguimiento, respuestaDelSeguimiento, type AccionSeguimiento } from '../../whatsapp/plantillas-seguimiento';
 import {
   BOTONES_CAPTACION, BOTONES_MISIONES, BOTONES_MUESTRA, CIERRE_DEMO, CIERRE_REAL, CONTAME_MAS, DEJARLA_FUNCIONANDO, DEJAR_QUE_VENZA, MUESTRAS, MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO, MUESTRA_SEGUNDO_ANTERIOR, MUESTRA_VENCE, NAVIDAD, NO_ME_INTERESA,
   LES_MANDO_FOTOS, QUIERO_MI_TIENDA, QUIERO_PROBAR, SEGUNDOS, SI_ARMALA, TENGO_UNA_DUDA, VARIANTES, VARIANTES_ANTERIORES, VER_DEMO, VER_TIENDA_REAL, VER_UN_EJEMPLO, YA_TIENEN_WEB,
@@ -353,6 +356,36 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
     ],
   };
 
+  // Superadmin → Seguimiento. Lo que contesta cada botón sale de las mismas respuestas que se mandan.
+  const alTocar = (['cargar', 'publicar', 'ideas', 'reactivar', 'bien', 'persona', 'contame', 'motivo'] as const satisfies readonly AccionSeguimiento[]);
+  const RESPUESTA: Record<(typeof alTocar)[number], [titulo: string, detalle?: string]> = {
+    cargar: ['Le dice cómo cargar el primero', 'Con el Avanzado o en prueba, por el chat. Si no, le pasa el link del panel. A un negocio de Turnos o Alquileres lo atiende una persona.'],
+    publicar: ['Le explica cómo publicar'],
+    ideas: ['Le manda tres ideas'],
+    reactivar: ['Le explica cómo volver a abrir'],
+    bien: ['Le agradece'],
+    persona: ['Se los pasa a ustedes', 'Les llega el aviso y Orbi no contesta más en ese chat.'],
+    contame: ['Le pide que cuente', 'Se los pasa a ustedes, igual que cuando pide ayuda.'],
+    motivo: ['Le agradece y se los pasa', 'El motivo queda escrito en la charla.'],
+  };
+  const seguimiento: Flujo = {
+    id: 'seguimiento',
+    titulo: 'Seguimiento a clientes',
+    detalle: 'Las mandan ustedes a mano, una por una, desde Seguimiento. Le llegan al dueño desde el número de Órbita.',
+    nodos: [
+      ...ETAPAS.map((e) => {
+        const p = textoDe(plantillaSeguimiento(e, WEB));
+        return conPlantillas(e, 0, ETAPAS_EN_EL_PANEL[e].nombre, [deMeta(MENSAJES_SEGUIMIENTO[e].plantilla, ETAPAS_EN_EL_PANEL[e].nombre, p.texto)], p.botones, ETAPAS_EN_EL_PANEL[e].cuando);
+      }),
+      fin('link-pago', 1, 'Abre su link de pago', 'Elige el plan y paga con Mercado Pago, sin iniciar sesión.'),
+      ...alTocar.map((a) => mensaje(`al-${a}`, 1, RESPUESTA[a][0], { detalle: RESPUESTA[a][1], texto: respuestaDelSeguimiento(a, 'tutienda') })),
+    ],
+    hilos: ETAPAS.flatMap((e) => [
+      ...(MENSAJES_SEGUIMIENTO[e].pagar ? [{ de: e, opcion: BOTON_PAGAR_AHORA, a: 'link-pago' }] : []),
+      ...MENSAJES_SEGUIMIENTO[e].botones.map(([opcion, accion]) => ({ de: e, opcion, a: `al-${accion}` })),
+    ]),
+  };
+
   const viejas = VARIANTES_ANTERIORES.map((v) => ({ v, p: plantilla(v, true) }));
   const retiradas: Flujo = {
     id: 'retiradas',
@@ -373,7 +406,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
     ],
   };
 
-  return [muestra, captacion, primerosPasos, primerosPasosTurnos, duenos, turnos, retiradas];
+  return [muestra, captacion, primerosPasos, primerosPasosTurnos, seguimiento, duenos, turnos, retiradas];
 }
 
 /** Las plantillas que manda cada negocio desde su número (no el de Órbita). */

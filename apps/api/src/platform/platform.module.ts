@@ -20,12 +20,17 @@ import { CorreoPlataformaService } from './correo/correo.service';
 import { SeguimientoController } from './seguimiento/seguimiento.controller';
 import { SeguimientoService } from './seguimiento/seguimiento.service';
 import { NegociosAlquileresService } from './negocios-alquileres.service';
+import { MarketingModule } from '../marketing/marketing.module';
+import { WhatsappModule } from '../whatsapp/whatsapp.module';
 
 @Module({
   // PlatformAdminLogModule: registro en platform_admin_logs de los mails de
   // prueba (y, desde AuthModule, del login y el segundo factor).
-  imports: [SubscriptionsModule, WizardAnalyticsModule, PlatformAdminLogModule, CostsModule, OrbiSaludModule, CupoOrbiModule, SearchConsoleModule],
+  // MarketingModule y WhatsappModule: Seguimiento le escribe al dueño desde el WhatsApp de Órbita.
+  imports: [SubscriptionsModule, MarketingModule, WhatsappModule, WizardAnalyticsModule, PlatformAdminLogModule, CostsModule, OrbiSaludModule, CupoOrbiModule, SearchConsoleModule],
   controllers: [PlatformController, PlatformAuditController, OrbiSaludController, OrbiUsoPlataformaController, ConversacionesPlataformaController, CorreoPlataformaController, SeguimientoController],
   providers: [PlatformService, NegociosAlquileresService, PlatformAuditService, OrbiUsoService, LecturaConversacionesService, CorreoPlataformaService, SeguimientoService],
+  // El cron de 5 minutos le pide a Meta sus plantillas (internal-cron).
+  exports: [SeguimientoService],
 })
 export class PlatformModule {}

@@ -206,6 +206,23 @@ uno, si salen o no, qué dice Meta y cuántas se mandaron. Se ve entero de entra
 están escritos en `apps/api/src/marketing/captacion/flujo.ts`. **Si cambia lo que hace un botón o se suma una plantilla, hay que
 tocarlo ahí**: `test/unit/flujo-plantillas.unit-spec.ts` falla si un botón queda sin hilo.
 
+## Seguimiento a clientes (30/12/2026)
+
+Superadmin → **Seguimiento**: en qué etapa está cada negocio y el mensaje de esa etapa. Desde el 30/12/2026 sale **por WhatsApp, del
+número de Órbita al celular del dueño** (antes eran correos). Se manda **a mano, uno por uno**: no hay envío automático.
+
+- **Los mensajes** son diez plantillas (`orbita_seguimiento_*`), una por etapa, con sus botones y lo que contesta cada uno en
+  `apps/api/src/whatsapp/plantillas-seguimiento.ts`. El texto no se edita en el panel: lo aprueba Meta. Para cambiarlo, va con otro nombre.
+- **Se piden solas a Meta** en el cron de 5 minutos. Hasta que las aprueba, el panel muestra el mensaje pero no deja mandarlo.
+- **Botones:** «Pagar ahora» abre el link de pago sin iniciar sesión; «Quiero empezar», «¿Cómo la publico?», «Quiero las ideas» y
+  «Quiero volver a abrir» los contesta Orbi con un texto fijo; «Necesito ayuda», «Tengo una idea», «Ya no lo uso» y los de la baja le pasan la
+  charla al equipo (Orbi se calla ahí). En Turnos, Alquileres y Gimnasio los que hablan del panel de una tienda también van al equipo.
+- **No deja mandar:** a quien no tiene un WhatsApp cargado, dos veces el mismo mensaje en 24 horas, ni uno de pago a quien está al día,
+  tiene débito automático o fue suspendido desde el superadmin con el plan pago.
+- **Queda registrado** en Actividad (`enviar_seguimiento`) y la columna «Último seguimiento» dice si le llegó y si lo leyó. Los correos
+  de antes siguen contando.
+- Solo un **SUPERADMIN** los manda; un OPERATOR los puede mirar.
+
 ## Frenos
 
 El número es el mismo que atiende el alta, a los dueños de tiendas y los reportes semanales. Si

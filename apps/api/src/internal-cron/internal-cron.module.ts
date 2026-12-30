@@ -20,9 +20,10 @@ import { WeeklyReportsModule } from '../weekly-reports/weekly-reports.module';
 import { ResumenesService } from '../notificaciones-app/vigilancia/resumenes.service';
 import { VigilanciaService } from '../notificaciones-app/vigilancia/vigilancia.service';
 import { ArcaModule } from '../arca/arca.module';
+import { PlatformModule } from '../platform/platform.module';
 
 @Module({
-  imports: [SubscriptionsModule, NotificationsModule, WizardAnalyticsModule, DomainsModule, MemberProfileModule, CostsModule, SearchConsoleModule, TiktokModule, InstagramModule, ReservasModule, AlquileresModule, WhatsappModule, MarketingModule, WeeklyReportsModule, ArcaModule],
+  imports: [SubscriptionsModule, NotificationsModule, WizardAnalyticsModule, DomainsModule, MemberProfileModule, CostsModule, SearchConsoleModule, TiktokModule, InstagramModule, ReservasModule, AlquileresModule, WhatsappModule, MarketingModule, WeeklyReportsModule, ArcaModule, PlatformModule],
   controllers: [InternalCronController],
   providers: [InternalCronSecretGuard, CronRunsService, RetencionLogsService, ResumenesService, VigilanciaService],
 })

@@ -17,8 +17,15 @@ export async function numeroDelDueno(
     prisma.whatsappOwnerNumber.findMany({ where: { businessId }, orderBy: [{ lastInboundAt: { sort: 'desc', nulls: 'last' } }], select: { waId: true } }),
     prisma.whatsappConnection.findMany({ where: { status: 'ACTIVE' }, select: { displayPhone: true } }),
   ]);
-  const suyos = [...(o.deAlta ? [o.deAlta] : []), ...vinculados.map((v) => v.waId)];
+  return elegirNumeroDelDueno({ ...o, vinculados: vinculados.map((v) => v.waId), conectados: conexiones.map((c) => c.displayPhone ?? '') });
+}
+
+/** La misma regla con los datos ya leídos, para resolver muchos negocios de una (superadmin → Seguimiento). */
+export function elegirNumeroDelDueno(o: {
+  deAtencion?: string | null; deAlta?: string | null; vinculados: readonly string[]; conectados: readonly string[]; primero: 'atencion' | 'suyo';
+}): string | null {
+  const suyos = [...(o.deAlta ? [o.deAlta] : []), ...o.vinculados];
   const atencion = numeroWhatsApp(o.deAtencion);
   const candidatos = o.primero === 'atencion' ? [atencion, ...suyos] : [...suyos, atencion];
-  return candidatos.find((n): n is string => !!n && !conexiones.some((c) => mismoNumero(c.displayPhone ?? '', n))) ?? null;
+  return candidatos.find((n): n is string => !!n && !o.conectados.some((c) => mismoNumero(c, n))) ?? null;
 }

@@ -73,7 +73,7 @@ function DeQuien({ nombre, email, children }: { nombre: string; email: string; c
   )
 }
 
-/** El correo como lo abre quien lo recibe: el asunto, quién escribe y el mensaje, en una sola ventana. La usa también Seguimiento. */
+/** El correo como lo abre quien lo recibe: el asunto, quién escribe y el mensaje, en una sola ventana. La usa también la cartera. */
 export function VentanaDeCorreo({ asunto, nombre, email, para, children }: { asunto: string; nombre: string; email: string; para: string; children: React.ReactNode }) {
   return (
     <div className="me-mail">
@@ -638,9 +638,6 @@ function FormCasilla({ casilla, onVolver, onGuardada }: { casilla: CasillaCorreo
           <input value={v.phone ?? ''} onChange={campo('phone')} maxLength={40} className="ds-field" style={{ ...inputStyle, width: '100%' }} />
         </Field>
       </div>
-      <Field label="WhatsApp (opcional)" hint="Con código de país, por ejemplo +54 9 3757 123456. Es el número del botón «Escribime por WhatsApp» de los correos de Seguimiento. Si lo dejás vacío, se usa el teléfono.">
-        <input value={v.whatsapp ?? ''} onChange={campo('whatsapp')} maxLength={25} inputMode="tel" placeholder="+54 9 3757 123456" className="ds-field" style={inputStyle} />
-      </Field>
 
       <div>
         <div style={{ fontSize: 14, fontWeight: 550, color: 'var(--color-text)', marginBottom: 7 }}>Imagen de la firma (opcional)</div>

@@ -28,6 +28,7 @@ import { ReservasPuntosService } from '../reservas/reservas-puntos.service';
 import { ReservasAvisosService } from '../reservas/reservas-avisos.service';
 import { ReservasCalendariosService } from '../reservas/calendarios/reservas-calendarios.service';
 import { WhatsappVentasService } from '../marketing/whatsapp-ventas/whatsapp-ventas.service';
+import { SeguimientoService } from '../platform/seguimiento/seguimiento.service';
 import { AvisoPagoWhatsappService } from '../marketing/whatsapp-ventas/aviso-pago.service';
 import { AvisoPedidoWhatsappService } from '../marketing/whatsapp-ventas/aviso-pedido.service';
 import { WeeklyReportsService } from '../weekly-reports/weekly-reports.service';
@@ -94,6 +95,11 @@ export class InternalCronController {
   @Optional()
   @Inject(AvisoPagoWhatsappService)
   private readonly avisoPago?: AvisoPagoWhatsappService;
+
+  // Las plantillas de superadmin → Seguimiento, pedidas a Meta antes de que alguien las use. Fuera del constructor, igual que los de arriba.
+  @Optional()
+  @Inject(SeguimientoService)
+  private readonly seguimiento?: SeguimientoService;
 
   constructor(
     private readonly subscriptions: SubscriptionsService,
@@ -417,6 +423,11 @@ export class InternalCronController {
       plantillasPedido = await this.avisoPedido?.prepararPlantillas();
     } catch (e) {
       this.noSalio(fallas, 'Plantillas de pedido nuevo', e);
+    }
+    try {
+      await this.seguimiento?.prepararPlantillas();
+    } catch (e) {
+      this.noSalio(fallas, 'Plantillas de seguimiento', e);
     }
     // A quien se le vence el plan y lo paga a mano: un WhatsApp con "Pagar ahora", que abre su link de pago.
     let avisosDePago: { enviados: number; plantilla: string | null } | undefined;

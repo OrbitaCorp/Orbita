@@ -134,7 +134,7 @@ span.cl-canal > b { text-decoration: none; color: var(--color-subtle); }
 button.cl-canal { width: 100%; border: 0; background: transparent; font-family: inherit; text-align: left; }
 
 /* ─── Cartera · escribirles ──────────────────────────────────────────────────
-   El cuadro es el de Seguimiento (.me-escribir: a la izquierda el correo, a la derecha cómo le llega) y suma lo suyo:
+   El cuadro es .me-escribir (a la izquierda el correo, a la derecha cómo le llega) y suma lo suyo:
    a quiénes, lo que se completa solo, el avance y lo que no salió. */
 .ca-para > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 44px; padding: 0 4px 0 0; border: 0; background: transparent; color: var(--color-text); font-family: inherit; font-size: 14px; text-align: left; }
 .ca-para > button > b { font-weight: 500; }

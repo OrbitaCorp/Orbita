@@ -19,8 +19,8 @@ export class UpsertCasillaDto {
   @Length(0, 40)
   phone?: string | null;
 
-  // Número del botón de WhatsApp de los correos de seguimiento. Se guarda solo
-  // con dígitos; el servicio rechaza uno sin código de país.
+  // Se guarda solo con dígitos; el servicio rechaza uno sin código de país. Era el del botón de los
+  // correos de seguimiento, que desde el 30/12/2026 salen por WhatsApp: el panel ya no lo pide.
   @IsOptional()
   @IsString()
   @Matches(/^[\d\s+().-]{0,25}$/, { message: 'El WhatsApp tiene que ser un número, con código de país (ej. +54 9 3757 123456)' })

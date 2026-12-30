@@ -92,7 +92,6 @@ export type CasillaCorreo = {
   name: string
   jobTitle: string | null
   phone: string | null
-  // Número del botón de WhatsApp de los correos de Seguimiento (solo dígitos, con código de país).
   whatsapp: string | null
   signatureImageUrl: string | null
   // La imagen es la firma completa (una tarjeta) y reemplaza a la de texto.
@@ -106,37 +105,36 @@ export type CasillaCorreoInput = Omit<CasillaCorreo, 'id' | 'verified'>
 export type EtapaSeguimiento =
   | 'baja' | 'pago_pendiente' | 'pausada' | 'por_vencer' | 'bienvenida'
   | 'sin_productos' | 'sin_publicar' | 'se_enfrio' | 'sin_ventas' | 'vendiendo'
-export type PlantillaSeguimiento = {
-  etapa: EtapaSeguimiento
-  nombre: string
-  cuando: string
-  asunto: string
-  cuerpo: string
-  botonWhatsapp: string
-  mensajeWhatsapp: string
-}
+export type InfoDeEtapa = { etapa: EtapaSeguimiento; nombre: string; cuando: string }
 export type FilaSeguimiento = {
   id: string
   name: string
   subdomain: string
+  modulo: ModuloNegocio
   etapa: EtapaSeguimiento
-  // Le falta un correo por su etapa actual (no se le escribió por esta etapa en los últimos 30 días).
+  // Le falta un mensaje por su etapa actual (no se le escribió por esta etapa en los últimos 30 días).
   pendiente: boolean
   createdAt: string
   publicada: boolean
-  productos: number
+  // Productos y pedidos en una tienda; agendas o espacios y reservas en los otros módulos.
+  cargados: number
   pedidos: number
+  // El celular del dueño (solo dígitos). null: no hay a dónde escribirle.
+  whatsapp: string | null
   owner: { name: string; email: string; lastAccessAt: string | null } | null
-  suscripcion: { status: string; currentPeriodEnd: string } | null
-  ultimoSeguimiento: { etapa: EtapaSeguimiento | null; asunto: string; enviadoPor: string; fecha: string; cantidad: number } | null
+  // `estado`, solo si salió por WhatsApp: sent, delivered, read o failed. Los de antes del 30/12/2026 eran correos.
+  ultimoSeguimiento: { etapa: EtapaSeguimiento | null; canal: 'whatsapp' | 'correo'; estado: string | null; fecha: string; cantidad: number } | null
 }
-export type BorradorSeguimiento = {
-  to: string | null
-  subject: string
-  body: string
-  whatsapp: { numero: string; texto: string; mensaje: string } | null
+export type MensajeSeguimiento = {
+  numero: string | null
+  texto: string
+  botones: { texto: string; hace: string }[]
+  // Lo que dice Meta de esta plantilla (APPROVED, PENDING…). null: todavía no se le pidió.
+  estado: string | null
+  // Por qué no se puede mandar, dicho para leerlo. null: se puede.
+  impedimento: string | null
 }
-type SeguimientoInput = { businessId: string; etapa: EtapaSeguimiento; senderId: string }
+type SeguimientoInput = { businessId: string; etapa: EtapaSeguimiento }
 export type CorreoEnviado = {
   id: string
   fromEmail: string
@@ -735,7 +733,7 @@ export interface FilaDeCartera {
   armado: ArmadoDeNegocio
   pausada: boolean
   ultimoAcceso: string | null
-  /** La última vez que el equipo le escribió un correo desde el panel (la cartera o Seguimiento). null: nunca. */
+  /** La última vez que el equipo le escribió un correo desde el panel. null: nunca. */
   ultimoCorreo: string | null
   owner: { name: string; email: string } | null
   contact: { email: string | null; whatsapp: string | null; instagram: string | null; tiktok: string | null; facebook: string | null }
@@ -1848,11 +1846,9 @@ export const platformApi = {
   enviarCorreoANegocios: (input: CorreoANegociosInput) => sendJSON<EnvioANegocios>('/platform/correo/negocios/enviar', 'POST', input),
 
   seguimiento: () => getJSON<FilaSeguimiento[]>('/platform/seguimiento'),
-  seguimientoPlantillas: () => getJSON<PlantillaSeguimiento[]>('/platform/seguimiento/plantillas'),
-  seguimientoBorrador: (input: SeguimientoInput) => sendJSON<BorradorSeguimiento>('/platform/seguimiento/borrador', 'POST', input),
-  seguimientoVistaPrevia: (input: SeguimientoInput & { body: string }) => sendJSON<{ html: string }>('/platform/seguimiento/vista-previa', 'POST', input),
-  enviarSeguimiento: (input: SeguimientoInput & { subject: string; body: string }) =>
-    sendJSON<{ sent: boolean; simulated: boolean; error: string | null }>('/platform/seguimiento/enviar', 'POST', input),
+  seguimientoEtapas: () => getJSON<InfoDeEtapa[]>('/platform/seguimiento/etapas'),
+  seguimientoMensaje: (input: SeguimientoInput) => sendJSON<MensajeSeguimiento>('/platform/seguimiento/mensaje', 'POST', input),
+  enviarSeguimiento: (input: SeguimientoInput) => sendJSON<{ ok: true; numero: string }>('/platform/seguimiento/enviar', 'POST', input),
   correosRecibidos: () => getJSON<CorreoRecibido[]>('/platform/correo/recibidos'),
   correoRecibidoDetalle: (folderId: string, messageId: string) =>
     getJSON<{ html: string }>(`/platform/correo/recibidos/${encodeURIComponent(folderId)}/${encodeURIComponent(messageId)}`),

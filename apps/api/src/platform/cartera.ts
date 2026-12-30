@@ -106,7 +106,7 @@ export interface FilaDeCartera {
   pausada: boolean;
   /** La última vez que su dueño/a entró al panel. */
   ultimoAcceso: string | null;
-  /** La última vez que el equipo le escribió un correo desde el panel (la cartera o Seguimiento). null: nunca. */
+  /** La última vez que el equipo le escribió un correo desde el panel. null: nunca. */
   ultimoCorreo: string | null;
   owner: { name: string; email: string } | null;
   contact: { email: string | null; whatsapp: string | null; instagram: string | null; tiktok: string | null; facebook: string | null };
@@ -131,7 +131,7 @@ export function pagoDe(b: Pick<NegocioDeCartera, 'cancelledAt' | 'subscription'>
 }
 
 /** Los módulos que venden productos: en los demás no hay productos ni pedidos, hay una agenda y reservas. */
-const vendeProductos = (modulo: ModuloNegocio) => modulo === 'TIENDA' || modulo === 'POS';
+export const vendeProductos = (modulo: ModuloNegocio) => modulo === 'TIENDA' || modulo === 'POS';
 
 /**
  * En qué quedó el armado, con las mismas reglas y plazos que Seguimiento (etapas.ts) pero sin mirar el pago: acá el

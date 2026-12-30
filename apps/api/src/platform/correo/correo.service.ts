@@ -14,7 +14,7 @@ import { EmailSendStatus, PlatformMailSender, Prisma } from '@prisma/client';
 import sharp from 'sharp';
 import { PrismaService } from '../../prisma/prisma.service';
 import { esDestinatarioUnico, MailService } from '../../mail/mail.service';
-import { extraerDestinatarios, MAX_DESTINATARIOS_DIRECTO, normalizarWhatsapp, type BotonWhatsapp } from '../../mail/correo-directo';
+import { extraerDestinatarios, MAX_DESTINATARIOS_DIRECTO, normalizarWhatsapp } from '../../mail/correo-directo';
 import { SupabaseService } from '../../supabase/supabase.service';
 import { ENTRADA_IMAGEN } from '../../common/utils/subida-imagen';
 import { FILTRO_CARTERA } from '../cartera';
@@ -128,13 +128,11 @@ export class CorreoPlataformaService {
     return this.enviarDesde(adminId, casilla, { to: dto.to, subject: dto.subject, body: dto.body });
   }
 
-  // El envío de verdad, compartido con Seguimiento (que suma el botón de
-  // WhatsApp y anota a qué negocio y etapa corresponde): mismo tope diario,
-  // mismo registro en Enviados y en Actividad.
+  // El envío de verdad, con el tope diario y el registro en Enviados y en Actividad.
   async enviarDesde(
     adminId: string,
     casilla: PlatformMailSender,
-    e: { to: string; subject: string; body: string; whatsapp?: BotonWhatsapp; businessId?: string; followUpStage?: string },
+    e: { to: string; subject: string; body: string; businessId?: string },
   ) {
     const enviadosHoy = await this.enviadosEnElDia();
     if (enviadosHoy >= TOPE_DIARIO) {
@@ -158,17 +156,17 @@ export class CorreoPlataformaService {
     }
     const to = destinatarios.join(', ');
     const subject = e.subject.trim();
-    const { status, error } = await this.mail.sendDirecto({ to, subject, cuerpo: e.body, firma: this.firma(casilla), whatsapp: e.whatsapp });
+    const { status, error } = await this.mail.sendDirecto({ to, subject, cuerpo: e.body, firma: this.firma(casilla) });
 
     const fila = await this.prisma.platformOutboundMail.create({
       data: {
         adminId, fromEmail: casilla.email, fromName: casilla.name, to, subject, body: e.body, status, error: error ?? null,
-        businessId: e.businessId ?? null, followUpStage: e.followUpStage ?? null,
+        businessId: e.businessId ?? null,
       },
     });
     // El registro de actividad nunca rompe un envío que ya salió.
     await this.prisma.platformAdminLog
-      .create({ data: { adminId, action: ACCION_LOG, targetType: 'outbound_mail', targetId: fila.id, details: { from: casilla.email, to, subject, status, ...(e.followUpStage ? { seguimiento: e.followUpStage } : {}) } } })
+      .create({ data: { adminId, action: ACCION_LOG, targetType: 'outbound_mail', targetId: fila.id, details: { from: casilla.email, to, subject, status } } })
       .catch((err) => this.logger.warn(`No se pudo registrar el correo ${fila.id} en platform_admin_logs: ${err}`));
 
     return { sent: status !== EmailSendStatus.FAILED, simulated: status === EmailSendStatus.SIMULATED, error: error ?? null };

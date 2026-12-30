@@ -225,7 +225,7 @@ ${SEGUIMIENTO} .sa-solapas button em[data-aviso] { opacity: 1; color: var(--colo
   ${SEGUIMIENTO} .sa-fila-pie[data-botones] > .me-escribirle[data-falta] { background: var(--color-primary-bg) !important; color: var(--chip-primary-fg) !important; font-weight: 600 !important; }
 }
 
-/* El cuadro para escribirle a una tienda: a la izquierda el correo, a la derecha cómo le llega. */
+/* El cuadro para escribirle a un negocio: a la izquierda qué se manda y a quién, a la derecha cómo le llega. */
 .me-escribir { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 1fr auto; grid-template-areas: "campos vista" "pie vista"; gap: 16px 36px; }
 .me-escribir > .sa-redactar { grid-area: campos; }
 .me-escribir > .sa-redactar textarea { flex: 1; min-height: 260px; resize: none; }
@@ -234,7 +234,18 @@ ${SEGUIMIENTO} .sa-solapas button em[data-aviso] { opacity: 1; color: var(--colo
 .me-escribir-pie { grid-area: pie; display: flex; flex-direction: column; gap: 12px; }
 .me-escribir-vista { grid-area: vista; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .me-escribir-vista h4 { display: flex; align-items: center; height: 45px; margin: 0 0 -12px; font-size: 14px; font-weight: 400; color: var(--color-muted); }
+/* El WhatsApp como le llega al dueño: la burbuja y, abajo, sus botones. */
+.me-wa { flex: 1; min-height: 300px; padding: 20px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
+.me-wa-globo { max-width: 380px; border: 1px solid var(--color-border); border-radius: 4px 14px 14px 14px; background: var(--color-bg); overflow: hidden; }
+.me-wa-globo > p { margin: 0; padding: 13px 15px 15px; font-size: 14.5px; line-height: 1.5; color: var(--color-text); white-space: pre-line; overflow-wrap: anywhere; }
+.me-wa-globo > ul { margin: 0; padding: 0; list-style: none; }
+.me-wa-globo > ul > li { padding: 11px 15px; border-top: 1px solid var(--color-border); font-size: 14.5px; font-weight: 500; line-height: 1.3; text-align: center; color: var(--chip-primary-fg); }
+.me-al-tocar { margin: 0; padding-top: 16px; }
+.me-al-tocar > div + div { margin-top: 12px; }
+.me-al-tocar dt { font-size: 14px; font-weight: 500; line-height: 1.4; color: var(--color-text); }
+.me-al-tocar dd { margin: 1px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--color-muted); }
 @media (max-width: 900px) {
+  .me-wa { min-height: 0; padding: 14px; }
   .me-escribir { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "campos" "vista" "pie"; }
   /* Enviar queda siempre a mano, aunque se esté mirando la vista previa. */
   .me-escribir-pie { position: sticky; bottom: 0; z-index: 1; margin: 0 -24px -24px; padding: 12px 24px; background: var(--color-bg); border-top: 1px solid var(--color-border); }
@@ -249,7 +260,7 @@ ${SEGUIMIENTO} .sa-solapas button em[data-aviso] { opacity: 1; color: var(--colo
   @supports (field-sizing: content) { .sa-redactar textarea { field-sizing: content; max-height: 60vh; } }
 }
 
-/* ─── Escribir un correo (Correo y Seguimiento) ────────────────────────────── */
+/* ─── Escribir (Correo, la cartera y Seguimiento) ────────────────────────────── */
 .sa-redactar-fila { grid-template-columns: 74px minmax(0, 1fr); }
 .sa-redactar-fila :is(input, select) { padding-left: 0; }
 .sa-redactar-fila input[readonly] { color: var(--color-body); }

@@ -155,7 +155,7 @@ export function SuperAdminDashboard() {
           onVerWizard={visibles.some((n) => n.id === 'wizard') ? () => setTab('wizard') : undefined}
         />
       )}
-      {tab === 'seguimiento' && <TabSeguimiento puedeEnviar={user.admin.role === 'SUPERADMIN'} adminEmail={user.admin.email} />}
+      {tab === 'seguimiento' && <TabSeguimiento puedeEnviar={user.admin.role === 'SUPERADMIN'} />}
       {tab === 'soporte' && <TabSoporte currentAdminId={user.admin.id} onCambio={refrescarSoporte} />}
       {tab === 'dominios' && <TabDominios />}
       {tab === 'duenos' && <TabDuenos />}
@@ -200,7 +200,7 @@ export const NAV: ItemNav<Tab>[] = [
   { id: 'clientes', label: 'Clientes', Icono: ICONOS.cartera, grupo: 'Clientes', barra: 4.5 },
   // Las consultas son de los clientes y se responden mirando su ficha. La pastilla con las abiertas la pone el dashboard.
   { id: 'soporte', label: 'Soporte', Icono: ICONOS.soporte, grupo: 'Clientes', barra: 3 },
-  // En qué etapa está cada tienda y el correo de seguimiento de esa etapa, con botón de WhatsApp al número de la casilla.
+  // En qué etapa está cada tienda y el mensaje de esa etapa, que sale del WhatsApp de Órbita al celular del dueño.
   { id: 'seguimiento', label: 'Seguimiento', Icono: ICONOS.seguimiento, grupo: 'Clientes' },
   { id: 'duenos', label: 'Dueños', Icono: ICONOS.duenos, grupo: 'Clientes' },
   { id: 'dominios', label: 'Dominios', Icono: ICONOS.dominios, grupo: 'Clientes' },

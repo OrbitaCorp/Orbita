@@ -1,5 +1,6 @@
 import { pausarSiAtendiaOrbi, type MensajeEntrante } from '../orbi/atencion/estado';
 import { ID_PEDIDO, leerBotonDelPedido } from './whatsapp-dueno-pedidos';
+import { esParaUnaPersona, leerBotonDelSeguimiento, respuestaDelSeguimiento, type AccionSeguimiento } from './plantillas-seguimiento';
 import { codigoDeVinculo, pareceIntentoDeVinculo, WhatsappDuenosService, type MensajeDelDueno } from './whatsapp-duenos';
 import {
   BadGatewayException,
@@ -389,6 +390,9 @@ export class WhatsappService {
     // Los botones de un pedido andan igual: no son una charla, hacen lo que dicen.
     const delPedido = leerBotonDelPedido(m.button?.payload ?? m.interactive?.button_reply?.id);
     if (!delPedido && (await this.ruteo?.estaEnManosDelEquipo(canalId, m.from))) return false;
+    // Un botón de un seguimiento (superadmin → Seguimiento). Antes que nada: puede ser de un negocio dado de baja.
+    const delSeguimiento = leerBotonDelSeguimiento(m.button?.payload);
+    if (delSeguimiento && (await this.botonDelSeguimiento(canalId, m, nombrePerfil, delSeguimiento, contestar))) return true;
     let tiendas = await this.duenos.enTiendas(m.from);
     // Ya maneja un negocio y creó otro después (una tienda y ahora una barbería): al empezar una charla se mira si hay
     // alguno nuevo con este celular. Con el botón de un pedido no hace falta: es de un negocio que ya maneja.
@@ -433,6 +437,33 @@ export class WhatsappService {
       ...(esTurnos ? { esTurnos } : {}), ...(preguntar ? { preguntarNegocio: true } : {}),
       ...(tiendas.length > 1 ? { tiendas: tiendas.map((x) => ({ numeroId: x.id, businessId: x.businessId, nombre: x.tienda, rubro: x.rubro, esTurnos: x.esTurnos })) } : {}),
     });
+    return true;
+  }
+
+  /**
+   * Contesta el botón de un seguimiento: con un texto fijo, o pasándole la charla a una persona del equipo. false: no se la pudo
+   * pasar, y sigue como cualquier mensaje suyo (nunca se le dice que alguien le va a contestar si nadie se enteró).
+   */
+  private async botonDelSeguimiento(
+    canalId: string, m: WaMessage, nombrePerfil: string | undefined, b: { accion: AccionSeguimiento; businessId: string }, contestar: (t: string) => Promise<unknown>,
+  ): Promise<boolean> {
+    const negocio = await this.prisma.business.findUnique({ where: { id: b.businessId }, select: { subdomain: true } });
+    if (esParaUnaPersona(b.accion) || !negocio) {
+      const avisado = await this.ruteo?.derivarDuenoAHumano(canalId, b.businessId, m.from, nombrePerfil ?? null, `${m.button?.text ?? 'Respondió'} (respuesta al seguimiento)`);
+      if (!avisado) return false;
+      await contestar(respuestaDelSeguimiento(negocio ? b.accion : 'persona', ''));
+      return true;
+    }
+    // Lo que mande después (la foto del producto) lo atiende el asistente de SU negocio: se lo reconoce ahora, así no le llega
+    // en el medio la bienvenida de la primera vez.
+    let suyas = await this.duenos!.enTiendas(m.from);
+    if (!suyas.some((t) => t.businessId === b.businessId) && !(await this.ruteo?.esSocioDeLaEmpresa(m.from))) {
+      await this.duenos!.vincularPorCelular(m.from, nombrePerfil);
+      suyas = await this.duenos!.enTiendas(m.from);
+    }
+    const suya = suyas.find((t) => t.businessId === b.businessId);
+    if (suya) await this.duenos!.registrarEntrada(suya.businessId, suya.id);
+    await contestar(respuestaDelSeguimiento(b.accion, negocio.subdomain));
     return true;
   }
 
