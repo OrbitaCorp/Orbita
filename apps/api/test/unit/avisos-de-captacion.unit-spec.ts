@@ -65,7 +65,7 @@ function captacion(o: { ultimos?: { bajaAt: Date | null }[]; calidad?: string | 
     avisoEquipoEstado: estado.tabla,
   };
   const whatsapp = {
-    estadoPlantilla: jest.fn(async (_n: string, nombre: string) => ({ estado: nombre.includes('muestra') ? 'PENDING' : 'APPROVED' })),
+    estadoPlantilla: jest.fn(async () => ({ estado: 'APPROVED' })),
     asegurarPlantilla: jest.fn(),
     calidadDelNumero: jest.fn().mockResolvedValue(o.calidad === undefined ? 'GREEN' : o.calidad),
     enviarPlantilla: o.rechazo ? jest.fn().mockRejectedValue(Object.assign(new Error('Meta dijo que no'), { code: o.rechazo })) : jest.fn().mockResolvedValue('wamid.1'),
