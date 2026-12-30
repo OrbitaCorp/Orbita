@@ -701,9 +701,9 @@ entrega a Apple y a Google con un solo pedido HTTP. Cómo funciona de punta a pu
   (`apps/mobile/scripts/expo-de-prueba.cjs`): no va en producción ni en staging.
 - **Sin un cron nuevo.** El aviso sale en el mismo pedido que lo dispara (el pedido a Expo va primero, porque con
   `--cpu-throttling` lo que queda para después de responder casi no recibe CPU). Lo que se revisa cada tanto (quién
-  espera una respuesta, las tareas que fallaron, los resúmenes) va en el job de cada 5 minutos. Los teléfonos de sesiones
-  vencidas o revocadas y los de quien se desactivó en Admins se borran en el envío siguiente; los que Expo informa
-  como desinstalados, también.
+  espera una respuesta, las tareas que fallaron, las suscripciones que vencieron, los resúmenes) va en el job de cada 5
+  minutos. Los teléfonos de sesiones vencidas o revocadas y los de quien se desactivó en Admins se borran en el envío
+  siguiente; los que Expo informa como desinstalados, también.
 - **A quién le llega:** a quien puede abrir la pantalla del aviso, según su rol (`EVENTOS_DEL_EQUIPO`), menos los tipos
   que esa persona apagó en «Notificaciones», al pie del menú del superadmin. Lo de cobros, solo a los superadmin. El
   mail a soporte o a `ALERTAS_PLATAFORMA_EMAIL` sigue saliendo igual.
