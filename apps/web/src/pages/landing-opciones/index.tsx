@@ -1,5 +1,6 @@
 // PROPUESTA INTERNA — las tres opciones de portada con todos los módulos, una al lado de la otra. En producción, 404.
 import Head from 'next/head'
+import Link from 'next/link'
 import type { GetServerSideProps } from 'next'
 import { PaginaV2 } from '@/modules/landing/components/v2/PaginaV2'
 import { MENU_OPCIONES } from '@/modules/landing/opciones/menu'
@@ -14,7 +15,7 @@ const OPCIONES = [
 
 export default function Page() {
     return (
-        <PaginaV2 scrollKey="/landing-opciones" menu={MENU_OPCIONES.slice(3)}>
+        <PaginaV2 scrollKey="/landing-opciones" menu={{ ...MENU_OPCIONES, links: [] }}>
             <Head><title>Opciones de portada</title><meta name="robots" content="noindex, nofollow" /></Head>
             <section className="relative z-10 mx-auto max-w-5xl px-6 pb-32 pt-36">
                 <h1 className="text-[clamp(40px,7vw,84px)] font-black leading-none tracking-[-0.04em] text-white">Tres portadas para elegir</h1>
@@ -26,7 +27,7 @@ export default function Page() {
                             </a>
                         </li>
                     ))}
-                    <li><a href="/" className="inline-flex min-h-[48px] items-center text-[16px] underline underline-offset-4" style={{ color: 'var(--oc-text)' }}>Ver la portada de hoy</a></li>
+                    <li><Link href="/" className="inline-flex min-h-[48px] items-center text-[16px] underline underline-offset-4" style={{ color: 'var(--oc-text)' }}>Ver la portada de hoy</Link></li>
                 </ul>
             </section>
         </PaginaV2>

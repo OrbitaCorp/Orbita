@@ -3,6 +3,7 @@
 // Precios y preguntas son propios y no los de la portada de hoy (v2/Cierre.tsx): aquellos hablan solo de la tienda, dicen «Más
 // elegido» sin clientes que lo respalden y cortaban la idea de cada opción. Los montos salen del mismo lugar (useOferta).
 import { useEffect, useState, type ReactNode } from 'react'
+import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { useModulosAlta } from '@/modules/onboarding/alta/modulosAlta'
 import { MODULOS_ORDEN } from '@/modules/onboarding/alta/modelo'
@@ -39,15 +40,16 @@ export function Arranque({ claro = true }: { claro?: boolean }) {
         <div className="lo-arranque" data-claro={claro}>
             <a href={NEGOCIOS.tienda.alta} className="lo-boton">Crear mi tienda <ArrowRight size={18} strokeWidth={2.4} aria-hidden /></a>
             {abierto('traslados') && <a href={NEGOCIOS.traslados.alta} className="lo-link">Hago traslados: crear mi página</a>}
+            <p>{DIAS_GRATIS} días gratis, sin tarjeta. ¿Querés probar antes? <Link href="/demo" className="lo-link">Entrá a la demo</Link></p>
         </div>
     )
 }
 
 export const Estado = ({ abierto }: { abierto: boolean }) => <span className="lo-estado" data-abre={abierto}>{abierto ? 'Se crea hoy' : 'Próximamente'}</span>
 
-const BASE = ['Tu página publicada y tu panel', 'Dirección .orbita.site incluida, o tu propio dominio', 'Sin comisión de Órbita por lo que cobrás', 'Orbi, tu asistente, adentro del panel']
+const BASE = ['Tu página publicada y tu panel', 'Dirección .orbita.site incluida, o tu propio dominio si ya tenés uno', 'Sin comisión de Órbita por lo que cobrás', 'Orbi, tu asistente, adentro del panel']
 const SUMA: Partial<Record<IdNegocio, string>> = {
-    tienda: 'En una tienda: la manejás escribiéndole a Orbi por WhatsApp, 2x1 y ofertas relámpago, fotos sin fondo.',
+    tienda: 'En una tienda: la manejás por WhatsApp con Orbi, el asistente; 2x1 y ofertas relámpago, fotos sin fondo.',
     traslados: 'En traslados: Orbi contesta a tus pasajeros por WhatsApp y tu página sale también en inglés y portugués.',
 }
 
@@ -91,7 +93,8 @@ export function Precios({ de, className = '' }: { de?: IdNegocio; className?: st
                         )
                     })}
                 </ul>
-                <p className="lo-letra">Los primeros {DIAS_GRATIS} días son gratis y sin tarjeta. Se paga por mes y cancelás cuando quieras. <a href="/planes" className="lo-link">Comparar los planes</a></p>
+                <p className="lo-letra">Se paga por mes y cancelás cuando quieras. <a href={n?.id === 'traslados' ? '/traslados#precios' : '/planes'} className="lo-link">Ver los planes en detalle</a></p>
+                {n ? <Empezar n={n} abierto claro={className.includes('noche')} /> : <Arranque claro={className.includes('noche')} />}
             </div>
         </section>
     )
@@ -164,8 +167,9 @@ export const CSS_OPCIONES = `
 .lo-pila > div[data-activa=true] { opacity: 1; visibility: visible; transition: opacity 320ms ease; }
 
 .lo-empezar { display: grid; gap: 10px; justify-items: start; }
-.lo-empezar p { font-size: 15px; line-height: 1.4; max-width: 42ch; }
+.lo-empezar p { font-size: 16px; line-height: 1.4; max-width: 42ch; }
 .lo-arranque { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 26px; }
+.lo-arranque p { flex-basis: 100%; font-size: 16px; line-height: 1.4; }
 .lo-boton { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; padding: 8px 26px; border-radius: 999px; background: #0b1230; color: #fff; font-size: 17px; font-weight: 700; text-decoration: none; transition: transform 180ms cubic-bezier(.16,1,.3,1), background-color 180ms ease; }
 .lo-boton:hover { transform: translateY(-2px); background: #24346f; }
 .lo-boton:active { transform: scale(.98); }
@@ -176,14 +180,14 @@ export const CSS_OPCIONES = `
 .lo-estado[data-abre=true] { color: #8ff0b4; }
 
 .lo-precios { padding: clamp(80px, 9vw, 140px) var(--lo-margen); }
-.lo-hoja { max-width: 1180px; margin: 0 auto; display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+.lo-hoja { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); justify-items: start; }
 .lo-precios h2 { font-size: clamp(44px, 7vw, 104px); }
 .lo-preguntas h2 { font-size: clamp(44px, 5.4vw, 84px); }
 .lo-precios-de { font-size: clamp(18px, 1.7vw, 23px); line-height: 1.4; max-width: 46ch; }
 .lo-campania { font-size: 18px; font-weight: 700; }
 .lo-planes { display: grid; gap: 40px 6vw; width: 100%; margin-top: 18px; }
 .lo-planes h3 { font-size: 24px; font-weight: 750; letter-spacing: -0.02em; }
-.lo-monto { font-size: clamp(56px, 7.4vw, 108px); font-weight: 800; letter-spacing: -0.055em; line-height: 1; margin: 6px 0 18px; font-variant-numeric: tabular-nums; }
+.lo-monto { font-size: min(clamp(56px, 7.4vw, 108px), 21vw); white-space: nowrap; font-weight: 800; letter-spacing: -0.055em; line-height: 1; margin: 6px 0 18px; font-variant-numeric: tabular-nums; }
 .lo-monto small { font-size: 18px; font-weight: 600; letter-spacing: 0; }
 .lo-planes li ul { display: grid; gap: 8px; font-size: 17px; line-height: 1.4; max-width: 38ch; }
 .lo-letra { font-size: 16px; line-height: 1.5; max-width: 60ch; margin-top: 12px; }

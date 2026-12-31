@@ -18,7 +18,7 @@ import { conDetallesDeAnioNuevo } from '@/lib/sitio/tematicas';
 import type { SitioPublico } from '@/lib/sitio/tipos';
 import { ContactoProvider } from './Contacto';
 import { EscenaEspacial } from './EscenaEspacial';
-import { NavbarV2, type LinkDelMenu } from './NavbarV2';
+import { NavbarV2, type MenuPropio } from './NavbarV2';
 import { FooterV2 } from './FooterV2';
 import { AdornoTematica } from './tematica/AdornoTematica';
 import { BarraAnuncio } from './tematica/BarraAnuncio';
@@ -34,8 +34,8 @@ import { EfectoTematica } from './tematica/EfectoTematica';
 // demás páginas (/planes, /nosotros, /tiendas, las legales) pisaba el encabezado.
 // Ahí la temática deja el anuncio y el efecto de fondo, sin adorno.
 //
-// `menu`: otros links para el navbar (las opciones de portada, /landing-opciones). Sin él, los de siempre.
-export function PaginaV2({ children, scrollKey, planeta = true, adorno = false, sitio = null, menu }: { children: ReactNode; scrollKey: string; planeta?: boolean; adorno?: boolean; sitio?: SitioPublico | null; menu?: LinkDelMenu[] }) {
+// `menu`: otro menú para el navbar (las opciones de portada, /landing-opciones). Sin él, los de siempre.
+export function PaginaV2({ children, scrollKey, planeta = true, adorno = false, sitio = null, menu }: { children: ReactNode; scrollKey: string; planeta?: boolean; adorno?: boolean; sitio?: SitioPublico | null; menu?: MenuPropio }) {
     return (
         <SitioProvider inicial={sitio}>
             <ConTema>
@@ -59,7 +59,7 @@ function ConTema({ children }: { children: ReactNode }) {
     return <ThemeProvider fijo={fijo}>{children}</ThemeProvider>;
 }
 
-function Marco({ children, scrollKey, planeta, adorno, menu }: { children: ReactNode; scrollKey: string; planeta: boolean; adorno: boolean; menu?: LinkDelMenu[] }) {
+function Marco({ children, scrollKey, planeta, adorno, menu }: { children: ReactNode; scrollKey: string; planeta: boolean; adorno: boolean; menu?: MenuPropio }) {
     const barraRef = useRef<HTMLDivElement>(null);
     const { isDark } = useTheme();
     const { tematica } = useSitio();
@@ -331,7 +331,7 @@ function Marco({ children, scrollKey, planeta, adorno, menu }: { children: React
 
                 {tematica.anuncio.activo && <BarraAnuncio tematica={tematica} onAlto={setAltoAnuncio} />}
 
-                <NavbarV2 links={menu} />
+                <NavbarV2 menu={menu} />
 
                 {adorno && <AdornoTematica adorno={tematica.adorno} colores={fiesta} anioNuevo={conDetallesDeAnioNuevo(tematica)} />}
 

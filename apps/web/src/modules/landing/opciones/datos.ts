@@ -51,9 +51,9 @@ export const NEGOCIOS: Record<IdNegocio, Negocio> = {
             { archivo: 'tienda-b', rotulo: 'Vos', describe: 'El panel de la tienda: los pedidos para confirmar, el stock que se está por acabar y las ventas de la semana.' },
         ],
         trae: [
-            { titulo: 'El precio, a la vista', texto: 'Catálogo con fotos, talles, colores y lo que queda de cada uno.' },
-            { titulo: 'Un enlace para tu Instagram', texto: 'Lo ponés en la bio y lo mandás cuando te preguntan el precio.' },
             { titulo: 'Cobrás en tu cuenta', texto: 'Mercado Pago, transferencia o efectivo. Órbita no cobra comisión por venta.' },
+            { titulo: 'Un enlace para tu Instagram', texto: 'Lo ponés en la bio y lo mandás cuando te preguntan el precio.' },
+            { titulo: 'El precio, a la vista', texto: 'Catálogo con fotos, talles, colores y lo que queda de cada uno.' },
         ],
         mensaje: 'Hola! Quiero crear mi tienda', crear: 'Crear mi tienda', alta: '/onboarding/rubro?modulo=tienda',
     },
@@ -67,8 +67,8 @@ export const NEGOCIOS: Record<IdNegocio, Negocio> = {
         ],
         trae: [
             { titulo: 'Una página por destino', texto: 'Con fotos, precio, cuánto se tarda y qué incluye. Tu anuncio puede llevar justo ahí.' },
-            { titulo: 'Orbi contesta mientras manejás', texto: 'En tu WhatsApp, en español, inglés o portugués. El viaje lo confirmás vos. Viene con el plan Avanzado.' },
-            { titulo: 'También en portugués y en inglés', texto: 'Tu página se traduce sola para el que viene de afuera. Viene con el plan Avanzado.' },
+            { titulo: 'Orbi contesta mientras manejás', texto: 'En tu WhatsApp, en español, inglés o portugués, y tu página también se traduce. Viene con el plan Avanzado.' },
+            { titulo: 'Tus vans y lo que dicen de vos', texto: 'Mostrás en qué viajan y los testimonios de tus pasajeros.' },
         ],
         mensaje: 'Hola! Hago traslados y quiero saber cómo funciona Órbita', crear: 'Crear mi página', alta: '/onboarding/rubro?modulo=traslados',
     },
@@ -97,13 +97,13 @@ export const NEGOCIOS: Record<IdNegocio, Negocio> = {
         ],
         trae: [
             { titulo: 'Clases con cupo', texto: 'Cada uno reserva su lugar. Si se llena hay lista de espera: cuando alguien cancela, entra el primero.' },
-            { titulo: 'A quién se le vence la cuota', texto: 'Los vencidos y los que vencen esta semana, con nombre y teléfono.' },
             { titulo: 'Los planes como los cobrás', texto: 'Clase de prueba, clase suelta, packs o membresía por mes.' },
+            { titulo: 'A quién se le vence la cuota', texto: 'Los planes vencidos y los que vencen esta semana, con nombre y teléfono.' },
         ],
         mensaje: 'Hola! Tengo un gimnasio y quiero que me avisen cuando abra en Órbita', crear: 'Crear mi gimnasio', alta: '/onboarding/rubro?modulo=gimnasio',
     },
     alquileres: {
-        id: 'alquileres', nombre: 'Alquileres', un: 'algo para alquilar', comun: 'Canchas o cabañas', color: { pared: '#7fd694', letrero: '#0d5b34', letra: '#ffffff' },
+        id: 'alquileres', nombre: 'Alquileres', un: 'canchas o cabañas', comun: 'Canchas o cabañas', color: { pared: '#7fd694', letrero: '#0d5b34', letra: '#ffffff' },
         para: 'Canchas, salones de fiesta, quinchos, cabañas, cocheras',
         muestra: 'Complejo La Cancha',
         clips: [
@@ -126,13 +126,16 @@ export const NEGOCIOS: Record<IdNegocio, Negocio> = {
             { archivo: 'pos-b', rotulo: 'Cerrás', describe: 'La lista de quienes deben, con cuánto cada uno. Después se cuenta el efectivo del cajón y la pantalla dice que está justo.' },
         ],
         trae: [
-            { titulo: 'Se corta internet y seguís', texto: 'Vendés igual y se sube solo cuando vuelve. El QR de Mercado Pago sí necesita señal.' },
             { titulo: 'El fiado, con nombre', texto: 'Quién te debe y cuánto, sin buscar en la libreta.' },
             { titulo: 'Sabés si falta plata', texto: 'Contás el cajón y te dice si está justo, si falta o si sobra.' },
+            { titulo: 'Se corta internet y seguís', texto: 'Vendés igual y se sube solo cuando vuelve. El QR de Mercado Pago sí necesita señal.' },
         ],
         mensaje: 'Hola! Tengo un comercio con mostrador y quiero que me avisen cuando abra el punto de venta de Órbita', crear: 'Crear mi caja', alta: '/onboarding/rubro?modulo=pos',
     },
 }
+
+/** La vidriera en chico, para elegir: el primer cuadro del video, recortado (5 a 8 KB). */
+export const rutaMini = (archivo: string) => `/landing-modulos/${archivo}-mini.webp`
 
 /** Ruta del video y de su portada. */
 export const rutaClip = (archivo: string, formato: FormatoClip) => ({ video: `/landing-modulos/${archivo}-${formato}.mp4`, portada: `/landing-modulos/${archivo}-${formato}.webp` })

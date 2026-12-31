@@ -8,17 +8,15 @@
 import { useRef, useState, type CSSProperties, type FocusEvent, type MouseEvent } from 'react'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
-import { CalendarClock, Car, Dumbbell, KeyRound, ScanBarcode, ShoppingBag, type LucideIcon } from 'lucide-react'
-import { DIAS_GRATIS } from '@/modules/landing/components/v2/whatsappOrbita'
 import { DosCaras } from './Clip'
-import { NEGOCIOS, type FormatoClip, type IdNegocio } from './datos'
+import { NEGOCIOS, rutaMini, type FormatoClip, type IdNegocio } from './datos'
 import { Arranque, CSS_OPCIONES, Empezar, Precios, Preguntas, WhatsappDesdePrecios, useAbiertos } from './piezas'
 import { Saludo } from './Saludo'
 import { entre, useAlScrollear } from './usePaso'
 import { useAncho } from './useAncho'
 
 interface Local {
-    id: IdNegocio; altura: number; Icono: LucideIcon; fuente: string
+    id: IdNegocio; altura: number; fuente: string
     /** El papel pegado en la persiana, con la letra del dueño. */
     papel: string
     titulo: string; texto: string
@@ -28,12 +26,12 @@ interface Local {
     cuerpo?: string
 }
 const LOCALES: Local[] = [
-    { id: 'tienda', altura: 402, Icono: ShoppingBag, fuente: '"Abril Fatface", Georgia, serif', papel: 'Precio por privado', titulo: 'El precio está en la vidriera.', texto: 'Tu cliente ve los talles, los colores y cuánto sale. Vos mandás el enlace una vez y no escribís el precio nunca más.', alto: 6 },
-    { id: 'pos', altura: 416, Icono: ScanBarcode, fuente: '"Bungee", Impact, sans-serif', papel: 'No hay sistema. Disculpen las molestias', titulo: 'Se cortó internet. Seguís vendiendo.', texto: 'La caja anota la venta igual y la sube cuando vuelve la conexión. Te dice el vuelto, lleva el fiado y al cerrar sabés si falta plata.', alto: 0 },
-    { id: 'turnos', altura: 428, Icono: CalendarClock, fuente: '"Lobster", cursive', papel: 'Estoy cortando, no puedo atender el teléfono', titulo: 'Reservan mientras cortás.', texto: 'Eligen qué se hacen, con quién y a qué hora, aunque estés con la tijera en la mano o durmiendo.', alto: 11 },
-    { id: 'traslados', altura: 440, Icono: Car, fuente: '"Yellowtail", cursive', papel: 'Estoy manejando. Te contesto cuando llegue', titulo: 'Ven el precio antes de escribirte.', texto: 'Cada destino con su foto, cuánto sale y tu WhatsApp. Y con el plan Avanzado, Orbi contesta por vos mientras manejás.', alto: 3 },
-    { id: 'gimnasio', altura: 456, Icono: Dumbbell, fuente: '"Anton", Impact, sans-serif', papel: '¿Quién debe la cuota? Hay que mirar la planilla', titulo: 'Sabés quién debe la cuota.', texto: 'A quién se le venció, a quién se le vence esta semana y cuántos lugares quedan en cada clase.', alto: 9 },
-    { id: 'alquileres', altura: 470, Icono: KeyRound, fuente: '"Graduate", Rockwell, serif', papel: '¿Hay cancha a las 9? Esperá que busco el cuaderno', titulo: 'Sabés qué cancha está libre.', texto: 'Quién llega, qué hora te queda y quién te debe. Sirve igual para una cabaña por noche o un salón por evento.', alto: 4, cuerpo: '6.6vw' },
+    { id: 'tienda', altura: 402, fuente: '"Abril Fatface", Georgia, serif', papel: 'Precio por privado', titulo: 'El precio está en la vidriera.', texto: 'Tu cliente ve los talles, los colores y cuánto sale. Cuando igual te preguntan, mandás el enlace.', alto: 6 },
+    { id: 'pos', altura: 416, fuente: '"Bungee", Impact, sans-serif', papel: 'No hay sistema. Disculpen las molestias', titulo: 'Se cortó internet. Seguís vendiendo.', texto: 'La caja anota la venta y la sube cuando vuelve. El QR de Mercado Pago sí necesita señal.', alto: 0 },
+    { id: 'turnos', altura: 428, fuente: '"Lobster", cursive', papel: 'Estoy cortando, no puedo atender el teléfono', titulo: 'Reservan mientras cortás.', texto: 'Eligen qué se hacen, con quién y a qué hora, aunque estés con la tijera en la mano o durmiendo.', alto: 11 },
+    { id: 'traslados', altura: 440, fuente: '"Yellowtail", cursive', papel: 'Estoy manejando. Te contesto cuando llegue', titulo: 'Ven el viaje antes de escribirte.', texto: 'Cada destino con su foto, el precio si querés ponerlo y tu WhatsApp. No se cobra ahí: el viaje lo cerrás vos.', alto: 3 },
+    { id: 'gimnasio', altura: 456, fuente: '"Anton", Impact, sans-serif', papel: '¿Quién debe la cuota? Hay que mirar la planilla', titulo: 'Sabés a quién se le venció.', texto: 'La cuota de cada uno con su fecha, quién viene hoy y cuántos lugares quedan en cada clase.', alto: 9 },
+    { id: 'alquileres', altura: 470, fuente: '"Graduate", Rockwell, serif', papel: '¿Hay cancha a las 9? Esperá que busco el cuaderno', titulo: 'Sabés qué cancha está libre.', texto: 'Quién llega, qué hora te queda y quién te debe. También es para cabañas por noche y salones por evento.', alto: 4, cuerpo: '6.6vw' },
 ]
 // Solo las letras de los letreros: cada familia pesa unos pocos KB.
 const letras = (xs: string[]) => encodeURIComponent([...new Set(xs.join(''))].join(''))
@@ -52,7 +50,9 @@ function Frentes({ locales, abierto, alElegir, arriba = false }: { locales: Loca
             {locales.map((l, i) => (
                 <a key={l.id} href={`#${l.id}`} onClick={e => alElegir(e, l.id)} style={{ ...estiloDe(l), '--turno': i } as CSSProperties}>
                     <span className="lc-mini-letrero">{NEGOCIOS[l.id].comun}</span>
-                    <span className="lc-mini-vidriera"><l.Icono size={34} strokeWidth={1.8} aria-hidden /><i /></span>
+                    <span className="lc-mini-vidriera">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- miniatura propia de 260 px, ya en el tamaño justo */}
+                        <img src={rutaMini(NEGOCIOS[l.id].clips[0].archivo)} alt="" width={260} height={270} /><i /></span>
                     <span className="lc-mini-estado" data-abre={abierto(l.id)}>{abierto(l.id) ? 'Abierto' : 'Abre pronto'}</span>
                 </a>
             ))}
@@ -67,8 +67,10 @@ export function Cuadra() {
     const calle = useRef<HTMLDivElement>(null)
     const fila = useRef<HTMLDivElement>(null)
     const formato: FormatoClip = useAncho('(min-width: 1000px)') ? 'compu' : 'celu'
-    // Qué vidrieras se ven (persiana más arriba que la mitad): las demás no gastan video ni reciben el foco.
+    // Qué vidrieras se ven (persiana más arriba que la mitad): las demás no gastan video.
     const [visibles, setVisibles] = useState<string>('')
+    // De costado: dónde se frena la fila para tener cada local enfrente, y cuánto scroll dura cada parada.
+    const paradas = useRef<{ xs: number[]; dura: number }>({ xs: [], dura: 0 })
 
     useAlScrollear(() => {
         if (!calle.current || !fila.current) return
@@ -78,9 +80,19 @@ export function Cuadra() {
         const recorrido = fila.current.scrollWidth - vw
         const techo = calle.current.getBoundingClientRect().top
         if (deCostado) {
-            const alto = `${Math.round(recorrido + vh)}px`
+            const xs = [...fila.current.children].map(x => (x instanceof HTMLElement ? entre(x.offsetLeft + x.offsetWidth / 2 - vw / 2, 0, recorrido) : 0))
+            const dura = vh * 0.55
+            paradas.current = { xs, dura }
+            const alto = `${Math.round(recorrido + xs.length * dura + vh)}px`
             if (calle.current.style.height !== alto) calle.current.style.height = alto
-            fila.current.style.transform = `translate3d(${-entre(-techo, 0, recorrido)}px, 0, 0)`
+            let x = 0, queda = Math.max(0, -techo)
+            for (const lugar of xs) {
+                const camino = Math.min(queda, lugar - x)
+                x += camino; queda -= camino
+                if (x < lugar) break
+                queda = Math.max(0, queda - dura)
+            }
+            fila.current.style.transform = `translate3d(${-Math.min(recorrido, x + queda)}px, 0, 0)`
         } else if (calle.current.style.height) { calle.current.style.height = ''; fila.current.style.transform = '' }
         const ve: string[] = []
         for (const local of fila.current.children) {
@@ -90,7 +102,9 @@ export function Cuadra() {
             // calle. En el celular, mientras está clavado.
             const p = quieto ? 1 : deCostado ? Math.min(entre((vw * 0.62 - r.left) / (vw * 0.42)), entre((vh * 0.42 - techo) / (vh * 0.42))) : entre((vh * 0.24 - r.top) / (vh * 0.5))
             local.style.setProperty('--p', p.toFixed(3))
-            if (p > 0.5) ve.push(local.id)
+            // En el celular, el texto termina tapando la vidriera: ahí el video ya no se ve y se frena.
+            const tapada = !deCostado && (local.querySelector('.lc-medianera')?.getBoundingClientRect().top ?? vh) < vh * 0.36
+            if (p > 0.5 && !tapada) ve.push(local.id)
         }
         if (ve.join() !== visibles) setVisibles(ve.join())
     })
@@ -98,7 +112,9 @@ export function Cuadra() {
     // De costado no hay un ancla donde caer: se calcula cuánto hay que bajar para tener el local enfrente.
     const lugarDe = (local: HTMLElement) => {
         if (!calle.current?.style.height) return local.getBoundingClientRect().top + window.scrollY + window.innerHeight * 0.3
-        return calle.current.getBoundingClientRect().top + window.scrollY + local.offsetLeft
+        const i = Math.max(0, locales.findIndex(l => l.id === local.id))
+        const { xs, dura } = paradas.current
+        return calle.current.getBoundingClientRect().top + window.scrollY + xs[i] + (i + 0.3) * dura
     }
     const irA = (e: MouseEvent, id: IdNegocio) => {
         const local = document.getElementById(id)
@@ -139,7 +155,7 @@ export function Cuadra() {
                                         <div className="lc-letrero" aria-hidden="true"><span>{n.muestra}</span></div>
                                         <div className="lc-planta">
                                             <div className="lc-vidriera">
-                                                <div inert={!seVe}><DosCaras clips={n.clips} formato={formato} nombre={n.nombre} prioridad={i === 0} activo={seVe} /></div>
+                                                <div><DosCaras clips={n.clips} formato={formato} nombre={n.nombre} prioridad={i === 0} activo={seVe} /></div>
                                                 <div className="lc-persiana"><p className="lc-papel">{l.papel}</p></div>
                                             </div>
                                             <div className="lc-puerta" aria-hidden="true">
@@ -166,7 +182,6 @@ export function Cuadra() {
             <Preguntas className="lc-papeles" />
             <section className="lc-fin">
                 <h2>Ahora levantá la tuya.</h2>
-                <p>Tu tienda o tu página de traslados se crea hoy: {DIAS_GRATIS} días gratis, sin tarjeta.</p>
                 <Arranque />
                 <Frentes locales={locales} abierto={abierto} alElegir={irA} arriba />
             </section>
@@ -177,15 +192,18 @@ export function Cuadra() {
 
 const PERSIANA = 'repeating-linear-gradient(#aab6c9 0 13px, #8492aa 13px 16px)'
 const CSS = `
+/* El pie es la calle. */
+.oc-page > footer { background: #2f384c; --oc-panel: transparent; --oc-card-bd: transparent; --oc-text: #fff; --oc-text-2: #e4eaf5; --oc-text-3: #e4eaf5; --oc-text-4: #e4eaf5; --oc-title-2: #ffcb3d; --oc-accent: #ffcb3d; }
 .lc-hero { min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; padding-top: 84px; }
 .lc-frase { align-self: center; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; justify-items: start; padding: 16px var(--lo-margen) 30px; }
-.lc-hero h1 { font-size: clamp(46px, 13.4vw, 60px); color: var(--oc-text); max-width: 14ch; }
+.lc-hero h1 { font-size: min(11.9vw, 60px); color: var(--oc-text); max-width: 14.4ch; }
 .lc-frase > p { max-width: 44ch; font-size: clamp(18px, 1.6vw, 22px); line-height: 1.4; color: var(--oc-text); }
 html.light :is(.lc-hero, .lc-fin) .lo-boton { background: #0b1230; color: #fff; }
 .lc-frentes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; border-bottom: 14px solid #5b667d; }
 .lc-frentes a { display: grid; align-content: end; gap: 6px; height: 100%; padding: 8px 8px 0; background: var(--pared); text-decoration: none; }
 .lc-mini-letrero { display: grid; place-items: center; min-height: 40px; padding: 4px 6px; background: var(--letrero); color: var(--letra); font-size: 14px; font-weight: 750; line-height: 1.1; text-align: center; }
-.lc-mini-vidriera { position: relative; display: grid; place-items: center; height: clamp(54px, 8vh, 150px); overflow: hidden; background: #0b1230; color: #ffe9a8; }
+.lc-mini-vidriera { position: relative; height: clamp(62px, 9.4vh, 150px); overflow: hidden; background: #0b1230; border: 3px solid #0b1230; }
+.lc-mini-vidriera img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .lc-mini-vidriera i { position: absolute; inset: 0; background: ${PERSIANA}; transform: translateY(-86%); animation: lcSube 700ms cubic-bezier(.5,0,.2,1) calc(500ms + var(--turno) * 130ms) backwards; transition: transform 320ms cubic-bezier(.16,1,.3,1); }
 @keyframes lcSube { from { transform: none; } }
 .lc-frentes[data-arriba=true] i { animation: none; transform: translateY(-100%); }
@@ -210,6 +228,8 @@ html.light :is(.lc-hero, .lc-fin) .lo-boton { background: #0b1230; color: #fff; 
 .lc-vidriera .lo-pila { border: 0; border-radius: 0; }
 .lc-vidriera .lo-solapas { height: 52px; border-radius: 0; background: #0b1230; }
 .lc-persiana { position: absolute; inset: -6px; display: grid; place-items: center; background: ${PERSIANA}; border-bottom: 12px solid #5b667d; transform: translate3d(0, calc(var(--p) * -104%), 0); will-change: transform; }
+/* Con el teclado adentro, la persiana sube: el foco nunca queda detrás. */
+.lc-vidriera:focus-within .lc-persiana { transform: translate3d(0, -104%, 0); }
 .lc-papel { width: min(80%, 300px); padding: 26px 20px; background: #fff; color: #1b2a6b; font-family: "Caveat Brush", "Segoe Print", cursive; font-size: 32px; line-height: 1.05; text-align: center; transform: rotate(-2.2deg); }
 .lc-puerta { display: grid; grid-template-rows: auto auto 1fr; justify-items: center; gap: 16px; padding: 14px 4px; background: color-mix(in srgb, var(--pared) 72%, #0b1230); }
 .lc-numero { padding: 3px 8px; background: #12328a; color: #fff; font-size: 16px; font-weight: 750; border-radius: 4px; }
@@ -236,10 +256,10 @@ html.light :is(.lc-hero, .lc-fin) .lo-boton { background: #0b1230; color: #fff; 
   .lc-frente { display: grid; gap: 12px; }
   .lc-letrero { min-height: 78px; font-size: 42px; }
   .lc-planta { grid-template-columns: auto 104px; gap: 12px; }
-  .lc-vidriera { width: min(54vw, calc((100vh - 54px - 78px - 11vh - 78px - 12px - 24px - 52px - 16px) * 1.6 + 12px)); }
+  .lc-vidriera { width: min(48vw, calc((100vh - 54px - 78px - 11vh - 78px - 12px - 24px - 52px - 16px) * 1.6 + 12px)); }
   .lc-papel { width: 330px; font-size: 40px; padding: 32px 24px; }
   .lc-medianera { align-self: center; gap: 18px; }
-  .lc-medianera ul { display: none; }
+  .lc-medianera li:nth-child(n+2) { display: none; }
   .lc-cartel { width: 84px; min-height: 70px; font-size: 16px; }
   .lc-vereda { height: 54px; background: #5b667d; }
 }
@@ -251,7 +271,7 @@ html.light :is(.lc-hero, .lc-fin) .lo-boton { background: #0b1230; color: #fff; 
 
 /* La cuadra sigue: los precios, pintados en una pared; las preguntas, papeles pegados en una persiana. */
 .lc-pared { background: #ffcb3d; color: #0b1230; }
-.lc-pared h2 { padding: .16em .3em .2em; background: #d7263d; color: #fff; font-family: "Bungee", Impact, sans-serif; font-weight: 400; letter-spacing: -0.02em; font-size: clamp(34px, 6vw, 88px); }
+.lc-pared h2 { padding: .16em .3em .2em; background: #d7263d; color: #fff; font-family: "Bungee", Impact, sans-serif; font-weight: 400; letter-spacing: -0.02em; font-size: min(9.4vw, 88px); }
 .lc-papeles { background: ${PERSIANA}; }
 .lc-papeles h2 { justify-self: start; padding: .28em .4em .32em; background: #fff; color: #1b2a6b; font-family: "Caveat Brush", "Segoe Print", cursive; font-weight: 400; letter-spacing: 0; transform: rotate(-2.4deg); }
 .lc-papeles details, .lc-papeles .lo-otra { border-radius: 2px; background: #fff; color: #0b1230; }
@@ -261,5 +281,5 @@ html.light :is(.lc-hero, .lc-fin) .lo-boton { background: #0b1230; color: #fff; 
 .lc-fin > :is(h2, p, .lo-arranque) { margin-inline: var(--lo-margen); }
 .lc-fin h2 { font-size: clamp(48px, 9vw, 140px); color: var(--oc-text); }
 .lc-fin p { font-size: clamp(18px, 1.6vw, 22px); line-height: 1.45; color: var(--oc-text); max-width: 42ch; }
-.lc-fin .lc-frentes { width: 100%; margin-top: 40px; }
+.lc-fin .lc-frentes { width: 100%; margin-top: 40px; border-bottom-color: #5b667d; }
 `
