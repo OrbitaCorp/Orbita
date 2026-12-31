@@ -7,7 +7,7 @@ import { Modal } from '@/design-system/components/Modal'
 import { useAuth } from '@/hooks/useAuth'
 import { fmtMoney } from '@/lib/utils'
 import { arcaPedidos, type ArcaReceptorInput } from '@/lib/api'
-import { CONDICIONES, leerComprobantes, nombreDe, useFactura, useReceptor, type Comprador, type CondicionIva, type FacturaActiva } from './useFactura'
+import { CONDICIONES, leerComprobantes, nombreDe, useFactura, useReceptor, type Comprador, type CondicionIva, type FacturaActiva } from '@/lib/facturacion/useFactura'
 
 const texto: CSSProperties = { fontSize: 13, lineHeight: 1.55, color: 'var(--color-body)' }
 const select: CSSProperties = {

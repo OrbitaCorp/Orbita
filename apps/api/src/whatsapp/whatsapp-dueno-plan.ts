@@ -1,6 +1,6 @@
 // Manejar la tienda hablándole a Orbi por WhatsApp es del plan Avanzado (decisión de Mateo, 19/12/2026; antes, por el número de
 // Órbita, era para todos los planes). Los días de prueba son con el Avanzado, así que ahí anda todo. Con el plan normal (Base), o
-// con la prueba vencida, Orbi contesta esto; pagar, entrar al panel, hablar con una persona y avisar de un error siguen andando.
+// con la prueba vencida, Orbi contesta esto; pagar, entrar al panel, pedir ayuda y avisar de un error siguen andando.
 
 export function mensajeSinAvanzado(p: { tienda: string; pruebaVencida: boolean; yaAvisado: boolean; esTurnos?: boolean; esTraslados?: boolean }): string {
   if (p.esTurnos) return sinAvanzadoEnTurnos(p);
@@ -12,7 +12,7 @@ export function mensajeSinAvanzado(p: { tienda: string; pruebaVencida: boolean; 
     ].join('\n\n');
   }
   if (p.yaAvisado) {
-    return `Eso es del plan *Avanzado*, y ${lugar} tiene el plan normal. Lo cambiás en tu panel, en Configuración → Suscripción. Si querés hablar con una persona del equipo, escribime *hablar con una persona*.`;
+    return `Eso es del plan *Avanzado*, y ${lugar} tiene el plan normal. Lo cambiás en tu panel, en Configuración → Suscripción. Si necesitás algo más, escribime *necesito ayuda*.`;
   }
   return [
     `Lo lamento, *${p.tienda}* tiene el plan normal, y las funciones avanzadas, como tenerme de asistente por WhatsApp, son del plan *Avanzado*.`,
@@ -32,7 +32,7 @@ function sinAvanzadoEnTurnos(p: { tienda: string; pruebaVencida: boolean; yaAvis
     ].join('\n\n');
   }
   if (p.yaAvisado) {
-    return 'Eso es del *Avanzado*, y tu plan no lo tiene. Lo sumás en tu panel, en Configuración → Suscripción. Si querés hablar con una persona del equipo, escribime *hablar con una persona*.';
+    return 'Eso es del *Avanzado*, y tu plan no lo tiene. Lo sumás en tu panel, en Configuración → Suscripción. Si necesitás algo más, escribime *necesito ayuda*.';
   }
   return [
     `Tenerme de asistente por WhatsApp es del *Avanzado*, y el plan de *${p.tienda}* no lo tiene.`,

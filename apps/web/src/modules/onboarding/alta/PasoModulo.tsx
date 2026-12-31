@@ -4,14 +4,14 @@
 // trae y para quién es; lo que se elige acá decide qué estaciones suma el arco
 // de arriba. Un módulo que el alta real todavía no habilita
 // (apagado en Superadmin → Wizard, ver modulosAlta.ts) se muestra igual, con su chip de "Próximamente", pero
-// no se puede elegir; en las demos se eligen todos.
-import { CalendarClock, Car, Check, Clock, Dumbbell, KeyRound, ShoppingBag, type LucideIcon } from 'lucide-react'
+// no se puede elegir; en las demos se eligen todos. Salvo el punto de venta: mientras está apagado, su tarjeta no aparece.
+import { CalendarClock, Car, Check, Clock, Dumbbell, KeyRound, ScanBarcode, ShoppingBag, type LucideIcon } from 'lucide-react'
 import { moduloHabilitado, pasosDe, type Modulo } from './modelo'
 import { useModulosAlta } from './modulosAlta'
 import { TEXTOS } from './textos'
 
 /** El ícono de cada módulo: el de su tarjeta y el de la botonera mientras no hay uno más preciso. */
-export const ICONO_MODULO: Record<Modulo, LucideIcon> = { tienda: ShoppingBag, turnos: CalendarClock, alquileres: KeyRound, gimnasio: Dumbbell, traslados: Car }
+export const ICONO_MODULO: Record<Modulo, LucideIcon> = { tienda: ShoppingBag, turnos: CalendarClock, alquileres: KeyRound, gimnasio: Dumbbell, traslados: Car, pos: ScanBarcode }
 
 // Exportado para Orbi (OrbiAlta.tsx): son las opciones que puede elegir en este paso. Primero los que ya se pueden crear.
 export const MODULOS: { id: Modulo; Icon: LucideIcon; titulo: string; bajada: string; puntos: string[]; para: string }[] = [
@@ -40,6 +40,11 @@ export const MODULOS: { id: Modulo; Icon: LucideIcon; titulo: string; bajada: st
     puntos: ['Grilla semanal de clases con cupo y lista de espera', 'Clase de prueba, packs y membresías por mes', 'Socios con su plan, vencimientos y asistencia'],
     para: 'Gimnasios, crossfit, yoga y pilates, danza, artes marciales…',
   },
+  {
+    id: 'pos', Icon: ICONO_MODULO.pos, titulo: TEXTOS.pos.nombre, bajada: 'La caja de tu local: vendés en el mostrador, aunque se corte internet.',
+    puntos: ['Lector de código de barras y ticket', 'Apertura y cierre de caja', 'Stock y ventas del día'],
+    para: 'Kioscos, almacenes, carnicerías, panaderías, ferreterías…',
+  },
 ]
 
 const AVISO_ID = 'tuob-modulos-pronto'
@@ -49,13 +54,14 @@ const enumerar = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0,
 
 export function PasoModulo({ elegido, onElegir, real }: { elegido: Modulo | null; onElegir: (m: Modulo) => void; real: boolean }) {
   useModulosAlta() // vuelve a dibujar cuando llega qué módulos están abiertos
-  const pronto = MODULOS.filter(m => !moduloHabilitado(m.id, real))
+  const visibles = MODULOS.filter(m => m.id !== 'pos' || moduloHabilitado('pos', real))
+  const pronto = visibles.filter(m => !moduloHabilitado(m.id, real))
   const uno = pronto.length === 1
   return (
     // A todo el ancho: en escritorio los módulos van de a tres por fila (estilo.ts).
     <div className="tuob-ancho">
       <div className="tuob-modulos" role="radiogroup" aria-label="Módulo">
-        {MODULOS.map(m => {
+        {visibles.map(m => {
           const habilitado = moduloHabilitado(m.id, real)
           const sel = habilitado && elegido === m.id
           const id = `tuob-modulo-${m.id}`

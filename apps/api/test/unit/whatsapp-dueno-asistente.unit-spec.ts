@@ -1,5 +1,6 @@
 import type { LlmEvent, LlmMessage } from '../../src/orbi/llm/llm-adapter.interface';
 import { WhatsappAsistenteDelDuenoService } from '../../src/whatsapp/whatsapp-dueno-asistente';
+import { esParaLaPortada } from '../../src/whatsapp/whatsapp-dueno-link';
 import { ID_CAMBIAR, ID_COMO_BORRADOR, ID_FOTOS_NO, ID_FOTOS_OK, ID_PUBLICAR, MAX_FOTOS_POR_WHATSAPP, borradorVacio, type BorradorProducto } from '../../src/whatsapp/whatsapp-dueno-borrador';
 import { WhatsappDuenoPedidosService } from '../../src/whatsapp/whatsapp-dueno-pedidos.service';
 import type { MensajeDelDueno, NumeroDelDueno } from '../../src/whatsapp/whatsapp-duenos';
@@ -161,7 +162,6 @@ function armar(o: Opciones = {}) {
     productoPorId: jest.fn().mockResolvedValue(o.deLaCharla ?? {}),
   };
   const soporte: any = { desdeWhatsapp: jest.fn().mockResolvedValue(7) };
-  ruteo.derivarDuenoAHumano = jest.fn().mockResolvedValue(undefined);
   const svc = new WhatsappAsistenteDelDuenoService(
     prisma, config, whatsapp, duenos, bot, productos, llm, importacion, o.gestion ? orbi : undefined, ruteo, undefined, soporte, undefined, undefined, o.miradas ? imagenes : undefined, undefined, o.pedidos as never,
   );
@@ -829,6 +829,26 @@ describe('el link del catálogo', () => {
 
 // ── Solo con el plan Avanzado (19/12/2026) ───────────────────────────────────
 
+describe('la portada, el logo y los colores: el link del panel', () => {
+  it('una foto «para la portada» no arranca un producto', async () => {
+    const t = armar({ gestion: true, miradas: [{ nombre: 'Mate' }] });
+    await t.svc.atender([msg({ tipo: 'image', mediaId: 'p1', texto: 'poné esta en la portada' })]);
+    expect(t.whatsapp.responderAlNumero.mock.calls.map((x: unknown[]) => x[2])).toEqual([
+      expect.stringContaining('https://rama.orbita.site/admin/ventas/configuracion?vista=apariencia'),
+    ]);
+    expect(t.imagenes.mirarFoto).not.toHaveBeenCalled();
+    expect(t.orbi.turno).not.toHaveBeenCalled();
+  });
+
+  it('distingue la portada de la tienda de la foto principal de un producto', () => {
+    for (const x of ['poné esta en la portada', 'para la portada', 'esta es para el banner', 'foto para la portada de mi tienda', 'este es para el logo', 'cambiame el logo']) expect([x, esParaLaPortada(x, true)]).toEqual([x, true]);
+    for (const x of ['Portada', 'Portada: musculosa over crudo', 'para la portada de la remera negra', 'remera con logo', 'gorra negra 15000 para la portada', 'para la portada\nremera azul', 'foto nueva del mate', '']) expect([x, esParaLaPortada(x, true)]).toEqual([x, false]);
+    // Sin foto, solo si pide cambiarla.
+    for (const x of ['quiero cambiar la portada', 'cómo cambio la foto de la portada?', 'sacá el banner']) expect([x, esParaLaPortada(x, false)]).toEqual([x, true]);
+    for (const x of ['pasame el link de la portada', 'me gusta la portada']) expect([x, esParaLaPortada(x, false)]).toEqual([x, false]);
+  });
+});
+
 describe('sin el plan Avanzado, por el número de Órbita', () => {
   const orbita = (t: string) => msg({ canalId: 'orbita', texto: t });
   const dicho = (t: ReturnType<typeof armar>, i = -1) => t.whatsapp.responderAlNumero.mock.calls.at(i)[2] as string;
@@ -863,7 +883,7 @@ describe('sin el plan Avanzado, por el número de Órbita', () => {
     await t.svc.atender([orbita('quiero pagar')]);
     expect(dicho(t)).toBe('Para activar tu plan abrí este link');
     await t.svc.atender([orbita('quiero hablar con una persona')]);
-    expect(t.ruteo.derivarDuenoAHumano).toHaveBeenCalled();
+    expect(t.soporte.desdeWhatsapp).toHaveBeenCalledWith(BIZ, PERSONAL, 'quiero hablar con una persona', 'persona');
     await t.svc.atender([orbita('encontré un error en la página')]);
     expect(t.soporte.desdeWhatsapp).toHaveBeenCalled();
   });
@@ -873,6 +893,86 @@ describe('sin el plan Avanzado, por el número de Órbita', () => {
     await t.svc.atender([msg({ canalId: 'orbita', tipo: 'image', mediaId: 'm1', texto: '' })]);
     expect(t.imagenes.mirarFoto).not.toHaveBeenCalled();
     expect(t.numero.borrador).toBeNull();
+  });
+});
+
+// ── Lo que nos cuenta: se anota, sale el correo y Orbi sigue ─────────────────
+
+describe('pide ayuda o una persona, o contesta lo que le preguntó Orbi', () => {
+  const orbita = (t: string) => msg({ canalId: 'orbita', texto: t });
+  const dichos = (t: ReturnType<typeof armar>) => t.whatsapp.responderAlNumero.mock.calls.map((c: unknown[]) => c[2] as string);
+  const preguntado = async (motivo: string, o: Opciones = {}) => {
+    const t = armar({ gestion: true, ...o });
+    await t.prisma.whatsappOwnerMessage.create({ data: { businessId: BIZ, ownerNumberId: 'n1', direction: 'OUT', texto: '¿…?', opcionId: `cuenta:${motivo}`, procesadoAt: new Date() } });
+    return t;
+  };
+
+  it('«necesito ayuda»: le pregunta, anota lo que cuenta e intenta resolverlo', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([orbita('Necesito ayuda')]);
+    expect(dichos(t)).toEqual([expect.stringContaining('¿En qué te puedo ayudar?')]);
+    expect(t.soporte.desdeWhatsapp).not.toHaveBeenCalled();
+    await t.svc.atender([orbita('no me deja cargar el precio de las remeras')]);
+    expect(t.soporte.desdeWhatsapp.mock.calls).toEqual([[BIZ, PERSONAL, 'no me deja cargar el precio de las remeras', 'ayuda']]);
+    expect(dichos(t)[1]).toContain('consulta #7');
+    expect(t.orbi.turno).toHaveBeenCalledTimes(1);
+    // Lo siguiente ya es una charla común: no se vuelve a anotar.
+    await t.svc.atender([orbita('¿cuánto vendí hoy?')]);
+    expect(t.soporte.desdeWhatsapp).toHaveBeenCalledTimes(1);
+    expect(t.orbi.turno).toHaveBeenCalledTimes(2);
+  });
+
+  it('pide una persona: avisa en el momento, le pregunta para qué y Orbi no se calla', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([orbita('quiero hablar con una persona')]);
+    expect(t.soporte.desdeWhatsapp).toHaveBeenCalledWith(BIZ, PERSONAL, 'quiero hablar con una persona', 'persona');
+    expect(dichos(t)[0]).toContain('¿Sobre qué es?');
+    await t.svc.atender([orbita('¿cuánto vendí hoy?')]);
+    expect(t.orbi.turno).toHaveBeenCalled();
+  });
+
+  it('una sugerencia sin el Avanzado también queda, y no le vende el plan', async () => {
+    const t = await preguntado('mejora', { pack: false });
+    await t.svc.atender([orbita('que se pueda poner un video en la portada')]);
+    expect(t.soporte.desdeWhatsapp).toHaveBeenCalledWith(BIZ, PERSONAL, expect.stringContaining('un video'), 'mejora');
+    expect(dichos(t)).toEqual([expect.stringMatching(/consulta #7.*¿Te puedo ayudar en algo más\?/s)]);
+  });
+
+  it('una captura entra con su foto, y no arranca a cargar un producto', async () => {
+    const t = await preguntado('ayuda', { miradas: [{ nombre: 'Mate' }] });
+    await t.svc.atender([msg({ canalId: 'orbita', tipo: 'image', mediaId: 'cap', texto: 'me sale esto' })]);
+    expect(t.soporte.desdeWhatsapp).toHaveBeenCalledWith(BIZ, PERSONAL, expect.stringMatching(/me sale esto\nMandó una foto: https:.*cap\.jpg/), 'ayuda');
+    expect(t.imagenes.mirarFoto).not.toHaveBeenCalled();
+    expect(t.orbi.turno).not.toHaveBeenCalled();
+  });
+
+  it('un saludo, un audio o «nada» no son la respuesta', async () => {
+    const t = await preguntado('ayuda');
+    await t.svc.atender([orbita('hola')]);
+    await t.svc.atender([msg({ canalId: 'orbita', tipo: 'audio', texto: undefined })]);
+    await t.svc.atender([orbita('nada, gracias')]);
+    expect(dichos(t)).toEqual([expect.stringContaining('¿En qué'), expect.stringContaining('escrito'), expect.stringContaining('Cualquier cosa')]);
+    expect(t.soporte.desdeWhatsapp).not.toHaveBeenCalled();
+  });
+
+  it('«quiero pagar» va al link; que no pudo pagar, se anota', async () => {
+    const t = await preguntado('decidir');
+    t.ruteo.atajoDelDueno.mockResolvedValueOnce(['Tu link']);
+    await t.svc.atender([orbita('quiero pagar')]);
+    expect(dichos(t)).toEqual(['Tu link']);
+    const u = await preguntado('ayuda');
+    u.ruteo.atajoDelDueno.mockResolvedValue(['Tu link']);
+    await u.svc.atender([orbita('quise pagar y me tira error')]);
+    expect(u.soporte.desdeWhatsapp).toHaveBeenCalled();
+  });
+
+  it('si no se pudo anotar no dice que sí, y vuelve a escuchar', async () => {
+    const t = await preguntado('salida');
+    t.soporte.desdeWhatsapp.mockResolvedValueOnce(null);
+    await t.svc.atender([orbita('no tuve tiempo')]);
+    expect(dichos(t)[0]).toContain('no lo pude anotar');
+    await t.svc.atender([orbita('no tuve tiempo')]);
+    expect(dichos(t)[1]).toContain('consulta #7');
   });
 });
 

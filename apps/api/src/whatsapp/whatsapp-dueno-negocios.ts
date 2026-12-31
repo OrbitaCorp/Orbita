@@ -9,7 +9,7 @@ import { rubroTurnos } from '../onboarding/rubros-turnos';
 export const CHARLA_NUEVA_MS = 6 * 60 * 60 * 1000;
 
 /** Los módulos que Orbi todavía no maneja por este chat. */
-export const MODULOS_SIN_ORBI_DEL_DUENO = ['alquileres', 'gimnasio'];
+export const MODULOS_SIN_ORBI_DEL_DUENO = ['alquileres', 'gimnasio', 'pos'];
 
 export interface NegocioParaElegir {
   tienda: string;

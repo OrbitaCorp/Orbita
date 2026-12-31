@@ -298,6 +298,17 @@ else
   preflight
 fi
 
+# El secreto de Clover es el único opcional: hasta que exista, la API sale igual y la caja no ofrece Clover. Solo se saltea si
+# Secret Manager contesta que no existe; con cualquier otro error (permisos, red) se corta, para no apagarlo sin querer.
+if ERROR_CLOVER="$(gcloud secrets describe CLOVER_APP_SECRET --project "$PROJECT_ID" --format="value(name)" 2>&1 >/dev/null)"; then
+  SECRETS="${SECRETS},CLOVER_APP_SECRET=CLOVER_APP_SECRET:latest"
+elif [[ "$ERROR_CLOVER" == *NOT_FOUND* ]]; then
+  echo "==> AVISO: falta el secreto CLOVER_APP_SECRET. Se despliega sin Clover (DEPLOYMENT.md § Punto de venta)." >&2
+else
+  echo "No se pudo consultar el secreto CLOVER_APP_SECRET: ${ERROR_CLOVER}" >&2
+  exit 1
+fi
+
 echo "==> Buildeando y subiendo imagen: ${IMAGE_TAGGED}"
 cd "$API_DIR"
 gcloud builds submit \

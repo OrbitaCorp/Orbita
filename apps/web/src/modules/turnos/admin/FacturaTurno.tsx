@@ -3,7 +3,7 @@
 // Emitir y anular se confirman acá mismo, sin otra ventana encima del detalle.
 import { useState } from 'react'
 import { arcaTurnos } from '@/lib/api'
-import { CONDICIONES, leerComprobantes, nombreDe, useFactura, useReceptor, type FacturaActiva } from '@/modules/ventas/panel/facturacion/useFactura'
+import { CONDICIONES, leerComprobantes, nombreDe, useFactura, useReceptor, type FacturaActiva } from '@/lib/facturacion/useFactura'
 import { pesos, type EstadoTurno } from '../datos'
 import { Campo, Dos, Selector } from './configuracion/ui'
 
@@ -99,7 +99,7 @@ function Emitir({ datos, trabajando, onVolver, onEmitir }: { datos: FacturaActiv
       {r.comprador === 'cuit' && <Selector label="Condición frente al IVA" valor={r.condicion} opciones={CONDICIONES} onChange={r.setCondicion} />}
       <div className="tu-fac-acciones">
         <button type="button" className="rv-btn rv-btn--sm" disabled={trabajando} onClick={onVolver}>Volver</button>
-        <button type="button" className="rv-btn rv-btn--sm rv-btn--primario" disabled={trabajando || !r.listo} onClick={() => onEmitir(r.receptor())}>{trabajando ? 'Emitiendo…' : <>Emitir factura por <span className="rv-num">{pesos(datos.total)}</span></>}</button>
+        <button type="button" className="rv-btn rv-btn--sm rv-btn--primario" disabled={trabajando || !r.listo} onClick={() => onEmitir(r.receptor())}>{trabajando ? 'Emitiendo…' : <>Emitir factura <span>por <span className="rv-num">{pesos(datos.total)}</span></span></>}</button>
       </div>
     </div>
   )

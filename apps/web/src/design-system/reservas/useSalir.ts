@@ -5,12 +5,13 @@
 import { useState } from 'react'
 import { useAuthSiHay } from '@/lib/auth/AuthContext'
 
-export function useSalir() {
+/** `antes`: si contesta false, no se cierra (en la caja, si quedan ventas sin mandar). */
+export function useSalir(antes?: () => Promise<boolean>) {
   const auth = useAuthSiHay()
   const conSesion = auth?.status === 'authenticated' && !!auth.user && auth.user.type !== 'customer'
   const [saliendo, setSaliendo] = useState(false)
   const salir = async () => {
-    if (!auth || saliendo) return
+    if (!auth || saliendo || (antes && !(await antes()))) return
     setSaliendo(true)
     await auth.logout()
     window.location.href = '/login'

@@ -19,7 +19,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as TeclaReact, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowLeft, ArrowUpRight, Bell, BellOff, CheckCheck, ChevronDown, ChevronsUpDown, Eye, LogOut, Menu, Moon, Search, SearchX, Sun, Undo2, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Bell, BellOff, CheckCheck, ChevronDown, ChevronsUpDown, Eye, LogOut, Menu, Moon, Search, SearchX, Sun, Undo2, UserRound, X } from 'lucide-react'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { EscenaEspacial } from '@/design-system/EscenaEspacial'
 import { conFundidoDeTema, useDarkMode } from '@/hooks/useDarkMode'
@@ -91,6 +91,9 @@ const CSS = `
   .dark .rvp-cielo { background: #05080F; }
   .rvp-lateral, .rvp-cuerpo { position: relative; }
   .rvp-cuerpo { z-index: 1; }
+  /* Con un cuadro abierto, el contenido sube por encima de la barra lateral: si no, en ventanas
+     medianas la barra le tapa el borde izquierdo. */
+  .rvp-cuerpo:has(.rv-velo) { z-index: 41; }
   .rvp .rvp-main, .dark .rvp .rvp-main { background: transparent; }
   /* Sobre el cielo claro, el texto suelto (el que no está en una tarjeta) va en tinta del cuerpo
      o más oscura: el gris apagado no llega a AA cuando lo cruzan los anillos o la línea del
@@ -320,6 +323,8 @@ interface Props {
   onCuenta?: (id: string | null) => void
   /** Al pie del menú de la cuenta: en un negocio real, sus otros espacios (components/cuenta/EspaciosEnReservas). */
   pieCuenta?: ReactNode
+  /** «Mi cuenta», en el menú de quien usa el panel. */
+  onMiCuenta?: () => void
   /** Franja entre el header y la pantalla (avisa que se está mirando el panel de otro). */
   franja?: ReactNode
   /**
@@ -330,12 +335,16 @@ interface Props {
   cargando?: boolean
   /** El panel de un negocio real: arriba no está la tira de la demo, así que no se le guarda lugar (--rv-tope: 0). */
   sinTira?: boolean
+  /** La caja de un negocio (POS): fondo liso, sin cielo animado, detalle de temporada ni campanita. Está todo el día abierta y a veces sin internet. */
+  mostrador?: boolean
+  /** Antes de cerrar sesión: si devuelve false, no se cierra (en la caja, si quedan ventas sin mandar). */
+  antesDeSalir?: () => Promise<boolean>
   /** Con esto, en el celular el panel es una app (ver AppPanel). */
   app?: AppPanel
   children: ReactNode
 }
 
-export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio, fecha, items, activo, tab, onIr, sitio, sitioDetalle, accion, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, pieCuenta, franja, cargando = false, sinTira = false, app, children }: Props) {
+export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio, fecha, items, activo, tab, onIr, sitio, sitioDetalle, accion, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, onMiCuenta, pieCuenta, franja, cargando = false, sinTira = false, mostrador = false, antesDeSalir, app, children }: Props) {
   // ── El panel como app ──
   const celular = useEsCelular()
   const escribiendo = useEscribiendo()
@@ -410,7 +419,11 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
   const botonCuenta = useRef<HTMLButtonElement>(null)
   const panelCuentas = useRef<HTMLDivElement>(null)
 
-  const { auth, conSesion, saliendo, salir } = useSalir()
+  const { auth, conSesion, saliendo, salir } = useSalir(async () => {
+    if (!antesDeSalir || (await antesDeSalir())) return true
+    setVerCuentas(false)
+    return false
+  })
   // Si el panel no trae quién lo usa (por ejemplo, porque no pudo cargar), con
   // una sesión igual se muestra la cuenta y su salida: nadie queda adentro sin
   // poder salir, y menos en la app, que no tiene barra de direcciones.
@@ -601,7 +614,7 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
         <header className="rvp-header">
           {/* Con una temática de fiesta puesta en orbita.site (Navidad, Año Nuevo): una tirita de esferas
               y estrellas en el borde de arriba, quieta. No ocupa lugar ni recibe clics. */}
-          <DetalleDeTemporada />
+          {!mostrador && <DetalleDeTemporada />}
           <button ref={botonMenu} type="button" className="ds-hover rvp-ico rvp-menu" onClick={() => setAbierto(true)} aria-label="Abrir menú" aria-expanded={abierto} aria-controls={idLateral}><Menu size={18} strokeWidth={1.8} /></button>
 
           {/* Miga completa — solo escritorio */}
@@ -646,13 +659,13 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
             <button type="button" className="ds-hover rvp-ico rvp-tema" onClick={() => conFundidoDeTema(!isDark, () => setTema(isDark ? 'light' : 'dark'))} aria-label={isDark ? 'Pasar a modo claro' : 'Pasar a modo oscuro'}>
               {isDark ? <Sun size={17} strokeWidth={1.5} /> : <Moon size={17} strokeWidth={1.5} />}
             </button>
-            <button
+            {!mostrador && <button
               ref={campana} type="button" className="ds-hover rvp-ico" onClick={() => { setVerAvisos(v => !v); setVerCuentas(false); cerrarBusqueda() }}
               aria-haspopup="dialog" aria-expanded={verAvisos} aria-label={sinLeer.length ? `Notificaciones: ${sinLeer.length} sin leer` : 'Notificaciones'}
             >
               <Bell size={17} strokeWidth={1.5} />
               {sinLeer.length > 0 && <span className="rvp-contador" aria-hidden>{sinLeer.length}</span>}
-            </button>
+            </button>}
             {quien && (
               <button
                 ref={botonCuenta} type="button" className="rvp-usuario" onClick={() => { setVerCuentas(v => !v); setVerAvisos(false); cerrarBusqueda() }}
@@ -665,11 +678,11 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
         </header>
         {franja}
         <div className="rvp-zona">
-          <div className="rvp-cielo" aria-hidden>
+          {!mostrador && <div className="rvp-cielo" aria-hidden>
             {isDark
               ? <EscenaEspacial planeta={false} oscuro contenedor />
               : <EscenaEspacial planeta oscuro={false} paleta="panelClaro" contenedor satelite />}
-          </div>
+          </div>}
           <main ref={principal} className="rvp-main admin-main" aria-busy={cargando || undefined}>
             {/* key: cada sección (y el paso de la silueta al contenido) vuelve a montar el envoltorio y dispara la entrada. */}
             <div key={`${activo}:${subActual?.id ?? ''}:${cargando ? 'carga' : 'listo'}`} className="rvp-vista">{children}</div>
@@ -738,6 +751,12 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
                   <span><span className="rvp-flota-t">{c.nombre}</span><span className="rvp-flota-d">{c.rol}</span></span>
                 </button>
               ))}
+              {onMiCuenta && (
+                <button type="button" className="ds-hover rvp-flota-item" onClick={() => { setVerCuentas(false); onMiCuenta() }}>
+                  <span aria-hidden className="rvp-flota-ico" style={{ color: 'var(--color-body)', background: 'var(--color-surface-alt)' }}><UserRound size={16} strokeWidth={1.7} /></span>
+                  <span><span className="rvp-flota-t">Mi cuenta</span></span>
+                </button>
+              )}
               {pieCuenta}
               {conSesion && (
                 // La línea separa la salida de lo de arriba (el equipo, los otros espacios); sin nada arriba ya la separa

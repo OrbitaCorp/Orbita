@@ -1,0 +1,39 @@
+{
+  "_": "Los casos de las promociones. Los corren las dos copias del cálculo: promos.spec.ts (API) y datos/__tests__/promos.test.ts (caja). Renglón: [producto, cantidad, precio, categoría, por kilo]. Promo: lo que cambia de un 2x1 común. Escala: [producto, unidades, precio de todas juntas].",
+  "casos": [
+    { "nombre": "2x1: con dos se paga una", "renglones": [["cola", 2, 1800]], "promos": [{ "variantes": ["cola"] }], "porRenglon": [1800] },
+    { "nombre": "2x1: con una no hay descuento", "renglones": [["cola", 1, 1800]], "promos": [{ "variantes": ["cola"] }], "porRenglon": [0] },
+    { "nombre": "2x1: con cinco salen dos gratis", "renglones": [["cola", 5, 1800]], "promos": [{ "variantes": ["cola"] }], "porRenglon": [3600] },
+    { "nombre": "3x2: con siete salen dos gratis", "renglones": [["cola", 7, 100]], "promos": [{ "variantes": ["cola"], "lleva": 3 , "paga": 2 }], "porRenglon": [200] },
+    { "nombre": "4x2: dos gratis cada cuatro", "renglones": [["cola", 9, 100]], "promos": [{ "variantes": ["cola"], "lleva": 4, "paga": 2 }], "porRenglon": [400] },
+    { "nombre": "la segunda al 50%, con centavos", "renglones": [["choco", 3, 99.99]], "promos": [{ "variantes": ["choco"], "descuento": 50 }], "porRenglon": [50] },
+    { "nombre": "sin mezclar, cada producto se cuenta solo", "renglones": [["cola", 1, 1800], ["lima", 1, 1500]], "promos": [{ "variantes": ["cola", "lima"] }], "porRenglon": [0, 0] },
+    { "nombre": "mezclando, sale gratis la más barata", "renglones": [["cola", 1, 1800], ["lima", 1, 1500]], "promos": [{ "variantes": ["cola", "lima"], "combina": true }], "porRenglon": [0, 1500] },
+    { "nombre": "mezclando, sumar uno barato no achica el descuento", "renglones": [["chicle", 1, 5], ["cola", 2, 20]], "promos": [{ "categorias": ["k"], "combina": true }], "porRenglon": [0, 20] },
+    { "nombre": "por categoría, y lo de otra categoría no entra", "renglones": [["cola", 2, 100, "bebidas"], ["pan", 2, 100, "almacen"]], "promos": [{ "categorias": ["bebidas"] }], "porRenglon": [100, 0] },
+    { "nombre": "el mismo producto en dos renglones se cuenta junto", "renglones": [["cola", 1, 100], ["cola", 1, 90]], "promos": [{ "variantes": ["cola"] }], "porRenglon": [0, 90] },
+    { "nombre": "el importe libre no entra nunca", "renglones": [[null, 4, 100]], "promos": [{ "variantes": ["cola"], "categorias": ["k"] }], "porRenglon": [0] },
+    { "nombre": "lo que va por kilo no entra", "renglones": [["asado", 1, 5000, "k", true], ["asado", 1, 5000, "k", true], ["cola", 2, 100]], "promos": [{ "categorias": ["k"], "combina": true }], "porRenglon": [0, 0, 100] },
+    { "nombre": "si le tocan dos, gana la que más descuenta y no se suman", "renglones": [["cola", 2, 100]], "promos": [{ "variantes": ["cola"], "descuento": 50 }, { "categorias": ["k"] }], "porRenglon": [100], "aplicadas": [1] },
+    { "nombre": "la segunda promoción toma lo que dejó libre la primera", "renglones": [["cola", 5, 100]], "promos": [{ "variantes": ["cola"], "lleva": 3, "paga": 1 }, { "variantes": ["cola"], "descuento": 50 }], "porRenglon": [250], "aplicadas": [0, 1] },
+    { "nombre": "a igual descuento, la que está primero", "renglones": [["cola", 2, 100]], "promos": [{ "variantes": ["cola"] }, { "categorias": ["k"] }], "porRenglon": [100], "aplicadas": [0] },
+    { "nombre": "cantidades grandes sin contar de a una", "renglones": [["cola", 99999, 10]], "promos": [{ "variantes": ["cola"] }], "porRenglon": [499990] },
+    { "nombre": "la docena: con doce vale lo de la docena", "renglones": [["medialuna", 12, 500]], "promos": [], "escalas": [["medialuna", 12, 5000]], "porRenglon": [1000] },
+    { "nombre": "la docena: lo que sobra va al precio de siempre", "renglones": [["medialuna", 30, 500]], "promos": [], "escalas": [["medialuna", 12, 5000]], "porRenglon": [2000] },
+    { "nombre": "la docena: con once no cambia nada", "renglones": [["medialuna", 11, 500]], "promos": [], "escalas": [["medialuna", 12, 5000]], "porRenglon": [0] },
+    { "nombre": "la docena con centavos queda justa", "renglones": [["pan", 12, 33.33]], "promos": [], "escalas": [["pan", 12, 350]], "porRenglon": [49.96] },
+    { "nombre": "el cajón y después la docena, sin contar dos veces", "renglones": [["cerveza", 36, 100]], "promos": [], "escalas": [["cerveza", 12, 1100], ["cerveza", 24, 2000]], "porRenglon": [500] },
+    { "nombre": "si ya sale más barata que el bulto, no se toca", "renglones": [["cerveza", 24, 80]], "promos": [], "escalas": [["cerveza", 24, 2000]], "porRenglon": [0] },
+    { "nombre": "el bulto y un 2x1 no se suman: gana el que más descuenta", "renglones": [["cerveza", 24, 100]], "promos": [{ "variantes": ["cerveza"] }], "escalas": [["cerveza", 24, 2000]], "porRenglon": [1200] },
+    { "nombre": "por kilo no hay docena", "renglones": [["asado", 1, 5000, "k", true]], "promos": [], "escalas": [["asado", 12, 1]], "porRenglon": [0] }
+  ],
+  "dias": [
+    { "nombre": "sin fechas vale siempre", "promo": {}, "fecha": "2026-12-29", "semana": 2, "vale": true },
+    { "nombre": "pausada no vale", "promo": { "activa": false }, "fecha": "2026-12-29", "semana": 2, "vale": false },
+    { "nombre": "el primer día vale", "promo": { "desde": "2026-12-29" }, "fecha": "2026-12-29", "semana": 2, "vale": true },
+    { "nombre": "el último día vale", "promo": { "hasta": "2026-12-29" }, "fecha": "2026-12-29", "semana": 2, "vale": true },
+    { "nombre": "antes de empezar no", "promo": { "desde": "2027-01-02" }, "fecha": "2026-12-29", "semana": 2, "vale": false },
+    { "nombre": "después de terminar no", "promo": { "hasta": "2026-12-28" }, "fecha": "2026-12-29", "semana": 2, "vale": false },
+    { "nombre": "solo los días elegidos", "promo": { "dias": [1, 3] }, "fecha": "2026-12-29", "semana": 2, "vale": false }
+  ]
+}

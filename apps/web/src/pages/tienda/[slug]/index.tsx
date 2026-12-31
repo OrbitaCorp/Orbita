@@ -17,6 +17,7 @@ import { useSitioDelNavegador } from '@/lib/storefront/sitioDelNavegador'
 const SitioAlquileres = dynamic(() => import('@/modules/alquileres/storefront/SitioReal'))
 const SitioGimnasio = dynamic(() => import('@/modules/gimnasio/storefront/SitioReal'))
 const SitioTurnos = dynamic(() => import('@/modules/turnos/storefront/SitioReal'))
+const SinSitio = dynamic(() => import('@/modules/pos/SinSitio'))
 
 type Props = ComponentProps<typeof Inicio> & { __industry?: string | null; __subrubros?: string[] | null; __slug?: string | null; __storeMeta?: unknown; __portada?: DatosPortada | null }
 
@@ -29,6 +30,8 @@ export default function Page(props: Props) {
   if (sitio === 'gimnasio' && props.__slug) return <SitioGimnasio slug={props.__slug} pagina="inicio" />
   const turnos = rubroDeTurnos(props.__industry, props.__subrubros) ?? delNavegador?.turnos ?? null
   if (sitio === 'turnos' && turnos && props.__slug) return <SitioTurnos slug={props.__slug} rubro={turnos} pagina="inicio" />
+  // Un mostrador (kiosco, almacén) vende en el local: no tiene sitio, y una tienda vacía confundiría.
+  if (sitio === 'pos') return <SinSitio nombre={(props.__storeMeta as { nombre?: string | null } | null | undefined)?.nombre} />
   if (props.__portada && props.__slug) return <PortadaTraslados slug={props.__slug} datos={props.__portada} />
   return <Inicio {...props} />
 }

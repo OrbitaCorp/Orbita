@@ -12,11 +12,16 @@ import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { MailService } from '../mail/mail.service';
 import {
   NOMBRE_REPORTE_SEMANAL,
+  NOMBRE_REPORTE_SEMANAL_POS,
   NOMBRE_REPORTE_SEMANAL_TRASLADOS,
   componentesReporteSemanal,
   numeroWhatsApp,
   plantillaReporteSemanal,
+  type ReporteDe,
 } from '../whatsapp/plantillas';
+import { PosReportesService } from '../pos/pos-reportes.service';
+import { AVISO_SEMANA } from '../pos/dominio/avisos';
+import { resumenDelPos, semanaDelPos } from './reporte-pos';
 import { RUBRO_TRASLADOS } from '../onboarding/modulos-alta';
 import { ROLES_PROPIETARIO } from '../notifications/notification-events';
 import type { ProductoDelReporte, ReporteSemanalData } from './reporte-semanal.types';
@@ -62,6 +67,8 @@ export type ResultadoEnvio = {
   porWhatsapp: number;
   porEmail: number;
   sinCanal: number;
+  /** Los puntos de venta van aparte: `reportes` y `sinCanal` se comparan con cuántas TIENDAS hay (vigilancia). */
+  pos: { porWhatsapp: number; sinMandar: number };
   plantilla: string | null;
   // businessId → link del reporte, para sumarlo al aviso del panel.
   enlaces: Record<string, string>;
@@ -77,6 +84,7 @@ export class WeeklyReportsService {
     // servicio solo con Prisma, para generar un reporte sin mandar nada.
     @Optional() private readonly whatsapp?: WhatsappService,
     @Optional() private readonly mail?: MailService,
+    @Optional() private readonly posReportes?: PosReportesService,
   ) {}
 
   /** La base de los links que se mandan (la web de Órbita), sin barra final. */
@@ -95,9 +103,11 @@ export class WeeklyReportsService {
   //     les llegue el email del aviso "Reporte semanal", que ahora lleva el link.
   // La primera vez crea la plantilla en Meta: queda en revisión y esa semana
   // sale por email; el disparo de cada 5 minutos pregunta hasta que se aprueba.
+  // Al punto de venta le sale su propia plantilla y nada más que por WhatsApp (31/12/2026): sus correos son otros
+  // (src/pos/pos-avisos.service.ts). Se apaga en su Configuración.
   // Cada mensaje lo cobra Meta a la cuenta de la empresa (~US$0,03).
   async enviarSemana(ahora = new Date()): Promise<ResultadoEnvio> {
-    const resultado: ResultadoEnvio = { reportes: 0, porWhatsapp: 0, porEmail: 0, sinCanal: 0, plantilla: null, enlaces: {} };
+    const resultado: ResultadoEnvio = { reportes: 0, porWhatsapp: 0, porEmail: 0, sinCanal: 0, pos: { porWhatsapp: 0, sinMandar: 0 }, plantilla: null, enlaces: {} };
     const empresa = await this.negocioDeLaEmpresa();
     const plantilla = empresa ? await this.asegurarPlantilla(empresa) : null;
     resultado.plantilla = plantilla;
@@ -113,8 +123,7 @@ export class WeeklyReportsService {
         cancelledAt: null,
         // Las muestras de la captación (marketing/whatsapp-ventas/muestra) tienen el WhatsApp de un comercio que no es cliente.
         isTest: false,
-        // Solo tiendas: el reporte habla de productos vistos, pedidos y visitas a la
-        // tienda. Un negocio de Turnos, Alquileres o Gimnasio (tiene su ReservaConfig)
+        // Tiendas y puntos de venta. Un negocio de Turnos, Alquileres o Gimnasio (tiene su ReservaConfig)
         // lo recibiría vacío. Cuando esos módulos tengan su propio reporte, va aparte.
         reservasConfig: { none: {} },
         ...(empresa ? { id: { not: empresa } } : {}),
@@ -125,6 +134,7 @@ export class WeeklyReportsService {
         industry: true,
         businessConfig: { select: { whatsapp: true } },
         notificationConfig: { select: { matrix: true } },
+        posConfig: { select: { avisosApagados: true } },
       },
     });
 
@@ -137,10 +147,13 @@ export class WeeklyReportsService {
         .filter((d) => d.length >= 10),
     );
     // Traslados tiene su plantilla; mientras Meta no la apruebe, le sale la de siempre.
-    const conLaSuya = !!empresa && negocios.some((n) => n.industry === RUBRO_TRASLADOS) && (await this.estadoDeTraslados(empresa)) === 'APPROVED';
+    const conLaSuya = !!empresa && negocios.some((n) => n.industry === RUBRO_TRASLADOS) && (await this.estadoDe(empresa, 'traslados')) === 'APPROVED';
+    const conLaDelPos = !!empresa && negocios.some((n) => n.posConfig) && (await this.estadoDe(empresa, 'pos')) === 'APPROVED';
     const esConectado = (numero: string) => [...conectados].some((d) => d.slice(-10) === numero.slice(-10));
 
     for (const n of negocios) {
+      // Apagado, o sin la plantilla aprobada, no hay por dónde mandarlo.
+      if (n.posConfig && (!conLaDelPos || n.posConfig.avisosApagados.includes(AVISO_SEMANA))) continue;
       let token: string;
       let data: ReporteSemanalData;
       try {
@@ -149,7 +162,9 @@ export class WeeklyReportsService {
         this.logger.error(`Reporte semanal de ${n.id}: no se pudo armar — ${describeError(e)}`);
         continue;
       }
-      resultado.reportes++;
+      // Un mostrador que no vendió ni esta semana ni la otra no lo está usando.
+      if (n.posConfig && !data.ventas.pedidos && !data.ventas.anterior.pedidos) continue;
+      if (!n.posConfig) resultado.reportes++;
       const link = `${web}/reporte/${token}`;
       resultado.enlaces[n.id] = link;
 
@@ -159,19 +174,24 @@ export class WeeklyReportsService {
 
       const numero = numeroWhatsApp(n.businessConfig?.whatsapp);
       const deTraslados = conLaSuya && n.industry === RUBRO_TRASLADOS;
-      if (empresa && (deTraslados || plantilla === 'APPROVED') && numero && !esConectado(numero) && this.whatsapp) {
+      if (empresa && (deTraslados || n.posConfig || plantilla === 'APPROVED') && numero && !esConectado(numero) && this.whatsapp) {
         try {
           await this.whatsapp.enviarPlantilla(
             empresa,
             numero,
-            deTraslados ? NOMBRE_REPORTE_SEMANAL_TRASLADOS : NOMBRE_REPORTE_SEMANAL,
+            n.posConfig ? NOMBRE_REPORTE_SEMANAL_POS : deTraslados ? NOMBRE_REPORTE_SEMANAL_TRASLADOS : NOMBRE_REPORTE_SEMANAL,
             componentesReporteSemanal({ negocio: n.name, resumen: resumenCorto(data), token }),
           );
-          resultado.porWhatsapp++;
+          if (n.posConfig) resultado.pos.porWhatsapp++;
+          else resultado.porWhatsapp++;
           continue;
         } catch (e) {
-          this.logger.warn(`Reporte semanal de ${n.id} por WhatsApp: no salió, va por email — ${describeError(e)}`);
+          this.logger.warn(`Reporte semanal de ${n.id} por WhatsApp: no salió${n.posConfig ? '' : ', va por email'} — ${describeError(e)}`);
         }
+      }
+      if (n.posConfig) {
+        resultado.pos.sinMandar++;
+        continue;
       }
       // El aviso "Reporte semanal" por email ya lleva el link: no se manda dos veces.
       // (A Traslados ese aviso no le va: habla de ventas y pedidos.)
@@ -181,7 +201,7 @@ export class WeeklyReportsService {
     }
 
     this.logger.log(
-      `Reporte semanal: ${resultado.reportes} armados, ${resultado.porWhatsapp} por WhatsApp, ${resultado.porEmail} por email (plantilla ${plantilla ?? 'sin WhatsApp de la empresa'})`,
+      `Reporte semanal: ${resultado.reportes} armados, ${resultado.porWhatsapp} por WhatsApp, ${resultado.porEmail} por email (plantilla ${plantilla ?? 'sin WhatsApp de la empresa'}); puntos de venta: ${resultado.pos.porWhatsapp} por WhatsApp, ${resultado.pos.sinMandar} sin mandar`,
     );
     return resultado;
   }
@@ -195,21 +215,23 @@ export class WeeklyReportsService {
     if (!this.whatsapp) return null;
     const empresa = await this.negocioDeLaEmpresa();
     if (!empresa) return null;
-    await this.estadoDeTraslados(empresa);
+    await this.estadoDe(empresa, 'traslados');
+    await this.estadoDe(empresa, 'pos');
     const ya = await this.whatsapp.estadoPlantilla(empresa, NOMBRE_REPORTE_SEMANAL);
     if (ya) return ya.estado;
     return this.asegurarPlantilla(empresa);
   }
 
-  /** El estado de la plantilla de Traslados. Si no se pidió nunca, la pide. */
-  private async estadoDeTraslados(empresa: string): Promise<string | null> {
+  /** El estado de la plantilla propia de un módulo. Si no se pidió nunca, la pide. */
+  private async estadoDe(empresa: string, de: Exclude<ReporteDe, 'tienda'>): Promise<string | null> {
     if (!this.whatsapp) return null;
     try {
-      const ya = await this.whatsapp.estadoPlantilla(empresa, NOMBRE_REPORTE_SEMANAL_TRASLADOS);
+      const plantilla = plantillaReporteSemanal(WeeklyReportsService.web(), de);
+      const ya = await this.whatsapp.estadoPlantilla(empresa, plantilla.name);
       if (ya) return ya.estado;
-      return (await this.whatsapp.asegurarPlantilla(empresa, plantillaReporteSemanal(WeeklyReportsService.web(), true))).estado;
+      return (await this.whatsapp.asegurarPlantilla(empresa, plantilla)).estado;
     } catch (e) {
-      this.logger.warn(`Reporte semanal: no se pudo ver la plantilla de Traslados — ${describeError(e)}`);
+      this.logger.warn(`Reporte semanal: no se pudo ver la plantilla de ${de} — ${describeError(e)}`);
       return null;
     }
   }
@@ -292,6 +314,8 @@ export class WeeklyReportsService {
     const desde = inicioDeDiaArgentina(lunes);
     const hasta = inicioDeDiaArgentina(sumarDias(lunes, 7));
     const desdeAnterior = inicioDeDiaArgentina(lunesAnterior);
+    const pos = await this.delPos(businessId, { lunes, domingo, lunesAnterior, domingoAnterior: sumarDias(lunes, -1) });
+    if (pos) return pos;
 
     const pedidosDe = (gte: Date, lt: Date): Prisma.OrderWhereInput => ({
       businessId,
@@ -482,6 +506,17 @@ export class WeeklyReportsService {
     return data;
   }
 
+  /** La semana de un punto de venta. null: no es de POS. */
+  private async delPos(id: string, semana: Parameters<typeof semanaDelPos>[3]): Promise<ReporteSemanalData | null> {
+    if (!this.posReportes) return null;
+    const n = await this.prisma.business.findFirst({
+      where: { id, posConfig: { isNot: null } },
+      select: { id: true, name: true, subdomain: true, storefrontConfig: { select: { logoUrl: true, colorPrimary: true } } },
+    });
+    if (!n) return null;
+    return semanaDelPos(this.prisma, this.posReportes, { ...n, logoUrl: n.storefrontConfig?.logoUrl ?? null, colorPrimary: n.storefrontConfig?.colorPrimary ?? null }, semana);
+  }
+
   // Los toques en Llamar y WhatsApp de la semana y de la anterior (los cuenta contactos/, solo en Traslados). Si la
   // consulta falla, el reporte sale igual, sin contactos.
   private async contactosDe(businessId: string, lunes: string): Promise<{ contactos: number; anterior: number }> {
@@ -517,6 +552,7 @@ function redondear(n: number) {
 // La frase del medio del mensaje: "vendiste $120.000 en 6 pedidos y entraron
 // 340 personas a tu tienda". Corta, sin saltos de línea (regla de Meta).
 export function resumenCorto(d: ReporteSemanalData): string {
+  if (d.pos) return resumenDelPos(d);
   if (d.traslados) {
     const { contactos } = d.traslados;
     if (d.visitas.total === 0) return 'esta semana no entró nadie a tu página';

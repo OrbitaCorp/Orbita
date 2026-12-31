@@ -23,13 +23,15 @@ export type MailMeta = {
   memberId?: string;
 };
 
-// Cómo se le dice a lo que el dueño tiene en Órbita: en Traslados es una página, no una tienda. Las dos son femeninas a
-// propósito: «tu {{sitio}}», «la {{sitio}}» y «Reactivar mi {{sitio}}» se leen bien con cualquiera. Turnos dice «tienda»
+// Cómo se le dice a lo que el dueño tiene en Órbita: en Traslados es una página y en el punto de venta, una caja. Todas
+// femeninas a propósito: «tu {{sitio}}», «la {{sitio}}» y «Reactivar mi {{sitio}}» se leen bien con cualquiera. Turnos dice «tienda»
 // como hasta ahora.
-type Sitio = 'tienda' | 'página';
-type NegocioDelEnvio = { esDemo: boolean; esTraslados: boolean };
-const SIN_NEGOCIO: NegocioDelEnvio = { esDemo: false, esTraslados: false };
-const sitioDe = (n: NegocioDelEnvio): Sitio => (n.esTraslados ? 'página' : 'tienda');
+type Sitio = 'tienda' | 'página' | 'caja';
+type NegocioDelEnvio = { esDemo: boolean; esTraslados: boolean; esPos: boolean };
+const SIN_NEGOCIO: NegocioDelEnvio = { esDemo: false, esTraslados: false, esPos: false };
+const sitioDe = (n: NegocioDelEnvio): Sitio => (n.esTraslados ? 'página' : n.esPos ? 'caja' : 'tienda');
+/** Los negocios que no reciben pedidos por internet: el pie no dice «o un pedido». */
+const sinPedidos = (n: NegocioDelEnvio): boolean => n.esTraslados || n.esPos;
 
 // Asunto de una sola línea: sin saltos ni caracteres de control (el asunto
 // arma el encabezado Subject; un salto de línea ahí es la puerta para colar
@@ -520,10 +522,10 @@ export class MailService {
   // el layout no muestra la insignia circular, y acá le damos un poco más de
   // aire arriba del contenido para que no se sienta apretado contra el
   // header sin esa insignia de por medio.
-  private envolverEnLayout(contentHtml: string, branding: Branding, isPlatform: boolean, icon: string, isDirect = false, esTraslados = false): string {
+  private envolverEnLayout(contentHtml: string, branding: Branding, isPlatform: boolean, icon: string, isDirect = false, sinPedidos = false): string {
     return this.compile('email-layout')({
       isDirect,
-      esTraslados,
+      sinPedidos,
       ...branding,
       colorPrimaryDark: this.darken(branding.colorPrimary),
       // Fondo de la insignia circular del ícono — más saturado que el tint
@@ -633,7 +635,7 @@ export class MailService {
     return (await this.negocioDelEnvio(meta)).esDemo;
   }
 
-  // Lo que hay que saber del negocio para mandarle un mail: si es la demo y si es de Traslados (cambian las palabras).
+  // Lo que hay que saber del negocio para mandarle un mail: si es la demo y si es de Traslados o del punto de venta (cambian las palabras).
   // Una sola consulta por negocio cada 5 minutos. Ante un error, como una tienda común: un mail nunca se frena por esto.
   private async negocioDelEnvio(meta?: MailMeta): Promise<NegocioDelEnvio> {
     const businessId = meta?.businessId;
@@ -642,9 +644,9 @@ export class MailService {
     const cacheado = this.negocioCache.get(businessId);
     if (cacheado && cacheado.hasta > ahora) return cacheado;
     const negocio = await this.prisma.business
-      .findUnique({ where: { id: businessId }, select: { isDemo: true, industry: true } })
+      .findUnique({ where: { id: businessId }, select: { isDemo: true, industry: true, posConfig: { select: { businessId: true } } } })
       .catch(() => null);
-    const datos = { esDemo: negocio?.isDemo ?? false, esTraslados: negocio?.industry === RUBRO_TRASLADOS };
+    const datos = { esDemo: negocio?.isDemo ?? false, esTraslados: negocio?.industry === RUBRO_TRASLADOS, esPos: negocio?.industry === 'pos' || !!negocio?.posConfig };
     this.negocioCache.set(businessId, { ...datos, hasta: ahora + 5 * 60 * 1000 });
     return datos;
   }
@@ -690,13 +692,14 @@ export class MailService {
         ...context,
         sitio,
         esTraslados: negocio.esTraslados,
+        esPos: negocio.esPos,
         colorPrimary: branding.colorPrimary,
         colorPrimaryDark: this.darken(branding.colorPrimary),
         colorPrimaryGlow: this.toRgba(branding.colorPrimary, 0.35),
         colorPrimaryTint: this.toRgba(branding.colorPrimary, 0.08),
       });
       const icon = this.TEMPLATE_ICON[template] ?? '';
-      const html = this.envolverEnLayout(contentHtml, branding, isPlatform, icon, false, negocio.esTraslados);
+      const html = this.envolverEnLayout(contentHtml, branding, isPlatform, icon, false, sinPedidos(negocio));
       // Reply-To al contacto del negocio: si el cliente responde el mail, le
       // responde al dueño de la tienda, no a la casilla no-reply de Órbita.
       const { error } = await this.enviarConReintento({
@@ -753,7 +756,7 @@ export class MailService {
         // acá, que es donde entra al HTML (auditoría interna 10/09).
         `<h2 style="margin:0; font-size:20px; font-weight:700; color:#1a1f36; line-height:1.35; letter-spacing:-0.01em;">${escaparHtml(subject)}</h2>` +
         `<div style="margin-top:12px; color:#4f566b; font-size:13.5px; line-height:1.7;">${htmlBody}</div>`;
-      const html = this.envolverEnLayout(contentHtml, branding, false, '', false, (await this.negocioDelEnvio(meta)).esTraslados);
+      const html = this.envolverEnLayout(contentHtml, branding, false, '', false, sinPedidos(await this.negocioDelEnvio(meta)));
       const { error } = await this.resend.emails.send({
         from: this.from, to, subject, html,
         ...(branding.contactEmail ? { replyTo: branding.contactEmail } : {}),
@@ -865,8 +868,9 @@ export class MailService {
       tempPassword: string;
     },
     meta?: MailMeta,
-  ) {
-    await this.sendOrLog(to, `Te invitaron a gestionar ${data.storeName}`, 'member-invitation', data, meta);
+  ): Promise<boolean> {
+    const { esPos } = await this.negocioDelEnvio(meta);
+    return this.sendOrLog(to, `Te invitaron a ${esPos ? 'trabajar en' : 'gestionar'} ${data.storeName}`, 'member-invitation', data, meta);
   }
 
   // El admin le reseteó la contraseña a un miembro: link a la pantalla de
@@ -883,8 +887,47 @@ export class MailService {
       tempPasswordHoras: number;
     },
     meta?: MailMeta,
-  ) {
-    await this.sendOrLog(to, `Restablecé tu contraseña de ${data.storeName}`, 'member-password-reset', data, meta);
+  ): Promise<boolean> {
+    return this.sendOrLog(to, `Restablecé tu contraseña de ${data.storeName}`, 'member-password-reset', data, meta);
+  }
+
+  // ── Punto de venta (src/pos/pos-avisos.service.ts y members.service.ts) ──
+
+  /** Lo que hay para mirar hoy, a cada persona lo suyo. */
+  async sendPosManana(
+    to: string,
+    { asunto, ...data }: {
+      asunto: string;
+      negocio: string;
+      partes: { titulo: string; filas: { nombre: string; dato: string }[]; mas: number; boton: string; url: string }[];
+      cuentaUrl: string;
+    },
+    meta?: MailMeta,
+  ): Promise<boolean> {
+    return this.sendOrLog(to, asunto, 'pos-manana', data, meta);
+  }
+
+  async sendPosCierreConDiferencia(
+    to: string,
+    data: {
+      negocio: string; falta: boolean; monto: string; caja: string; cerro: string | null; cuando: string;
+      esperado: string; contado: string; nota: string | null; url: string; cuentaUrl: string;
+    },
+    meta?: MailMeta,
+  ): Promise<boolean> {
+    return this.sendOrLog(to, `${data.negocio}: ${data.falta ? 'faltan' : 'sobran'} ${data.monto} en la caja`, 'pos-cierre-diferencia', data, meta);
+  }
+
+  async sendMemberRoleChanged(
+    to: string,
+    data: { nombre: string; storeName: string; roleName: string; queHace: string | null; panelUrl: string },
+    meta?: MailMeta,
+  ): Promise<boolean> {
+    return this.sendOrLog(to, `Cambió lo que podés hacer en ${data.storeName}`, 'pos-cambio-de-rol', data, meta);
+  }
+
+  async sendMemberRemoved(to: string, data: { nombre: string; storeName: string }, meta?: MailMeta): Promise<boolean> {
+    return this.sendOrLog(to, `Ya no tenés acceso a ${data.storeName}`, 'pos-fuera-del-equipo', data, meta);
   }
 
   // Recordatorio de acceso para un miembro que ya existe: adónde entrar y,
@@ -1493,17 +1536,19 @@ export class MailService {
   previewTemplate(id: string): { subject: string; html: string } {
     const fixture = this.fixture(id);
     const branding = fixture.isPlatform ? this.DEFAULT_BRANDING : FIXTURE_BUSINESS_BRANDING;
+    const negocio = { ...SIN_NEGOCIO, esPos: !!fixture.esPos };
     const contentHtml = this.compile(fixture.template)({
       ...fixture.data,
-      sitio: sitioDe(SIN_NEGOCIO),
+      sitio: sitioDe(negocio),
       esTraslados: false,
+      esPos: negocio.esPos,
       colorPrimary: branding.colorPrimary,
       colorPrimaryDark: this.darken(branding.colorPrimary),
       colorPrimaryGlow: this.toRgba(branding.colorPrimary, 0.35),
       colorPrimaryTint: this.toRgba(branding.colorPrimary, 0.08),
     });
     const icon = fixture.isPlatform ? '' : (this.TEMPLATE_ICON[fixture.template] ?? '');
-    const html = this.envolverEnLayout(contentHtml, branding, fixture.isPlatform, icon);
+    const html = this.envolverEnLayout(contentHtml, branding, fixture.isPlatform, icon, false, sinPedidos(negocio));
     return { subject: fixture.subject, html };
   }
 

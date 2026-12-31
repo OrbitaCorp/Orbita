@@ -57,6 +57,17 @@ const PERMISSIONS: Array<{ group: string; code: string; label: string }> = [
   { group: 'Reservas', code: 'reservas.view', label: 'Ver reservas' },
   { group: 'Reservas', code: 'reservas.manage', label: 'Gestionar reservas' },
   { group: 'Reservas', code: 'reservas.config', label: 'Configurar reservas' },
+  // Punto de venta (28/12/2026): vender y manejar la caja; y gestionar productos, precios, anulaciones y cierres.
+  // Los negocios existentes los reciben por la migración 20261228200000_pos_base.
+  { group: 'Punto de venta', code: 'pos.sell', label: 'Vender en el mostrador' },
+  { group: 'Punto de venta', code: 'pos.manage', label: 'Gestionar el punto de venta' },
+  // De a una tarea, para un empleado (31/12/2026): pos.manage da todas y además la configuración. Migración 20261231120000_pos_ampliado.
+  { group: 'Punto de venta', code: 'pos.discount', label: 'Hacer descuentos' },
+  { group: 'Punto de venta', code: 'pos.refund', label: 'Anular ventas y devolver' },
+  { group: 'Punto de venta', code: 'pos.products', label: 'Cambiar productos, precios y stock' },
+  { group: 'Punto de venta', code: 'pos.purchases', label: 'Cargar compras, proveedores y gastos' },
+  { group: 'Punto de venta', code: 'pos.customers', label: 'Cambiar clientes y límites de fiado' },
+  { group: 'Punto de venta', code: 'pos.reports', label: 'Ver reportes y cierres de caja' },
 ];
 
 // Permisos por rol default. empleado suma *.view de catálogo/equipo (y ahora
@@ -68,7 +79,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   admin: PERMISSIONS.map((p) => p.code), // todo (los casos owner-only usan @Roles('owner') directo)
   empleado: [
     'orders.view', 'customers.view', 'inventory.view', 'catalog.view', 'config.team.view',
-    'messages.view', 'messages.manage', 'reservas.view', 'reservas.manage',
+    'messages.view', 'messages.manage', 'reservas.view', 'reservas.manage', 'pos.sell',
   ],
 };
 

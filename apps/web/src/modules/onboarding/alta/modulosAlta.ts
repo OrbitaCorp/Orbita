@@ -12,10 +12,10 @@ import type { Modulo } from './modelo'
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
 
 type Abiertos = Record<Modulo, boolean>
-const DE_FABRICA: Abiertos = { tienda: true, turnos: false, alquileres: false, gimnasio: false, traslados: true }
+const DE_FABRICA: Abiertos = { tienda: true, turnos: false, alquileres: false, gimnasio: false, traslados: true, pos: false }
 
 // Lo que la API no nombra está cerrado: durante una publicación puede contestar una API que todavía no conoce el módulo.
-const segun = (d: Partial<Abiertos>): Abiertos => ({ tienda: true, turnos: false, alquileres: false, gimnasio: false, traslados: false, ...d })
+const segun = (d: Partial<Abiertos>): Abiertos => ({ tienda: true, turnos: false, alquileres: false, gimnasio: false, traslados: false, pos: false, ...d })
 
 let estado: { abiertos: Abiertos; cargado: boolean } = { abiertos: DE_FABRICA, cargado: false }
 let pedido: Promise<void> | null = null

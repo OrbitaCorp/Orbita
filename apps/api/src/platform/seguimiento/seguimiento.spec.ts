@@ -43,6 +43,23 @@ describe('etapaDe', () => {
     expect(etapaDe(base({ pausada: true }), AHORA)).toBe('pausada');
   });
 
+  it('probando: una semana usándola sin haber pagado nunca, venda o no', () => {
+    const susc = (o: object = {}) => ({ status: 'ACTIVE' as const, currentPeriodEnd: enDias(12), renuevaSolo: false, nuncaPago: true, ...o });
+    const de = (o: Partial<DatosSeguimiento>, s: object = {}) => etapaDe(base({ creadoEl: dias(13), suscripcion: susc(s), ...o }), AHORA);
+    expect(de({})).toBe('probando');
+    expect(de({ pedidos: 0 })).toBe('probando');
+    // Recién publicada: primero las ideas para que lleguen clientes.
+    expect(de({ pedidos: 0, creadoEl: dias(5) })).toBe('sin_ventas');
+    // Ya pagó, se le cobra solo o tiene una cortesía larga: no está decidiendo.
+    expect(de({}, { nuncaPago: false })).toBe('vendiendo');
+    expect(de({}, { renuevaSolo: true })).toBe('vendiendo');
+    expect(de({}, { currentPeriodEnd: enDias(300) })).toBe('vendiendo');
+    // Lo más urgente sigue ganando.
+    expect(de({}, { currentPeriodEnd: enDias(3) })).toBe('por_vencer');
+    expect(de({ publicada: false })).toBe('sin_publicar');
+    expect(de({ ultimoAccesoDueno: dias(20), creadoEl: dias(24) })).toBe('se_enfrio');
+  });
+
   it('por vencer solo si no se renueva solo', () => {
     expect(etapaDe(base({ suscripcion: { status: 'ACTIVE', currentPeriodEnd: enDias(3), renuevaSolo: false } }), AHORA)).toBe('por_vencer');
     expect(etapaDe(base({ suscripcion: { status: 'ACTIVE', currentPeriodEnd: enDias(3), renuevaSolo: true } }), AHORA)).toBe('vendiendo');
@@ -97,16 +114,20 @@ describe('mensajes de seguimiento', () => {
     expect(leerBotonDelSeguimiento('seguimiento:persona')).toBeNull();
     expect(leerBotonDelSeguimiento('dueno-pedido:ok:o1')).toBeNull();
     expect(leerBotonDelSeguimiento(undefined)).toBeNull();
+    // La plantilla anterior pedía una persona: ahora también lo analiza Orbi.
+    expect(leerBotonDelSeguimiento('seguimiento:persona:b1', 'Miren mi página')).toEqual({ accion: 'analizar', businessId: 'b1' });
+    expect(leerBotonDelSeguimiento('seguimiento:persona:b1', 'Necesito ayuda')).toEqual({ accion: 'ayuda', businessId: 'b1' });
+    expect(leerBotonDelSeguimiento('seguimiento:contame:b1', 'Tengo una idea')).toEqual({ accion: 'mejora', businessId: 'b1' });
   });
 
-  it('solo promete cargar por el chat a quien puede: si no, el panel o una persona', () => {
+  it('solo promete cargar por el chat a quien puede: si no, el link del panel', () => {
     const empezar = (o: Partial<typeof DATOS>) => leerBotonDelSeguimiento(payloads(mensajeSeguimiento('sin_productos', { ...DATOS, ...o }))[0])!.accion;
     expect(empezar({})).toBe('cargar');
     expect(empezar({ conOrbi: false })).toBe('panel');
-    expect(empezar({ esTienda: false })).toBe('persona');
+    expect(empezar({ esTienda: false })).toBe('entrar');
     // «Publicar tienda» y «Reactivar tienda» son botones del panel de una tienda.
     for (const e of ['sin_publicar', 'pausada'] as const) {
-      expect(leerBotonDelSeguimiento(payloads(mensajeSeguimiento(e, { ...DATOS, esTienda: false }))[0])!.accion).toBe('persona');
+      expect(leerBotonDelSeguimiento(payloads(mensajeSeguimiento(e, { ...DATOS, esTienda: false }))[0])!.accion).toBe('entrar');
     }
   });
 
@@ -199,7 +220,7 @@ describe('SeguimientoService', () => {
     expect(await pagar('pago_pendiente', null)).toMatch(/no tiene una suscripción/);
     // Paga a mano y se le vence en 3 días: está al día y el aviso corresponde.
     expect(await pagar('por_vencer', { alDia: true, vence: en(3) })).toBeNull();
-    expect(await pagar('por_vencer', { alDia: true, vence: en(3) }, { subscription: { status: 'ACTIVE', currentPeriodEnd: en(3), mpPreapprovalId: 'mp' } })).toMatch(/débito automático/);
+    expect(await pagar('por_vencer', { alDia: true, vence: en(3) }, { subscription: { status: 'ACTIVE', currentPeriodEnd: en(3), mpPreapprovalId: 'mp', _count: { payments: 1 } } })).toMatch(/débito automático/);
     expect(await pagar('por_vencer', {})).toMatch(/ya venció/);
   });
 
@@ -218,6 +239,16 @@ describe('SeguimientoService', () => {
     expect(await fila({ correos: [{ businessId: 'b1', followUpStage: 'sin_ventas', createdAt: en(-3) }] })).toMatchObject({ pendiente: false, ultimoSeguimiento: { canal: 'correo' } });
     // Sin WhatsApp no hay a quién escribirle: no cuenta como pendiente.
     expect(await fila({ negocio: { businessConfig: null } })).toMatchObject({ pendiente: false, whatsapp: null });
+  });
+
+  it('muestra qué contestó el dueño, y cuenta los pagos para saber si está probando', async () => {
+    const { svc, prisma } = armar({
+      negocio: { subscription: { status: 'ACTIVE', currentPeriodEnd: en(10), mpPreapprovalId: null, _count: { payments: 0 } } },
+      logs: [{ targetId: 'b1', details: { etapa: 'probando', externalId: 'wamid.0', respuesta: 'Todavía no sé' }, createdAt: en(-1) }],
+    });
+    expect((await svc.listar())[0]).toMatchObject({ etapa: 'probando', pendiente: false, ultimoSeguimiento: { respuesta: 'Todavía no sé' } });
+    // Un pago rechazado no es un pago.
+    expect(prisma.business.findMany.mock.calls[0][0].select.subscription.select._count).toEqual({ select: { payments: { where: { status: 'APPROVED' } } } });
   });
 
   it('un negocio que no es tienda se mide con sus agendas y reservas', async () => {

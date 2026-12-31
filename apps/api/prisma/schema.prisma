@@ -191,6 +191,27 @@ model Business {
   gimnasioAbonos       GimnasioSuscripcion[]
   arcaConfig        ArcaConfig?
   arcaComprobantes  ArcaComprobante[]
+  // Punto de venta. Con fila en posConfig, el negocio es de POS.
+  posConfig            PosConfig?
+  posCajas             PosCaja[]
+  posCajaMovimientos   PosCajaMovimiento[]
+  posVentas            PosVenta[]
+  posPromos            PosPromo[]
+  posCobros                     PosCobro[]
+  posPayway                     PosPayway?
+  posPaywayLotes                PosPaywayLote[]
+  posNave                       PosNave?
+  posClover                     PosClover?
+  posVariantes                  PosVariante[]
+  posLotes                      PosLote[]
+  posEntradas                   PosEntrada[]
+  posGastos                     PosGasto[]
+  posPases                      PosPase[]
+  posCupones                    PosCupon[]
+  posDevoluciones               PosDevolucion[]
+  posDocumentos                 PosDocumento[]
+  posFiadoCuentas      PosFiadoCuenta[]
+  posFiadoMovimientos  PosFiadoMovimiento[]
 
   @@map("businesses")
 }
@@ -209,6 +230,8 @@ model Branch {
   longitude  Decimal? @db.Decimal(9, 6)
   isDefault  Boolean  @default(false) @map("is_default") // la sucursal auto-creada
   isActive   Boolean  @default(true) @map("is_active")
+  /// Guarda mercadería pero no vende (solo punto de venta).
+  esDeposito Boolean  @default(false) @map("es_deposito")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
@@ -216,6 +239,11 @@ model Branch {
   orders         Order[]
   variantStock   VariantStock[]
   stockMovements StockMovement[]
+  posCajas       PosCaja[]
+  posLotes       PosLote[]
+  posEntradas    PosEntrada[]
+  posPasesDesde  PosPase[]       @relation("PosPaseDesde")
+  posPasesHasta  PosPase[]       @relation("PosPaseHasta")
 
   @@index([businessId])
   @@map("branches")
@@ -613,6 +641,11 @@ model Member {
   // Preferencia de tema del panel (RBT-646) — por usuario, no por navegador
   // (antes vivía solo en localStorage, se perdía al cambiar de dispositivo).
   themePreference          ThemePreference @default(SYSTEM) @map("theme_preference")
+  /// Los correos del punto de venta que esta persona apagó para sí (src/pos/dominio/avisos.ts).
+  posAvisosApagados        String[]        @default([]) @map("pos_avisos_apagados")
+  /// Dejó el equipo de un punto de venta: la fila queda por el nombre de lo que vendió, sin su email ni su contraseña.
+  /// No entra más (auth.guard.ts) y no va en ninguna lista. En los demás módulos se borra (members.service.ts).
+  bajaEn                   DateTime?       @map("baja_en")
   createdAt                DateTime        @default(now()) @map("created_at")
   updatedAt                DateTime        @updatedAt @map("updated_at")
 
@@ -625,6 +658,17 @@ model Member {
   supportMessages    SupportMessage[]
   manualFeedback     ManualFeedback[]
   dispositivosApp    DispositivoApp[]
+  posCajasAbiertas   PosCaja[]                @relation("PosCajaAbre")
+  posCajasCerradas   PosCaja[]                @relation("PosCajaCierra")
+  posMovimientos     PosCajaMovimiento[]
+  posVentas          PosVenta[]               @relation("PosVentaVendedor")
+  posVentasAnuladas  PosVenta[]               @relation("PosVentaAnula")
+  posEntradas        PosEntrada[]
+  posGastos          PosGasto[]
+  posPases           PosPase[]
+  posDevoluciones    PosDevolucion[]
+  posDocumentos      PosDocumento[]
+  posFiado           PosFiadoMovimiento[]
 
   @@unique([businessId, email])
   @@unique([businessId, googleId])
@@ -731,6 +775,9 @@ model Customer {
   membresiasTurnos  TurnosMembresia[]
   pedidosTurnos     TurnosPedido[]
   gimnasioAlumnos   GimnasioAlumno[]
+  posFiadoCuenta    PosFiadoCuenta?
+  posDocumentos     PosDocumento[]
+  posFiado          PosFiadoMovimiento[]
 
   @@unique([businessId, email])
   @@unique([businessId, googleId])
@@ -952,6 +999,11 @@ model Product {
   basePrice     Decimal       @map("base_price") @db.Decimal(12, 2) // precio de referencia
   comparePrice  Decimal?      @map("compare_price") @db.Decimal(12, 2) // precio tachado (oferta)
   cost          Decimal?      @db.Decimal(12, 2) // costo (privado, para margen)
+  // Solo del punto de venta: 'KG', 'M' o null (por unidad, como todo en Tienda). Con unidad, el stock de sus variantes
+  // se guarda en milésimas (gramos, milímetros): src/pos/dominio/medida.ts.
+  unidadMedida  String?       @map("unidad_medida") @db.VarChar(4)
+  // La marca, como la escribe el negocio. Solo del punto de venta.
+  marca         String?       @db.VarChar(60)
   status        ProductStatus @default(DRAFT)
   // Estrella en la grilla del panel (no en el wizard de creación) — alimenta la
   // sección "Destacados" del storefront público. No confundir con `status`.
@@ -1089,6 +1141,8 @@ model ProductVariant {
   stock          VariantStock[]
   orderItems     OrderItem[]
   stockMovements StockMovement[]
+  pos            PosVariante?
+  posLotes       PosLote[]
 
   @@index([productId])
   @@index([barcode])
@@ -1197,6 +1251,7 @@ model Supplier {
 
   business       Business        @relation(fields: [businessId], references: [id])
   stockMovements StockMovement[]
+  posEntradas    PosEntrada[]
 
   @@index([businessId])
   @@map("suppliers")
@@ -1247,6 +1302,9 @@ model Order {
   reviews              Review[]
   cancellationRequests CancellationRequest[]
   arcaComprobantes     ArcaComprobante[]
+  posVenta             PosVenta?
+  posDocumentos        PosDocumento[]
+  posFiado             PosFiadoMovimiento[]
 
   @@unique([businessId, orderNumber])
   @@index([businessId])
@@ -1289,6 +1347,11 @@ model OrderItem {
   editedPrice    Decimal? @map("edited_price") @db.Decimal(12, 2) // override manual del precio (no implementado — ver orders.service.ts)
   discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(12, 2)
   isConcept      Boolean  @default(false) @map("is_concept") // ítem libre, NO descuenta stock
+  // Punto de venta, por kilo o por metro: cuánto se llevó y a cuánto. Ahí quantity es 1 y unitPrice el importe, así que
+  // cantidad × precio da bien para quien no mira esto.
+  medidaUnidad    String?  @map("medida_unidad") @db.VarChar(4)
+  medidaMilesimas Int?     @map("medida_milesimas")
+  medidaPrecio    Decimal? @map("medida_precio") @db.Decimal(12, 2)
   notes          String?
 
   order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -5722,4 +5785,607 @@ model ArcaSecuencia {
 
   @@id([entorno, cuit, puntoVenta, tipo])
   @@map("arca_secuencias")
+}
+
+// ─── Punto de venta (POS) ────────────────────────────────────────────────────
+// La venta de mostrador se guarda como Order (channel POS) con sus OrderItem y
+// Payment: los reportes, el stock y la factura ya la entienden. Acá vive solo lo
+// que un pedido no tiene: la caja, el fiado y de dónde salió cada venta.
+//
+// Los ids de PosCaja, PosCajaMovimiento, PosVenta y PosFiadoMovimiento los pone
+// la caja (el navegador), no la base: vende sin internet y manda lo pendiente
+// cuando vuelve, así que reenviar algo que ya había llegado no lo duplica. Ver
+// src/pos/README.md.
+
+model PosConfig {
+  businessId      String   @id @map("business_id")
+  /// Ancho del papel de la ticketera, en milímetros: 58 u 80.
+  anchoTicket     Int      @default(80) @map("ancho_ticket")
+  /// Lo que se imprime al pie del ticket ("Gracias por su compra").
+  leyendaTicket   String?  @map("leyenda_ticket") @db.VarChar(160)
+  /// Las funciones prendidas (src/pos/dominio/subrubros.ts). Arrancan siendo las de sus subrubros, también las que
+  /// todavía no están construidas: cuando una se termina, le aparece a quien la tenía.
+  modulos         String[] @default([])
+  /// Cómo ve los productos al vender: 'lista' o 'botones'. null = lo típico de su subrubro.
+  vista           String?  @db.VarChar(10)
+  /// Cómo son las etiquetas de su balanza: [{ prefijo, codigo, dato, decimales }]. Las lee la caja (datos/balanza.ts).
+  balanza         Json     @default("[]")
+  /// Las cajas además de la principal, por su nombre ("Caja 2"). En PosCaja.puesto, la principal es ''.
+  puestos         String[] @default([])
+  /// Los correos que el dueño apagó para todo el equipo (src/pos/dominio/avisos.ts).
+  avisosApagados  String[] @default([]) @map("avisos_apagados")
+  /// La variante escondida que usan los renglones de importe libre (OrderItem pide una). Se crea con la primera.
+  varianteLibreId String?  @map("variante_libre_id")
+  /// El QR de Mercado Pago con el importe: de qué cuenta y en qué sucursal de ahí se cobra, y las cajas (puestos) ya creadas
+  /// en ella. Si el negocio conecta otra cuenta, mpUsuario deja de coincidir y hay que elegir la sucursal de nuevo.
+  mpUsuario       String?  @map("mp_usuario")
+  mpSucursal      String?  @map("mp_sucursal")
+  mpPuestos       String[] @default([]) @map("mp_puestos")
+  /// El posnet (Point) de cada caja: { puesto: id de la terminal en Mercado Pago }. También es de la cuenta mpUsuario.
+  mpPosnets       Json     @default("{}") @map("mp_posnets")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("pos_config")
+}
+
+/// Un turno de caja: desde que se abre con el cambio hasta que se cuenta y se cierra. Hay una sola abierta por
+/// puesto (índice único parcial en la migración: Prisma no tiene @@unique con WHERE).
+model PosCaja {
+  id           String    @id
+  businessId   String    @map("business_id")
+  branchId     String    @map("branch_id")
+  /// Cuál de las cajas del local: '' es la principal.
+  puesto       String    @default("") @db.VarChar(30)
+  montoInicial Decimal   @map("monto_inicial") @db.Decimal(12, 2)
+  abiertaEn    DateTime  @map("abierta_en")
+  abiertaPorId String?   @map("abierta_por_id")
+  cerradaEn    DateTime? @map("cerrada_en")
+  cerradaPorId String?   @map("cerrada_por_id")
+  /// Lo que se contó en el cajón al cerrar. Lo que tendría que haber se calcula siempre de las ventas y los
+  /// movimientos: una venta sin internet puede llegar después del cierre.
+  contado      Decimal?  @db.Decimal(12, 2)
+  nota         String?   @db.VarChar(300)
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  business    Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  branch      Branch               @relation(fields: [branchId], references: [id])
+  abiertaPor  Member?              @relation("PosCajaAbre", fields: [abiertaPorId], references: [id], onDelete: SetNull)
+  cerradaPor  Member?              @relation("PosCajaCierra", fields: [cerradaPorId], references: [id], onDelete: SetNull)
+  movimientos PosCajaMovimiento[]
+  ventas      PosVenta[]           @relation("PosVentaCaja")
+  anulaciones PosVenta[]           @relation("PosVentaAnuladaEnCaja")
+  fiado       PosFiadoMovimiento[]
+  documentos  PosDocumento[]
+  devoluciones PosDevolucion[]
+
+  @@index([businessId, abiertaEn(sort: Desc)])
+  @@map("pos_cajas")
+}
+
+enum PosCajaMovimientoTipo {
+  INGRESO
+  RETIRO
+}
+
+/// Plata que entra o sale del cajón sin ser una venta: cambio que se agrega, un proveedor que se paga, un retiro.
+model PosCajaMovimiento {
+  id         String                @id
+  businessId String                @map("business_id")
+  cajaId     String                @map("caja_id")
+  tipo       PosCajaMovimientoTipo
+  monto      Decimal               @db.Decimal(12, 2)
+  concepto   String                @db.VarChar(120)
+  fecha      DateTime
+  memberId   String?               @map("member_id")
+  createdAt  DateTime              @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  caja     PosCaja  @relation(fields: [cajaId], references: [id], onDelete: Cascade)
+  member   Member?  @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([cajaId])
+  @@index([businessId])
+  @@map("pos_caja_movimientos")
+}
+
+/// Lo propio de una venta de mostrador. El detalle, el total y los cobros están en su Order.
+model PosVenta {
+  id              String    @id
+  businessId      String    @map("business_id")
+  orderId         String    @unique @map("order_id")
+  /// null: llegó sin caja abierta.
+  cajaId          String?   @map("caja_id")
+  memberId        String?   @map("member_id")
+  /// Cuándo se vendió de verdad, según la caja (igual que Order.createdAt).
+  fecha           DateTime
+  /// Se hizo sin conexión y se mandó después.
+  sinConexion     Boolean   @default(false) @map("sin_conexion")
+  /// Con cuánto efectivo pagó el cliente, para reimprimir el ticket con el vuelto.
+  recibido        Decimal?  @db.Decimal(12, 2)
+  /// La parte del total que quedó fiada.
+  fiado           Decimal   @default(0) @db.Decimal(12, 2)
+  /// Lo que conviene revisar: "stock" (se vendió sin tener), "precio" (salió a otro precio que el del catálogo),
+  /// "descuento" (lo hizo alguien sin permiso), "caja" (no había caja abierta), "promo" (descontó más de lo que dan las
+  /// promociones cargadas).
+  avisos          String[]  @default([])
+  /// Las promociones que entraron, como estaban: [{ id, nombre, monto }]. Su suma está adentro de Order.discountTotal.
+  promos          Json      @default("[]")
+  /// La parte del total que ya estaba paga con la seña de un encargo. Esa plata entró a la caja del día de la seña.
+  sena            Decimal   @default(0) @db.Decimal(12, 2)
+  /// La parte del total que se pagó con lo que el cliente trajo de vuelta.
+  cambio          Decimal   @default(0) @db.Decimal(12, 2)
+  /// Qué trajo de vuelta: [{ varianteId, nombre, detalle, cantidad, precio }]. Vuelve al stock.
+  devueltos       Json      @default("[]")
+  anuladaEn       DateTime? @map("anulada_en")
+  anuladaPorId    String?   @map("anulada_por_id")
+  /// En qué caja se devolvió la plata: si no es la de la venta, la devolución sale como un retiro de esa.
+  anuladaEnCajaId String?   @map("anulada_en_caja_id")
+  cuponId         String?   @map("cupon_id")
+  /// Quedan aunque después se borre el cupón. El monto está adentro de Order.discountTotal.
+  cuponCodigo     String?   @map("cupon_codigo") @db.VarChar(30)
+  cuponMonto      Decimal   @default(0) @map("cupon_monto") @db.Decimal(12, 2)
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  caja          PosCaja? @relation("PosVentaCaja", fields: [cajaId], references: [id], onDelete: SetNull)
+  anuladaEnCaja PosCaja? @relation("PosVentaAnuladaEnCaja", fields: [anuladaEnCajaId], references: [id], onDelete: SetNull)
+  member        Member?  @relation("PosVentaVendedor", fields: [memberId], references: [id], onDelete: SetNull)
+  anuladaPor    Member?  @relation("PosVentaAnula", fields: [anuladaPorId], references: [id], onDelete: SetNull)
+  cobros        PosCobro[]
+  cupon         PosCupon?       @relation(fields: [cuponId], references: [id], onDelete: SetNull)
+  devoluciones  PosDevolucion[]
+
+  @@index([businessId, fecha(sort: Desc)])
+  @@index([cajaId])
+  @@index([cuponId])
+  @@map("pos_ventas")
+}
+
+enum PosCobroEstado {
+  PENDIENTE
+  PAGADO
+  CANCELADO
+  VENCIDO
+  DEVUELTO
+}
+
+/// Con quién se cobra (src/pos-cobros). Sumar uno es sumar su procesador.
+enum PosCobroProveedor {
+  MERCADOPAGO
+  PAYWAY
+  NAVE
+  CLOVER
+}
+
+/// Un cobro pedido desde la caja: con el QR en la pantalla o en un posnet (src/pos-cobros/pos-cobros.service.ts). El id lo pone la caja.
+/// Pagado y sin venta es plata que entró y no quedó anotada: la caja lo ofrece en el próximo cobro.
+model PosCobro {
+  id          String            @id
+  businessId  String            @map("business_id")
+  /// La clave de la caja: en la sucursal principal es su nombre; en las otras lleva adelante cuál es (dominio/sucursal.ts).
+  puesto      String            @default("") @db.VarChar(50)
+  monto       Decimal           @db.Decimal(12, 2)
+  proveedor   PosCobroProveedor @default(MERCADOPAGO)
+  estado      PosCobroEstado    @default(PENDIENTE)
+  /// El cobro del lado del proveedor. Vacío mientras no se sabe si llegó a crearse.
+  ordenId     String?           @map("orden_id") @db.VarChar(64)
+  /// Con qué se pagó. Hasta que se paga, lo que eligió la caja: en el posnet el cliente puede usar otra tarjeta.
+  medio       PaymentMethod     @default(QR)
+  /// La terminal a la que se mandó. Vacío: es un QR en la pantalla.
+  posnet      String?           @db.VarChar(80)
+  /// Por qué no se pudo cobrar, como lo dice el proveedor.
+  detalle     String?           @db.VarChar(60)
+  /// Lo que se dibuja en el QR.
+  qr          String?
+  vence       DateTime
+  pagadoEn    DateTime?         @map("pagado_en")
+  /// Cuándo se empezó a pedir. Mientras es reciente y no hay orden, otro intento no lo pide a la vez.
+  pedidoEn    DateTime?         @map("pedido_en")
+  /// Se mandó a devolver y falta que termine en el posnet. Sigue PAGADO hasta que la plata vuelve.
+  devolviendo Boolean           @default(false)
+  /// En cuántas cuotas, si se eligieron en la caja.
+  cuotas      Int?              @db.SmallInt
+  ventaId     String?           @map("venta_id")
+  memberId    String?           @map("member_id")
+  createdAt   DateTime          @default(now()) @map("created_at")
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  venta    PosVenta? @relation(fields: [ventaId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt(sort: Desc)])
+  @@index([ventaId])
+  @@map("pos_cobros")
+}
+
+/// La cuenta de Payway del negocio, para mandar el importe a sus terminales (src/pos-cobros/payway.procesador.ts).
+model PosPayway {
+  businessId   String   @id @map("business_id")
+  /// El del comercio al que están asociadas las terminales. Solo los 11 dígitos.
+  cuit         String   @db.VarChar(11)
+  clavePublica String   @map("clave_publica") @db.VarChar(200)
+  /// Cifrada con pgcrypto: se escribe y se lee solo con SQL, nunca con el cliente de Prisma.
+  claveSecreta String   @map("clave_secreta")
+  /// La terminal de cada caja: { puesto: número }.
+  terminales   Json     @default("{}")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("pos_payway")
+}
+
+enum PosPaywayLoteEstado {
+  PENDIENTE
+  CERRADO
+  FALLO
+}
+
+/// Un cierre de lote pedido a una terminal de Payway: sin cerrarlo, Payway no acredita los pagos (src/pos-cobros/payway.lotes.ts).
+/// Hay uno solo PENDIENTE por terminal: índice parcial en la migración.
+model PosPaywayLote {
+  id         String              @id @default(uuid())
+  businessId String              @map("business_id")
+  terminal   String              @db.VarChar(80)
+  estado     PosPaywayLoteEstado @default(PENDIENTE)
+  /// El cierre del lado de Payway. Vacío mientras no se sabe si llegó a pedirse.
+  cierreId   String?             @map("cierre_id") @db.VarChar(64)
+  /// Por qué no se cerró, como lo dice Payway.
+  detalle    String?             @db.VarChar(60)
+  cerradoEn  DateTime?           @map("cerrado_en")
+  createdAt  DateTime            @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, terminal, createdAt(sort: Desc)])
+  @@map("pos_payway_lotes")
+}
+
+/// Los Nave Point del negocio (src/pos-cobros/nave.procesador.ts). La credencial es una sola, la de Órbita: no está acá.
+model PosNave {
+  businessId String   @id @map("business_id")
+  /// El punto de venta de Nave de cada caja: { puesto: id }.
+  puntos     Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("pos_nave")
+}
+
+/// La cuenta de Clover que el negocio vinculó, para mandar el importe a sus aparatos (src/pos-cobros/clover.cuenta.ts).
+model PosClover {
+  businessId String   @id @map("business_id")
+  /// El merchant id de Clover.
+  comercio   String   @db.VarChar(40)
+  nombre     String   @default("") @db.VarChar(120)
+  /// Los dos permisos, cifrados con pgcrypto: se escriben y se leen solo con SQL, nunca con el cliente de Prisma.
+  acceso     String
+  /// Sirve una sola vez: al usarlo Clover da otro.
+  renovacion String
+  /// Cuándo vence `acceso`.
+  vence      DateTime
+  /// Clover ya no acepta el permiso: hay que vincularla de nuevo.
+  caida      Boolean  @default(false)
+  /// El número de serie del aparato de cada caja: { puesto: serie }.
+  posnets    Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("pos_clover")
+}
+
+/// Una promoción por cantidad: de cada `lleva` unidades se pagan enteras `paga` y las demás llevan `descuento`% (100 =
+/// gratis: 2x1, 3x2; 50 = la segunda a mitad de precio). La cuenta la hace la caja: src/pos/dominio/promos.ts. No usa
+/// Discount, que es de la tienda online: no tiene la segunda unidad y se calcula en el servidor.
+model PosPromo {
+  id         String    @id @default(uuid())
+  businessId String    @map("business_id")
+  nombre     String    @db.VarChar(60)
+  lleva      Int
+  paga       Int
+  descuento  Int       @default(100)
+  /// Si los productos elegidos se cuentan juntos (una de cola y una de lima hacen dos).
+  combina    Boolean   @default(false)
+  /// Ids de ProductVariant y de Category. Uno que se borró no hace nada.
+  variantes  String[]  @default([])
+  categorias String[]  @default([])
+  desde      DateTime? @db.Date
+  hasta      DateTime? @db.Date
+  /// 0 = domingo … 6 = sábado. Vacío = todos.
+  dias       Int[]     @default([])
+  activa     Boolean   @default(true)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@map("pos_promos")
+}
+
+/// Lo propio del mostrador de un producto. Sin fila, no tiene nada de esto.
+model PosVariante {
+  variantId       String   @id @map("variant_id")
+  businessId      String   @map("business_id")
+  precioMayor     Decimal? @map("precio_mayor") @db.Decimal(12, 2)
+  /// Lo que valen doce juntas (no cada una).
+  precioDocena    Decimal? @map("precio_docena") @db.Decimal(12, 2)
+  /// Cuántas trae el cajón o la caja, y lo que vale entero.
+  bultoUnidades   Int?     @map("bulto_unidades")
+  bultoPrecio     Decimal? @map("bulto_precio") @db.Decimal(12, 2)
+  /// Lo que se cobra por el envase si el cliente no lo trae.
+  envase          Decimal? @db.Decimal(12, 2)
+  /// Pide el IMEI o el número de serie al venderlo.
+  pideSerie       Boolean  @default(false) @map("pide_serie")
+  /// Al abrir una bolsa, a qué producto pasa (id de ProductVariant) y cuánto trae, en milésimas de su unidad.
+  sueltoId        String?  @map("suelto_id")
+  sueltoMilesimas Int?     @map("suelto_milesimas")
+
+  business Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  variant  ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@map("pos_variantes")
+}
+
+/// Cuánto entró con cada fecha de vencimiento. No se descuenta al vender: lo que queda se calcula con el stock,
+/// suponiendo que sale primero lo que vence primero (src/pos/dominio/vencimientos.ts).
+model PosLote {
+  id         String   @id @default(uuid())
+  businessId String   @map("business_id")
+  variantId  String   @map("variant_id")
+  branchId   String   @map("branch_id")
+  vence      DateTime @db.Date
+  /// Como el stock: en milésimas si va por kilo o por metro.
+  cantidad   Int
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  business Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  variant  ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  branch   Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, vence])
+  @@index([variantId])
+  @@map("pos_lotes")
+}
+
+enum PosEntradaTipo {
+  COMPRA
+  DESPOSTE
+}
+
+/// Mercadería que entró. En una compra, `renglones` es [{ varianteId, nombre, unidad, cantidad, costo, vence }]; en un
+/// desposte (una media res que se corta), [{ varianteId, nombre, unidad, cantidad, costo }] con lo que salió de cada corte.
+model PosEntrada {
+  id          String         @id @default(uuid())
+  businessId  String         @map("business_id")
+  tipo        PosEntradaTipo
+  supplierId  String?        @map("supplier_id")
+  /// Qué se despostó ("Media res").
+  nombre      String?        @db.VarChar(120)
+  comprobante String?        @db.VarChar(40)
+  fecha       DateTime       @db.Date
+  total       Decimal        @db.Decimal(12, 2)
+  /// Lo que ya se le pagó al proveedor. Lo que falta es lo que se le debe.
+  pagado      Decimal        @default(0) @db.Decimal(12, 2)
+  /// Lo que se le devolvió, en plata. Cuánto de cada producto está en `renglones` (devuelta).
+  devuelto    Decimal        @default(0) @db.Decimal(12, 2)
+  /// Dónde entró la mercadería.
+  branchId    String         @map("branch_id")
+  /// Lo que pesaba entero, en gramos.
+  milesimas   Int?
+  renglones   Json
+  memberId    String?        @map("member_id")
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  supplier Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  member   Member?   @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  branch   Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, tipo, fecha(sort: Desc)])
+  @@index([supplierId])
+  @@map("pos_entradas")
+}
+
+/// Un gasto del negocio que no es mercadería: alquiler, luz, sueldos. Lo que salió del cajón se anota además en la caja.
+model PosGasto {
+  id         String   @id @default(uuid())
+  businessId String   @map("business_id")
+  fecha      DateTime @db.Date
+  categoria  String   @db.VarChar(40)
+  detalle    String?  @db.VarChar(120)
+  monto      Decimal  @db.Decimal(12, 2)
+  memberId   String?  @map("member_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  member   Member?  @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, fecha(sort: Desc)])
+  @@map("pos_gastos")
+}
+
+/// Mercadería que pasó de una sucursal (o depósito) a otra.
+model PosPase {
+  id         String    @id @default(uuid())
+  businessId String    @map("business_id")
+  desdeId    String    @map("desde_id")
+  hastaId    String    @map("hasta_id")
+  /// [{ varianteId, nombre, detalle, cantidad, medida, lotes }]. `lotes` son los vencimientos que viajaron.
+  renglones  Json
+  nota       String?   @db.VarChar(160)
+  memberId   String?   @map("member_id")
+  /// Se deshizo: la mercadería volvió a donde estaba.
+  deshechoEn DateTime? @map("deshecho_en")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  desde    Branch   @relation("PosPaseDesde", fields: [desdeId], references: [id], onDelete: Cascade)
+  hasta    Branch   @relation("PosPaseHasta", fields: [hastaId], references: [id], onDelete: Cascade)
+  member   Member?  @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt(sort: Desc)])
+  @@map("pos_pases")
+}
+
+/// Un código que se dice en la caja y descuenta. No es el cupón de la tienda online (Discount.code).
+model PosCupon {
+  id         String    @id @default(uuid())
+  businessId String    @map("business_id")
+  /// En mayúsculas y sin espacios: se compara igual lo escriban como lo escriban.
+  codigo     String    @db.VarChar(30)
+  /// Uno de los dos: porcentaje o monto.
+  porcentaje Int?
+  monto      Decimal?  @db.Decimal(12, 2)
+  minimo     Decimal?  @db.Decimal(12, 2)
+  desde      DateTime? @db.Date
+  hasta      DateTime? @db.Date
+  usosMax    Int?      @map("usos_max")
+  activo     Boolean   @default(true)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  business Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  ventas   PosVenta[]
+
+  @@unique([businessId, codigo])
+  @@map("pos_cupones")
+}
+
+/// Parte de una venta que el cliente trajo de vuelta. Anular la venta entera es otra cosa (PosVenta.anuladaEn).
+model PosDevolucion {
+  /// Lo pone la caja: repetir el pedido no devuelve dos veces.
+  id         String         @id
+  businessId String         @map("business_id")
+  ventaId    String         @map("venta_id")
+  /// De qué caja salió la plata.
+  cajaId     String?        @map("caja_id")
+  memberId   String?        @map("member_id")
+  /// [{ itemId, varianteId, nombre, detalle, cantidad, importe }]
+  renglones  Json
+  monto      Decimal        @db.Decimal(12, 2)
+  /// Con qué se devolvió. null si todo se descontó de lo fiado.
+  metodo     PaymentMethod?
+  /// La parte que se descontó de lo que el cliente debía por esa venta.
+  fiado      Decimal        @default(0) @db.Decimal(12, 2)
+  /// Si la mercadería volvió al stock (false: estaba rota o vencida).
+  repone     Boolean        @default(true)
+  fecha      DateTime       @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  venta    PosVenta @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  caja     PosCaja? @relation(fields: [cajaId], references: [id], onDelete: SetNull)
+  member   Member?  @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, fecha(sort: Desc)])
+  @@index([ventaId])
+  @@index([cajaId])
+  @@map("pos_devoluciones")
+}
+
+enum PosDocumentoTipo {
+  ENCARGO
+  PRESUPUESTO
+}
+
+enum PosDocumentoEstado {
+  PENDIENTE
+  HECHO
+  CANCELADO
+}
+
+/// Un encargo para otro día (con seña) o un presupuesto. Lo crea la caja, también sin internet. Cuando se cobra pasa a
+/// HECHO con su venta. `renglones` es lo mismo que manda una venta.
+model PosDocumento {
+  id         String             @id
+  businessId String             @map("business_id")
+  tipo       PosDocumentoTipo
+  estado     PosDocumentoEstado @default(PENDIENTE)
+  customerId String?            @map("customer_id")
+  nombre     String             @db.VarChar(80)
+  telefono   String?            @db.VarChar(30)
+  nota       String?            @db.VarChar(300)
+  renglones  Json
+  descuento  Decimal            @default(0) @db.Decimal(12, 2)
+  total      Decimal            @db.Decimal(12, 2)
+  /// La seña entró a `caja` el día que se tomó. En la venta final cuenta como paga (PosVenta.sena).
+  sena       Decimal            @default(0) @db.Decimal(12, 2)
+  senaMetodo PaymentMethod?     @map("sena_metodo")
+  cajaId     String?            @map("caja_id")
+  entrega    DateTime?
+  /// Hasta cuándo valen los precios de un presupuesto.
+  vence      DateTime?          @db.Date
+  orderId    String?            @map("order_id")
+  memberId   String?            @map("member_id")
+  fecha      DateTime
+  createdAt  DateTime           @default(now()) @map("created_at")
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  caja     PosCaja?  @relation(fields: [cajaId], references: [id], onDelete: SetNull)
+  order    Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  member   Member?   @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, estado, fecha(sort: Desc)])
+  @@index([cajaId])
+  @@index([orderId])
+  @@map("pos_documentos")
+}
+
+/// Hasta cuánto se le fía a un cliente. Sin fila, o con limite null, no tiene tope.
+model PosFiadoCuenta {
+  customerId String   @id @map("customer_id")
+  businessId String   @map("business_id")
+  limite     Decimal? @db.Decimal(12, 2)
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@map("pos_fiado_cuentas")
+}
+
+enum PosFiadoTipo {
+  CARGO // se llevó algo fiado
+  PAGO // pagó parte o todo
+  ANULACION // la venta se anuló: se le descuenta lo que se había anotado
+}
+
+/// La cuenta de cada cliente. `monto` va con signo (el cargo suma, el pago resta): lo que debe es la suma, no hay un
+/// saldo guardado que se pueda desfasar.
+model PosFiadoMovimiento {
+  id         String         @id
+  businessId String         @map("business_id")
+  customerId String         @map("customer_id")
+  tipo       PosFiadoTipo
+  monto      Decimal        @db.Decimal(12, 2)
+  orderId    String?        @map("order_id")
+  cajaId     String?        @map("caja_id")
+  /// Con qué pagó. null en un cargo.
+  metodo     PaymentMethod?
+  nota       String?        @db.VarChar(160)
+  fecha      DateTime
+  memberId   String?        @map("member_id")
+  createdAt  DateTime       @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id])
+  order    Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  caja     PosCaja? @relation(fields: [cajaId], references: [id], onDelete: SetNull)
+  member   Member?  @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, customerId, fecha])
+  @@index([cajaId])
+  @@index([orderId])
+  @@map("pos_fiado_movimientos")
 }

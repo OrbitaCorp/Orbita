@@ -31,6 +31,7 @@ const TONO: Record<EtapaSeguimiento, 'red' | 'amber' | 'green' | 'gray'> = {
   bienvenida: 'gray',
   sin_productos: 'gray',
   sin_publicar: 'gray',
+  probando: 'gray',
   sin_ventas: 'gray',
   vendiendo: 'green',
 }
@@ -198,6 +199,7 @@ function Ultimo({ fila, nombreEtapa, enLista = false }: { fila: FilaSeguimiento;
     <div className="me-ultimo">
       {fila.pendiente ? <Chip text={texto} tone="amber" dot title="Le falta un mensaje por su etapa" /> : texto}
       {u && <small>{[nombreEtapa(u.etapa), como, u.cantidad > 1 && `${u.cantidad} en total`].filter(Boolean).join(' · ')}</small>}
+      {u?.respuesta && <small className="me-respondio">Respondió «{u.respuesta}»</small>}
     </div>
   )
 }

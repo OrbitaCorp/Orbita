@@ -192,7 +192,8 @@ ${SOPORTE} .sa-encabezado { align-items: flex-end; }
 .me-etapa[data-bien] { font-weight: 400; color: var(--color-muted); }
 .me-ultimo { font-size: 13.5px; color: var(--color-muted); }
 .me-ultimo small { display: block; font-size: 12.5px; line-height: 1.4; color: var(--color-muted); }
-.me-ultimo .sa-estado + small { padding-left: 15px; }
+.me-ultimo .sa-estado ~ small { padding-left: 15px; }
+.me-ultimo .me-respondio { color: var(--color-text); }
 .me-ayuda { border-top: 1px solid var(--color-border); }
 .me-ayuda summary { display: flex; align-items: center; gap: 6px; padding: 14px 0; font-size: 13.5px; font-weight: 500; color: var(--color-muted); list-style: none; cursor: pointer; }
 .me-ayuda summary::-webkit-details-marker { display: none; }

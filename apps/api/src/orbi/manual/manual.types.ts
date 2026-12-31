@@ -36,7 +36,7 @@ export type ModuloDelMenu = { id: string; label: string; permisos: string[] };
  * Orbi (no se paga IA por ellos). Queda listo para cuando se decida usarlo.
  */
 export type ManualDeModulo = {
-  modulo: 'turnos' | 'alquileres' | 'gimnasio';
+  modulo: 'turnos' | 'alquileres' | 'gimnasio' | 'pos';
   nombre: string;
   temas: Omit<TemaDelManual, 'destino'>[];
 };

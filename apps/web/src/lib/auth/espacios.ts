@@ -23,7 +23,7 @@ export interface ElegirEspacio {
   espacios: Espacio[]
 }
 
-const RUBROS = { tienda: 'Tienda', turnos: 'Turnos', alquileres: 'Alquileres', gimnasio: 'Gimnasio' } as const
+const RUBROS = { tienda: 'Tienda', turnos: 'Turnos', alquileres: 'Alquileres', gimnasio: 'Gimnasio', pos: 'Punto de venta' } as const
 
 /** El módulo del espacio: "Tienda", "Turnos"… Traslados comparte el panel de Tienda, pero no es una. */
 export const moduloDe = (e: Pick<Espacio, 'industry' | 'subrubros'>) =>

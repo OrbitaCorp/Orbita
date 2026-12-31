@@ -15,7 +15,7 @@ const archivosDe = (ruta: string): string[] => (statSync(ruta).isDirectory()
   : /\.tsx?$/.test(ruta) ? [ruta] : [])
 
 // Las pantallas del panel de Turnos y las que comparte con Tienda. Los propios textos del tutorial no cuentan.
-const PANTALLAS = ['modules/turnos/admin', 'modules/turnos/datos/equipo.ts', 'modules/ventas/panel/facturacion', 'modules/ventas/panel/configuracion/Dominios.tsx']
+const PANTALLAS = ['modules/turnos/admin', 'modules/turnos/datos/equipo.ts', 'modules/ventas/panel/facturacion', 'components/facturacion', 'modules/ventas/panel/configuracion/Dominios.tsx']
 const fuente = PANTALLAS.flatMap(p => archivosDe(join(SRC, p)))
   .filter(f => !/[\\/](recorridos\.ts|TutorialTurnos\.tsx|primerosPasos\.ts|PrimerosPasosTurnos\.tsx)$/.test(f))
   .map(f => readFileSync(f, 'utf8')).join('\n')

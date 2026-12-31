@@ -687,7 +687,7 @@ export const CSS_ONBOARDING = `
     /* Tres arriba y dos abajo, centradas: cinco en una fila quedaban demasiado angostas. */
     .tuob-modulos { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .tuob-modulo { grid-column: span 2; }
-    .tuob-modulo:nth-child(4) { grid-column: 2 / span 2; }
+    .tuob-modulo:nth-child(4):nth-last-child(2) { grid-column: 2 / span 2; }
   }
   /* Encabezado, lista y pie alineados entre tarjetas: cada tarjeta ocupa tres
      filas de la grilla de afuera (subgrid), así la línea de la lista y la del

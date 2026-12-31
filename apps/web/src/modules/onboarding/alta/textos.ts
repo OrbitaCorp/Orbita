@@ -13,7 +13,13 @@ export interface TextosModulo {
   nombre: string
   /** El negocio mientras todavía no tiene nombre (botonera). */
   sinNombre: string
-  negocio: { bajada: string; ejemplo: string; ayudaDescripcion: string; ejemploDescripcion: string }
+  negocio: {
+    bajada: string; ejemplo: string
+    /** Sin esto el paso no pide logo ni descripción: el módulo no tiene una página donde mostrarlos. */
+    ayudaDescripcion?: string; ejemploDescripcion?: string
+    /** Lo que dicen abajo el teléfono y el subdominio, si no es lo de siempre. */
+    ayudaTelefono?: string; ayudaSubdominio?: string
+  }
   ubicacion: Titulo & {
     /** La pregunta y la ayuda de "dónde atendés" (solo si el módulo ofrece más de una opción). */
     leyenda: string
@@ -106,6 +112,23 @@ export const TEXTOS: Record<Modulo, TextosModulo> = {
     procesando: 'Pago aprobado. Armando tu grilla de clases…',
     precios: PRECIO_DE('Gimnasio'),
   },
+  pos: {
+    nombre: 'Punto de venta',
+    sinNombre: 'Tu caja en Órbita',
+    negocio: {
+      bajada: 'Con estos datos armamos tu caja y tu ticket. Los podés cambiar cuando quieras.',
+      ejemplo: 'Ej: Almacén del Sur',
+      ayudaTelefono: 'Sale en el ticket.',
+      ayudaSubdominio: 'Con esta dirección entrás a tu caja.',
+    },
+    ubicacion: {
+      titulo: '¿Dónde', resalte: 'queda?', bajada: 'La dirección sale en el ticket.',
+      ...EN_EL_LUGAR,
+    },
+    pagina: { bajada: '' },
+    procesando: 'Pago aprobado. Armando tu caja…',
+    precios: PRECIO_DE('Punto de venta'),
+  },
   traslados: {
     nombre: 'Traslados',
     sinNombre: 'Tu página en Órbita',
@@ -144,6 +167,7 @@ export const TITULOS: Record<PasoId, (m: Modulo | null, tipo: TipoAlquiler | nul
   modulo: () => ({ titulo: '¿Con qué', resalte: 'querés arrancar?', bajada: 'Elegí el módulo de tu negocio. Te pedimos solo lo que ese módulo necesita, y en unos minutos queda funcionando.' }),
   tipo: () => ({ titulo: '¿Qué tipo de', resalte: 'productos vendés?', bajada: 'Podés elegir más de uno. Adaptamos tu catálogo según lo que vendas.' }),
   rubro: () => ({ titulo: '¿Qué tipo de', resalte: 'negocio tenés?', bajada: 'Elegí tu rubro y armamos la agenda con los servicios típicos. Después podés cambiar todo.' }),
+  mostrador: () => ({ titulo: '¿Qué', resalte: 'negocio tenés?', bajada: 'Elegí uno o varios y preparamos la caja con lo que usa tu rubro. Después podés cambiar todo.' }),
   servicios: () => ({ titulo: '¿Qué', resalte: 'servicios ofrecés?', bajada: 'Te dejamos cargados los más comunes. Ajustá nombre, duración y precio, y sacá los que no uses.' }),
   'tipo-alquiler': () => ({ titulo: '¿Qué', resalte: 'alquilás?', bajada: 'De esto depende cómo te reservan: por hora, por evento, por noche o por mes. Lo que sigue (tu negocio, tu página, tu cuenta y el pago) es igual para los tres.' }),
   'que-alquilas': (_, tipo) => QUE_ALQUILAS[tipo ?? 'cancha'],

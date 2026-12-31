@@ -53,8 +53,8 @@ describe('artefacto de Orbi (manual.generated.ts)', () => {
         }
     })
 
-    // Pantallas de otro módulo que este también usa: Facturas (ARCA) es la misma en Tienda y en Turnos.
-    const COMPARTIDAS: Record<string, string[]> = { turnos: [`${SRC}modules/ventas/panel/facturacion`] }
+    // Pantallas compartidas que este también usa: Facturas (ARCA) es la misma en Tienda, Turnos y el punto de venta.
+    const COMPARTIDAS: Record<string, string[]> = { turnos: [`${SRC}components/facturacion`] }
     it('cada botón que nombra el manual de un módulo existe, con ese nombre, en las pantallas de ese módulo', () => {
         // Las pantallas de un módulo son las suyas más las piezas del kit que usan: la barra de guardar
         // ("Guardar cambios", "Descartar") es del kit y se ve en los tres paneles.

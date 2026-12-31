@@ -141,7 +141,7 @@ export class BusinessesService {
       this.prisma.discount.count({ where: { businessId, deletedAt: null } }),
       // El dueño ya es member: más de uno = invitó a alguien (PENDING cuenta,
       // la tarea es "invitá", no "que acepte").
-      this.prisma.member.count({ where: { businessId } }),
+      this.prisma.member.count({ where: { businessId, bajaEn: null } }),
       // Apariencia y notificaciones se crean en el onboarding con defaults:
       // "tocada" = updatedAt distinto de createdAt (solo las escribe la
       // pantalla de Apariencia / Plantillas de Home, y la de Notificaciones).

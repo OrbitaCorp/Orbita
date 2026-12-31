@@ -25,6 +25,7 @@ import { WhatsappRecordatoriosService } from '../whatsapp/whatsapp-recordatorios
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { TurnosAvisosService } from '../reservas/turnos-avisos.service';
 import { TurnosPendientesService } from '../reservas/turnos-pendientes.service';
+import { PosAvisosService } from '../pos/pos-avisos.service';
 import { ReservasPuntosService } from '../reservas/reservas-puntos.service';
 import { ReservasMembresiasService } from '../reservas/reservas-membresias.service';
 import { ReservasAvisosService } from '../reservas/reservas-avisos.service';
@@ -40,6 +41,7 @@ import { ConexionesService } from '../notificaciones-app/sistema/conexiones.serv
 import { VigilanciaService } from '../notificaciones-app/vigilancia/vigilancia.service';
 import type { Falla, Paso } from '../notificaciones-app/vigilancia/tareas';
 import { ArcaService } from '../arca/arca.service';
+import { PaywayLotes } from '../pos-cobros/payway.lotes';
 
 /**
  * Reemplazo de los @Cron() que tenía el backend antes de migrar a Cloud Run.
@@ -98,6 +100,16 @@ export class InternalCronController {
   @Optional()
   @Inject(AvisoPagoWhatsappService)
   private readonly avisoPago?: AvisoPagoWhatsappService;
+
+  // Punto de venta: cierra el lote de los posnet de Payway que quedaron sin cerrar. Fuera del constructor, igual que los de arriba.
+  @Optional()
+  @Inject(PaywayLotes)
+  private readonly lotesPayway?: PaywayLotes;
+
+  // Los correos del punto de venta. Fuera del constructor, igual que los de arriba.
+  @Optional()
+  @Inject(PosAvisosService)
+  private readonly posAvisos?: PosAvisosService;
 
   // Las plantillas de superadmin → Seguimiento, pedidas a Meta antes de que alguien las use. Fuera del constructor, igual que los de arriba.
   @Optional()
@@ -328,6 +340,12 @@ export class InternalCronController {
     } catch (e) {
       this.noSalio(fallas, 'Habilitación de ARCA', e);
     }
+    // Punto de venta: sin cerrar el lote, Payway no les acredita a los comercios lo que cobraron.
+    try {
+      await this.lotesPayway?.cerrarPendientes();
+    } catch (e) {
+      this.noSalio(fallas, 'Cierre de lote de Payway', e);
+    }
     // Reservas retenidas vencidas → VENCIDA. Nada de la integridad depende de esto (el motor las vence
     // antes de contar): es prolijidad del estado y del historial. Si falla, se anota y sigue.
     let reservas: { vencidas: number } | undefined;
@@ -408,7 +426,7 @@ export class InternalCronController {
     } catch (e) {
       this.noSalio(fallas, 'Mensajes de turnos por WhatsApp', e);
     }
-    await this.correosDeTurnos(new Date(), fallas);
+    await this.correosDeLaManana(new Date(), fallas);
     // WhatsApp de la empresa: un solo mensaje a quien dejó de contestar (o dejó el alta por la mitad), dentro de las 24 h
     // (texto común, sin plantilla ni costo). Mismo criterio: si falla, se anota y sigue.
     let charlasRetomadas: { enviados: number } | undefined;
@@ -493,11 +511,11 @@ export class InternalCronController {
   }
 
   /**
-   * Los correos de Turnos con hora: a las 7 los turnos de hoy, los lunes a las 8 la semana y a las 10 los de después del
+   * Los correos con hora. El del punto de venta, a las 7. Los de Turnos: a las 7 los turnos de hoy, los lunes a las 8 la semana y a las 10 los de después del
    * turno de ayer y los puntos y las membresías por vencer. Cada uno una vez por día (o por semana); si a esa hora no se pudo, sale en la próxima corrida, pero
    * no después del mediodía: los turnos de hoy a la tarde ya no sirven.
    */
-  private async correosDeTurnos(ahora = new Date(), fallas: Falla[] = []): Promise<void> {
+  private async correosDeLaManana(ahora = new Date(), fallas: Falla[] = []): Promise<void> {
     const hora = (ahora.getUTCHours() + 21) % 24;
     if (hora < 7 || hora >= 13) return;
     const dia = CronRunsService.claveDelDia(ahora);
@@ -508,6 +526,7 @@ export class InternalCronController {
       ['turnos-despues', dia, hora >= 10, this.reservasAvisos && (() => this.reservasAvisos!.despuesDelTurno(ahora))],
       ['turnos-puntos', dia, hora >= 10, this.puntos && (() => this.puntos!.avisarVencimientos(ahora))],
       ['turnos-membresias', dia, hora >= 10, this.membresias && (() => this.membresias!.avisarVencimientos(ahora))],
+      ['pos-manana', dia, true, this.posAvisos && (() => this.posAvisos!.aLaManana(ahora))],
       ['turnos-mostrador', dia, true, this.reservasMantenimiento && (() => this.reservasMantenimiento!.borrarPedidosViejos(ahora))],
     ];
     for (const [job, clave, toca, correr] of tareas) {

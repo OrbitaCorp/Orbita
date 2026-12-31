@@ -275,6 +275,7 @@ export async function completeOnboarding(
   if (wizard.rubro === 'turnos' && wizard.turnos) {
     await request('/onboarding/turnos', { method: 'POST', body: JSON.stringify(wizard.turnos) })
   }
+  if (wizard.rubro === 'pos') await request('/onboarding/pos', { method: 'POST', body: JSON.stringify({ subrubros: wizard.subrubros }) })
   // Traslados: su página, con los destinos y la flota del alta (este atajo no guarda las fotos).
   if (traslados && wizard.traslados) {
     await request('/onboarding/traslados', { method: 'POST', body: JSON.stringify(wizard.traslados) })
@@ -3214,7 +3215,7 @@ export function panelListAuditLogs(filtros: AuditLogsFiltros = {}) {
 }
 
 export function inviteMember(input: { name: string; email: string; roleId: string }) {
-  return panelRequest<{ id: string; name: string; email: string; status: string; hasTempPassword: boolean; tempPassword: string }>(
+  return panelRequest<{ id: string; name: string; email: string; status: string; hasTempPassword: boolean; tempPassword: string; emailSent?: boolean }>(
     '/members/invite',
     { method: 'POST', body: JSON.stringify(input) },
   )
@@ -4372,7 +4373,7 @@ export interface ArcaReceptorInput {
   nombre?: string
 }
 
-/** Las llamadas de facturación. Las mismas en Tienda (`venta` es un pedido) y en Turnos (es un turno). */
+/** Las llamadas de facturación. Las mismas en Tienda (`venta` es un pedido), en Turnos (es un turno) y en el punto de venta. */
 export interface ArcaApi {
   estado(): Promise<ArcaEstado>
   guardar(input: ArcaConfigInput): Promise<unknown>
@@ -4408,3 +4409,4 @@ const arcaEn = (base: string, ventas: string): ArcaApi => ({
 
 export const arcaPedidos = arcaEn('/arca', 'pedidos')
 export const arcaTurnos = arcaEn('/arca/turnos', 'reservas')
+export const arcaPos = arcaEn('/arca/pos', 'ventas')

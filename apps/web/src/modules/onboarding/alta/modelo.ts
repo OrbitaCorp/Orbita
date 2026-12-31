@@ -23,18 +23,18 @@ import { moduloAbierto } from './modulosAlta'
 
 // ─── Pasos ───────────────────────────────────────────────────────────────────
 
-export type Modulo = 'tienda' | 'turnos' | 'alquileres' | 'gimnasio' | 'traslados'
-export const MODULOS_ORDEN: readonly Modulo[] = ['tienda', 'traslados', 'turnos', 'alquileres', 'gimnasio']
+export type Modulo = 'tienda' | 'turnos' | 'alquileres' | 'gimnasio' | 'traslados' | 'pos'
+export const MODULOS_ORDEN: readonly Modulo[] = ['tienda', 'traslados', 'turnos', 'alquileres', 'gimnasio', 'pos']
 
 /** Con qué rubro se guarda un negocio de Traslados (Business.industry): se llamó Turismo hasta el 27/12. */
 export const RUBRO_TRASLADOS = 'turismo'
 /** De qué módulo es lo que quedó cargado en el wizard (useOnboardingStore), según su rubro. */
-export const moduloDelWizard = (rubro: string): Modulo => (rubro === 'turnos' ? 'turnos' : rubro === RUBRO_TRASLADOS ? 'traslados' : 'tienda')
+export const moduloDelWizard = (rubro: string): Modulo => (rubro === 'turnos' || rubro === 'pos' ? rubro : rubro === RUBRO_TRASLADOS ? 'traslados' : 'tienda')
 /** Para leer el ?modulo= de la URL sin confiar en lo que venga. */
 export const esModulo = (x: unknown): x is Modulo => typeof x === 'string' && (MODULOS_ORDEN as readonly string[]).includes(x)
 
 export type PasoId =
-  | 'modulo' | 'tipo' | 'rubro' | 'servicios'
+  | 'modulo' | 'tipo' | 'rubro' | 'servicios' | 'mostrador'
   | 'tipo-alquiler' | 'que-alquilas' | 'rubro-gym' | 'actividades' | 'planes'
   | 'destinos' | 'flota'
   | 'negocio' | 'ubicacion' | 'pagina' | 'cuenta' | 'pago'
@@ -42,7 +42,7 @@ export interface Paso { id: PasoId; label: string }
 
 // "Precios" y no "Planes" en el arco: el último paso ya habla del plan de Órbita.
 const ROTULO: Record<PasoId, string> = {
-  modulo: 'Módulo', tipo: 'Qué vendés', rubro: 'Rubro', servicios: 'Servicios',
+  modulo: 'Módulo', tipo: 'Qué vendés', rubro: 'Rubro', servicios: 'Servicios', mostrador: 'Tu rubro',
   'tipo-alquiler': 'Qué alquilás', 'que-alquilas': 'Tus espacios', 'rubro-gym': 'Rubro', actividades: 'Actividades', planes: 'Precios',
   destinos: 'Tus destinos', flota: 'Tus vehículos',
   negocio: 'Tu negocio', ubicacion: 'Ubicación', pagina: 'Tu página', cuenta: 'Tu cuenta', pago: 'Pago',
@@ -59,6 +59,8 @@ const PASOS: Record<Modulo | 'ninguno', readonly Paso[]> = {
   gimnasio: lista(['modulo', 'rubro-gym', 'actividades', 'planes', 'negocio', 'ubicacion', 'pagina', 'cuenta', 'pago']),
   // Un solo rubro, sin subrubros. Lo suyo va después de la ciudad: con ella se sugieren los destinos.
   traslados: lista(['modulo', 'negocio', 'ubicacion', 'destinos', 'flota', 'pagina', 'cuenta', 'pago']),
+  // Sin "Tu página": un punto de venta no tiene sitio, se entra directo a la caja.
+  pos: lista(['modulo', 'mostrador', 'negocio', 'ubicacion', 'cuenta', 'pago']),
 }
 
 /** Los pasos del módulo. `rotulos` cambia el nombre de alguna estación (ej. "Tu salón" en vez de "Tus espacios"). */
@@ -82,8 +84,9 @@ export const esPasoReservas = (id: PasoId) => PASOS_RESERVAS.includes(id)
 
 // Qué módulos deja elegir el alta REAL: los prende y los apaga el superadmin
 // (Superadmin → Wizard, ver modulosAlta.ts). Uno apagado sale como
-// "Próximamente". En las demos (localhost) se recorren todos.
-export const moduloHabilitado = (m: Modulo | null, real: boolean): m is Modulo => m !== null && (!real || moduloAbierto(m))
+// "Próximamente". En las demos (localhost) se recorren los demás: el punto de
+// venta no tiene demo y se prueba en el alta real, contra la base de dev.
+export const moduloHabilitado = (m: Modulo | null, real: boolean): m is Modulo => m !== null && (real ? moduloAbierto(m) : m !== 'pos')
 
 // ─── Datos ───────────────────────────────────────────────────────────────────
 
@@ -101,6 +104,8 @@ export interface DatosAlta {
   modulo: Modulo | null
   /** Tienda: subrubros elegidos (keys de subrubrosTienda.ts). */
   tipos: string[]
+  /** Punto de venta: subrubros elegidos (keys de modules/pos/datos/subrubros.ts). */
+  mostradores: string[]
   /** Tienda: con carrito y cobro, o solo catálogo con consulta. */
   modoVenta: 'ecommerce' | 'vidriera'
   /** Data URL de 256 px (se achica al subirlo) o null. */
@@ -150,7 +155,7 @@ export interface DatosAlta {
 const PUERTO_IGUAZU: [number, number] = [-25.5972, -54.5786]
 
 export const DATOS_INICIALES: DatosAlta = {
-  modulo: null, tipos: [], modoVenta: 'ecommerce',
+  modulo: null, tipos: [], mostradores: [], modoVenta: 'ecommerce',
   logo: null, negocio: '', descripcion: '', telefono: '', slug: '',
   modalidades: null, direccion: '', ciudad: '', latLng: PUERTO_IGUAZU, zonas: '', tamano: null,
   dias: [0, 1, 2, 3, 4, 5], jornada: JORNADA_INICIAL,
@@ -211,6 +216,7 @@ export const UBICACION: Record<Modulo, ReglasUbicacion> = {
   gimnasio: { modalidades: ['local'], ciudad: true, horario: false },
   // Va a buscar al pasajero: no hay local que ubicar, alcanza con la ciudad desde donde sale (es la que lee Google).
   traslados: { modalidades: ['domicilio'], ciudad: true, horario: false },
+  pos: { modalidades: ['local'], ciudad: true, horario: false },
 }
 
 /** Qué opciones se ofrecen en "¿Dónde atendés?". */
@@ -299,6 +305,7 @@ export function validar(id: PasoId, d: DatosAlta, c: ContextoAlta): Errores {
   const e: Errores = {}
   if (id === 'modulo' && !d.modulo) e.modulo = 'Elegí un módulo para seguir.'
   if (id === 'tipo' && d.tipos.length === 0) e.tipos = 'Elegí al menos un rubro para seguir.'
+  if (id === 'mostrador' && d.mostradores.length === 0) e.mostradores = 'Elegí al menos un rubro para seguir.'
   if (id === 'rubro' && !c.rubro) e.rubro = 'Elegí un rubro para seguir.'
   if (id === 'servicios') {
     if (!d.tamano) e.tamano = c.rubro ? `${preguntaTamano(c.rubro)} Elegí una opción para seguir.` : 'Elegí una opción para seguir.'

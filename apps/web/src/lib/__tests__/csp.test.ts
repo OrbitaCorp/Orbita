@@ -68,8 +68,8 @@ describe('armarCspReportOnly', () => {
   const directiva = (nombre: string) => politica.split('; ').find(d => d.startsWith(`${nombre} `))
 
   it('autoriza scripts propios, el de tema por hash y el SDK de Facebook (conexión de WhatsApp), sin unsafe-inline ni unsafe-eval', () => {
-    expect(directiva('script-src')).toBe("script-src 'self' 'sha256-HASH' https://connect.facebook.net https://www.googletagmanager.com https://www.googleadservices.com https://www.google.com")
-    expect(directiva('script-src')).not.toContain('unsafe')
+    expect(directiva('script-src')).toBe("script-src 'self' 'wasm-unsafe-eval' 'sha256-HASH' https://connect.facebook.net https://www.googletagmanager.com https://www.googleadservices.com https://www.google.com")
+    for (const no of ["'unsafe-inline'", "'unsafe-eval'"]) expect(directiva('script-src')).not.toContain(no)
   })
 
   it('deja conectar a la API, Supabase, Nominatim, datos.gob.ar y Facebook', () => {

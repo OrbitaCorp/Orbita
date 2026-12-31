@@ -19,6 +19,7 @@ import { errorDeHorario } from '../reservas/dominio/horario';
 import { motivoSubdominioInvalido } from '../common/utils/subdominio';
 import { buscarSucursalPrincipal } from '../common/utils/sucursal-principal';
 import { PERMISSIONS } from '../common/permisos/catalogo';
+import { esSubrubroPos, modulosDe } from '../pos/dominio/subrubros';
 import { randomUUID } from 'crypto';
 import * as argon2 from 'argon2';
 
@@ -141,6 +142,8 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     'messages.view', 'messages.manage',
     // Reservas: el empleado (recepción) da, mueve y cancela turnos; configurar queda para el dueño.
     'reservas.view', 'reservas.manage',
+    // Mostrador: el empleado vende, cobra fiado y abre y cierra la caja; anular, precios y costos quedan para el dueño.
+    'pos.sell',
   ],
 };
 
@@ -278,7 +281,7 @@ export class OnboardingService {
   // `sumarA`: el espacio se suma a una cuenta que ya existe, de quien ya demostró
   // que sabe la contraseña (startCheckoutPending). Nace con el MISMO hash que esa
   // cuenta, que es lo que los deja como espacios de una sola (auth/espacios.ts).
-  // `rubro`: lo pasan las altas que ya lo saben (hoy, Traslados). Sin él, el negocio nace sin rubro y se completa después
+  // `rubro`: lo pasan las altas que ya lo saben (hoy, Traslados y el punto de venta). Sin él, el negocio nace sin rubro y se completa después
   // con updateDraft; pero la bienvenida sale desde acá, y tiene que saber si le habla a una tienda o a una página.
   async registerBusiness(dto: RegisterBusinessDto, passwordHashPrevio?: string, sumarA?: { memberId: string; pendiente: string }, rubro?: string) {
     const cuenta = sumarA
@@ -435,7 +438,7 @@ export class OnboardingService {
         ownerName: dto.ownerName,
         businessName: result.business.name,
         subdomain: result.business.subdomain,
-        panelUrl: `${frontend}/admin/${result.business.id}/ventas/dashboard`,
+        panelUrl: rubro === 'pos' ? `https://${result.business.subdomain}.orbita.site/panel` : `${frontend}/admin/${result.business.id}/ventas/dashboard`,
       }, { businessId: result.business.id, memberId: result.member.id })
       .catch((e) => this.logger.warn(`No se pudo mandar la bienvenida al dueño de ${result.business.id}: ${e}`));
 
@@ -602,5 +605,15 @@ export class OnboardingService {
       });
       return { creado: true };
     }, { timeout: 30000 });
+  }
+
+  // ── Alta del punto de venta ──────────────────────────────────────────────
+  // Un negocio es de POS cuando tiene su PosConfig: sin ella todo /pos contesta 404. Nace con las funciones de sus
+  // subrubros. Una sola vez: un reintento no pisa lo que el dueño ya haya cambiado.
+  async sembrarPos(businessId: string, subrubros: readonly string[]): Promise<{ creado: boolean }> {
+    const validos = subrubros.filter(esSubrubroPos);
+    if (!validos.length) throw new BadRequestException('Elegí qué vende tu negocio.');
+    const { count } = await this.prisma.posConfig.createMany({ data: [{ businessId, modulos: modulosDe(validos) }], skipDuplicates: true });
+    return { creado: count === 1 };
   }
 }

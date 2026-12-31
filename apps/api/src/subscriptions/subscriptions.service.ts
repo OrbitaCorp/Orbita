@@ -38,6 +38,7 @@ import { MailService } from '../mail/mail.service';
 import { describeError } from '../common/utils/describe-error.util';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { RUBRO_TRASLADOS, leerModulosAlta, moduloDelRubro } from '../onboarding/modulos-alta';
+import { esSubrubroPos } from '../pos/dominio/subrubros';
 import { clasificarOrigen } from '../wizard-analytics/origen';
 import {
   avanzadoIncluido, CLAVE_AVANZADO_INDEPENDIENTE, CLAVE_AVANZADO_TURNOS, copiarPrecios, esPlanTurnos, grupoDeRubro, leerClaveTurnos, montoDeTurnos, NOMBRE_PLAN_TURNOS,
@@ -698,6 +699,12 @@ export class SubscriptionsService implements OnModuleInit {
     if (dto.wizard?.rubro === 'turnos' && !dto.prueba) {
       throw new BadRequestException('Los negocios de Turnos empiezan con los días gratis.');
     }
+    if (modulo === 'pos') {
+      // Todavía no tiene precio propio: pagar el primer mes cobraría el de la tienda.
+      if (!dto.prueba) throw new BadRequestException('El punto de venta empieza con los días gratis.');
+      const subrubros = dto.wizard?.subrubros ?? [];
+      if (!subrubros.length || !subrubros.every(esSubrubroPos)) throw new BadRequestException('Elegí qué vende tu negocio.');
+    }
     const { available, cuentaExistente } = (await this.onboardingService.checkEmail(dto.account.email)) as { available: boolean; cuentaExistente?: boolean };
     // Con un email que ya tiene cuenta, el espacio se le suma: hace falta la contraseña de siempre, no una nueva.
     const cuenta = !available && cuentaExistente
@@ -1147,8 +1154,8 @@ export class SubscriptionsService implements OnModuleInit {
     let branchId: string;
     try {
       const sumar = sumarA ? { memberId: sumarA, pendiente: ref } : undefined;
-      const result = await (wizard?.rubro === RUBRO_TRASLADOS
-        ? this.onboardingService.registerBusiness(account, passwordHash, sumar, RUBRO_TRASLADOS)
+      const result = await (wizard?.rubro === RUBRO_TRASLADOS || wizard?.rubro === 'pos'
+        ? this.onboardingService.registerBusiness(account, passwordHash, sumar, wizard.rubro)
         : sumar
           ? this.onboardingService.registerBusiness(account, passwordHash, sumar)
           : this.onboardingService.registerBusiness(account, passwordHash));
@@ -1250,6 +1257,10 @@ export class SubscriptionsService implements OnModuleInit {
     if (wizard.rubro === 'turnos' && wizard.turnos) {
       tareas.push(this.onboardingService.sembrarTurnos(business.id, memberId, wizard.turnos));
       nombres.push('sembrarTurnos');
+    }
+    if (wizard.rubro === 'pos') {
+      tareas.push(this.onboardingService.sembrarPos(business.id, wizard.subrubros ?? []));
+      nombres.push('sembrarPos');
     }
     // Y uno de Traslados, con sus destinos, su flota y su diseño. Mismo criterio: si falla, se cargan desde el panel.
     if (traslados && wizard.traslados) {
@@ -1606,7 +1617,7 @@ export class SubscriptionsService implements OnModuleInit {
    */
   private async verificarPruebaDelRubro(email: string, rubro: string): Promise<void> {
     // El rubro de una tienda se puede escribir a mano en Configuración: es tienda todo lo que no es de otro módulo.
-    const otrosModulos = ['turnos', 'alquileres', 'gimnasio', RUBRO_TRASLADOS];
+    const otrosModulos = ['turnos', 'alquileres', 'gimnasio', 'pos', RUBRO_TRASLADOS];
     const industry = otrosModulos.includes(rubro) ? rubro : { notIn: otrosModulos };
     const yaProbo = await this.prisma.subscription.findFirst({
       where: { esPrueba: true, business: { industry, members: { some: { email, role: { name: 'owner' } } } } },

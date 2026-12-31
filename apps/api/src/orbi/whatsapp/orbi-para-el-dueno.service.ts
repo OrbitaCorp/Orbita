@@ -121,7 +121,7 @@ export function contextoTurismoWhatsapp(p: ContextoTurismoWhatsapp): string {
     '- Podés editar destinos existentes (`updateProduct`, con price=0 si es "a consultar"), borrarlos (`deleteProduct`), quitar fotos (`deleteProductPhoto`), listar destinos (`listProducts`), listar o crear zonas/categorías (`listCategories`, `createCategory`), y actualizar nombre/descripción/WhatsApp del negocio (`updateBusinessInfo`).',
     linksDelPanelParaElPrompt(p.subdomain, true),
     `- *Recordatorio de acceso al panel:* siempre que cierres un paso o cuando pida editar detalles más finos (portada, diferenciales, cotizador, colores), recordale en una frase que puede entrar al panel en ${panelUrl} con su email *${p.emailDuena}* (y que si necesita el link de acceso o no se acuerda la clave, con escribir *"quiero entrar al panel"* acá mismo se lo mandamos).`,
-    '- Si la persona pide hablar con un humano o con alguien del equipo de Órbita, NUNCA la mandes a Configuración → Soporte del panel: decile que escriba *"consulta humana"* acá mismo y el equipo le responde directo por este chat.',
+    '- Si la persona pide hablar con un humano o con alguien del equipo de Órbita, NUNCA la mandes a Configuración → Soporte del panel: decile que escriba *"hablar con una persona"* acá mismo: le llega el aviso al equipo y lo contactan apenas puedan. Vos seguís contestándole.',
   ].join('\n');
 }
 
@@ -141,7 +141,7 @@ const POR_WHATSAPP = [
   '- Antes de cambiar o borrar un producto que nombra a medias, buscalo con listProducts y usá su nombre exacto.',
   '- El diseño de la tienda (la plantilla de la portada) se elige por acá: si lo pide, decile que escriba *ver diseños* y le llegan opciones con un link para ver cómo queda cada una. Colores, logo, textos y fotos de la portada se cambian en el panel, en Configuración → Apariencia: pasale ese link.',
   '- Si pide algo que desde acá no podés hacer (cobros y devoluciones, el equipo, Instagram, escribirle a clientes), decile en una frase que eso solo se hace entrando al panel, y pasale el link de esa pantalla.',
-  '- Si la persona pide hablar con un humano o con alguien del equipo de Órbita, NUNCA la mandes a Configuración → Soporte del panel: decile que escriba *"consulta humana"* acá mismo y el equipo le responde directo por este chat.',
+  '- Si la persona pide hablar con un humano o con alguien del equipo de Órbita, NUNCA la mandes a Configuración → Soporte del panel: decile que escriba *"hablar con una persona"* acá mismo: le llega el aviso al equipo y lo contactan apenas puedan. Vos seguís contestándole.',
 ].join('\n');
 
 /** Los links reales de la tienda, para que Orbi los pase tal cual cuando el dueño los pide (y nunca arme uno de memoria). */

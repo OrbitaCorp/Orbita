@@ -11,7 +11,7 @@ import nextTs from "eslint-config-next/typescript";
 // landing desde antes de esta regla: no se cortan acá.
 const MENSAJE_MODULOS =
   "Cada módulo es independiente: lo compartido va en lib/reservas o design-system/reservas (ver src/lib/reservas/README.md).";
-const MODULOS_DE_RESERVAS = ["turnos", "alquileres", "gimnasio"];
+const MODULOS_DE_RESERVAS = ["turnos", "alquileres", "gimnasio", "pos"];
 const independiente = (propio, ademas = []) => {
   const otros = [...MODULOS_DE_RESERVAS.filter((m) => m !== propio), "onboarding/alta", ...ademas].join("|");
   return {
@@ -34,6 +34,7 @@ const eslintConfig = defineConfig([
   // Los módulos nuevos tampoco dependen de Tienda ni de la landing.
   independiente("alquileres", ["ventas", "landing", "onboarding"]),
   independiente("gimnasio", ["ventas", "landing", "onboarding"]),
+  independiente("pos", ["ventas", "landing", "onboarding"]),
   {
     // lib/manual también: es el vocabulario con el que cada módulo escribe su manual para Orbi.
     files: ["src/lib/reservas/**", "src/design-system/reservas/**", "src/lib/manual/**"],

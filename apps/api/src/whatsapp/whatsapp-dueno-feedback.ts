@@ -39,7 +39,7 @@ export function tipoDeFeedback(texto: string | undefined): 'error' | 'sugerencia
 export const gracias = (tipo: 'error' | 'sugerencia', numero: number) =>
   tipo === 'error'
     ? `Gracias por avisarnos. Lo anoté para el equipo de Órbita (consulta #${numero}) y lo vamos a revisar. Si necesitamos más datos, te escribimos.`
-    : `¡Gracias por la idea! La anoté para el equipo de Órbita (consulta #${numero}).`;
+    : `¡Gracias por la idea! La anoté para el equipo de Órbita (consulta #${numero}).\n\n¿Te puedo ayudar en algo más?`;
 
 const PEDIDO_HUMANO = [
   /\b(consulta|atencion|soporte|ayuda|asistencia|operador|asesor|agente)\s+human[oa]\b/,
@@ -50,13 +50,10 @@ const PEDIDO_HUMANO = [
   /^\s*(humano|persona\s+real|agente\s+humano|hablar\s+con\s+humano)\s*[!?.]*\s*$/,
 ];
 
-/** ¿El dueño pidió hablar con una persona de Órbita? Pausa a Orbi en esa charla y avisa por mail al equipo. */
+/** ¿El dueño pidió hablar con una persona de Órbita? Se anota y se avisa por mail al equipo; Orbi sigue en la charla (lo-que-nos-cuenta.ts). */
 export function esPedidoDeHumano(texto: string | undefined): boolean {
   if (!texto) return false;
   const t = limpio(texto);
   if (!t || t.length > 260) return false;
   return PEDIDO_HUMANO.some((r) => r.test(t));
 }
-
-export const MENSAJE_DERIVADO_A_HUMANO =
-  'Listo, ya le avisé al equipo de Órbita. Una persona te va a responder por este mismo chat a la brevedad 🙌';

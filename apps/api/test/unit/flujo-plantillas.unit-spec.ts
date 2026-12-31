@@ -31,7 +31,7 @@ describe('El diagrama de plantillas', () => {
   it('están todas, una sola vez', () => {
     const nombres = armar().flatMap((f) => f.nodos.flatMap((n) => (n.plantillas ?? []).map((p) => p.nombre)));
     expect(new Set(nombres).size).toBe(nombres.length);
-    expect(nombres).toHaveLength(53);
+    expect(nombres).toHaveLength(55);
   });
 
   it('dice cuáles salen: solo las nuevas, según lo que diga Meta', () => {

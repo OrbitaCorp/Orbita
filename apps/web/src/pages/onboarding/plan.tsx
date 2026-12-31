@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
-import { Car, Check, ChevronLeft, Shield, ShoppingBag, Zap, HeadphonesIcon, Globe, Percent, FileText, Printer, ArrowRight } from 'lucide-react'
+import { Car, Check, ChevronLeft, ScanBarcode, Shield, ShoppingBag, Zap, HeadphonesIcon, Globe, Percent, FileText, Printer, ArrowRight } from 'lucide-react'
 import { DIAS_GRATIS } from '@/modules/landing/components/v2/whatsappOrbita'
 import { CuponAplicado } from '@/modules/landing/components/v2/PromoGratis'
 import { completeOnboarding, publishBusiness, uploadLogo, dataUrlToBlob, startPendingCheckout, previewDiscountCode, getOfertaPublica, ApiError, type PlanKey, type OfertaCampania } from '@/lib/api'
@@ -298,7 +298,7 @@ interface PlanDeTurnos {
   avanzado: boolean; onAvanzado: (v: boolean) => void
 }
 
-function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, faltaPassword, onVolver, onAplicarDescuento, onQuitarDescuento, plan, onCambiarPlan, campania, turnos }: {
+function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, faltaPassword, onVolver, onAplicarDescuento, onQuitarDescuento, plan, onCambiarPlan, campania, turnos, pos }: {
   onPagar: () => void
   /** Los días gratis, sin pagar ni dar una tarjeta: lo principal de esta pantalla desde el 14/12/2026. */
   onEmpezarGratis: () => void
@@ -315,6 +315,8 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
   /** Campaña pública de precio congelado vigente, si hay una. */
   campania: OfertaCampania | null
   turnos: PlanDeTurnos | null
+  /** Punto de venta: solo los días gratis. Todavía no tiene precio, y los planes y los códigos de acá son los de la tienda. */
+  pos: boolean
 }) {
   // Un código del 100% deja el plan en cero: no hay nada que cobrar, así que la
   // pantalla no puede seguir prometiendo un pago. Cambia el precio, el botón y
@@ -347,8 +349,8 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
   const nombreNegocio = useOnboardingStore(st => st.wizard.nombre)
   const rubroWizard = useOnboardingStore(st => st.wizard.rubro)
   const traslados = !turnos && rubroWizard === RUBRO_TRASLADOS
-  const { pasos: PASOS_ALTA, pago: PASO_PAGO } = pasosDelAlta(turnos ? 'turnos' : traslados ? RUBRO_TRASLADOS : 'tienda')
-  const IconoPie = turnos ? turnos.rubro.Icon : traslados ? Car : ShoppingBag
+  const { pasos: PASOS_ALTA, pago: PASO_PAGO } = pasosDelAlta(turnos ? 'turnos' : traslados ? RUBRO_TRASLADOS : pos ? 'pos' : 'tienda')
+  const IconoPie = turnos ? turnos.rubro.Icon : traslados ? Car : pos ? ScanBarcode : ShoppingBag
   return (
     <div style={{ minHeight: '100vh', background: 'var(--color-surface)', fontFamily: 'inherit' }}>
       <Header />
@@ -359,7 +361,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
           <div className="tuob-pie-resumen">
             <span aria-hidden><IconoPie size={19} strokeWidth={1.75} /></span>
             <div style={{ minWidth: 0, flex: 1 }}>
-              <b>{nombreNegocio || (turnos ? 'Tu negocio en Órbita' : traslados ? 'Tu página en Órbita' : 'Tu tienda en Órbita')}</b>
+              <b>{nombreNegocio || (turnos || pos ? 'Tu negocio en Órbita' : traslados ? 'Tu página en Órbita' : 'Tu tienda en Órbita')}</b>
               <small>Paso {PASO_PAGO + 1} de {PASOS_ALTA.length} · Pago</small>
             </div>
           </div>
@@ -459,7 +461,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
                     : 'Hoy pagás solo el primer mes'}
             </div>
             {/* En Turnos el precio de después va en un solo lugar, abajo del plan (PlanDelAlta). */}
-            {enPrueba && !turnos && (
+            {enPrueba && !turnos && !pos && (
               <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>
                 Después, si querés seguir: {fmtPesos(precioDeCampania)}/mes{mesesCongelados ? ` por ${mesesTxt(mesesCongelados)}` : ''}, sin permanencia
               </div>
@@ -482,7 +484,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
             {/* Elegir la tarjeta determina DIRECTAMENTE el monto de arriba Y
                 qué plan se activa después del primer mes. Se puede cambiar
                 después desde el panel (Configuración → Suscripción). */}
-            {!turnos && (
+            {!turnos && !pos && (
               <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-body)', marginBottom: 9 }}>
                 {enPrueba ? 'Elegí tu plan para después de la prueba' : 'Elegí tu plan'}
               </div>
@@ -492,7 +494,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
             {turnos ? (
               <PlanDelAlta rubro={turnos.rubro} precios={turnos.precios} plan={turnos.plan} onPlan={turnos.onCambiar} declarado={turnos.declarado}
                 avanzado={turnos.avanzado} onAvanzado={turnos.onAvanzado} dias={DIAS_GRATIS} />
-            ) : (<>
+            ) : pos ? null : (<>
             <style>{`
               .oc-wizard-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
               @media (max-width: 460px) { .oc-wizard-cards { grid-template-columns: 1fr; } }
@@ -575,7 +577,9 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
                 débito automático lo autoriza el dueño después desde el panel
                 (activatePlan/confirmPlanActivation). */}
             {!(turnos && enPrueba) && <p style={{ fontSize: 11.5, color: 'var(--color-subtle)', margin: '0 0 16px', lineHeight: 1.5 }}>
-              {enPrueba
+              {pos
+                ? `No te pedimos ninguna tarjeta. Antes de que terminen los ${DIAS_GRATIS} días te avisamos por mail cuánto sale seguir. Si no seguís, la caja queda en pausa, sin que se borre nada.`
+                : enPrueba
                 ? `No te pedimos ninguna tarjeta. Antes de que terminen los ${DIAS_GRATIS} días te avisamos por mail y, si querés seguir, pagás el plan desde tu panel. Si no, ${traslados ? 'la página' : 'la tienda'} queda en pausa, sin que se borre nada.`
                 : esGratis
                 ? 'No hay ningún cobro: tu cuenta queda activa por el período que indica el código.'
@@ -620,7 +624,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
               {/* Quien prefiere pagar ya (por ejemplo, para asegurarse el precio de una campaña) sigue pudiendo.
                   En Turnos todavía no: el cobro por plan de Turnos es lo que sigue (Subscription.turnosPlan),
                   y este botón cobraría el precio de Tienda. */}
-              {!turnos && <button
+              {!turnos && !pos && <button
                 type="button"
                 onClick={onPagar}
                 style={{
@@ -1251,7 +1255,8 @@ function PlanContenido() {
       onQuitarDescuento={() => setDescuento(null)}
       plan={plan}
       onCambiarPlan={cambiarPlan}
-      campania={rubroTurnos ? null : campania}
+      campania={rubroTurnos || wizard.rubro === 'pos' ? null : campania}
+      pos={wizard.rubro === 'pos'}
       turnos={rubroTurnos ? { rubro: rubroTurnos, precios: preciosTurnos, plan: planTurnos, onCambiar: setPlanTurnos, declarado: declaradoTurnos, avanzado: avanzadoTurnos, onAvanzado: setAvanzadoTurnos } : null}
     />
   )

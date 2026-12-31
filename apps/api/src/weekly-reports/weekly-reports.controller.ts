@@ -1,6 +1,9 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../common/decorators/public.decorator';
+import { PrismaService } from '../prisma/prisma.service';
+import { analizarPagina, negocioDelAnalisis, type AnalisisDeLaPagina } from './analisis-de-la-pagina';
 import { WeeklyReportsService } from './weekly-reports.service';
 
 // La página pública del reporte semanal (orbita.site/reporte/<token>). Sin
@@ -16,5 +19,21 @@ export class WeeklyReportsController {
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   porToken(@Param('token') token: string) {
     return this.reportes.porToken(token);
+  }
+}
+
+// orbita.site/analisis/<token>: lo que Orbi contesta a «analizá mi página» (analisis-de-la-pagina.ts). El token va firmado.
+@Controller('analisis-de-la-pagina')
+export class AnalisisDeLaPaginaController {
+  constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {}
+
+  @Get(':token')
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  async porToken(@Param('token') token: string): Promise<AnalisisDeLaPagina> {
+    const businessId = negocioDelAnalisis(token, this.config);
+    const analisis = businessId ? await analizarPagina(this.prisma, businessId) : null;
+    if (!analisis) throw new NotFoundException('Este análisis no existe.');
+    return analisis;
   }
 }

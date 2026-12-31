@@ -3,17 +3,20 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { AuditService } from '../audit/audit.service';
+import { describeError } from '../common/utils/describe-error.util';
 import { tempPasswordHoras, vencimientoContrasenaTemporal } from '../common/utils/contrasena-temporal';
 import { InviteMemberDto } from './dto/invite-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import * as argon2 from 'argon2';
 import { verificarCuentaNueva } from '../subscriptions/limites-turnos';
+import { nombreDelRol, queHace } from '../pos/dominio/permisos';
 
 // Sin caracteres ambiguos (0/O, 1/l/I) para que sea legible al copiarla del email.
 const TEMP_PASSWORD_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
@@ -24,6 +27,8 @@ const INVITATION_TOKEN_EXPIRY_MS = 24 * 60 * 60 * 1000; // 1 día
 
 @Injectable()
 export class MembersService {
+  private readonly logger = new Logger(MembersService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
@@ -33,7 +38,7 @@ export class MembersService {
 
   async findAll(businessId: string) {
     const members = await this.prisma.member.findMany({
-      where: { businessId },
+      where: { businessId, bajaEn: null },
       include: { role: { select: { id: true, name: true } } },
       orderBy: { createdAt: 'asc' },
     });
@@ -60,7 +65,7 @@ export class MembersService {
 
     const business = await this.prisma.business.findUnique({
       where: { id: businessId },
-      include: { storefrontConfig: { select: { storeName: true } } },
+      include: { storefrontConfig: { select: { storeName: true } }, posConfig: { select: { businessId: true } } },
     });
     if (!business) throw new NotFoundException('Negocio no encontrado');
 
@@ -92,16 +97,16 @@ export class MembersService {
     // no el memberId — expira a las 24 horas y se limpia al aceptar (ver auth.service).
     const storeName = business.storefrontConfig?.storeName ?? business.name;
     const panelUrl = `${process.env.FRONTEND_URL ?? 'http://localhost:3001'}/aceptar-invitacion?token=${invitationToken}`;
-    await this.mail.sendMemberInvitation(
+    const emailSent = (await this.mail.sendMemberInvitation(
       dto.email,
       {
         storeName,
-        roleName: role.name,
+        roleName: business.posConfig ? nombreDelRol(role.name) : role.name,
         panelUrl,
         tempPassword,
       },
       { businessId, memberId: member.id },
-    );
+    )) !== false;
 
     // Nombre y rol: el email del invitado no hace falta para saber qué pasó.
     await this.audit?.registrar({
@@ -121,6 +126,8 @@ export class MembersService {
       // (Fase 4 — Alex) Se devuelve también para que el panel la pueda mostrar
       // y copiar — el endpoint ya es solo owner/admin, y el email igual sale.
       tempPassword,
+      // El proveedor puede rechazarlo: el panel dice si salió.
+      emailSent,
     };
   }
 
@@ -187,6 +194,7 @@ export class MembersService {
     if (cambios.length > 0) {
       await this.audit?.registrar({ businessId, memberId: actorId, entityType: 'member', entityId: id, action: 'UPDATE', changes: cambios });
     }
+    if (objetivo.role.id !== updated.role.id && id !== actorId) await this.avisarCambioDeRol(businessId, updated);
     return this.toResponse(updated);
   }
 
@@ -255,12 +263,11 @@ export class MembersService {
       const frontend = process.env.FRONTEND_URL ?? 'http://localhost:3001';
       const resetUrl = `${frontend}/restablecer-contrasena?email=${encodeURIComponent(member.email)}&code=${code}`;
 
-      emailSent = true;
-      await this.mail.sendMemberPasswordReset(
+      emailSent = (await this.mail.sendMemberPasswordReset(
         member.email,
         { storeName, resetUrl, tempPassword, tempPasswordHoras: tempPasswordHoras() },
         { businessId, memberId: member.id },
-      );
+      )) !== false;
     }
 
     // Que se reseteó y a quién; la contraseña temporal NUNCA va al registro.
@@ -277,10 +284,14 @@ export class MembersService {
       throw new UnprocessableEntityException('No se puede eliminar al owner');
     }
 
-    // No se borra el usuario de Supabase Auth asociado — ver PENDIENTES.md
-    // (decisión abierta: si conviene liberar el email para poder reinvitarlo).
-    const { count } = await this.prisma.member.deleteMany({ where: { id, businessId } });
-    if (count === 0) throw new NotFoundException('Miembro no encontrado');
+    // En el punto de venta, borrar a alguien dejaba sin nombre lo que vendió: se da de baja. Quien nunca entró no vendió nada.
+    const pos = await this.negocioDePos(businessId);
+    if (pos && member.status !== 'PENDING') {
+      await this.darDeBaja(businessId, id);
+    } else {
+      const { count } = await this.prisma.member.deleteMany({ where: { id, businessId } });
+      if (count === 0) throw new NotFoundException('Miembro no encontrado');
+    }
     // Los códigos de recuperación pendientes de esa cuenta mueren con ella: si
     // se lo vuelve a invitar con el mismo email, un código viejo no puede
     // aplicarse a la cuenta nueva.
@@ -292,14 +303,62 @@ export class MembersService {
         { field: 'role', before: member.role.name, after: null },
       ],
     });
+    // Sin memberId: la cuenta ya no es de esa persona. A una invitación que nadie aceptó no hay nada que avisarle.
+    if (pos && member.status !== 'PENDING') await this.avisar(() => this.mail.sendMemberRemoved(member.email, { nombre: member.name, storeName: pos.nombre }, { businessId }));
     return { ok: true };
+  }
+
+  // ── Punto de venta ───────────────────────────────────────────────────────
+
+  /** Cómo se llama el negocio, si es de POS. */
+  private async negocioDePos(businessId: string): Promise<{ nombre: string; subdomain: string } | null> {
+    const b = await this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true, posConfig: { select: { businessId: true } } } });
+    return b?.posConfig ? { nombre: b.name, subdomain: b.subdomain } : null;
+  }
+
+  /**
+   * Queda la fila con su nombre y nada que sirva para entrar. El email se suelta: con él se la puede volver a invitar, y
+   * los que no llevan a nadie (.invalid) nunca reciben correos.
+   */
+  private async darDeBaja(businessId: string, id: string): Promise<void> {
+    const ahora = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.member.updateMany({
+        where: { id, businessId, bajaEn: null },
+        data: { bajaEn: ahora, status: 'PENDING', email: `baja-${id}@baja.invalid`, passwordHash: null, googleId: null, invitationToken: null, invitationTokenExpiresAt: null },
+      });
+      if (count === 0) throw new NotFoundException('Miembro no encontrado');
+      await tx.refreshToken.updateMany({ where: { userId: id, userType: 'MEMBER', revokedAt: null }, data: { revokedAt: ahora } });
+      await tx.emailVerificationToken.deleteMany({ where: { memberId: id } });
+      await tx.dispositivoApp.deleteMany({ where: { memberId: id } });
+    });
+  }
+
+  private async avisarCambioDeRol(businessId: string, m: { id: string; name: string; email: string; status: string; role: { id: string; name: string } }): Promise<void> {
+    const pos = m.status === 'ACTIVE' ? await this.negocioDePos(businessId) : null;
+    if (!pos) return;
+    const permisos = await this.prisma.rolePermission.findMany({ where: { roleId: m.role.id }, select: { permission: { select: { code: true } } } });
+    await this.avisar(() => this.mail.sendMemberRoleChanged(
+      m.email,
+      { nombre: m.name, storeName: pos.nombre, roleName: nombreDelRol(m.role.name), queHace: m.role.name === 'owner' ? queHace(['pos.manage']) : queHace(permisos.map((p) => p.permission.code)), panelUrl: `https://${pos.subdomain}.orbita.site/panel` },
+      { businessId, memberId: m.id },
+    ));
+  }
+
+  /** El cambio ya se hizo: que el correo falle no lo deshace ni le da error a quien lo hizo. */
+  private async avisar(envio: () => Promise<unknown>): Promise<void> {
+    try {
+      await envio();
+    } catch (e) {
+      this.logger.warn(`No se pudo mandar un correo del equipo: ${describeError(e)}`);
+    }
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────────
 
   private async findOneRaw(businessId: string, id: string) {
     const member = await this.prisma.member.findFirst({
-      where: { id, businessId },
+      where: { id, businessId, bajaEn: null },
       include: { role: { select: { id: true, name: true } } },
     });
     if (!member) throw new NotFoundException('Miembro no encontrado');

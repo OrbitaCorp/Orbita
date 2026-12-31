@@ -136,7 +136,7 @@ describe('enTiendas', () => {
       { id: 'n2', businessId: 'b2', tienda: 'Venus', rubro: 'Tienda', esTurnos: false },
     ]);
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { waId: WA, business: { deletedAt: null, industry: { notIn: ['alquileres', 'gimnasio'] } } },
+      where: { waId: WA, business: { deletedAt: null, industry: { notIn: ['alquileres', 'gimnasio', 'pos'] } } },
     }));
   });
 });

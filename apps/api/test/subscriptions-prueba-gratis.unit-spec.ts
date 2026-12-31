@@ -76,6 +76,24 @@ const prueba = (extra: Record<string, unknown> = {}) => ({
   currentPeriodEnd: new Date(Date.now() + 86_400_000), ...extra,
 });
 
+describe('el alta del punto de venta', () => {
+  const pedir = (extra: Record<string, unknown>) => {
+    const { service, onboarding, prisma } = armar();
+    prisma.altaModulo = { findMany: jest.fn().mockResolvedValue([{ modulo: 'pos', activo: true }]) };
+    onboarding.checkEmail = jest.fn().mockResolvedValue({ available: false });
+    jest.spyOn((service as any), 'verificarPruebaDelRubro').mockResolvedValue(undefined);
+    return service.startCheckoutPending({ account: { email: 'lu@x.com' }, wizard: { rubro: 'pos', subrubros: ['kiosco'] }, prueba: true, ...extra } as never);
+  };
+  it('solo con los días gratis: todavía no tiene precio propio', async () => {
+    await expect(pedir({ prueba: undefined })).rejects.toThrow('empieza con los días gratis');
+  });
+  it('con un subrubro válido por lo menos', async () => {
+    for (const subrubros of [undefined, [], ['indumentaria']]) await expect(pedir({ wizard: { rubro: 'pos', subrubros } })).rejects.toThrow('Elegí qué vende tu negocio');
+    // Con todo bien pasa de ahí y sigue con el email.
+    await expect(pedir({})).rejects.not.toThrow(/días gratis|Elegí qué vende/);
+  });
+});
+
 describe('crear la tienda de prueba', () => {
   it('una de Traslados guarda la ciudad y los vehículos donde los guarda la web; si eso falla, el negocio se crea igual', async () => {
     const vehiculos = [{ nombre: 'Toyota Corolla', pasajeros: 4, valijas: 0, aire: true }];

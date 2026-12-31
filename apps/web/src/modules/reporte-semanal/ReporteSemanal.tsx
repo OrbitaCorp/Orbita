@@ -7,16 +7,17 @@
 import type { ReactNode } from 'react'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import type { ProductoDelReporte, ReporteSemanalData } from './tipos'
+import { nombreMedio } from '@/modules/pos/datos/plata'
 import { cantidad, plata, plural, rangoDeSemana, variacion } from './formato'
 
 export function ReporteSemanal({ data }: { data: ReporteSemanalData }) {
-  const { negocio, ventas } = data
-  const cambioVentas = variacion(ventas.total, ventas.anterior.total)
-  // Traslados no vende online: el número grande son los contactos, y no hay pedidos, stock ni clientes que mostrar.
-  const traslados = data.traslados
-  const sitio = traslados ? 'página' : 'tienda'
-  const textoCompartir = traslados ? `Mirá mis traslados y destinos: ${negocio.urlTienda}` : `Pasá por mi tienda online: ${negocio.urlTienda}`
+  if (data.pos) return <ReporteDelPos data={data} pos={data.pos} />
+  return <ReporteDelSitio data={data} />
+}
 
+/** La cabecera, los consejos y el pie: iguales en todos. */
+function Hoja({ data, children }: { data: ReporteSemanalData; children: ReactNode }) {
+  const { negocio } = data
   return (
     <div className="min-h-screen bg-white text-slate-900">
       <main className="mx-auto max-w-xl px-5 pb-16 pt-8">
@@ -34,6 +35,29 @@ export function ReporteSemanal({ data }: { data: ReporteSemanalData }) {
           </div>
         </header>
 
+        {children}
+
+        <footer className="mt-16 flex items-center gap-2 border-t border-slate-200 pt-6 text-sm text-slate-600">
+          <OrbitaLogo size={20} animated={false} />
+          <span>
+            Reporte hecho por <strong className="font-black tracking-[-0.02em] text-slate-900">Órbita</strong>
+          </span>
+        </footer>
+      </main>
+    </div>
+  )
+}
+
+function ReporteDelSitio({ data }: { data: ReporteSemanalData }) {
+  const { negocio, ventas } = data
+  const cambioVentas = variacion(ventas.total, ventas.anterior.total)
+  // Traslados no vende online: el número grande son los contactos, y no hay pedidos, stock ni clientes que mostrar.
+  const traslados = data.traslados
+  const sitio = traslados ? 'página' : 'tienda'
+  const textoCompartir = traslados ? `Mirá mis traslados y destinos: ${negocio.urlTienda}` : `Pasá por mi tienda online: ${negocio.urlTienda}`
+
+  return (
+    <Hoja data={data}>
         {traslados ? (
           <section className="mt-10" aria-labelledby="titulo-contactos">
             <h1 id="titulo-contactos" className="text-base text-slate-600">Tocaron Llamar o WhatsApp</h1>
@@ -101,17 +125,7 @@ export function ReporteSemanal({ data }: { data: ReporteSemanalData }) {
           </Seccion>
         )}
 
-        <section className="mt-12" aria-labelledby="titulo-consejos">
-          <h2 id="titulo-consejos" className="text-xl font-semibold">Para esta semana</h2>
-          <ol className="mt-4 space-y-4">
-            {data.consejos.map((c, i) => (
-              <li key={i} className="flex gap-3 text-base leading-relaxed">
-                <span className="w-4 shrink-0 text-slate-400 tabular-nums">{i + 1}.</span>
-                <span>{c}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
+        <Consejos consejos={data.consejos} />
 
         {data.mejoras && data.mejoras.length > 0 && (
           <section className="mt-12" aria-labelledby="titulo-mejoras">
@@ -145,15 +159,99 @@ export function ReporteSemanal({ data }: { data: ReporteSemanalData }) {
             Abrir mi {sitio}
           </a>
         </div>
+    </Hoja>
+  )
+}
 
-        <footer className="mt-16 flex items-center gap-2 border-t border-slate-200 pt-6 text-sm text-slate-600">
-          <OrbitaLogo size={20} animated={false} />
-          <span>
-            Reporte hecho por <strong className="font-black tracking-[-0.02em] text-slate-900">Órbita</strong>
-          </span>
-        </footer>
-      </main>
-    </div>
+/** El punto de venta no tiene tienda online: en vez de visitas, cuánto ganó, cómo le pagaron y qué se vendió. */
+function ReporteDelPos({ data, pos }: { data: ReporteSemanalData; pos: NonNullable<ReporteSemanalData['pos']> }) {
+  const { ventas, negocio } = data
+  return (
+    <Hoja data={data}>
+      <section className="mt-10" aria-labelledby="titulo-ventas">
+        <h1 id="titulo-ventas" className="text-base text-slate-600">Vendiste esta semana</h1>
+        <p className="mt-1 text-5xl font-bold tracking-tight tabular-nums">{plata(ventas.total)}</p>
+        <p className="mt-3 text-base text-slate-600">
+          {plural(ventas.pedidos, 'venta', 'ventas')}
+          {ventas.ticketPromedio !== null && <> · {plata(ventas.ticketPromedio)} cada una, en promedio</>}
+        </p>
+        <Variacion valor={variacion(ventas.total, ventas.anterior.total)} className="mt-1 text-base" />
+        {data.mejorDia && (
+          <p className="mt-4 text-base">
+            Tu mejor día fue el <strong className="font-semibold">{data.mejorDia.nombre}</strong>, con {plural(data.mejorDia.pedidos, 'venta', 'ventas')}.
+          </p>
+        )}
+      </section>
+
+      {ventas.pedidos > 0 && (
+        <section className="mt-10 border-t border-slate-200 pt-6" aria-labelledby="titulo-ganancia">
+          <h2 id="titulo-ganancia" className="text-base text-slate-600">{pos.ganancia !== null && pos.ganancia < 0 ? 'Perdiste' : 'Ganaste'}</h2>
+          {pos.ganancia === null ? (
+            <p className="mt-1 text-base">Todavía no se puede saber: falta cargar cuánto te cuestan los productos.</p>
+          ) : (
+            <>
+              <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums">{plata(Math.abs(pos.ganancia))}</p>
+              <p className="mt-2 text-base text-slate-600">
+                Lo que vendiste menos lo que te costó{pos.gastos > 0 && <>, sin restar {plata(pos.gastos)} de gastos</>}.
+                {pos.sinCosto > 0 && <> No cuenta {plata(pos.sinCosto)} de productos sin costo cargado.</>}
+              </p>
+            </>
+          )}
+        </section>
+      )}
+
+      {(pos.medios.length > 0 || pos.fiado > 0) && (
+        <Seccion titulo="Cómo te pagaron">
+          {pos.medios.map((m) => <Renglon key={m.metodo} nombre={nombreMedio(m.metodo)} valor={plata(m.monto)} />)}
+          {pos.fiado > 0 && <Renglon nombre="Fiado" valor={plata(pos.fiado)} />}
+        </Seccion>
+      )}
+
+      {pos.masVendidos.length > 0 && (
+        <Seccion titulo="Lo que más se vendió">
+          {pos.masVendidos.map((p, i) => <Renglon key={i} nombre={p.nombre} detalle={p.unidad ? `${cantidad(p.cantidad)} ${p.unidad.toLowerCase()}` : plural(p.cantidad, 'unidad', 'unidades')} valor={plata(p.total)} />)}
+        </Seccion>
+      )}
+
+      <Consejos consejos={data.consejos} />
+
+      <div className="mt-12">
+        <a
+          href={negocio.urlTienda}
+          className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-blue-600 px-5 text-base font-semibold text-white transition-colors duration-200 hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:w-auto"
+        >
+          Abrir mi punto de venta
+        </a>
+      </div>
+    </Hoja>
+  )
+}
+
+function Renglon({ nombre, detalle, valor }: { nombre: string; detalle?: string; valor: string }) {
+  return (
+    <li className="flex items-baseline justify-between gap-4 py-3 text-base">
+      <span className="min-w-0">
+        <span className="block truncate">{nombre}</span>
+        {detalle && <span className="block text-sm text-slate-600 tabular-nums">{detalle}</span>}
+      </span>
+      <span className="shrink-0 font-medium tabular-nums">{valor}</span>
+    </li>
+  )
+}
+
+function Consejos({ consejos }: { consejos: string[] }) {
+  return (
+    <section className="mt-12" aria-labelledby="titulo-consejos">
+      <h2 id="titulo-consejos" className="text-xl font-semibold">Para esta semana</h2>
+      <ol className="mt-4 space-y-4">
+        {consejos.map((c, i) => (
+          <li key={i} className="flex gap-3 text-base leading-relaxed">
+            <span className="w-4 shrink-0 text-slate-400 tabular-nums">{i + 1}.</span>
+            <span>{c}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 

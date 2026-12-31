@@ -114,7 +114,7 @@ describe('mejoras de la tienda: la lectura', () => {
       expect.objectContaining({ where: { businessId: 'b1', deletedAt: null, status: { in: ['PUBLISHED', 'OUT_OF_STOCK'] } } }),
     );
     expect(d).toEqual({
-      productos: [{ nombre: 'Termo', fotos: 2, descripcion: null, categoriaId: null }],
+      productos: [{ nombre: 'Termo', fotos: 2, descripcion: null, categoriaId: null, foto: null }],
       tieneLogo: false,
       bannerConFoto: true,
       categorias: 2,
@@ -122,5 +122,16 @@ describe('mejoras de la tienda: la lectura', () => {
       tieneInstagram: false,
       esTurismo: false,
     });
+
+    // «Sumá tu Instagram» no sale si lo cargó, ni si conectó la cuenta para los mensajes.
+    const loPide = async (instagram: string | null, status?: string) => {
+      prisma.businessConfig.findFirst.mockResolvedValue({ instagram });
+      prisma.business.findFirst.mockResolvedValue({ industry: null, instagramConnection: status ? { status } : null });
+      return mejorasPara(await revisarTienda(prisma as never, 'b1'), 20).some((m) => m.includes('Sumá tu Instagram'));
+    };
+    expect(await loPide('mi_tienda')).toBe(false);
+    expect(await loPide(null, 'ACTIVE')).toBe(false);
+    expect(await loPide(' ')).toBe(true);
+    expect(await loPide(null, 'DISCONNECTED')).toBe(true);
   });
 });

@@ -49,4 +49,19 @@ export interface ReporteSemanalData {
   // Solo en Traslados, que no vende online: cuántos tocaron Llamar o WhatsApp en su página. Con esto, el reporte habla de
   // visitas y contactos en vez de ventas.
   traslados?: { contactos: number; anterior: number };
+  // Solo en el punto de venta, que no tiene tienda online: con esto el reporte habla de ganancia, medios de pago y stock en
+  // vez de visitas. `ventas.pedidos` son las ventas de la caja.
+  pos?: {
+    /** null: ningún producto vendido tiene costo cargado. */
+    ganancia: number | null;
+    /** Lo vendido de lo que no se sabe la ganancia. */
+    sinCosto: number;
+    gastos: number;
+    fiado: number;
+    medios: { metodo: string; monto: number }[];
+    masVendidos: { nombre: string; cantidad: number; unidad: string | null; total: number }[];
+    /** Cuánto faltó (en negativo) o sobró en cada una. */
+    cajasConDiferencia: number[];
+    faltan: { cuantos: number; primero: string | null };
+  };
 }

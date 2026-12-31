@@ -827,6 +827,25 @@ El negocio (lo ve paso a paso en el panel): crea un punto de venta para web serv
 
 Órbita: aceptar la delegación en el Administrador de Relaciones, asociar ese CUIT al certificado (computador fiscal) con el servicio `wsfe`, confirmar que el CUIT es de ese negocio y recién entonces **Habilitar CUIT** en el superadmin.
 
+## Punto de venta: los cobros con posnet
+
+Una sola aplicación de Órbita por cada marca; cada negocio vincula su cuenta desde Configuración, en la caja. Lo que falte
+en el entorno hace que esa marca no se ofrezca: no rompe nada.
+
+- **Clover:** `CLOVER_AMBIENTE`, `CLOVER_APP_ID`, `CLOVER_RAID` y `CLOVER_VUELTA` en `deploy/env-vars.yaml`;
+  `CLOVER_APP_SECRET` en Secret Manager. Mientras no exista, `deploy.sh` avisa y despliega sin Clover; al crearlo, redesplegar.
+  Sale del panel de Clover → la aplicación → App Settings. Si se cambia ahí: `versions add` y redesplegar.
+- **Payway:** `PAYWAY_AMBIENTE`. **Nave:** `NAVE_AMBIENTE`, `NAVE_CLIENT_ID`, `NAVE_AUDIENCE` y el secreto
+  `NAVE_CLIENT_SECRET`. Todavía sin cargar en producción.
+
+**Kiosco piloto:** `POS_PILOTO_EMAIL=… ./deploy/seed-piloto-pos-prod.sh` crea `kiosco-piloto.orbita.site`, un negocio de
+prueba del equipo con datos de ejemplo, sin abrir el alta.
+
+**Traslados piloto:** `TRASLADOS_PILOTO_EMAIL=… ./deploy/seed-piloto-traslados-prod.sh` crea `traslados-piloto.orbita.site`, otro
+negocio de prueba del equipo. Su panel muestra el cuadro de comentarios (`TURNOS_COMENTARIOS_NEGOCIOS`).
+
+El alta del módulo se abre desde Superadmin → Wizard. Mientras está cerrada, su tarjeta no aparece en el alta.
+
 ## Ver logs
 
 ```bash

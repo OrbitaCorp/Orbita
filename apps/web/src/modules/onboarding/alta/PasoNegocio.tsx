@@ -50,7 +50,7 @@ function CampoLogo({ d, poner }: Pick<PropsPaso, 'd' | 'poner'>) {
   )
 }
 
-function CampoSubdominio({ d, poner, error, tocar, sub, sugerido }: PropsPaso & { sub: Chequeo; sugerido?: boolean }) {
+function CampoSubdominio({ d, poner, error, tocar, sub, sugerido, ayuda }: PropsPaso & { sub: Chequeo; sugerido?: boolean; ayuda?: string }) {
   const sugeridoPorNombre = aSlug(d.negocio)
   // Mientras se verifica no se muestra error (dura un instante); "en uso" se avisa apenas se sabe.
   const err = sub === 'verificando' ? undefined : sub === 'ocupado' ? 'Ese subdominio ya está en uso. Probá con otro.' : error('slug')
@@ -69,7 +69,7 @@ function CampoSubdominio({ d, poner, error, tocar, sub, sugerido }: PropsPaso & 
         : sub === 'verificando' ? <p id="tuob-slug-estado" className="tuob-chequeo" role="status"><LoaderCircle size={14} className="tuob-girando" aria-hidden /> Viendo si está libre…</p>
         : sub === 'libre' ? <p id="tuob-slug-estado" className="tuob-chequeo" data-ok="true" role="status"><Check size={14} strokeWidth={3} aria-hidden /> Está disponible</p>
         : sugerido ? <Sugerido id="tuob-slug-ayuda" />
-        : <p id="tuob-slug-ayuda" className="tuob-ayuda">Es la dirección de tu página. Después podés conectar un dominio propio, como tunegocio.com.ar.</p>}
+        : <p id="tuob-slug-ayuda" className="tuob-ayuda">{ayuda ?? 'Es la dirección de tu página. Después podés conectar un dominio propio, como tunegocio.com.ar.'}</p>}
       {sugeridoPorNombre.length >= 3 && sugeridoPorNombre !== d.slug && (
         <button type="button" className="tuob-enlace" onClick={() => { poner('slug', sugeridoPorNombre); tocar('slug') }}>
           <Wand2 size={13} aria-hidden /> Generar a partir del nombre
@@ -99,15 +99,15 @@ export function PasoNegocio({ d, poner, error, tocar, sub, sugeridos }: PropsPas
       <NotaObligatorios />
       <div style={{ display: 'grid', gap: 14 }}>
         <div className="tuob-form">
-          <CampoLogo d={d} poner={poner} />
+          {textos.ayudaDescripcion && <CampoLogo d={d} poner={poner} />}
           <Entrada id="tuob-negocio" label="Nombre del negocio" valor={d.negocio} onCambio={v => poner('negocio', v)} onTocar={salirDelNombre}
             error={error('negocio')} sugerido={sugerido('negocio')} placeholder={textos.ejemplo} autoComplete="organization" maxLength={60} required />
-          <AreaTexto id="tuob-descripcion" label="Descripción corta" opcional valor={d.descripcion} onCambio={v => poner('descripcion', v)} filas={2} maxLength={160}
-            sugerido={sugerido('descripcion')} ayuda={textos.ayudaDescripcion} placeholder={textos.ejemploDescripcion} />
+          {textos.ayudaDescripcion && <AreaTexto id="tuob-descripcion" label="Descripción corta" opcional valor={d.descripcion} onCambio={v => poner('descripcion', v)} filas={2} maxLength={160}
+            sugerido={sugerido('descripcion')} ayuda={textos.ayudaDescripcion} placeholder={textos.ejemploDescripcion} />}
           <div className="tuob-fila2">
             <Entrada id="tuob-telefono" label="Teléfono" type="tel" inputMode="tel" valor={d.telefono} onCambio={v => poner('telefono', v)} onTocar={() => tocar('telefono')}
-              error={error('telefono')} sugerido={sugerido('telefono')} ayuda="Es tu contacto público: tus clientes te escriben por WhatsApp a este número." placeholder="11 5555-0101" autoComplete="tel" mono required />
-            <CampoSubdominio d={d} poner={poner} error={error} tocar={tocar} sub={sub} sugerido={sugerido('slug')} />
+              error={error('telefono')} sugerido={sugerido('telefono')} ayuda={textos.ayudaTelefono ?? 'Es tu contacto público: tus clientes te escriben por WhatsApp a este número.'} placeholder="11 5555-0101" autoComplete="tel" mono required />
+            <CampoSubdominio d={d} poner={poner} error={error} tocar={tocar} sub={sub} sugerido={sugerido('slug')} ayuda={textos.ayudaSubdominio} />
           </div>
         </div>
 
