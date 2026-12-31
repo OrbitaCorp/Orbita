@@ -1,15 +1,15 @@
 // A quién se le compra: sus datos, lo que se le compró y lo que se le debe.
 import { useRef, useState } from 'react'
-import { Plus } from 'lucide-react'
-import { Campo, Chip, Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
+import { Campo, Chip, Modal, Vacio } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { posApi, type Entrada, type ProveedorDeCompras as Proveedor } from '../datos/api'
 import { leerImporte, paraCampo, pesos, sumar } from '../datos/plata'
 import { Importe } from './Importe'
 import { CompraNueva, faltaPagar, VerEntrada, dia, useGuardar } from './Mercaderia'
-import { Buscador, Tabla } from './Tabla'
+import { Barra, Buscador, Tabla } from './Tabla'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
+import { Cifras, Encabezado } from './Cabeza'
 
 const plano = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
@@ -30,16 +30,16 @@ export default function Proveedores() {
 export function ListaProveedores({ lista, onNuevo, onAbrir }: { lista: Proveedor[] | null; onNuevo: () => void; onAbrir: (p: Proveedor) => void }) {
   const [q, setQ] = useState('')
   const conDeuda = lista?.filter(p => p.debe > 0) ?? []
-  const nuevo = <button type="button" className="rv-btn rv-btn--primario" onClick={onNuevo}><Plus size={16} aria-hidden /> Proveedor nuevo</button>
+  const nuevo = <button type="button" className="rv-btn rv-btn--primario" onClick={onNuevo}>Proveedor nuevo</button>
   const ver = lista?.filter(p => plano([p.nombre, p.contacto, p.telefono].join(' ')).includes(plano(q.trim()))) ?? []
   return (
     <div className="rv-pagina">
       <Encabezado titulo="Proveedores" acciones={lista?.length ? nuevo : undefined}
         bajada={!lista?.length ? undefined : conDeuda.length ? <>{conDeuda.length === 1 ? 'Le' : 'Les'} debés <b className="pos-n">{pesos(sumar(...conDeuda.map(p => p.debe)))}</b> a {conDeuda.length === 1 ? conDeuda[0].nombre : `${conDeuda.length} proveedores`}.</> : 'No le debés a nadie.'} />
       {!lista ? <Cargando texto="Buscando los proveedores…" /> : !lista.length ? <Vacio titulo="Todavía no hay proveedores" texto="Anotá a quienes les comprás, con su teléfono. Vas a ver qué les compraste y cuánto les debés." accion={nuevo} /> : (
-        <section className="rv-card pos-caja-lista">
-          <div className="pos-barra"><Buscador label="Buscar un proveedor" placeholder="Nombre, contacto o teléfono" valor={q} onCambio={setQ} /></div>
-          {ver.length ? <Tabla label="Proveedores" filas={ver} clave={p => p.id} onAbrir={onAbrir} bajo={p => p.telefono ?? (p.ultima ? `Última compra: ${dia(p.ultima)}` : 'Sin compras')} columnas={[
+        <section className="pos-caja-lista">
+          <Barra><Buscador label="Buscar un proveedor" placeholder="Nombre, contacto o teléfono" valor={q} onCambio={setQ} /></Barra>
+          {ver.length ? <Tabla comoVer label="Proveedores" filas={ver} clave={p => p.id} onAbrir={onAbrir} bajo={p => p.telefono ?? (p.ultima ? `Última compra: ${dia(p.ultima)}` : 'Sin compras')} columnas={[
             { titulo: 'Proveedor', de: p => <><b>{p.nombre}</b>{p.contacto && <small>{p.contacto}</small>}</> },
             { titulo: 'Teléfono', de: p => p.telefono ?? '—' },
             { titulo: 'Última compra', de: p => (p.ultima ? dia(p.ultima) : '—') },
@@ -60,16 +60,13 @@ function Detalle({ proveedor: p, todos, onCerrar, onCambio }: { proveedor: Prove
   const contacto = [p.contacto, p.telefono, p.email].filter(Boolean).join(' · ')
   return (
     <>
-      <Modal titulo={p.nombre} bajada={contacto || undefined} onCerrar={onCerrar} ancho={560} pie={<>
+      <Modal lateral titulo={p.nombre} bajada={contacto || undefined} onCerrar={onCerrar} ancho={500} pie={<>
         <button type="button" className="rv-btn rv-modal-izq" onClick={() => setVentana('editar')}>Editar</button>
         {p.debe > 0 && <button type="button" className="rv-btn" onClick={() => setVentana('pagar')}>Pagarle</button>}
         <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana('comprar')}>Anotar una compra</button>
       </>}>
         <div className="pos-pila">
-          <dl className="pos-cifras">
-            <div><dt>{p.debe < 0 ? 'Tenés a favor' : 'Le debés'}</dt><dd className="pos-n">{pesos(Math.abs(p.debe))}</dd></div>
-            <div><dt>Le compraste</dt><dd className="pos-n">{pesos(p.total)}</dd></div>
-          </dl>
+          <Cifras de={[{ valor: pesos(Math.abs(p.debe)), que: p.debe < 0 ? 'tenés a favor' : 'le debés', tono: p.debe > 0 ? 'alerta' : undefined }, { valor: pesos(p.total), que: 'le compraste' }]} />
           {datos ? datos.length ? (
             <div className="rv-lista">{datos.map(e => <button key={e.id} type="button" className="pos-fila" onClick={() => setAbierta(e)}><b>{dia(e.fecha)}{e.comprobante && ` · Nº ${e.comprobante}`}</b><small>{e.renglones.map(r => r.nombre).join(', ')}</small><span className="pos-der"><span className="pos-n">{pesos(e.total)}</span>{faltaPagar(e) > 0 && <Chip tono="aviso">Debés {pesos(faltaPagar(e))}</Chip>}</span></button>)}</div>
           ) : <p className="rv-bajada" style={{ margin: 0 }}>Todavía no le anotaste ninguna compra.</p> : error ? <p className="rv-bajada" style={{ margin: 0 }}>{error}</p> : <Cargando texto="Buscando sus compras…" />}

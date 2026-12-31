@@ -1,7 +1,7 @@
 // Encargos (para otro día, con seña) y presupuestos (se guardan sin cobrar). Son lo mismo por dentro: productos con sus
 // precios a nombre de alguien. Al cobrarlos van a Vender con los precios que se le dijeron, aunque hayan cambiado.
 import { useRef, useState, type ReactNode } from 'react'
-import { Area, Campo, Chip, Encabezado, FilaSwitch, Modal, Nota, Segmentado, Vacio } from '@/design-system/reservas/piezas'
+import { Area, Campo, Chip, FilaSwitch, Modal, Nota, Segmentado, Vacio } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { posApi } from '../datos/api'
 import { nuevoId } from '../datos/motor'
@@ -12,9 +12,10 @@ import { VACIO, paraGuardar, ticketDe } from '../datos/ticket'
 import type { ClaseDocumento, Documento, Metodo } from '../datos/tipos'
 import { Importe } from './Importe'
 import { Papel, type PapelRef } from './Papel'
-import { Tabla } from './Tabla'
+import { Barra, CON_TABLERO, Filtro, Tabla } from './Tabla'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
+import { Encabezado } from './Cabeza'
 
 const PALABRAS = {
   ENCARGO: { uno: 'Encargo', varios: 'Encargos', vacio: 'Todavía no hay encargos', como: 'Armá la venta en Vender y tocá «Encargo» en lugar de cobrar.' },
@@ -97,7 +98,7 @@ export function VerDocumento({ documento: d, onCerrar, titulo, pie }: { document
   const papel = useRef<PapelRef>(null)
   const texto = [`${PALABRAS[d.clase].uno} de ${d.nombre}`, ...d.renglones.map(r => `${r.cantidad > 1 ? `${r.cantidad} x ` : ''}${[r.nombre, r.detalle].filter(Boolean).join(' ')}: ${pesos(r.precio * r.cantidad)}`), ...(d.descuento ? [`Descuento: ${pesos(-d.descuento)}`] : []), `Total: ${pesos(d.total)}`, ...(papelDe(d).pie ?? []).map(([a, b]) => `${a}: ${b}`)].join('\n')
   return (
-    <Modal titulo={titulo ?? `${PALABRAS[d.clase].uno} de ${d.nombre}`} bajada={[d.telefono, d.venta && `Se cobró en la venta Nº ${d.venta}`, d.estado === 'CANCELADO' && 'Cancelado'].filter(Boolean).join(' · ') || undefined} onCerrar={onCerrar} ancho={440} pie={pie ?? <button type="button" className="rv-btn rv-btn--primario" onClick={onCerrar}>Listo</button>}>
+    <Modal titulo={titulo ?? `${PALABRAS[d.clase].uno} de ${d.nombre}`} bajada={[d.telefono, d.venta && `Se cobró en la venta Nº ${d.venta}`, d.estado === 'CANCELADO' && 'Cancelado'].filter(Boolean).join(' · ') || undefined} onCerrar={onCerrar} ancho={460} lateral pie={pie ?? <button type="button" className="rv-btn rv-btn--primario" onClick={onCerrar}>Listo</button>}>
       <div className="pos-pila">
         <Papel ref={papel} datos={papelDe(d)} />
         <div className="pos-dos">
@@ -121,11 +122,13 @@ function Lista({ clase, ir }: { clase: ClaseDocumento; ir: (vista: string) => vo
   return (
     <div className="rv-pagina">
       <Encabezado titulo={p.varios} acciones={pendientes.length || ver === 'anteriores' ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => ir('vender')}>Armar uno</button> : undefined} />
-      <div className="rv-pila">
-        <Segmentado label={p.varios} valor={ver} onChange={setVer} opciones={[{ id: 'pendientes', label: 'Pendientes' }, { id: 'anteriores', label: 'Anteriores' }]} />
+      <section className="pos-caja-lista">
+        <Barra formas={clase === 'ENCARGO' && ver === 'pendientes' ? CON_TABLERO : undefined}>
+          <Filtro label={p.varios} valor={ver} onCambio={setVer} opciones={[{ id: 'pendientes', label: 'Pendientes', cuantos: pendientes.length }, { id: 'anteriores', label: 'Anteriores' }]} />
+        </Barra>
         {ver === 'anteriores' ? <Anteriores clase={clase} onAbrir={setAbierto} /> : !pendientes.length ? <Vacio titulo={p.vacio} texto={p.como} accion={<button type="button" className="rv-btn rv-btn--primario" onClick={() => ir('vender')}>Armar uno</button>} /> : (
-          <section className="rv-card pos-caja-lista">
-            <Tabla label={p.varios} filas={pendientes} clave={d => d.id} onAbrir={setAbierto} bajo={d => (d.entrega ? enFecha(d.entrega) : d.vence ? `Vale hasta el ${enDia(d.vence)}` : loQueLleva(d))} columnas={[
+          <>
+            <Tabla comoVer etapas={clase === 'ENCARGO' ? { nombres: ['Atrasados', 'Para hoy', 'Más adelante'], de: d => { const dia = d.entrega ? diaDeHoy(new Date(d.entrega)).fecha : null; return dia && dia < hoy ? 'Atrasados' : dia === hoy ? 'Para hoy' : 'Más adelante' } } : undefined} label={p.varios} filas={pendientes} clave={d => d.id} onAbrir={setAbierto} bajo={d => (d.entrega ? enFecha(d.entrega) : d.vence ? `Vale hasta el ${enDia(d.vence)}` : loQueLleva(d))} columnas={[
               { titulo: 'A nombre de', de: d => <b>{d.nombre}</b> },
               { titulo: clase === 'ENCARGO' ? 'Entrega' : 'Vale hasta', de: d => (d.entrega ? enFecha(d.entrega) : d.vence ? enDia(d.vence) : '—') },
               { titulo: 'Qué lleva', de: loQueLleva },
@@ -133,9 +136,9 @@ function Lista({ clase, ir }: { clase: ClaseDocumento; ir: (vista: string) => vo
               { titulo: 'Total', de: d => <b>{pesos(d.total)}</b>, der: true, movil: 'lado' },
               { titulo: 'Estado', movil: 'lado2', de: d => { const dia = d.entrega ? diaDeHoy(new Date(d.entrega)).fecha : null; return dia && dia < hoy ? <Chip tono="aviso">Atrasado</Chip> : dia === hoy ? <Chip tono="ok">Hoy</Chip> : d.vence && d.vence < hoy ? <Chip tono="gris">Venció</Chip> : null } },
             ]} />
-          </section>
+          </>
         )}
-      </div>
+      </section>
       {abierto && (abierto.estado === 'PENDIENTE' ? <Pendiente d={abierto} ir={ir} onCerrar={() => setAbierto(null)} /> : <VerDocumento documento={abierto} onCerrar={() => setAbierto(null)} />)}
     </div>
   )
@@ -148,15 +151,15 @@ function Anteriores({ clase, onAbrir }: { clase: ClaseDocumento; onAbrir: (d: Do
   const lista = datos.filter(d => d.clase === clase)
   if (!lista.length) return <Vacio titulo="Todavía no hay anteriores" texto="Acá quedan los que se cobraron o se cancelaron." />
   return (
-    <section className="rv-card pos-caja-lista">
-      <Tabla label="Anteriores" filas={lista} clave={d => d.id} onAbrir={onAbrir} bajo={d => enFecha(d.fecha)} columnas={[
+    <>
+      <Tabla comoVer label="Anteriores" filas={lista} clave={d => d.id} onAbrir={onAbrir} bajo={d => enFecha(d.fecha)} columnas={[
         { titulo: 'A nombre de', de: d => <b>{d.nombre}</b> },
         { titulo: 'Fecha', de: d => enFecha(d.fecha) },
         { titulo: 'Qué lleva', de: loQueLleva },
         { titulo: 'Total', de: d => <b>{pesos(d.total)}</b>, der: true, movil: 'lado' },
         { titulo: 'Cómo terminó', de: d => (d.estado === 'HECHO' ? `Venta Nº ${d.venta}` : 'Cancelado'), movil: 'lado2' },
       ]} />
-    </section>
+    </>
   )
 }
 

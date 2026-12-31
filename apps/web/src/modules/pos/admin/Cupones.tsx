@@ -1,15 +1,15 @@
 // Los cupones: un código que se dice en la caja y descuenta. Acá se arman; en Vender se usan.
 import { useRef, useState } from 'react'
-import { Plus } from 'lucide-react'
-import { Campo, Chip, Encabezado, FilaSwitch, Modal, Segmentado, Vacio } from '@/design-system/reservas/piezas'
+import { Campo, Chip, FilaSwitch, Modal, Segmentado, Vacio } from '@/design-system/reservas/piezas'
 import { posApi } from '../datos/api'
 import { buscarCupon, codigoDeCupon, estadoDeCupon, queDescuenta, type Cupon, type EstadoCupon } from '../datos/cupones'
 import { leerImporte, paraCampo, pesos } from '../datos/plata'
 import { diaDeHoy } from '../datos/promos'
 import { Importe } from './Importe'
 import { dia, useGuardar } from './Mercaderia'
-import { Tabla } from './Tabla'
+import { Barra, Tabla } from './Tabla'
 import { usePos } from './usePos'
+import { Encabezado } from './Cabeza'
 
 const ESTADOS: Record<EstadoCupon, { texto: string; tono: 'ok' | 'gris' | 'aviso' }> = {
   activo: { texto: 'Activo', tono: 'ok' }, por_empezar: { texto: 'Por empezar', tono: 'aviso' }, pausado: { texto: 'Pausado', tono: 'gris' }, vencido: { texto: 'Venció', tono: 'gris' }, agotado: { texto: 'Se terminó', tono: 'gris' },
@@ -23,13 +23,14 @@ export default function Cupones() {
   const hoy = diaDeHoy().fecha
   const orden: EstadoCupon[] = ['activo', 'por_empezar', 'pausado', 'agotado', 'vencido']
   const lista = (base.cupones ?? []).map(c => ({ c, estado: estadoDeCupon(c, hoy) })).sort((a, b) => orden.indexOf(a.estado) - orden.indexOf(b.estado) || a.c.codigo.localeCompare(b.c.codigo))
-  const boton = <button type="button" className="rv-btn rv-btn--primario" onClick={() => setAbierto('nuevo')}><Plus size={16} aria-hidden /> Cupón nuevo</button>
+  const boton = <button type="button" className="rv-btn rv-btn--primario" onClick={() => setAbierto('nuevo')}>Cupón nuevo</button>
   return (
     <div className="rv-pagina">
       <Encabezado titulo="Cupones" bajada="El cliente dice el código y la caja le descuenta." acciones={lista.length ? boton : undefined} />
       {!lista.length ? <Vacio titulo="Todavía no hay cupones" texto="Armá uno para un cliente que vuelve, un volante o tus redes. Podés ponerle fecha y cuántas veces se usa." accion={boton} /> : (
-        <section className="rv-card pos-caja-lista">
-          <Tabla label="Cupones" filas={lista} clave={x => x.c.id} onAbrir={x => setAbierto(x.c)} bajo={({ c }) => `${queDescuenta(c)} de descuento · ${cuandoVale(c)}`} columnas={[
+        <section className="pos-caja-lista">
+          <Barra />
+          <Tabla comoVer label="Cupones" filas={lista} clave={x => x.c.id} onAbrir={x => setAbierto(x.c)} bajo={({ c }) => `${queDescuenta(c)} de descuento · ${cuandoVale(c)}`} columnas={[
             { titulo: 'Código', de: ({ c }) => <b>{c.codigo}</b> },
             { titulo: 'Descuenta', de: ({ c }) => queDescuenta(c) },
             { titulo: 'Desde cuánto', de: ({ c }) => (c.minimo ? pesos(c.minimo) : '—') },
@@ -75,7 +76,7 @@ export function FormCupon({ cupon, onCerrar }: { cupon?: Cupon; onCerrar: () => 
   const cambio = <T,>(f: (v: T) => void) => (v: T) => { f(v); setMal({}); setError('') }
   return (
     <>
-      <Modal titulo={cupon ? `Cupón ${cupon.codigo}` : 'Cupón nuevo'} bajada={cupon ? `Se usó ${cupon.usos === 1 ? 'una vez' : `${cupon.usos} veces`}` : undefined} onCerrar={onCerrar} onEnviar={() => void enviar()} ancho={520} pie={<>
+      <Modal lateral={!!cupon} titulo={cupon ? `Cupón ${cupon.codigo}` : 'Cupón nuevo'} bajada={cupon ? `Se usó ${cupon.usos === 1 ? 'una vez' : `${cupon.usos} veces`}` : undefined} onCerrar={onCerrar} onEnviar={() => void enviar()} ancho={520} pie={<>
         {cupon && <button type="button" className="rv-btn rv-btn--peligro rv-modal-izq" onClick={() => setBorrar(true)}>Borrar</button>}
         <button type="submit" className="rv-btn rv-btn--primario" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
       </>}>

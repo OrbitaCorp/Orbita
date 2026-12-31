@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { dia, NegocioPos, uuid } from './helpers/negocio-pos';
 
 // Marcas, planillas, devolver una parte, devolver al proveedor, cupones y permisos por tarea, contra Postgres. Las sucursales: pos-sucursales.e2e-spec.ts.
@@ -79,6 +80,7 @@ describe('Punto de venta: lo que se amplió (e2e)', () => {
     expect(await n.stock('Lata')).toBe(47);
     expect((await n.ok('get', '/merma'))[0]).toMatchObject({ nombre: 'Lata', cantidad: 1 });
     const rep = await n.ok('get', `/reportes?${hoy}`);
+    expect(rep.horas.reduce((t: number, h: { total: number }) => t + h.total, 0)).toBe(rep.dias[0].total);
     // Ganó 630 − 350 de costo; devolvió 270 que habían costado 180.
     expect(rep).toMatchObject({ total: 630, devuelto: 270, ganancia: 630 - 350 - (270 - 180) });
     expect(rep.marcas).toEqual(expect.arrayContaining([{ nombre: 'Quilmes', total: 500 }]));
@@ -140,6 +142,23 @@ describe('Punto de venta: lo que se amplió (e2e)', () => {
     expect((await n.ok('get', `/reportes?${hoy}`)).proveedores).toMatchObject([{ nombre: 'Norte', compras: 3, total: 600, debe: 60 }]);
     await n.ok('delete', `/entradas/${paga}`);
     expect(await n.stock('Lata')).toBe(stock + 5 + 2 - 2);
+  }, LARGO);
+
+  it('la foto se guarda, se cambia y se quita', async () => {
+    const cuadrado = (color: string) => sharp({ create: { width: 40, height: 40, channels: 3, background: color } }).png().toBuffer();
+    const subir = async (archivo: Buffer, token = n.owner) => n.http().post(`/api/v1/pos/productos/${n.p.Lata}/foto`).set({ Authorization: `Bearer ${token}` }).attach('file', archivo, 'foto.png');
+    const foto = async () => (await n.arranque()).productos.find((p: { id: string }) => p.id === n.p.Lata).foto;
+    expect((await subir(await cuadrado('red'), n.cajero)).status).toBe(403);
+    expect((await subir(Buffer.from('no es una foto'))).status).toBe(400);
+    expect(await foto()).toBeNull();
+    const primera = await subir(await cuadrado('red'));
+    expect(primera.status).toBe(200);
+    expect(await foto()).toBe(primera.body.foto);
+    const segunda = await subir(await cuadrado('blue'));
+    expect(segunda.body.foto).not.toBe(primera.body.foto);
+    expect(await foto()).toBe(segunda.body.foto);
+    expect(await n.ok('delete', `/productos/${n.p.Lata}/foto`)).toEqual({ foto: null });
+    expect(await foto()).toBeNull();
   }, LARGO);
 
   it('cada permiso abre lo suyo y nada más', async () => {

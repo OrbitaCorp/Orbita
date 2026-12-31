@@ -65,6 +65,8 @@ export class GuardarProductoDto {
 export class PrecioDto {
   @IsString() @MaxLength(60) id!: string;
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(PRECIO_MAX) precio!: number;
+  /** Si no viene, el costo queda como estaba. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(PRECIO_MAX) costo?: number;
 }
 export class CambiarPreciosDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(2_000) @ArrayUnique((p: PrecioDto) => p?.id) @ValidateNested({ each: true }) @Type(() => PrecioDto) precios!: PrecioDto[];

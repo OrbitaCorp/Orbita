@@ -18,10 +18,21 @@ export async function armarExcel(hojas: Hoja[]): Promise<Blob> {
       if (formato) col.numFmt = formato
     })
     const cabeza = hoja.addRow(h.columnas.map(c => c.titulo))
-    cabeza.font = { bold: true }
+    cabeza.font = { bold: true, color: { argb: 'FFFFFFFF' } }
+    cabeza.height = 22
     cabeza.numFmt = 'General'
     h.columnas.forEach((c, i) => { if (c.nota) cabeza.getCell(i + 1).note = c.nota })
-    for (const f of h.filas) hoja.addRow(f)
+    // Títulos en azul con filtro, y una fila sí y otra no con fondo: se lee mejor y se puede ordenar sin tocar nada.
+    h.columnas.forEach((c, i) => {
+      const celda = cabeza.getCell(i + 1)
+      celda.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1D4ED8' } }
+      celda.alignment = { vertical: 'middle', horizontal: c.es === 'plata' || c.es === 'cantidad' ? 'right' : 'left' }
+    })
+    h.filas.forEach((f, n) => {
+      const fila = hoja.addRow(f)
+      if (n % 2) h.columnas.forEach((_, i) => { fila.getCell(i + 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5FB' } } })
+    })
+    if (h.filas.length) hoja.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: h.columnas.length } }
   }
   return new Blob([await libro.xlsx.writeBuffer()], { type: TIPO })
 }

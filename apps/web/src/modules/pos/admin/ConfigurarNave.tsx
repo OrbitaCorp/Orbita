@@ -33,7 +33,7 @@ export function DatosNave({ datos, yendo, hacer }: { datos: EstadoNave; yendo: b
     if (await hacer(() => posApi.elegirPunto(clave, p), p ? 'Ya podés cobrar con el Nave Point' : 'Esta caja ya no usa el Nave Point')) setEscrito(null)
   }
   return (
-    <Seccion titulo="Cobrar con Nave Point" bajada="El importe aparece solo en el Nave Point, sin escribirlo de nuevo, y la caja se entera cuando se paga.">
+    <Seccion titulo="Nave Point" bajada="El importe aparece solo en el Nave Point, sin escribirlo de nuevo, y la caja se entera cuando se paga.">
       <div className="pos-pila">
         <Campo label={puesto ? `ID del punto de venta de ${puesto}` : 'ID del punto de venta de esta caja'} value={escrito ?? actual} onChange={setEscrito} maxLength={40} autoComplete="off"
           ayuda="Está en tu cuenta de Nave, en Integraciones. Copialo entero." />

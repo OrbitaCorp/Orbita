@@ -50,7 +50,7 @@ export class CloverCuenta {
     const negocio = await this.prisma.business.findUnique({ where: { id: this.leer(vinculo).businessId }, select: { subdomain: true } });
     const local = base.hostname === 'localhost' || /^[\d.]+$/.test(base.hostname);
     if (negocio && !local) base.hostname = `${negocio.subdomain}.${base.hostname.replace(/^www\./, '')}`;
-    return `${base.origin}/panel/pos?vista=configuracion#${new URLSearchParams({ clover: vinculo, comercio, code })}`;
+    return `${base.origin}/panel/pos?vista=configuracion&en=cobros#${new URLSearchParams({ clover: vinculo, comercio, code })}`;
   }
 
   /** Termina de vincular, ya con la sesión de quien empezó. */

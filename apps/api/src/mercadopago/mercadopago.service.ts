@@ -665,7 +665,7 @@ export class MercadopagoService {
     try {
       const u = new URL(this.frontendUrl);
       if (u.hostname === 'localhost' || /^[\d.]+$/.test(u.hostname)) return null;
-      return `${u.protocol}//${subdomain}.${u.hostname.replace(/^www\./, '')}${u.port ? `:${u.port}` : ''}/panel/${b.industry}?vista=${b.industry === 'pos' ? 'configuracion' : 'pagos'}&mp=connected`;
+      return `${u.protocol}//${subdomain}.${u.hostname.replace(/^www\./, '')}${u.port ? `:${u.port}` : ''}/panel/${b.industry}?vista=${b.industry === 'pos' ? 'configuracion&en=cobros' : 'pagos'}&mp=connected`;
     } catch {
       return null;
     }

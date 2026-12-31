@@ -59,7 +59,7 @@ describe('Punto de venta: cobrar con Clover (e2e)', () => {
     const { uno, tres, galleta, datos } = await autorizar();
     expect(uno.headers['set-cookie'][0]).toMatch(/^__session=.+HttpOnly; SameSite=Lax/);
     expect(new URL(uno.headers.location).searchParams.get('redirect_uri')).toBe(VUELTA);
-    expect(tres.headers.location).toContain('/panel/pos?vista=configuracion#clover=');
+    expect(tres.headers.location).toContain('/panel/pos?vista=configuracion&en=cobros#clover=');
     // Recién instalada, Clover manda por el otro lado: hay que pedirle el permiso de nuevo.
     expect((await abrir(`${VUELTA}/abrir`, galleta)).headers.location).toContain('/oauth/v2/authorize');
     for (const sin of ['', '__session=otra.cosa']) expect((await abrir(`${VUELTA}/abrir`, sin)).headers.location).toMatch(/\/panel$/);

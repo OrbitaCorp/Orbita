@@ -1,8 +1,8 @@
 // Más de un local, o un depósito: cada lugar con su stock y sus cajas, y los pases de mercadería entre ellos. Con uno solo,
 // nada de esto se ve fuera de Configuración.
 import { useState } from 'react'
-import { ArrowRight, Plus, Trash2 } from 'lucide-react'
-import { Campo, Chip, Encabezado, FilaSwitch, Modal, Nota, Seccion, Selector, Vacio } from '@/design-system/reservas/piezas'
+import { ArrowRight, Trash2 } from 'lucide-react'
+import { Campo, Chip, FilaSwitch, Modal, Nota, Seccion, Selector, Vacio } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { posApi, type Pase, type SucursalConStock } from '../datos/api'
 import { UNIDADES, stockEnTexto } from '../datos/medida'
@@ -11,9 +11,10 @@ import { nombreCompleto } from '../datos/producto'
 import type { Producto } from '../datos/tipos'
 import { BuscarProducto } from './BuscarProducto'
 import { cuando, leerCantidad, useGuardar } from './Mercaderia'
-import { Tabla } from './Tabla'
+import { Barra, Tabla } from './Tabla'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
+import { Encabezado } from './Cabeza'
 
 /** En Configuración: los lugares del negocio. */
 export function Sucursales() {
@@ -31,7 +32,7 @@ export function Sucursales() {
             </button>
           ))}
         </div>
-        <div><button type="button" className="rv-btn" onClick={() => setAbierta('nueva')}><Plus size={16} aria-hidden /> Agregar una sucursal o un depósito</button></div>
+        <div><button type="button" className="rv-btn" onClick={() => setAbierta('nueva')}>Agregar una sucursal o un depósito</button></div>
         {datos.length > 1 && <p className="rv-bajada" style={{ margin: 0, fontSize: 13 }}>En qué sucursal está cada computadora se elige en Caja.</p>}
       </div>}
       {abierta && <FormSucursal key={abierta === 'nueva' ? 'nueva' : abierta.id} sucursal={abierta === 'nueva' ? undefined : abierta} onCerrar={() => setAbierta(null)} onListo={() => { setAbierta(null); recargar() }} />}
@@ -111,14 +112,15 @@ export default function Pases() {
   const { datos, error, recargar } = useTraer(posApi.pases, sucursal?.id)
   const [nuevo, setNuevo] = useState(false)
   const [abierto, setAbierto] = useState<Pase | null>(null)
-  const boton = <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNuevo(true)}><Plus size={16} aria-hidden /> Pasar mercadería</button>
+  const boton = <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNuevo(true)}>Pasar mercadería</button>
   return (
     <div className="rv-pagina">
       <Encabezado titulo="Pases" bajada="La mercadería que va de un lugar a otro. Baja del stock de uno y sube en el otro." acciones={datos?.length ? boton : undefined} />
       {!datos ? error ? <Vacio titulo="No pudimos traer los pases" texto={error} accion={<button type="button" className="rv-btn" onClick={recargar}>Probar de nuevo</button>} /> : <Cargando texto="Buscando los pases…" forma="pagina" />
         : !datos.length ? <Vacio titulo="Todavía no hay pases" texto="Cuando mandes mercadería del depósito a un local, o entre locales, anotala acá." accion={boton} /> : (
-          <section className="rv-card pos-caja-lista">
-            <Tabla label="Pases" filas={datos} clave={p => p.id} onAbrir={setAbierto} bajo={p => `${cuando(p.fecha)} · ${queLleva(p)}`} columnas={[
+          <section className="pos-caja-lista">
+            <Barra />
+            <Tabla comoVer label="Pases" filas={datos} clave={p => p.id} onAbrir={setAbierto} bajo={p => `${cuando(p.fecha)} · ${queLleva(p)}`} columnas={[
               { titulo: 'De dónde a dónde', de: p => <b>{p.desde} a {p.hasta}</b> },
               { titulo: 'Qué se pasó', de: queLleva },
               { titulo: 'Cuándo', de: p => cuando(p.fecha) },
@@ -138,7 +140,7 @@ function VerPase({ pase: p, onCerrar, onCambio }: { pase: Pase; onCerrar: () => 
   const [seguro, setSeguro] = useState(false)
   const { guardando, error, guardar } = useGuardar()
   return (
-    <Modal titulo={seguro ? '¿Deshacer este pase?' : `${p.desde} a ${p.hasta}`} bajada={seguro ? undefined : [cuando(p.fecha), p.quien].filter(Boolean).join(' · ')} onCerrar={onCerrar} ancho={460} pie={seguro ? <>
+    <Modal lateral titulo={seguro ? '¿Deshacer este pase?' : `${p.desde} a ${p.hasta}`} bajada={seguro ? undefined : [cuando(p.fecha), p.quien].filter(Boolean).join(' · ')} onCerrar={onCerrar} ancho={460} pie={seguro ? <>
       <button type="button" className="rv-btn" onClick={() => setSeguro(false)}>Volver</button>
       <button type="button" className="rv-btn rv-btn--primario" disabled={guardando} onClick={() => void guardar(() => posApi.deshacerPase(p.id)).then(ok => { if (ok) { avisar('Pase deshecho', `La mercadería volvió a ${p.desde}.`); onCambio() } })}>Sí, deshacer</button>
     </> : <>

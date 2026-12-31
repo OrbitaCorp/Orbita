@@ -19,6 +19,7 @@ export interface Producto {
   costo: number | null
   categoriaId: string | null
   marca?: string | null
+  foto?: string | null
   /** null o ausente: por unidad. 'KG' o 'M': el precio es del kilo o del metro, y el stock va en eso. */
   unidad?: Unidad | null
   /** null: no se le lleva el stock. */

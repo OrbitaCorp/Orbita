@@ -139,14 +139,15 @@ export class PosProductosService {
     await this.pos.contexto(businessId);
     const ids = precios.map((p) => p.id);
     const montos = precios.map((p) => p.precio);
+    const costos = precios.map((p) => p.costo ?? -1);
     const cambiados = await this.prisma.$transaction(async (tx) => {
       const n = await tx.$executeRaw`
-        UPDATE "product_variants" v SET "price" = x.precio, "updated_at" = NOW()
-        FROM unnest(${ids}::text[], ${montos}::float8[]) AS x(id, precio), "products" p
+        UPDATE "product_variants" v SET "price" = x.precio, "cost" = CASE WHEN x.costo < 0 THEN v."cost" ELSE x.costo END, "updated_at" = NOW()
+        FROM unnest(${ids}::text[], ${montos}::float8[], ${costos}::float8[]) AS x(id, precio, costo), "products" p
         WHERE v."id" = x.id AND p."id" = v."product_id" AND p."business_id" = ${businessId} AND v."deleted_at" IS NULL`;
-      // El precio del producto acompaña cuando tiene una sola variante, como al editarlo de a uno.
+      // El precio y el costo del producto acompañan cuando tiene una sola variante, como al editarlo de a uno.
       await tx.$executeRaw`
-        UPDATE "products" p SET "base_price" = v."price", "updated_at" = NOW()
+        UPDATE "products" p SET "base_price" = v."price", "cost" = COALESCE(v."cost", p."cost"), "updated_at" = NOW()
         FROM "product_variants" v
         WHERE v."id" = ANY(${ids}::text[]) AND p."id" = v."product_id" AND p."business_id" = ${businessId}
           AND NOT EXISTS (SELECT 1 FROM "product_variants" o WHERE o."product_id" = p."id" AND o."id" <> v."id" AND o."deleted_at" IS NULL)`;

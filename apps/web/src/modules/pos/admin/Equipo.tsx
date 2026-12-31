@@ -1,13 +1,14 @@
 // Quién entra a la caja. Las cuentas son las del negocio (/members), las mismas de los demás módulos: acá se
 // suman cajeros y se elige qué puede hacer cada rol en la caja. Lo que ese rol puede en los otros módulos no se toca.
 import { useState } from 'react'
-import { Check, Copy, Plus } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
 import { createRole, deleteRole, getMembers, getRoles, inviteMember, removeMember, resetMemberPassword, updateMember, updateRole, type ApiMember, type ApiRole } from '@/lib/api'
-import { Campo, Chip, Encabezado, FilaSwitch, Modal, Nota, Seccion, Selector, Sigla, Vacio } from '@/design-system/reservas/piezas'
+import { Campo, Chip, FilaSwitch, Modal, Nota, Seccion, Selector, Vacio } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { GESTIONA, TAREAS, VENDE, permisosCon, queHace } from '../datos/tareas'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
+import { Encabezado, dosLetras } from './Cabeza'
 
 const traer = async () => { const [personas, roles] = await Promise.all([getMembers(), getRoles()]); return { personas, roles } }
 /** El rol que viene de fábrica se llama "empleado"; acá es quien está en la caja. */
@@ -27,7 +28,7 @@ export default function Equipo() {
   return (
     <div className="rv-pagina rv-pagina--form">
       <Encabezado titulo="Equipo" bajada="Cada persona entra con su cuenta, y cada venta queda a su nombre."
-        acciones={datos ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana({ es: 'sumar' })}><Plus size={16} aria-hidden /> Sumar a alguien</button> : undefined} />
+        acciones={datos ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana({ es: 'sumar' })}>Sumar a alguien</button> : undefined} />
       <div className="rv-pila">
       {!datos ? error ? <Vacio titulo="No pudimos traer el equipo" texto={error} accion={<button type="button" className="rv-btn" onClick={recargar}>Probar de nuevo</button>} /> : <Cargando texto="Buscando el equipo…" forma="pagina" /> : <>
         <section className="rv-card rv-card--pad">
@@ -36,7 +37,7 @@ export default function Equipo() {
               const dentro = <><b>{p.name}{p.id === quien.miembroId && ' (vos)'}</b><small>{p.email}</small>
                 <span className="pos-der" style={{ fontSize: 14, fontWeight: 500 }}>{nombreRol(p.role.name)}{p.status === 'PENDING' && <Chip tono="aviso">Todavía no entró</Chip>}</span></>
               const fijo = p.id === quien.miembroId || p.role.name === 'owner'
-              return <div key={p.id} className="pos-persona"><Sigla nombre={p.name} />{fijo ? <div className="pos-fila">{dentro}</div> : <button type="button" className="pos-fila" onClick={() => setVentana({ es: 'persona', p })}>{dentro}</button>}</div>
+              return <div key={p.id} className="pos-persona"><span className="pos-avatar" aria-hidden>{dosLetras(p.name)}</span>{fijo ? <div className="pos-fila">{dentro}</div> : <button type="button" className="pos-fila" onClick={() => setVentana({ es: 'persona', p })}>{dentro}</button>}</div>
             })}
           </div>
         </section>
@@ -49,7 +50,7 @@ export default function Equipo() {
                 </button>
               ))}
             </div>
-            <div><button type="button" className="rv-btn" onClick={() => setVentana({ es: 'rol' })}><Plus size={16} aria-hidden /> Rol nuevo</button></div>
+            <div><button type="button" className="rv-btn" onClick={() => setVentana({ es: 'rol' })}>Rol nuevo</button></div>
           </div>
         </Seccion>
       </>}

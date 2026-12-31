@@ -41,7 +41,8 @@ import Vender from '../Vender'
 import Ventas from '../VentasHechas'
 import Equipo, { Clave, FormRol, nombreRol } from '../Equipo'
 import { Avisos, Contrasena, Datos } from '../MiCuenta'
-import Inicio from '../Inicio'
+import Inicio, { contraLaSemanaPasada, horasDe } from '../Inicio'
+import { ListaDeMedios, mediosDe } from '../MediosDePago'
 import { Contexto, funcionesDe, puedeEn, sucursalEn, type Pos } from '../usePos'
 
 vi.stubGlobal('navigator', { onLine: true })
@@ -109,13 +110,14 @@ describe('por kilo y con balanza', () => {
   const kilo = { unidad: 'KG', milesimas: 1250, precio: 9876 } as const
   it('en Vender: el precio del kilo, lo que queda y el peso del renglón', () => {
     const h = dibujar(<Vender />, carniceria, { mostrador: { ticket: agregarMedida(VACIO, 'a', asado, kilo), espera: [] } } as Partial<Pos>)
-    for (const t of ['/kg', 'Quedan 8,744 kg', '$9.876 el kilo', '1,250 kg', '$12.345']) expect(h, t).toContain(t)
+    for (const t of ['/kg', '$9.876 el kilo', '1,250 kg', '$12.345']) expect(h, t).toContain(t)
     expect(h).not.toContain('Uno más de Asado')
   })
   it('la ventana de pesar', () => {
     const h = dibujar(<Medir producto={asado} medida={kilo} onCerrar={nada} onListo={nada} />)
-    for (const t of ['Cuántos kilos', 'Por importe', '1,250 kg', '$12.345', 'Cambiar']) expect(h, t).toContain(t)
-    expect(dibujar(<Medir producto={asado} medida={null} sugerida={250} onCerrar={nada} onListo={nada} />)).toContain('Para 250 gramos poné 0,25.')
+    for (const t of ['Cuántos gramos', 'Por importe', '½ kg', '1,250 kg', '$12.345', 'Cambiar']) expect(h, t).toContain(t)
+    expect(dibujar(<Medir producto={asado} medida={null} sugerida={250} onCerrar={nada} onListo={nada} />)).toContain('0,250 kg')
+    expect(dibujar(<Medir producto={asado} medida={null} sugerida={3} onCerrar={nada} onListo={nada} />)).toContain('3,000 kg')
   })
   it('al cargarlo: por kilo o por metro solo donde se usa', () => {
     const form = (cambio: Partial<Base>, p?: typeof asado) => dibujar(<FormProducto producto={p} onCerrar={nada} onGuardado={nada} />, cambio)
@@ -126,8 +128,8 @@ describe('por kilo y con balanza', () => {
     expect(form({ negocio: { ...base().negocio, subrubros: ['ferreteria'] } })).toContain('Por metro')
   })
   it('la balanza se enseña en Configuración, y dice lo que entendió', () => {
-    expect(dibujar(<Configuracion />)).not.toContain('Leé una etiqueta')
-    expect(dibujar(<Configuracion />, carniceria)).toContain('Leé una etiqueta')
+    expect(dibujar(<Configuracion en="equipos" />)).not.toContain('Leé una etiqueta')
+    expect(dibujar(<Configuracion en="equipos" />, carniceria)).toContain('Leé una etiqueta')
     const formatos = [{ prefijo: '20', codigo: 4, dato: 'peso', decimales: 3 } as const]
     expect(dibujar(<Balanza formatos={formatos} onCambio={nada} />, carniceria)).toContain('Las que empiezan con 20')
     expect(loQueDice('2000120012509', formatos, [asado])).toContain('Asado, 1,250 kg: se cobra $12.345')
@@ -351,7 +353,7 @@ describe('sucursales, permisos e importación', () => {
     expect(dibujar(<Vender />, vende, conVenta)).not.toContain('Descuento')
     expect(dibujar(<Vender />, { permisos: { gestiona: false, descuentos: true } }, conVenta)).toContain('Descuento')
     expect(dibujar(<Productos />, vende)).not.toContain('Producto nuevo')
-    expect(dibujar(<Productos />, { permisos: { gestiona: false, productos: true } })).toContain('Importar desde Excel')
+    expect(dibujar(<Productos />, { permisos: { gestiona: false, productos: true } })).toContain('Importar Excel')
   })
   it('un rol: sus tareas, y las demás solo si no puede todo', () => {
     const rol = { id: 'r', name: 'empleado', description: null, color: null, isDefault: true, permissions: ['pos.sell', 'pos.discount', 'sales.orders.view'], memberCount: 1, notificationEvents: [] } as never
@@ -361,7 +363,7 @@ describe('sucursales, permisos e importación', () => {
   })
   it('importar: con y sin productos, y los problemas con su fila', () => {
     expect(dibujar(<ImportarProductos onCerrar={nada} />)).toContain('Bajar mis productos')
-    expect(dibujar(<ImportarProductos onCerrar={nada} />, { productos: [] })).toContain('Bajar la planilla')
+    expect(dibujar(<ImportarProductos onCerrar={nada} />, { productos: [] })).toContain('Bajá la planilla para completar')
     expect(dibujar(<Problemas de={[{ fila: 8, nombre: 'Yerba', motivo: 'Sin precio.' }]} />)).toContain('Fila 8: Yerba')
   })
 })
@@ -370,7 +372,7 @@ describe('la factura de una venta', () => {
   const vista = (datos: object, otro: { anulada?: boolean; gestiona?: boolean } = {}) => dibujar(<VistaFactura id="v" anulada={false} gestiona trabajando={false} error={null} hacer={async () => {}} pdf={nada} datos={{ activa: true, habilitada: true, total: 3000, comprobantes: [], ...datos } as never} {...otro} />)
   const emitida = { id: 'f', tipo: 'FACTURA_C', esNotaDeCredito: false, anulada: false, estado: 'AUTORIZADA', numero: '0002-00000001', cae: '75', total: 3000, fecha: '2026-12-29', dePrueba: false, mensaje: null }
   it('se ofrece solo si se puede', () => {
-    expect(vista({})).toContain('Facturar')
+    expect(vista({})).toContain('Hacer factura')
     expect(vista({ habilitada: false })).toContain('falta que quede habilitado')
     expect(vista({}, { anulada: true })).toBe('')
   })
@@ -388,7 +390,8 @@ describe('varias cajas', () => {
     for (const t of ['Este dispositivo es', 'Caja principal', 'Las otras cajas abiertas', '$18.000']) expect(h, t).toContain(t)
     expect(dibujar(<Caja />, { ...b, permisos: { gestiona: false } })).not.toContain('Las otras cajas abiertas')
     expect(dibujar(<Caja />, { caja })).not.toContain('Este dispositivo es')
-    expect(dibujar(<Configuracion />, b)).toContain('Sumar caja')
+    expect(dibujar(<Configuracion en="sucursales" />, b)).toContain('Sumar caja')
+    expect(dibujar(<Configuracion en="sucursales" />)).toContain('Tengo más de una caja')
   })
 })
 
@@ -495,18 +498,45 @@ describe('cobrar', () => {
 describe('lo del dueño', () => {
   it('inicio: los primeros pasos hasta la primera venta, y después lo que hay para mirar', () => {
     const nuevo = dibujar(<Inicio ir={nada} />, { caja: null, productos: [], clientes: [] })
-    for (const t of ['Para empezar', 'Cargá tus productos', 'Abrir caja']) expect(nuevo, t).toContain(t)
+    for (const t of ['Para empezar', 'Cargá tus productos', 'Abrí la caja', 'La caja está cerrada', 'Nada pendiente']) expect(nuevo, t).toContain(t)
     const andando = dibujar(<Inicio ir={nada} />, { productos: [producto('a', { stock: 1, stockMin: 2 })], masVendidos: ['a'] })
-    for (const t of ['Para reponer', 'Te deben', '$1.000', 'Ver caja']) expect(andando, t).toContain(t)
+    for (const t of ['Reponer un producto', 'Producto a', 'Te deben $1.000', 'La caja está abierta']) expect(andando, t).toContain(t)
     expect(andando).not.toContain('Para empezar')
   })
   it('configuración: los 13 rubros y todas las funciones, también las de otro rubro', () => {
+    const h = dibujar(<Configuracion en="rubro" />)
+    for (const t of ['Verdulería', 'Ferretería', 'En lista', 'Fiado', 'Promociones', 'Ver las que usan otros rubros']) expect(h, t).toContain(t)
+    // Lo de otro rubro se pide: no está de entrada.
+    expect(h).not.toContain('Desposte')
+    expect(dibujar(<Configuracion en="rubro" />, { negocio: { ...base().negocio, subrubros: ['carniceria'] } })).toContain('Desposte')
+  })
+  it('configuración: el índice está siempre, y se ve de a una parte', () => {
     const h = dibujar(<Configuracion />)
-    for (const t of ['Verdulería', 'Ferretería', 'En lista', 'Fiado', 'Desposte', 'Vencimientos', 'Promociones', 'Suscripción']) expect(h, t).toContain(t)
-    expect(h).not.toContain('En camino')
+    for (const t of ['Rubro y funciones', 'Medios de pago', 'Sucursales y cajas', 'Balanza e impresora', 'Dirección', 'Suscripción']) expect(h, t).toContain(t)
+    expect(h).not.toContain('Verdulería')
+    expect(dibujar(<Configuracion en="ticket" />)).toContain('Imprimir una prueba')
+  })
+  it('los medios de pago: cómo está cada uno, y solo los que hay', () => {
+    const qr = { conectada: true, cuenta: 'Kiosco', sucursal: null, sucursales: [] }
+    const no = { qr: null, payway: null, nave: null, clover: null }
+    expect(mediosDe(no, []).map(m => [m.id, m.estado])).toEqual([['qr', 'Conectar'], ['point', 'Conectar']])
+    expect(mediosDe({ ...no, qr }, []).map(m => m.estado)).toEqual(['Falta un paso', 'Falta elegir el posnet'])
+    const todos = mediosDe({ qr: { ...qr, sucursal: '1' }, payway: { disponible: false, conectada: false, cuit: null, terminales: {} }, nave: { disponible: true, puntos: {} }, clover: { disponible: true, conectada: true, cuenta: 'K', posnets: {} } }, ['CLOVER'])
+    expect(todos.map(m => [m.id, m.tono])).toEqual([['qr', 'listo'], ['point', 'falta'], ['nave', 'conectar'], ['clover', 'listo']])
+    expect(dibujar(<ListaDeMedios estados={no} onMedio={nada} />)).toContain('Efectivo, transferencia y fiado ya andan.')
+  })
+  it('inicio: las ventas por hora y contra la semana pasada, hasta la misma hora', () => {
+    expect(horasDe([{ hora: 9, total: 100 }, { hora: 12, total: 50 }]).map(h => [h.hora, h.total])).toEqual([[9, 100], [10, 0], [11, 0], [12, 50]])
+    expect(horasDe([])).toEqual([])
+    const pasada = { horas: [{ hora: 9, total: 100 }, { hora: 20, total: 900 }] } as never
+    expect(contraLaSemanaPasada(150, pasada, 12)).toBe(50)
+    expect(contraLaSemanaPasada(150, pasada, 8)).toBeNull()
+    // 9:30: de las 9 va la mitad.
+    expect(contraLaSemanaPasada(50, pasada, 9.5)).toBe(0)
+    expect(contraLaSemanaPasada(150, null, 12)).toBeNull()
   })
   it('configuración: los avisos de las funciones prendidas, y el reporte por WhatsApp', () => {
-    const h = dibujar(<Configuracion />)
+    const h = dibujar(<Configuracion en="avisos" />)
     for (const t of ['Avisos', 'Reporte de la semana por WhatsApp', 'Cajas sin cerrar', 'Productos para reponer']) expect(h, t).toContain(t)
     // Un kiosco no toma encargos.
     expect(h).not.toContain('Encargos para hoy')

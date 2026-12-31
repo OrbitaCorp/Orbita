@@ -3,13 +3,14 @@
 import { useState } from 'react'
 import { panelChangePassword, panelGetProfile, panelUpdateProfile, type MemberProfile } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
-import { Campo, Encabezado, FilaSwitch, Seccion, Vacio } from '@/design-system/reservas/piezas'
+import { Campo, FilaSwitch, Seccion, Vacio } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { VerificarEmail } from '@/modules/ventas/panel/perfil/VerificarEmail'
 import { posApi, type MiAviso } from '../datos/api'
 import { AVISOS } from '../datos/avisos'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
+import { Encabezado } from './Cabeza'
 
 const traer = async () => { const [perfil, avisos] = await Promise.all([panelGetProfile(), posApi.misAvisos()]); return { perfil, avisos } }
 

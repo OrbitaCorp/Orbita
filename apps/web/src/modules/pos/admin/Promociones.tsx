@@ -1,14 +1,14 @@
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
-import { Campo, Chip, Encabezado, FilaSwitch, Modal, Segmentado, Vacio } from '@/design-system/reservas/piezas'
+import { Campo, Chip, FilaSwitch, Modal, Segmentado, Vacio } from '@/design-system/reservas/piezas'
 import { posApi } from '../datos/api'
 import { pesos } from '../datos/plata'
 import { aplicarPromos, cuandoVale, estadoDe, terminosDe, type EstadoPromo, type Promo } from '../datos/promos'
 import { nombreCompleto as nombreDe } from '../datos/producto'
 import type { Base } from '../datos/tipos'
 import { ElegirProductos } from './BuscarProducto'
-import { Tabla } from './Tabla'
+import { Barra, Tabla } from './Tabla'
 import { usePos } from './usePos'
+import { Encabezado } from './Cabeza'
 
 const ESTADOS: Record<EstadoPromo, { texto: string; tono: 'ok' | 'gris' | 'aviso' }> = {
   activa: { texto: 'Activa', tono: 'ok' }, pausada: { texto: 'Pausada', tono: 'gris' }, por_empezar: { texto: 'Por empezar', tono: 'aviso' },
@@ -31,10 +31,11 @@ export default function Promociones() {
   const lista = promos.map(p => ({ p, estado: estadoDe(p) })).sort((a, b) => orden.indexOf(a.estado) - orden.indexOf(b.estado))
   return (
     <div className="rv-pagina">
-      <Encabezado titulo="Promociones" bajada="La caja las aplica sola al sumar los productos." acciones={lista.length ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => setAbierta('nueva')}><Plus size={16} aria-hidden /> Promoción nueva</button> : undefined} />
-      {!lista.length ? <Vacio titulo="Todavía no hay promociones" texto={base.productos.length ? 'Armá un 2x1, un 3x2 o la segunda unidad a mitad de precio.' : 'Primero cargá los productos que van a entrar.'} accion={base.productos.length ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => setAbierta('nueva')}><Plus size={16} aria-hidden /> Promoción nueva</button> : undefined} /> : (
-        <section className="rv-card pos-caja-lista">
-          <Tabla label="Promociones" filas={lista} clave={x => x.p.id} onAbrir={x => setAbierta(x.p)} bajo={({ p }) => [terminosDe(p), enQue(base, p)].filter(Boolean).join(' · ')} columnas={[
+      <Encabezado titulo="Promociones" bajada="La caja las aplica sola al sumar los productos." acciones={lista.length ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => setAbierta('nueva')}>Promoción nueva</button> : undefined} />
+      {!lista.length ? <Vacio titulo="Todavía no hay promociones" texto={base.productos.length ? 'Armá un 2x1, un 3x2 o la segunda unidad a mitad de precio.' : 'Primero cargá los productos que van a entrar.'} accion={base.productos.length ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => setAbierta('nueva')}>Promoción nueva</button> : undefined} /> : (
+        <section className="pos-caja-lista">
+          <Barra />
+          <Tabla comoVer label="Promociones" filas={lista} clave={x => x.p.id} onAbrir={x => setAbierta(x.p)} bajo={({ p }) => [terminosDe(p), enQue(base, p)].filter(Boolean).join(' · ')} columnas={[
             { titulo: 'Promoción', de: ({ p }) => <b>{p.nombre}</b> },
             { titulo: 'Qué hace', de: ({ p }) => terminosDe(p) },
             { titulo: 'En qué vale', de: ({ p }) => enQue(base, p) },

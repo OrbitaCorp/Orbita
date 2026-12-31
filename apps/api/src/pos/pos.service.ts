@@ -14,6 +14,7 @@ import type { Cupon } from './dominio/cupones';
 import { repartir, type RenglonDevuelto } from './dominio/devolucion';
 import { aMostrar, enTexto, factorDe, type Unidad } from './dominio/medida';
 import type { Devuelto, Renglon } from './dominio/operaciones';
+import { pickPrimaryImageUrl } from '../common/utils/product-image.util';
 import { permisosDe } from './dominio/permisos';
 import { aCentavos, sumar } from './dominio/plata';
 import type { Promo, PromoHecha } from './dominio/promos';
@@ -69,7 +70,7 @@ export class PosService {
         where: { deletedAt: null, isActive: true, product: { businessId, deletedAt: null }, ...(config.varianteLibreId ? { id: { not: config.varianteLibreId } } : {}) },
         select: {
           id: true, productId: true, barcode: true, price: true, cost: true,
-          product: { select: { name: true, categoryId: true, unidadMedida: true, marca: true } }, pos: true,
+          product: { select: { name: true, categoryId: true, unidadMedida: true, marca: true, images: { select: { url: true, isPrimary: true, optionValueId: true }, orderBy: { position: 'asc' } } } }, pos: true,
           optionValues: { select: { optionValue: { select: { value: true } } }, orderBy: { optionValue: { option: { position: 'asc' } } } },
           stock: { where: { branchId }, select: { quantity: true, stockMin: true } },
         },
@@ -109,7 +110,7 @@ export class PosService {
       productos: variantes.map((v) => ({
         id: v.id, productoId: v.productId, nombre: v.product.name,
         detalle: v.optionValues.map((o) => o.optionValue.value).join(' / ') || null,
-        codigo: v.barcode, precio: n(v.price), costo: veCostos && v.cost !== null ? n(v.cost) : null, categoriaId: v.product.categoryId, marca: v.product.marca,
+        codigo: v.barcode, precio: n(v.price), costo: veCostos && v.cost !== null ? n(v.cost) : null, categoriaId: v.product.categoryId, marca: v.product.marca, foto: pickPrimaryImageUrl(v.product.images),
         // null: no se le lleva el stock.
         unidad: v.product.unidadMedida as Unidad | null,
         stock: v.stock[0] ? aMostrar(v.stock[0].quantity, v.product.unidadMedida) : null, stockMin: aMostrar(v.stock[0]?.stockMin ?? 0, v.product.unidadMedida),

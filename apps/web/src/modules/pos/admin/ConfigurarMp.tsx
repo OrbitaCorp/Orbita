@@ -10,7 +10,8 @@ import { useTraer } from './useTraer'
 
 const PROVINCIAS = ['Buenos Aires', 'Ciudad Autónoma de Buenos Aires', 'Catamarca', 'Chaco', 'Chubut', 'Córdoba', 'Corrientes', 'Entre Ríos', 'Formosa', 'Jujuy', 'La Pampa', 'La Rioja', 'Mendoza', 'Misiones', 'Neuquén', 'Río Negro', 'Salta', 'San Juan', 'San Luis', 'Santa Cruz', 'Santa Fe', 'Santiago del Estero', 'Tierra del Fuego', 'Tucumán']
 
-export function ConfigurarMp() {
+/** El QR y el posnet son la misma cuenta, pero cada uno tiene su pantalla. */
+export function ConfigurarMp({ que }: { que: 'qr' | 'posnet' }) {
   const { quien, motor, avisar } = usePos()
   const { datos, error, recargar } = useTraer(posApi.estadoQr)
   const [cambiando, setCambiando] = useState(false)
@@ -26,8 +27,9 @@ export function ConfigurarMp() {
     setYendo(false)
   }
   const conectar = () => hacer(async () => { window.location.assign((await panelGetMercadopagoConnectUrl()).authUrl) })
-  return <>
-    <Seccion titulo="Cobrar con QR de Mercado Pago" bajada="La caja muestra el QR con el importe puesto y se entera sola cuando se paga. La plata va directo a tu cuenta.">
+  if (que === 'posnet' && datos?.conectada) return <ElegirPosnet />
+  return (
+    <Seccion titulo={que === 'qr' ? 'QR de Mercado Pago' : 'Posnet de Mercado Pago'} bajada={que === 'qr' ? 'La caja muestra el QR con el importe puesto y se entera sola cuando se paga. La plata va directo a tu cuenta.' : AYUDA_POSNET}>
       {!datos ? error ? <div className="pos-pila"><Nota tono="aviso">{error}</Nota><div><button type="button" className="rv-btn" onClick={recargar}>Probar de nuevo</button></div></div> : <Cargando texto="Viendo tu cuenta…" />
         : !datos.conectada ? conecta
           ? <button type="button" className="rv-btn rv-btn--primario" disabled={yendo} onClick={() => void conectar()}>Conectar Mercado Pago</button>
@@ -42,9 +44,9 @@ export function ConfigurarMp() {
             </div>
             : <ElegirSucursal datos={datos} yendo={yendo} onVolver={cambiando ? () => setCambiando(false) : undefined} hacer={f => void hacer(f, 'Ya podés cobrar con QR')} />}
     </Seccion>
-    {datos?.conectada && <ElegirPosnet />}
-  </>
+  )
 }
+const AYUDA_POSNET = 'El importe aparece solo en el posnet, sin escribirlo de nuevo, y la caja se entera cuando se paga.'
 const nombreDe = (d: EstadoQr) => d.sucursales.find(s => s.id === d.sucursal)?.nombre
 
 /** Dónde está el local: Mercado Pago lo pide para los impuestos. Si ya tiene sucursales ahí, se elige una. */
@@ -99,7 +101,7 @@ function ElegirPosnet() {
     setYendo(false)
   }
   return (
-    <Seccion titulo="Cobrar con el posnet de Mercado Pago" bajada="El importe aparece solo en el posnet, sin escribirlo de nuevo, y la caja se entera cuando se paga.">
+    <Seccion titulo="Posnet de Mercado Pago" bajada={AYUDA_POSNET}>
       {!datos ? error ? <div className="pos-pila"><Nota tono="aviso">{error}</Nota><div><button type="button" className="rv-btn" onClick={recargar}>Buscar de nuevo</button></div></div> : <Cargando texto="Buscando tus posnet…" />
         : <PosnetDeLaCaja posnets={datos} puesto={puesto} actual={actual?.id ?? null} elegido={id} yendo={yendo} reiniciar={reiniciar} onElegir={setElegido} onGuardar={p => void guardar(p)} onBuscar={recargar} />}
     </Seccion>

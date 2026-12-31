@@ -39,7 +39,7 @@ export function DatosPayway({ datos, yendo, hacer }: { datos: EstadoPayway; yend
     if (await hacer(() => posApi.elegirTerminal(clave, t), t ? 'Ya podés cobrar con el posnet de Payway' : 'Esta caja ya no usa el posnet de Payway')) setEscrita(null)
   }
   return (
-    <Seccion titulo="Cobrar con el posnet de Payway" bajada="El importe aparece solo en el posnet, sin escribirlo de nuevo, y la caja se entera cuando se paga.">
+    <Seccion titulo="Posnet de Payway" bajada="El importe aparece solo en el posnet, sin escribirlo de nuevo, y la caja se entera cuando se paga.">
       {!datos.conectada || cambiando ? (
         <div className="pos-pila">
           <p className="rv-bajada" style={{ margin: 0 }}>Las claves te las da Payway. Pediles la integración <b>POS Integrado ECR</b> para tu comercio.</p>

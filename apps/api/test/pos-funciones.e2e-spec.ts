@@ -45,7 +45,11 @@ describe('Punto de venta: vender según el rubro (e2e)', () => {
     expect((await n.pedir('post', '/precios', { precios: [{ id: n.p.Lata, precio: 1 }] }, n.cajero)).status).toBe(403);
     expect(await n.ok('post', '/precios', { precios: [{ id: n.p.Osobuco, precio: 6000 }, { id: n.p.RemeraL, precio: 9100 }, { id: uuid(), precio: 5 }] })).toEqual({ cambiados: 2 });
     expect([(await n.producto('Osobuco')).precio, (await n.producto('RemeraL')).precio, (await n.producto('RemeraS')).precio]).toEqual([6000, 9100, 9000]);
+    // La lista del proveedor trae el costo: va con el mismo pedido, y sin mandarlo queda el que estaba.
+    await n.ok('post', '/precios', { precios: [{ id: n.p.Osobuco, precio: 6000, costo: 3200 }] });
+    expect((await n.producto('Osobuco')).costo).toBe(3200);
     await n.ok('post', '/precios', { precios: [{ id: n.p.Osobuco, precio: 5000 }] });
+    expect((await n.producto('Osobuco')).costo).toBe(3200);
     expect(Number((await n.prisma.product.findFirst({ where: { businessId: n.businessId, name: 'Osobuco' } }))!.basePrice)).toBe(5000);
     const ids = [n.p.RemeraS, n.p.RemeraM];
     expect(await n.ok('post', '/codigos', { ids })).toEqual({ puestos: 2 });
