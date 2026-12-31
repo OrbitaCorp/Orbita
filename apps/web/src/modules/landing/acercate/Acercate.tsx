@@ -216,7 +216,9 @@ const CSS = `
 .ac-pin { opacity: 0; transition: opacity 400ms ease; pointer-events: none; }
 .ac-pin[data-ve=true] { opacity: 1; }
 .ac-pin text { font-size: 19px; font-weight: 750; fill: #fff; paint-order: stroke; stroke: #050a1c; stroke-width: 5px; stroke-linejoin: round; }
-.ac-onda { fill: #3b82f6; fill-opacity: .35; animation: acOnda 1.8s ease-out infinite; }
+/* Late solo con el cartel a la vista: animada y escondida dejaba borroso lo que tiene encima al acercarse. */
+.ac-onda { fill: #3b82f6; fill-opacity: 0; }
+.ac-pantalla:not([data-viaja]) .ac-pin[data-ve=true] .ac-onda { fill-opacity: .35; animation: acOnda 1.8s ease-out infinite; }
 @keyframes acOnda { from { transform: scale(.5); opacity: 1; } to { transform: scale(2); opacity: 0; } }
 
 .ac-fachada { transition: transform 900ms cubic-bezier(.6,0,.2,1), opacity 700ms ease 150ms; }
@@ -264,9 +266,9 @@ const CSS = `
 
 @media (min-width: 860px) {
   .ac-pantalla { height: min(600px, 68vh); }
-  .ac-ficha { position: absolute; right: 22px; bottom: 66px; width: 316px; min-height: 0; margin: 0; background: rgba(5,10,28,.92); --oc-text: #fff; --oc-text-2: rgba(203,213,225,.9); --oc-text-3: #94a3b8; --oc-accent: #93c5fd; opacity: 0; visibility: hidden; transform: translateY(12px); transition: opacity 300ms ease, transform 400ms cubic-bezier(.16,1,.3,1), visibility 0s 300ms; }
+  .ac-ficha { position: absolute; right: 22px; bottom: 66px; width: 316px; min-height: 0; margin: 0; background: rgba(5,10,28,.92); --oc-text: #fff; --oc-text-2: rgba(203,213,225,.9); --oc-text-3: #94a3b8; --oc-accent: #93c5fd; --oc-accent-soft: rgba(59,130,246,.18); --oc-accent-bd: rgba(147,197,253,.35); --oc-card-bd: rgba(147,197,253,.2); --oc-ghost-bg: rgba(147,197,253,.1); --oc-ghost-bd: rgba(147,197,253,.3); --oc-ghost-hover: rgba(147,197,253,.22); opacity: 0; visibility: hidden; transform: translateY(12px); transition: opacity 300ms ease, transform 400ms cubic-bezier(.16,1,.3,1), visibility 0s 300ms; }
   .ac-ficha[data-ve=true] { opacity: 1; visibility: visible; transform: none; transition: opacity 400ms ease 500ms, transform 500ms cubic-bezier(.16,1,.3,1) 500ms; }
 }
 .ac-pantalla[data-viaja] :is(.ac-juega, .ac-pelota, .ac-entrena, .ac-corta, .ac-cae) { animation: none; }
-@media (prefers-reduced-motion: reduce) { .ac-onda, .ac-juega, .ac-pelota, .ac-entrena, .ac-corta, .ac-cae, .ac-van { animation: none; } .ac-van { offset-distance: 45%; } .ac-lugar, .ac-mapa, .ac-fachada, .ac-ficha, .ac-pin { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ac-pantalla .ac-pin .ac-onda, .ac-juega, .ac-pelota, .ac-entrena, .ac-corta, .ac-cae, .ac-van { animation: none; } .ac-van { offset-distance: 45%; } .ac-lugar, .ac-mapa, .ac-fachada, .ac-ficha, .ac-pin { transition: none !important; } }
 `
