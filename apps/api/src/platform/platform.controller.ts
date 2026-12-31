@@ -11,6 +11,8 @@ import { SuspendBusinessDto } from './dto/suspend-business.dto';
 import { GrantCompDto, UpdateCompDto } from './dto/grant-comp.dto';
 import { CrearNegocioAlquileresDto } from './dto/crear-negocio-alquileres.dto';
 import { NegociosAlquileresService } from './negocios-alquileres.service';
+import { CrearNegocioTurnosDto } from './dto/crear-negocio-turnos.dto';
+import { NegociosTurnosService } from './negocios-turnos.service';
 import { UpsertPlatformAdminDto } from './dto/upsert-platform-admin.dto';
 import { ResetAdminPasswordDto } from './dto/reset-admin-password.dto';
 import { ChangeOwnPasswordDto } from './dto/change-own-password.dto';
@@ -45,6 +47,7 @@ export class PlatformController {
     private readonly searchConsole?: SearchConsoleService,
     // Crear negocios de Alquileres mientras el alta pública los tenga en "Próximamente". Opcional por los specs unitarios.
     private readonly negociosAlquileres?: NegociosAlquileresService,
+    private readonly negociosTurnos?: NegociosTurnosService,
   ) {}
 
   // ── Analítica del wizard de onboarding ────────────────────────────────────
@@ -253,6 +256,15 @@ export class PlatformController {
   createAlquileresBusiness(@Req() req: RequestWithAdmin, @Body() dto: CrearNegocioAlquileresDto) {
     if (!this.negociosAlquileres) throw new ServiceUnavailableException('No se pueden crear negocios de Alquileres ahora.');
     return this.negociosAlquileres.crear(req.user.adminId, dto);
+  }
+
+  // Crea un negocio de Turnos con cortesía hasta una fecha (los pilotos), aunque el alta de Turnos esté cerrada.
+  @Post('businesses/turnos')
+  @SoloSuperadmin()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  createTurnosBusiness(@Req() req: RequestWithAdmin, @Body() dto: CrearNegocioTurnosDto) {
+    if (!this.negociosTurnos) throw new ServiceUnavailableException('No se pueden crear negocios de Turnos ahora.');
+    return this.negociosTurnos.crear(req.user.adminId, dto);
   }
 
   // El link para pagar el plan sin iniciar sesión (/activar/{token}): para pasárselo a un dueño que no se acuerda cómo

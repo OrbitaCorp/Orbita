@@ -23,6 +23,7 @@ import { TabWizard } from './Wizard'
 import { TabAuditoria } from './Auditoria'
 import { TabModulos } from './Modulos'
 import CrearNegocioAlquileres from './CrearNegocioAlquileres'
+import CrearNegocioTurnos from './CrearNegocioTurnos'
 import { TabSoporte } from './Soporte'
 import { TabCostos } from './Costos'
 import { TabOrbi } from './Orbi'
@@ -439,7 +440,7 @@ function TabNegocios() {
   const router = useRouter()
   const { user } = useAuth()
   const puedeCrear = user?.type === 'platform_admin' && user.admin.role === 'SUPERADMIN'
-  const [creando, setCreando] = useState(false)
+  const [creando, setCreando] = useState<'turnos' | 'alquileres' | null>(null)
   // Al cerrar el alta se vuelve a pedir la lista: el negocio nuevo tiene que estar.
   const [vuelta, setVuelta] = useState(0)
   const [search, setSearch] = useState('')
@@ -461,10 +462,16 @@ function TabNegocios() {
         subtitle={tipo === 'reales'
           ? 'Los negocios de clientes. Hacé clic en una fila para ver su detalle.'
           : 'Negocios de prueba del equipo y la demo: siguen funcionando, pero no cuentan en ninguna métrica.'}
-        // El alta pública todavía no abre Alquileres: para probarlo se crea desde acá. Solo el superadmin (la API lo exige).
-        action={puedeCrear && <button type="button" onClick={() => setCreando(true)} className="ds-hover" style={btnGhost}><Plus size={16} strokeWidth={2} aria-hidden /> Crear negocio de Alquileres</button>}
+        // Los pilotos de Turnos y los negocios de Alquileres se crean desde acá mientras su alta pública esté cerrada. Solo el superadmin (la API lo exige).
+        action={puedeCrear && (
+          <div className="sa-varios">
+            <button type="button" onClick={() => setCreando('turnos')} className="ds-hover" style={btnGhost}><Plus size={16} strokeWidth={2} aria-hidden /> Crear negocio de Turnos</button>
+            <button type="button" onClick={() => setCreando('alquileres')} className="ds-hover" style={btnGhost}><Plus size={16} strokeWidth={2} aria-hidden /> Crear negocio de Alquileres</button>
+          </div>
+        )}
       />
-      {creando && <CrearNegocioAlquileres onCerrar={() => { setCreando(false); setVuelta((v) => v + 1) }} />}
+      {creando === 'turnos' && <CrearNegocioTurnos onCerrar={() => { setCreando(null); setVuelta((v) => v + 1) }} />}
+      {creando === 'alquileres' && <CrearNegocioAlquileres onCerrar={() => { setCreando(null); setVuelta((v) => v + 1) }} />}
 
       <div className="sa-filtros">
         <div className="sa-herramientas">

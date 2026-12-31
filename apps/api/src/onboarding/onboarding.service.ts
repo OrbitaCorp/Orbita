@@ -153,6 +153,41 @@ export const ROLE_DEFS = [
 
 const TEMP_SUBDOMAIN_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
+function exigirHorarioValido(horario: AltaTurnosDto['horario']): void {
+  const error = errorDeHorario(horario);
+  if (error) throw new BadRequestException(error);
+}
+
+/** Lo que hace sembrarTurnos, dentro de una transacción de quien llama (también la usa el superadmin al crear un negocio). */
+export async function sembrarAgendaDeTurnos(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  ownerMemberId: string,
+  dto: AltaTurnosDto,
+): Promise<{ creado: boolean }> {
+  exigirHorarioValido(dto.horario);
+  const ya = await tx.reservaConfig.findUnique({ where: { businessId_modulo: { businessId, modulo: 'TURNOS' } } });
+  if (ya) return { creado: false };
+  await tx.reservaConfig.create({
+    // Un negocio nuevo de Turnos arranca con el recordatorio por email prendido: es lo que más ausencias evita.
+    data: { businessId, modulo: 'TURNOS', activo: true, recordatorioCanal: 'EMAIL', horario: dto.horario as Prisma.InputJsonValue, senaPorcentaje: dto.senaPorcentaje },
+  });
+  const persona = dto.agenda.tipo === 'PROFESIONAL';
+  await tx.reservaRecurso.create({
+    data: {
+      businessId, modulo: 'TURNOS', tipo: dto.agenda.tipo, nombre: dto.agenda.nombre.trim(), cupo: 1, orden: 0,
+      datos: { rol: dto.agenda.rol, color: dto.agenda.color, ...(persona ? { rolId: 'dueno' } : {}) },
+      ...(persona ? { memberId: ownerMemberId } : {}),
+    },
+  });
+  await tx.reservaServicio.createMany({
+    data: dto.servicios.map((s, orden) => ({
+      businessId, modulo: 'TURNOS' as const, nombre: s.nombre.trim(), duracionMinutos: s.duracionMinutos, precio: s.precio, orden,
+    })),
+  });
+  return { creado: true };
+}
+
 @Injectable()
 export class OnboardingService {
   private readonly logger = new Logger(OnboardingService.name);
@@ -512,30 +547,9 @@ export class OnboardingService {
   // Una sola vez: si el negocio ya tiene config de Turnos no se toca nada, así
   // un reintento (el webhook y la vuelta del pago casi juntos) no duplica.
   async sembrarTurnos(businessId: string, ownerMemberId: string, dto: AltaTurnosDto): Promise<{ creado: boolean }> {
-    const error = errorDeHorario(dto.horario);
-    if (error) throw new BadRequestException(error);
-    return this.prisma.$transaction(async (tx) => {
-      const ya = await tx.reservaConfig.findUnique({ where: { businessId_modulo: { businessId, modulo: 'TURNOS' } } });
-      if (ya) return { creado: false };
-      await tx.reservaConfig.create({
-        // Un negocio nuevo de Turnos arranca con el recordatorio por email prendido: es lo que más ausencias evita.
-        data: { businessId, modulo: 'TURNOS', activo: true, recordatorioCanal: 'EMAIL', horario: dto.horario as Prisma.InputJsonValue, senaPorcentaje: dto.senaPorcentaje },
-      });
-      const persona = dto.agenda.tipo === 'PROFESIONAL';
-      await tx.reservaRecurso.create({
-        data: {
-          businessId, modulo: 'TURNOS', tipo: dto.agenda.tipo, nombre: dto.agenda.nombre.trim(), cupo: 1, orden: 0,
-          datos: { rol: dto.agenda.rol, color: dto.agenda.color, ...(persona ? { rolId: 'dueno' } : {}) },
-          ...(persona ? { memberId: ownerMemberId } : {}),
-        },
-      });
-      await tx.reservaServicio.createMany({
-        data: dto.servicios.map((s, orden) => ({
-          businessId, modulo: 'TURNOS' as const, nombre: s.nombre.trim(), duracionMinutos: s.duracionMinutos, precio: s.precio, orden,
-        })),
-      });
-      return { creado: true };
-    });
+    // Antes de abrir la transacción: un horario mal escrito no llega a la base.
+    exigirHorarioValido(dto.horario);
+    return this.prisma.$transaction((tx) => sembrarAgendaDeTurnos(tx, businessId, ownerMemberId, dto));
   }
 
   // La página con la que nace un negocio de Traslados: sus destinos publicados, la flota, el diseño y la foto de portada.

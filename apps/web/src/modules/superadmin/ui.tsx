@@ -51,6 +51,7 @@ export const ACTION_LABELS: Record<string, string> = {
   update_discount_code: 'Editar código de descuento',
   send_discount_code: 'Enviar código de descuento',
   cancel_business: 'Cancelar la suscripción de un negocio',
+  create_turnos_business: 'Crear negocio de Turnos',
   create_alquileres_business: 'Crear negocio de Alquileres',
   alta_modulo: 'Abrir o cerrar el alta de un módulo',
   create_admin: 'Crear admin',

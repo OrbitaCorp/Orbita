@@ -1683,6 +1683,9 @@ export const platformApi = {
   tutorialActualizar: (id: string, cambios: { estado?: Exclude<TutorialEstado, 'EN_REVISION'>; asignadoA?: ResponsableTutorial | null; notas?: string }) => sendJSON<{ id: string; estado: TutorialEstado; asignadoA: ResponsableTutorial | null }>(`/platform/marketing/tutoriales/${id}`, 'PATCH', cambios),
   // ¿Tengo un Claude conectado? Decide si «Mejorar con Claude» abre Claude o pide conectarlo primero.
   mcpEstado: () => getJSONConMensaje<{ conectado: boolean }>('/platform/mcp/estado'),
+  // Crea un negocio de Turnos con cortesía hasta una fecha: la entrada de los pilotos, aunque el alta esté cerrada.
+  createTurnosBusiness: (input: { nombre: string; subdominio: string; rubro: string; plan: 'independiente' | 'equipo' | 'centro'; duenoNombre: string; duenoEmail: string; contrasena: string; cortesiaHasta: string; motivo: string }) =>
+    sendJSON<{ business: { id: string; name: string; subdomain: string }; owner: { email: string; cuentaExistente: boolean }; cortesiaHasta: string }>('/platform/businesses/turnos', 'POST', input),
   // Crea un negocio de Alquileres (oculto de buscadores, con cortesía y con la contraseña del dueño que se elige acá).
   createAlquileresBusiness: (input: { nombre: string; subdominio: string; rubro: string; duenoNombre: string; duenoEmail: string; contrasena: string }) =>
     sendJSON<{ business: { id: string; name: string; subdomain: string }; owner: { email: string } }>('/platform/businesses/alquileres', 'POST', input),
