@@ -43,8 +43,9 @@
 //   - si el negocio ya existe no toca nada, salvo con --rehacer (borra lo que
 //     se haya cargado y lo arma de nuevo);
 //   - el dueño es TURNOS_PRUEBA_DUENO_EMAIL. Si ya tiene una cuenta de dueño,
-//     entra con su contraseña de siempre; si no, nace con una al azar que nadie
-//     conoce y la elige con «¿Olvidaste tu contraseña?»;
+//     entra con su contraseña de siempre; si no, nace con TURNOS_PILOTO_PASSWORD
+//     o, sin ella, con una al azar que nadie conoce (se elige con «¿Olvidaste tu
+//     contraseña?»);
 //   - el equipo no tiene cuentas y los clientes no tienen email: no sale ningún
 //     mail a una dirección inventada.
 //
@@ -200,8 +201,11 @@ async function hashes(propios: string[]): Promise<Record<keyof typeof EMAIL, str
     });
     const cuenta = suyas.find((m) => m.passwordHash && m.emailVerified && !m.hasTempPassword && m.status === 'ACTIVE' && !m.readOnly && m.role.name === 'owner' && !m.business.deletedAt);
     if (suyas.length && !cuenta) throw new Error('Ese email ya está en un negocio, pero no como dueño confirmado: no se le puede sumar otro. No se tocó nada.');
-    console.log(cuenta ? 'La cuenta del dueño ya existía: entra con su contraseña de siempre.' : 'La cuenta del dueño es nueva: elige su contraseña con «¿Olvidaste tu contraseña?».');
-    const dueno = cuenta?.passwordHash ?? (await argon2.hash(randomBytes(32).toString('base64url'), { type: argon2.argon2id }));
+    // Variable propia, no la del .env de dev: acá la contraseña va solo si se la pide a propósito.
+    const pedida = process.env.TURNOS_PILOTO_PASSWORD || undefined;
+    if (pedida !== undefined && pedida.length < 8) throw new Error('TURNOS_PILOTO_PASSWORD: 8 caracteres o más (lo que pide el login). No se tocó nada.');
+    console.log(cuenta ? 'La cuenta del dueño ya existía: entra con su contraseña de siempre.' : pedida ? 'La cuenta del dueño es nueva: entra con la contraseña pedida.' : 'La cuenta del dueño es nueva: elige su contraseña con «¿Olvidaste tu contraseña?».');
+    const dueno = cuenta?.passwordHash ?? (await argon2.hash(pedida ?? randomBytes(32).toString('base64url'), { type: argon2.argon2id }));
     return { dueno, profesional: '', recepcion: '' };
   }
   const deTodos = process.env.TURNOS_PRUEBA_PASSWORD || undefined;

@@ -7,6 +7,8 @@
 #
 # Uso (desde apps/api):
 #   TURNOS_PRUEBA_DUENO_EMAIL=quien@ejemplo.com ./deploy/seed-piloto-turnos-prod.sh
+#   Si esa cuenta es nueva, su contraseña es TURNOS_PILOTO_PASSWORD (por el entorno, nunca escrita acá). Sin ella, se
+#   elige con «¿Olvidaste tu contraseña?». A una cuenta que ya existe no se le cambia.
 #   ... ./deploy/seed-piloto-turnos-prod.sh --rehacer    # BORRA lo que se cargó en ese negocio y lo arma de nuevo
 #
 # Los comentarios del panel (TURNOS_COMENTARIOS_NEGOCIOS en env-vars.yaml) van por ese mismo subdominio.
