@@ -24,7 +24,7 @@ import { moduloAbierto } from './modulosAlta'
 // ─── Pasos ───────────────────────────────────────────────────────────────────
 
 export type Modulo = 'tienda' | 'turnos' | 'alquileres' | 'gimnasio' | 'traslados'
-export const MODULOS_ORDEN: readonly Modulo[] = ['tienda', 'turnos', 'alquileres', 'gimnasio', 'traslados']
+export const MODULOS_ORDEN: readonly Modulo[] = ['tienda', 'traslados', 'turnos', 'alquileres', 'gimnasio']
 
 /** Con qué rubro se guarda un negocio de Traslados (Business.industry): se llamó Turismo hasta el 27/12. */
 export const RUBRO_TRASLADOS = 'turismo'

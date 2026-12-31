@@ -13,12 +13,17 @@ import { TEXTOS } from './textos'
 /** El ícono de cada módulo: el de su tarjeta y el de la botonera mientras no hay uno más preciso. */
 export const ICONO_MODULO: Record<Modulo, LucideIcon> = { tienda: ShoppingBag, turnos: CalendarClock, alquileres: KeyRound, gimnasio: Dumbbell, traslados: Car }
 
-// Exportado para Orbi (OrbiAlta.tsx): son las opciones que puede elegir en este paso.
+// Exportado para Orbi (OrbiAlta.tsx): son las opciones que puede elegir en este paso. Primero los que ya se pueden crear.
 export const MODULOS: { id: Modulo; Icon: LucideIcon; titulo: string; bajada: string; puntos: string[]; para: string }[] = [
   {
     id: 'tienda', Icon: ICONO_MODULO.tienda, titulo: TEXTOS.tienda.nombre, bajada: 'Vendé tus productos con catálogo, carrito y cobro online.',
     puntos: ['Catálogo con variantes, fotos y stock', 'Cobrás con Mercado Pago o por transferencia', 'Pedidos, clientes y cupones en un solo panel'],
     para: 'Indumentaria, electrónica, almacenes, regalería…',
+  },
+  {
+    id: 'traslados', Icon: ICONO_MODULO.traslados, titulo: TEXTOS.traslados.nombre, bajada: 'Una página con tus destinos y tu flota, para que te llamen o te escriban.',
+    puntos: ['Una página por destino, lista para tus anuncios', 'Botones de Llamar y de WhatsApp siempre a mano', 'Flota, testimonios de pasajeros y blog'],
+    para: 'Remises, taxis, traslados al aeropuerto, agencias chicas…',
   },
   {
     id: 'turnos', Icon: ICONO_MODULO.turnos, titulo: TEXTOS.turnos.nombre, bajada: 'Tus clientes reservan solos, a cualquier hora y sin llamarte.',
@@ -34,11 +39,6 @@ export const MODULOS: { id: Modulo; Icon: LucideIcon; titulo: string; bajada: st
     id: 'gimnasio', Icon: ICONO_MODULO.gimnasio, titulo: TEXTOS.gimnasio.nombre, bajada: 'Clases con cupo que se reservan solas, con planes y socios.',
     puntos: ['Grilla semanal de clases con cupo y lista de espera', 'Clase de prueba, packs y membresías por mes', 'Socios con su plan, vencimientos y asistencia'],
     para: 'Gimnasios, crossfit, yoga y pilates, danza, artes marciales…',
-  },
-  {
-    id: 'traslados', Icon: ICONO_MODULO.traslados, titulo: TEXTOS.traslados.nombre, bajada: 'Una página con tus destinos y tu flota, para que te llamen o te escriban.',
-    puntos: ['Una página por destino, lista para tus anuncios', 'Botones de Llamar y de WhatsApp siempre a mano', 'Flota, testimonios de pasajeros y blog'],
-    para: 'Remises, taxis, traslados al aeropuerto, agencias chicas…',
   },
 ]
 
