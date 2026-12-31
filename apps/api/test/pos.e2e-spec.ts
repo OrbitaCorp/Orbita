@@ -333,7 +333,7 @@ describe('Punto de venta (e2e)', () => {
       await poner('config', { anchoTicket: 58, leyendaTicket: null, subrubros: ['verduleria', 'kiosco'], modulos: ['peso', 'fiado'], vista: 'lista' }).expect(200);
       const b = await arranque();
       expect(b.negocio.subrubros).toEqual(['verduleria', 'kiosco']);
-      expect(b.config).toEqual({ anchoTicket: 58, leyendaTicket: null, balanza: [], puestos: [], modulos: ['peso', 'fiado'], vista: 'lista' });
+      expect(b.config).toEqual({ anchoTicket: 58, leyendaTicket: null, balanza: [], puestos: [], modulos: ['peso', 'fiado'], vista: 'lista', avisosApagados: [] });
       // Lo que no viene queda igual.
       await poner('config', { anchoTicket: 80 }).expect(200);
       expect((await arranque()).config.modulos).toEqual(['peso', 'fiado']);
