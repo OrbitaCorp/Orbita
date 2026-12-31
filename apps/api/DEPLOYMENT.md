@@ -833,10 +833,13 @@ Una sola aplicación de Órbita por cada marca; cada negocio vincula su cuenta d
 en el entorno hace que esa marca no se ofrezca: no rompe nada.
 
 - **Clover:** `CLOVER_AMBIENTE`, `CLOVER_APP_ID`, `CLOVER_RAID` y `CLOVER_VUELTA` en `deploy/env-vars.yaml`;
-  `CLOVER_APP_SECRET` en Secret Manager (**crearlo antes de desplegar**: `deploy.sh` ya lo nombra y sin él el deploy falla).
+  `CLOVER_APP_SECRET` en Secret Manager. Mientras no exista, `deploy.sh` avisa y despliega sin Clover; al crearlo, redesplegar.
   Sale del panel de Clover → la aplicación → App Settings. Si se cambia ahí: `versions add` y redesplegar.
 - **Payway:** `PAYWAY_AMBIENTE`. **Nave:** `NAVE_AMBIENTE`, `NAVE_CLIENT_ID`, `NAVE_AUDIENCE` y el secreto
   `NAVE_CLIENT_SECRET`. Todavía sin cargar en producción.
+
+**Kiosco piloto:** `POS_PILOTO_EMAIL=… ./deploy/seed-piloto-pos-prod.sh` crea `kiosco-piloto.orbita.site`, un negocio de
+prueba del equipo con datos de ejemplo, sin abrir el alta.
 
 El alta del módulo se abre desde Superadmin → Wizard. Mientras está cerrada, su tarjeta no aparece en el alta.
 
