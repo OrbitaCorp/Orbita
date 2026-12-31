@@ -4,9 +4,10 @@
 // temática entera: anuncio, adorno, efecto y colores. Las demás pantallas de
 // Órbita por las que pasa quien viene de ahí (la entrada, el alta y sus pasos,
 // recuperar la contraseña, aceptar una invitación) tienen su propio diseño y no
-// la conocen. Acá reciben SOLO el efecto de fondo (la nieve de Navidad), para
-// que al tocar «Crear tu espacio» no se corte la fiesta. Sin adorno, sin anuncio
-// y sin colores: son pantallas donde se está haciendo algo.
+// la conocen. Acá reciben el efecto de fondo (la nieve, los fuegos), para que
+// al tocar «Crear tu espacio» no se corte la fiesta. Sin anuncio y sin colores: son
+// pantallas donde se está haciendo algo. Los pasos del alta suman, en el
+// encabezado, los adornos en miniatura (FiestaEnElAlta.tsx).
 //
 // Lo monta _app.tsx con un import dinámico y solo en esas rutas (ver
 // `llevaElEfectoDelSitio`): las tiendas y los paneles no cargan este archivo ni
@@ -25,16 +26,19 @@ import { fondoOscuroEnPantalla } from '@/lib/sitio/fondo';
 import { SitioProvider, useSitio } from '@/lib/sitio/SitioContext';
 import { esHostDePlataforma } from '@/lib/tenant';
 import { EfectoTematica } from './EfectoTematica';
+import { FiestaEnElAlta } from './FiestaEnElAlta';
+
+/** Las dos pantallas del alta que llevan el encabezado con la órbita de pasos: los adornos están hechos para ese lugar. */
+const CON_ORBITA_DE_PASOS = new Set(['/onboarding/rubro', '/onboarding/plan']);
 
 function Efecto() {
     const { tematica } = useSitio();
-    const { asPath } = useRouter();
+    const { asPath, pathname } = useRouter();
     const hayEfecto = tematica.efecto !== 'ninguno';
     // Este componente solo existe en el navegador (import dinámico sin SSR): se puede mirar la pantalla al nacer.
     const [oscuro, setOscuro] = useState(() => fondoOscuroEnPantalla());
 
     useEffect(() => {
-        if (!hayEfecto) return;
         const medir = () => setOscuro(fondoOscuroEnPantalla());
         // La pantalla termina de pintarse después (el loader que se va, la página nueva al navegar)
         // y puede cambiar de tema: se vuelve a mirar.
@@ -42,10 +46,14 @@ function Efecto() {
         const mirador = new MutationObserver(medir);
         mirador.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
         return () => { relojes.forEach(r => window.clearTimeout(r)); mirador.disconnect(); };
-    }, [hayEfecto, asPath]);
+    }, [asPath]);
 
-    if (!hayEfecto) return null;
-    return <EfectoTematica efecto={tematica.efecto} intensidad={tematica.intensidad} colores={coloresDeFiesta(tematica)} oscuro={oscuro} />;
+    return (
+        <>
+            {hayEfecto && <EfectoTematica efecto={tematica.efecto} intensidad={tematica.intensidad} colores={coloresDeFiesta(tematica)} oscuro={oscuro} />}
+            {CON_ORBITA_DE_PASOS.has(pathname) && <FiestaEnElAlta tematica={tematica} oscuro={oscuro} />}
+        </>
+    );
 }
 
 export default function EfectoEnOtrasPantallas() {

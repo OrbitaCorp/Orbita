@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { Car, Check, ChevronLeft, Shield, ShoppingBag, Zap, HeadphonesIcon, Globe, Percent, FileText, Printer, ArrowRight } from 'lucide-react'
 import { DIAS_GRATIS } from '@/modules/landing/components/v2/whatsappOrbita'
+import { CuponAplicado } from '@/modules/landing/components/v2/PromoGratis'
 import { completeOnboarding, publishBusiness, uploadLogo, dataUrlToBlob, startPendingCheckout, previewDiscountCode, getOfertaPublica, ApiError, type PlanKey, type OfertaCampania } from '@/lib/api'
 import { track, trackPaso, flush as flushAnalitica } from '@/lib/analytics/wizardTracker'
 import { useOnboardingStore, useOnboardingHidratado } from '@/modules/onboarding/useOnboardingStore'
@@ -163,7 +164,8 @@ function Header({ terminado = false }: { terminado?: boolean }) {
           estilos inline, que no admiten media queries). */}
       <style>{`
         .ob-caja { padding: 24px 28px 20px; }
-        .ob-pagina { padding: 18px 24px 24px; animation: tuobDesdeDerecha 300ms var(--tuo-ease) both; }
+        /* z-index: el efecto de la temática (nieve, fuegos) pasa por detrás de lo que se lee. */
+        .ob-pagina { position: relative; z-index: 6; padding: 18px 24px 24px; animation: tuobDesdeDerecha 300ms var(--tuo-ease) both; }
         @media (max-width: 560px) {
           .ob-caja { padding: 18px 18px 16px; }
           .ob-pagina { padding: 18px 16px 16px; }
@@ -322,6 +324,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
   // Sin código: lo que se ofrece primero son los días gratis (lo mismo que por WhatsApp). Con un código, el camino de
   // siempre: se paga el primer mes con ese precio, o no se paga nada si es del 100%.
   const enPrueba = !descuento
+  const [finDeLaPrueba] = useState(() => new Date(Date.now() + DIAS_GRATIS * 86_400_000))
   const cardActual = CARDS.find(c => c.key === plan) ?? CARDS[0]
   // Tres cosas distintas pueden bajar el precio, y la pantalla tiene que decir
   // cuál y por cuánto tiempo:
@@ -380,6 +383,9 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
               : `Tu negocio está configurado. Tenés ${DIAS_GRATIS} días gratis, sin tarjeta y con todo incluido.`
             : 'Tu negocio está configurado. Elegí el plan de inicio para publicar tu espacio en Órbita.'}</p>
         </div>
+
+        {/* El cupón de la portada, ya puesto. Con un código de descuento no va: ahí se paga (o no) por ese código. */}
+        {enPrueba && <div style={{ width: '100%', marginBottom: 18 }}><CuponAplicado hasta={finDeLaPrueba} /></div>}
 
         {error && (
           <div style={{

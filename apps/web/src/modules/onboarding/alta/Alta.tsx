@@ -61,6 +61,7 @@ import { EstiloTurnos } from '@/modules/turnos/_shared/orbita/estilo'
 import type { AltaAlquiler } from '@/modules/alquileres/onboarding/pasos'
 import type { AltaGym } from '@/modules/gimnasio/onboarding/pasos'
 import { EscenaEspacial } from '@/modules/landing/components/v2/EscenaEspacial'
+import { CuponEnElAlta } from '@/modules/landing/components/v2/PromoGratis'
 import { ApiError, checkEmail, checkSubdomain, esLaClaveDeSuCuenta } from '@/lib/api'
 import { flush as flushAnalitica, track, trackDisponibilidad, trackPaso, trackVolverAtras } from '@/lib/analytics/wizardTracker'
 import { useOnboardingHidratado, useOnboardingStore } from '@/modules/onboarding/useOnboardingStore'
@@ -523,6 +524,8 @@ export default function Alta({ real = false, modulo: pedido }: {
               <div className="tuob-titulo">
                 <h1 className="tuob-h1" tabIndex={-1} data-titulo>{t.titulo} <em>{t.resalte}</em></h1>
                 <p>{t.bajada}</p>
+                {/* El cupón de la portada: acompaña todo el alta en la barra de abajo; en una pantalla angosta ahí no entra y va acá, en el primer paso. */}
+                {real && paso === 0 && <CuponEnElAlta className="mt-3 inline-flex min-[900px]:hidden" />}
               </div>
             </div>
             {id === 'modulo' && <PasoModulo elegido={datos.modulo} onElegir={elegirModulo} real={real} />}
@@ -573,6 +576,7 @@ export default function Alta({ real = false, modulo: pedido }: {
               </div>
               {verPrevia && <a href="#tuob-previa" className="tuo-btn tuo-btn--sm tuob-ver-previa"><Eye size={15} aria-hidden /> Ver cómo queda</a>}
             </div>
+            {real && <CuponEnElAlta className="ml-auto hidden min-[900px]:inline-flex" />}
             <div className="tuob-pie-botones">
               {/* En el primer paso no hay paso anterior: se vuelve al home. */}
               {paso === 0 && real && (

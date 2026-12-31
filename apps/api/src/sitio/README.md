@@ -26,7 +26,7 @@ código; quedaron en la rama local `respaldo/trabajo-local-21-12` por si alguna 
 |---|---|
 | La portada (`/`) | Todo: anuncio, adorno, efecto, saludo del hero y colores. |
 | `/planes`, `/nosotros`, `/tiendas`, las legales (las arma `PaginaV2`) | Anuncio y efecto. Sin adorno: cuelga hasta 134 px y ahí pisaba el título (`PaginaV2` lo dibuja solo con `adorno`, que pasa la portada). |
-| La entrada, el alta y sus pasos, recuperar la contraseña, aceptar una invitación y `/demo` | Solo el efecto de fondo. Lo monta `_app.tsx` (`RUTAS_CON_EFECTO_DEL_SITIO`) con un import dinámico. |
+| La entrada, el alta y sus pasos, recuperar la contraseña, aceptar una invitación y `/demo` | Solo el efecto de fondo; los dos pasos del alta (`/onboarding/rubro` y `/plan`) suman en el encabezado los adornos en miniatura y, en Año Nuevo, el brindis y los globos con el contador (`FiestaEnElAlta.tsx`). Lo monta `_app.tsx` (`RUTAS_CON_EFECTO_DEL_SITIO`) con un import dinámico. |
 | El panel de los negocios (Tienda y los de reservas) | Solo una tirita de esferas y estrellas en el borde de arriba del encabezado, quieta, si la temática trae `panel: true` (el interruptor «Detalle en el panel de los negocios» del editor). Ni efecto ni anuncio: es donde la gente trabaja. |
 | La portada de las tiendas de los negocios | Nada, salvo que la temática traiga `tiendas: true` (el interruptor «Efecto en las tiendas de los negocios», **apagado de fábrica**): el efecto con el color de la tienda, unos 14 segundos al entrar, una vez por visita, y se apaga si la persona baja (`EfectoEnTiendas.tsx`). Nunca en un producto, el carrito, el pago ni la cuenta. |
 | El superadmin, `/app` | Nada. |

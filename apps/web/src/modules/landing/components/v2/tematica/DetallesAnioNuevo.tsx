@@ -256,6 +256,26 @@ function Canita({ cuerpo, punta }: { cuerpo: string; punta: string }) {
     );
 }
 
+/** La botella y las dos copas, sin el planeta: para el encabezado del alta (FiestaEnElAlta.tsx). */
+export function Brindis({ acento }: { acento: string }) {
+    return (
+        <>
+            <style>{CSS_BRINDIS}</style>
+            <g transform="rotate(-4)"><Botella acento={acento} /></g>
+            <g transform="translate(30 0) rotate(7)"><Copa /></g>
+            <g transform="translate(56 0) rotate(-9)"><Copa /></g>
+        </>
+    );
+}
+
+const CSS_BRINDIS = `
+    .oc-page { --oc-vidrio: #dbe7f7; }
+    html.light .oc-page { --oc-vidrio: #7f93b2; }
+    .oc-mecha { animation: ocMecha .5s ease-in-out infinite alternate; }
+    @keyframes ocMecha { from { opacity: 1; } to { opacity: .35; } }
+    @media (prefers-reduced-motion: reduce) { .oc-mecha { animation: none; } }
+`;
+
 const ANCHO_MINIMO = 1100;
 
 /** El brindis a la izquierda y las cañitas a la derecha. En pantallas angostas no van (ver RegalosEnElHorizonte). */
@@ -273,13 +293,7 @@ export function BrindisEnElHorizonte({ punto, W, colores }: { punto: PuntoDelHor
     ];
     return (
         <>
-            <style>{`
-                .oc-page { --oc-vidrio: #dbe7f7; }
-                html.light .oc-page { --oc-vidrio: #7f93b2; }
-                .oc-mecha { animation: ocMecha .5s ease-in-out infinite alternate; }
-                @keyframes ocMecha { from { opacity: 1; } to { opacity: .35; } }
-                @media (prefers-reduced-motion: reduce) { .oc-mecha { animation: none; } }
-            `}</style>
+            <style>{CSS_BRINDIS}</style>
             {piezas.map(([lugar, corrido, giro, escala, dibujo], i) => {
                 const p = punto(W * lugar + corrido);
                 return <g key={i} transform={`translate(${p.x} ${p.y + 1}) rotate(${p.giro + giro}) scale(${escala})`}>{dibujo}</g>;
