@@ -1,10 +1,10 @@
-// Vista previa del sitio público del negocio, en un iframe de la demo
-// (/turnos-demo/negocio, /simple o /reserva, según la forma de página elegida)
-// dibujado a su ancho real y escalado, igual que StorePreview de Tienda.
+// Vista previa del sitio público del negocio, en un iframe dibujado a su ancho
+// real y escalado, igual que StorePreview de Tienda. En un negocio real es SU
+// sitio (con ?preview=1: no cuenta visitas ni reserva de verdad); en la demo, el
+// del rubro (/turnos-demo, que en producción no existe).
 //
-// Sin backend el sitio no puede leer lo que se está editando, así que el
-// iframe carga el sitio del rubro y, como es del mismo origen, se lo "viste"
-// desde afuera con la plantilla elegida:
+// El sitio no puede leer lo que se está editando y todavía no se guardó: como
+// es del mismo origen, se lo "viste" desde afuera con la plantilla elegida:
 //   0. la plantilla va en la dirección (?probar=): el sitio se dibuja con su
 //      composición, sus tarjetas y su textura de verdad, sin guardar nada;
 //   1. una hoja de estilos que pisa las variables del tema (las que devuelve
@@ -20,6 +20,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Monitor, Smartphone, ExternalLink, Lock, RotateCw } from 'lucide-react'
 import type { RubroTurnos } from '@/modules/turnos/datos'
 import type { FormaSitio } from '@/modules/turnos/datos/negocio'
+import { rutaDelNegocio } from '@/modules/turnos/storefront/piezas'
 import { temaDe, variablesTema } from '@/modules/turnos/storefront/tema'
 import type { AjustesPlantilla, Paleta, PlantillaSitio } from './datos'
 
@@ -212,13 +213,26 @@ export const CSS_VISTA_PREVIA = `
   }
 `
 
-export default function VistaPrevia({ rubroKey, probar, diseno, pisar, alto, dispositivoInicial = 'escritorio', subdominio, forma = 'web' }: {
+/** Qué página carga el marco y cuál abre "en otra pestaña": en un negocio real, la suya ya publicada. */
+export function direccionesDePrevia(p: { slug?: string; rubroKey: string; pagina: Pagina; simple: boolean; probar?: string; diseno?: string }): { src: string; publica: string } {
+  if (p.slug) {
+    const pagina = p.pagina === 'reserva' ? 'reserva' : 'inicio'
+    return { src: rutaDelNegocio(p.slug, { probar: p.probar ?? '', diseno: p.diseno ?? '' })(pagina, p.rubroKey), publica: rutaDelNegocio(p.slug)(pagina, p.rubroKey) }
+  }
+  const q = `?rubro=${encodeURIComponent(p.rubroKey)}${p.probar ? `&probar=${encodeURIComponent(p.probar)}` : ''}`
+  const src = p.pagina === 'negocio' ? `/turnos-demo/${p.simple ? `simple${q}${p.diseno ? `&diseno=${p.diseno}` : ''}` : `negocio${q}`}` : `/turnos-demo/reserva${q}${p.simple ? '&forma=simple' : ''}`
+  return { src, publica: src }
+}
+
+export default function VistaPrevia({ rubroKey, probar, diseno, pisar, alto, dispositivoInicial = 'escritorio', subdominio, slug, forma = 'web' }: {
   rubroKey: string
   /** id de la plantilla con la que se dibuja el sitio (sin guardarla). */
   probar?: string
   /** Diseño de la página simple que se muestra (sin guardarlo). */
   diseno?: string
   pisar: Pisar; alto: string; dispositivoInicial?: Dispositivo; subdominio: string
+  /** El subdominio de un negocio real: se carga su sitio. Sin él, el de la demo. */
+  slug?: string
   /** Sitio web completo o página simple: cambia qué página se carga como "portada". */
   forma?: FormaSitio
 }) {
@@ -227,8 +241,7 @@ export default function VistaPrevia({ rubroKey, probar, diseno, pisar, alto, dis
   const [vuelta, setVuelta] = useState(0)
   const esMovil = dispositivo === 'celular'
   const simple = forma === 'simple'
-  const q = `?rubro=${encodeURIComponent(rubroKey)}${probar ? `&probar=${encodeURIComponent(probar)}` : ''}`
-  const src = pagina === 'negocio' ? `/turnos-demo/${simple ? `simple${q}${diseno ? `&diseno=${diseno}` : ''}` : `negocio${q}`}` : `/turnos-demo/reserva${q}${simple ? '&forma=simple' : ''}`
+  const { src, publica } = direccionesDePrevia({ slug, rubroKey, pagina, simple, probar, diseno })
   // Cambiar de página o de dispositivo (o recargar) remonta el iframe: vuelve a cargar.
   const clave = `${src}|${dispositivo}|${vuelta}`
   const [cargado, setCargado] = useState('')
@@ -309,12 +322,12 @@ export default function VistaPrevia({ rubroKey, probar, diseno, pisar, alto, dis
         <div className="tuc-vp-url">
           <span>
             <Lock size={11} aria-hidden style={{ flexShrink: 0, color: 'var(--color-success)' }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{subdominio}.orbita.site{pagina === 'reserva' ? '/reservar' : ''}</span>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{subdominio}.orbita.site{pagina === 'reserva' ? '/reserva' : ''}</span>
           </span>
         </div>
         <MiniRadio label="Tamaño de pantalla" valor={dispositivo} onChange={setDispositivo} iconos opciones={[['escritorio', 'Ver como en una computadora'], ['celular', 'Ver como en un celular']]} />
         <button type="button" className="tuc-vp-accion" aria-label="Volver a cargar la vista previa" title="Volver a cargar" onClick={() => setVuelta(v => v + 1)}><RotateCw size={14} /></button>
-        <a href={src} target="_blank" rel="noreferrer" aria-label="Abrir el sitio en otra pestaña" title="Abrir en otra pestaña" className="tuc-vp-accion"><ExternalLink size={14} /></a>
+        <a href={publica} target="_blank" rel="noreferrer" aria-label="Abrir el sitio en otra pestaña" title="Abrir en otra pestaña" className="tuc-vp-accion"><ExternalLink size={14} /></a>
       </div>
 
       {/* overflow: clip (no hidden): el iframe mide 1280 de layout aunque se vea escalado, y con hidden

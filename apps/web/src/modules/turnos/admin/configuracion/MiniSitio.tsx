@@ -27,7 +27,7 @@ export interface DatosMini {
 export function datosMini(rubro: RubroTurnos, t: TemaNegocio, pisa?: Partial<DatosMini>): DatosMini {
   return {
     nombre: t.nombre, frase: t.tagline, boton: 'Reservar', foto: t.fotoHero, logo: null,
-    ceja: `${rubro.label} · ${t.barrio.split(',')[0]}`,
+    ceja: [rubro.label, t.barrio.split(',')[0]].filter(Boolean).join(' · '),
     servicios: rubro.servicios.slice(0, 3).map(s => ({ nombre: s.nombre, detalle: duracionTxt(s.duracion), precio: pesos(s.precio) })),
     ...pisa,
   }

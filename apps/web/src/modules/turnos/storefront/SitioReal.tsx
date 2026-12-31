@@ -21,6 +21,7 @@
 // el estado de carga, y el día y la hora son los de Argentina.
 import { Loader } from '@/design-system/components/Loader'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useRouter } from 'next/router'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
 import { getStorefrontConfig, type StorefrontConfigResponse } from '@/lib/storefront/api'
 import { rubroPorKey, type RubroTurnos } from '@/modules/turnos/datos'
@@ -28,7 +29,7 @@ import type { IdentidadDemo, Modalidad } from '@/modules/turnos/datos/negocio'
 import { ahoraArgentina, indicePanel } from '@/modules/turnos/datos/origen/mapear'
 import { cargarSitio, SitioApiProvider, type MembresiasDelSitio, type SitioApi } from './origenSitio'
 import { guardarSiSePuede, useCuenta } from './cuenta'
-import { SitioRealProvider } from './piezas'
+import { leerPrevia, SitioRealProvider, type PreviaSitio } from './piezas'
 import { CatalogoSitioProvider } from './CatalogoSitio'
 import { MembresiasSitioProvider } from './MembresiasSitio'
 import type { Catalogo } from '@/modules/turnos/datos/catalogo'
@@ -71,6 +72,14 @@ export function rubroDelSitio(base: RubroTurnos, tienda: Tienda, s: Pick<SitioAp
   return { ...s.rubro, alta, horarios: s.semana }
 }
 
+/**
+ * El sitio con la plantilla que se está probando en Apariencia, de fábrica: los ajustes (acento,
+ * letra, bordes y foto) se los pone encima la vista previa del panel (VistaPrevia.tsx).
+ */
+export function vestirDePrueba(rubro: RubroTurnos, previa: PreviaSitio | null): RubroTurnos {
+  return previa?.probar ? { ...rubro, apariencia: { rubro: rubro.key, plantilla: previa.probar, color: '', tipo: '', radio: 0, foto: '' } } : rubro
+}
+
 /** Hoy en una Semana (0 = lunes) a partir del día de Argentina (AAAA-MM-DD). */
 export function diaDeSemana(hoy: string): number {
   const [a, m, d] = hoy.split('-').map(Number)
@@ -101,13 +110,16 @@ export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: str
   const conCuenta = !!cuenta
   const nombreCuenta = cuenta?.nombreCompleto ?? ''
   const emailCuenta = cuenta?.email ?? null
+  const { query } = useRouter()
+  const previa = useMemo(() => leerPrevia(query), [query])
   const contexto = useMemo(
     () => ({
-      slug, ...reloj,
+      slug, ...reloj, previa,
       ...(conCuenta ? { guardarTurno: (token: string) => guardarSiSePuede(slug, token), cliente: { nombre: nombreCuenta, email: emailCuenta } } : {}),
     }),
-    [slug, reloj, conCuenta, nombreCuenta, emailCuenta],
+    [slug, reloj, previa, conCuenta, nombreCuenta, emailCuenta],
   )
+  const vestido = useMemo(() => (carga ? vestirDePrueba(carga, previa) : null), [carga, previa])
 
   useEffect(() => {
     let vigente = true
@@ -129,17 +141,17 @@ export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: str
     )
   }
 
-  if (!carga) return <Marco><div role="status" aria-label="Cargando"><Loader /></div></Marco>
+  if (!vestido) return <Marco><div role="status" aria-label="Cargando"><Loader /></div></Marco>
 
   return (
     <SitioRealProvider value={contexto}>
       <SitioApiProvider slug={slug}>
         <CatalogoSitioProvider catalogo={catalogo}>
           <MembresiasSitioProvider value={membresias}>
-            {pagina === 'reserva' ? <Reserva rubro={carga} />
-              : pagina === 'mis-turnos' ? <MisTurnosReal slug={slug} rubro={carga} />
-                : pagina === 'mostrador' ? <MostradorReal slug={slug} rubro={carga} />
-                  : <PaginaSimple rubro={carga} />}
+            {pagina === 'reserva' ? <Reserva rubro={vestido} />
+              : pagina === 'mis-turnos' ? <MisTurnosReal slug={slug} rubro={vestido} />
+                : pagina === 'mostrador' ? <MostradorReal slug={slug} rubro={vestido} />
+                  : <PaginaSimple rubro={vestido} />}
           </MembresiasSitioProvider>
         </CatalogoSitioProvider>
       </SitioApiProvider>

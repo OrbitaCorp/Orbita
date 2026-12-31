@@ -73,7 +73,20 @@ export interface SitioDelNegocio {
   guardarTurno?: (token: string) => Promise<boolean>
   /** Con sesión: el nombre y el email de la cuenta, para completar la reserva. Sin sesión no está. */
   cliente?: { nombre: string; email: string | null }
+  /** Adentro de la vista previa de Apariencia: sus links la conservan y no se reserva de verdad. */
+  previa?: PreviaSitio | null
 }
+
+/** La plantilla (y el diseño de la página simple) que se está probando en Apariencia, sin guardar. */
+export interface PreviaSitio { probar: string; diseno: string }
+
+/** Solo el marco del panel entra con ?preview=1 (lib/storefront/previewBridge.ts): una visita real, nunca. */
+export function leerPrevia(query: Record<string, string | string[] | undefined>): PreviaSitio | null {
+  const uno = (k: string) => (typeof query[k] === 'string' ? (query[k] as string) : '')
+  return uno('preview') === '1' ? { probar: uno('probar'), diseno: uno('diseno') } : null
+}
+
+const queryDePrevia = (p: PreviaSitio): Record<string, string> => ({ preview: '1', ...(p.probar ? { probar: p.probar } : {}), ...(p.diseno ? { diseno: p.diseno } : {}) })
 
 const SitioRealCtx = createContext<SitioDelNegocio | null>(null)
 export const SitioRealProvider = SitioRealCtx.Provider
@@ -85,12 +98,12 @@ export const useSitioReal = () => useContext(SitioRealCtx)
  * (en el subdominio, el middleware reescribe / y /reserva a /tienda/<slug>). El
  * rubro y la forma no viajan: son los del negocio.
  */
-export function rutaDelNegocio(slug: string): typeof ruta {
+export function rutaDelNegocio(slug: string, previa?: PreviaSitio | null): typeof ruta {
   const base = `/tienda/${encodeURIComponent(slug)}`
   return (pagina, _rubro, extra = {}, ancla = '') => {
     const { forma: _forma, ...resto } = extra
     void _forma
-    const q = new URLSearchParams(Object.entries(resto).map(([k, v]) => [k, String(v)])).toString()
+    const q = new URLSearchParams(Object.entries({ ...(previa ? queryDePrevia(previa) : {}), ...resto }).map(([k, v]) => [k, String(v)])).toString()
     return `${pagina === 'reserva' || pagina === 'mis-turnos' || pagina === 'mostrador' ? `${base}/${pagina}` : base}${q ? `?${q}` : ''}${ancla}`
   }
 }
@@ -101,7 +114,7 @@ export const rutaMiTurno = (slug: string, token: string) => `/tienda/${encodeURI
 /** `ruta` de la demo, o la del negocio real si la página está en su sitio. */
 export function useRuta(): typeof ruta {
   const real = useSitioReal()
-  return useMemo(() => (real ? rutaDelNegocio(real.slug) : ruta), [real])
+  return useMemo(() => (real ? rutaDelNegocio(real.slug, real.previa) : ruta), [real])
 }
 
 /** Hoy en una Semana (0 = lunes): el de la demo (sábado) o el de verdad en el sitio real. */

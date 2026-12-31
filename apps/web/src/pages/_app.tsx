@@ -15,6 +15,7 @@ import { AuthProvider } from '@/lib/auth/AuthContext'
 import { CartProvider } from '@/lib/storefront/CartContext'
 import { currentSlug } from '@/lib/tenant'
 import { cssPrimarioTienda } from '@/lib/storefront/primarioTema'
+import { esPreview } from '@/lib/storefront/previewBridge'
 import { getStorefrontConfig, recordStorefrontVisit } from '@/lib/storefront/api'
 import type { StoreMetaSSR, StoreStatusSSR } from '@/lib/storefront/forceSSR'
 // Solo el tipo: el módulo de plantillas pesa 78 KB y este archivo lo carga
@@ -159,6 +160,8 @@ export default function App({ Component, pageProps }: AppProps) {
     if (!isStorefront) return
     const slug = (router.query.slug as string) || currentSlug()
     if (!slug || typeof window === 'undefined') return
+    // El dueño mirando la vista previa de Apariencia no es una visita.
+    if (esPreview()) return
 
     const registrar = () => {
       const sessionKey = `orbita_v_${slug}`

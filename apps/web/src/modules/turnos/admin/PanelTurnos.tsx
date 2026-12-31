@@ -133,14 +133,31 @@ const rubroDeEspacio = (e: Espacio) => (e.industry === 'turnos' ? RUBROS_TURNOS.
 export interface NegocioReal {
   rubro: string
   nombre: string
+  /** Su subdominio: <slug>.orbita.site. */
+  slug: string
   /** Con qué cuenta se entró. `completo`: el dueño o un administrador, que ven todo. */
   cuenta?: { memberId: string; email: string; completo: boolean }
+}
+
+/**
+ * El rubro con la identidad del negocio real. Sin esto, las pantallas que muestran su nombre
+ * (Apariencia, el cartel del mostrador, los ejemplos de Avanzado) ponían el del negocio de ejemplo.
+ */
+export function rubroDelPanel(real: Pick<NegocioReal, 'rubro' | 'nombre' | 'slug'>): RubroTurnos {
+  const base = rubroPorKey(real.rubro)
+  return {
+    ...base,
+    alta: {
+      real: true, rubro: base.key, nombre: real.nombre, slug: real.slug, descripcion: '', telefono: '', instagram: '', logo: null,
+      modalidades: [], direccion: '', ciudad: '', zonas: '', horarios: [], servicios: [], sena: base.sena,
+    },
+  }
 }
 
 export default function PanelTurnos({ real }: { real?: NegocioReal }) {
   const [demo] = useRubroDemo()
   // Un negocio real es de su rubro, no del ?rubro= de la demo.
-  const rubro = useMemo(() => (real ? rubroPorKey(real.rubro) : demo), [real, demo])
+  const rubro = useMemo(() => (real ? rubroDelPanel(real) : demo), [real, demo])
   // key: cada rubro arranca con sus propios datos de ejemplo, sin arrastrar lo
   // que se cargó en otro. Y si para este rubro se hizo el alta, el panel se arma
   // de nuevo con ese negocio (nombre, servicios, horarios) en lugar del de muestra.
