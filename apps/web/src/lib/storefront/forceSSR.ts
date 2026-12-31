@@ -4,7 +4,15 @@ import {
   origenDeTienda, parametrosRelevantes, seoNoIndexable, seoInicio, seoCatalogo, seoCategoria, seoProducto,
   type ContextoSeo, type SeoPagina, type TipoPagina,
 } from './seo'
-import { ROOT_DOMAIN } from '@/lib/tenant'
+import { ROOT_DOMAIN, esHostDePlataforma } from '@/lib/tenant'
+import { RUTA_BLOG, cargarBlog, cargarNota, type DatosPaginaBlog, type DatosPaginaNota } from '@/modules/turismo/blog'
+import { cargarDestino, listarDestinos, type ResultadoDestino } from '@/modules/turismo/cargarDestino'
+import { RUTA_OPINAR, cargarOpinar, type DatosPaginaOpinar } from '@/modules/turismo/cargarOpinar'
+import { cargarPortada, type DatosPortada } from '@/modules/turismo/cargarPortada'
+import { crearTraductor, prefijoDeIdioma, type Idioma } from '@/modules/turismo/idiomas'
+import { RUTA_DESTINOS, direccionesDeDestinos } from '@/modules/turismo/direcciones'
+import { seoBlog, seoDestino, seoNota, seoPortadaTraslados, soloTitulo } from '@/modules/turismo/seoTraslados'
+import { mensajeWhatsappGeneral, tieneSitioDeTraslados, urlLlamar, urlWhatsappMensaje } from '@/modules/turismo/tipos'
 import { esSlugDemo } from '@/lib/demo/modo'
 import { temaDePlantilla } from '@/modules/ventas/cliente/inicio/plantillaReal'
 import type { Tema } from '@/modules/ventas/panel/avanzado/plantillas/tipos'
@@ -46,6 +54,8 @@ export type StoreMetaSSR = {
   colorMode: 'light' | 'dark' | 'system' | null
   // Píxel de Meta del dueño (lib/analytics/pixelTienda.ts): desde el primer render, para contar la visita al entrar.
   metaPixelId?: string | null
+  /** Traslados con la página en pausa: los enlaces para que el pasajero igual pueda llamar o escribir. */
+  contacto?: { llamar: string | null; whatsapp: string | null } | null
 }
 
 // 'ok' es el default optimista: si la config no llegó a tiempo (backend
@@ -159,6 +169,28 @@ type DatosSeo = {
   esNavegacion: boolean
 }
 
+type ConfigTienda = Awaited<ReturnType<typeof getStorefrontConfig>>
+
+/**
+ * ¿Corresponde mostrarla en Google, y con qué dominio? Si la API no contesta (o es una versión anterior sin este dato),
+ * se decide con lo que ya se sabe.
+ */
+async function contextoSeo(slug: string, nombre: string, cfg: ConfigTienda): Promise<ContextoSeo> {
+  const seoApi = await conTimeout(seoConMemoria(slug, () => getStorefrontSeo(slug)))
+  return {
+    slug,
+    nombre,
+    tagline: cfg.appearance?.tagline ?? null,
+    logo: cfg.appearance?.logoUrl ?? null,
+    origen: origenDeTienda(slug, seoApi?.primaryDomain, ROOT_DOMAIN),
+    indexable: seoApi ? seoApi.indexable : cfg.business.isActive && !cfg.business.isPaused && !esSlugDemo(slug),
+    instagram: cfg.contact?.instagram ?? null,
+    facebook: cfg.contact?.facebook ?? null,
+    tiktok: cfg.contact?.tiktok ?? null,
+    googleVerificacion: seoApi?.googleSiteVerification ?? [],
+  }
+}
+
 async function armarSeo(ctx: Parameters<GetServerSideProps>[0], d: DatosSeo): Promise<SeoPagina> {
   const { tipo, slug, nombre, cfg, estado, esNavegacion } = d
   const titulo = tituloDeRuta(ctx.resolvedUrl ?? ctx.req.url)
@@ -185,22 +217,7 @@ async function armarSeo(ctx: Parameters<GetServerSideProps>[0], d: DatosSeo): Pr
   // del cliente se demoraría lo que tarda la API.)
   if (esNavegacion) return seoNoIndexable(nombre, tipo === 'catalogo' ? 'Catálogo' : undefined, 'noindex, follow')
 
-  // ¿Corresponde mostrarla en Google, y con qué dominio? Si la API no contesta
-  // (o es una versión anterior sin este dato), se decide con lo que ya se sabe.
-  const seoApi = await conTimeout(seoConMemoria(slug, () => getStorefrontSeo(slug)))
-  const indexable = seoApi ? seoApi.indexable : cfg.business.isActive && !cfg.business.isPaused && !esSlugDemo(slug)
-  const contexto: ContextoSeo = {
-    slug,
-    nombre,
-    tagline: cfg.appearance?.tagline ?? null,
-    logo: cfg.appearance?.logoUrl ?? null,
-    origen: origenDeTienda(slug, seoApi?.primaryDomain, ROOT_DOMAIN),
-    indexable,
-    instagram: cfg.contact?.instagram ?? null,
-    facebook: cfg.contact?.facebook ?? null,
-    tiktok: cfg.contact?.tiktok ?? null,
-    googleVerificacion: seoApi?.googleSiteVerification ?? [],
-  }
+  const contexto = await contextoSeo(slug, nombre, cfg)
 
   if (tipo === 'inicio') return seoInicio(contexto)
   if (tipo === 'catalogo') return seoCatalogo(contexto, parametrosRelevantes(ctx.query))
@@ -303,6 +320,12 @@ export function crearGetServerSideProps(tipo: TipoPagina | null = null): GetServ
           fontFamilyBody:  cfg.appearance?.fontFamilyBody ?? null,
           colorMode:       cfg.appearance?.colorMode ?? null,
           fontScale:       cfg.appearance?.fontScale != null ? Number(cfg.appearance.fontScale) : null,
+          ...(cfg.business.contactoEnPausa && {
+            contacto: {
+              llamar: urlLlamar(cfg.contact?.whatsapp),
+              whatsapp: urlWhatsappMensaje(cfg.contact?.whatsapp, mensajeWhatsappGeneral(cfg.appearance?.storeName || cfg.business.name)),
+            },
+          }),
         }
         // Una tienda pausada o nunca publicada no debería mostrar catálogo ni
         // dejar comprar — "Pausar tienda" en Configuración promete
@@ -408,14 +431,161 @@ export function soloSitiosDeReservas(base: GetServerSideProps): GetServerSidePro
   }
 }
 
+// ─── Traslados ─────────────────────────────────────────────────────────────
+
+// Corta a propósito: el dueño guarda en el panel y enseguida mira cómo quedó.
+const TTL_TRASLADOS_MS = 10_000
+const configDeTraslados = conMemoria<ConfigTienda>(TTL_TRASLADOS_MS)
+const portadaConMemoria = conMemoria<DatosPortada>(TTL_TRASLADOS_MS)
+const destinoConMemoria = conMemoria<ResultadoDestino>(TTL_TRASLADOS_MS)
+const blogConMemoria = conMemoria<DatosPaginaBlog>(TTL_TRASLADOS_MS)
+const notaConMemoria = conMemoria<{ datos: DatosPaginaNota | null }>(TTL_TRASLADOS_MS)
+const opinarConMemoria = conMemoria<DatosPaginaOpinar>(TTL_TRASLADOS_MS)
+const direccionesConMemoria = conMemoria<Map<string, string>>(TTL_TRASLADOS_MS)
+
+type PropsTienda = { __industry?: string | null; __homeTemplate?: string | null; __storeMeta?: StoreMetaSSR | null; __storeStatus?: StoreStatusSSR }
+
+const esDeTraslados = (p: PropsTienda) => tieneSitioDeTraslados(p.__industry, p.__homeTemplate)
+const esNavegacionInterna = (ctx: Parameters<GetServerSideProps>[0]) => typeof ctx.req.headers['x-nextjs-data'] === 'string'
+/** Next no acepta `undefined` en las props, y la API puede omitir campos. */
+const serializable = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
+
+/**
+ * Redirige dentro del mismo sitio y conserva los parámetros: quien llega de un anuncio trae el `gclid` con el que Google
+ * cuenta la llamada. Temporal, porque el nombre puede volver a cambiar.
+ */
+function redirigirEnElSitio(ctx: Parameters<GetServerSideProps>[0], slug: string, ruta: string) {
+  const query = new URLSearchParams()
+  for (const [clave, valor] of Object.entries(ctx.query)) {
+    if (ctx.params && clave in ctx.params) continue
+    for (const v of Array.isArray(valor) ? valor : [valor]) if (v !== undefined) query.append(clave, v)
+  }
+  const inicio = esHostDePlataforma(ctx.req.headers.host) ? `/tienda/${slug}` : ''
+  const resto = query.toString()
+  // Nunca vacía: «?gclid=…» sola es la misma página, y redirigiría para siempre.
+  return { redirect: { destination: `${`${inicio}${ruta}` || '/'}${resto ? `?${resto}` : ''}`, permanent: false } }
+}
+
+type PasoDeTraslados = { ir: string } | { props: Record<string, unknown>; seo: SeoPagina }
+
+/** Una página interior del sitio, con todo su contenido en el HTML. `cargar` solo devuelve null si la API tardó o falló. */
+const paginaDeTraslados = <T,>(
+  parametro: string | null,
+  cargar: (slug: string, pedida: string, cfg: ConfigTienda) => Promise<T | null>,
+  armar: (r: T, cfg: ConfigTienda, contexto: () => Promise<ContextoSeo>) => Promise<PasoDeTraslados>,
+): GetServerSideProps => async (ctx) => {
+  const res = await crearGetServerSideProps()(ctx)
+  if (!('props' in res)) return res
+  const props = (await res.props) as PropsTienda
+  const slug = String(ctx.params?.slug ?? '')
+  // Sin config no se sabe el rubro: se sirve igual y la página pide sus datos.
+  if (props.__storeStatus !== 'ok' || !props.__storeMeta) return res
+  if (!esDeTraslados(props)) return { notFound: true }
+
+  const { nombre } = props.__storeMeta
+  const cfg = await conTimeout(configDeTraslados(slug, () => getStorefrontConfig(slug)))
+  const r = cfg && (await cargar(slug, parametro ? String(ctx.params?.[parametro] ?? '') : '', cfg))
+  if (!r) return res
+  const paso = await armar(r, cfg, () => contextoSeo(slug, nombre, cfg))
+  if ('ir' in paso) return redirigirEnElSitio(ctx, slug, paso.ir)
+  return { props: { ...props, __seo: esNavegacionInterna(ctx) ? soloTitulo(paso.seo, nombre) : paso.seo, ...serializable(paso.props) } }
+}
+
+/** /traslados/<nombre>: la página de un destino. En otro idioma, /en/traslados/<nombre>. */
+const paginaDeDestino = (idioma: Idioma) => paginaDeTraslados<ResultadoDestino>(
+  'destino',
+  (slug, pedida, cfg) => conTimeout(destinoConMemoria(`${slug}/${idioma}/${pedida}`, () => cargarDestino(slug, pedida, cfg, idioma))),
+  async (r, cfg, contexto) => {
+    if (r.tipo === 'mudado') return { ir: `${prefijoDeIdioma(idioma)}/${RUTA_DESTINOS}/${r.direccion}` }
+    // A la portada y no a un 404: quien venía por un anuncio igual encuentra el teléfono.
+    if (r.tipo === 'no') return { ir: prefijoDeIdioma(idioma) }
+    // El dueño apagó ese idioma: la misma página, en español.
+    if (idioma !== 'es' && !r.datos.idioma) return { ir: `/${RUTA_DESTINOS}/${r.datos.direccion}` }
+    const tr = crearTraductor(idioma, r.datos.idioma?.textos)
+    return { props: { __destino: r.datos, __idioma: idioma }, seo: seoDestino(await contexto(), cfg, r.datos.destino, r.datos.direccion, tr) }
+  },
+)
+export const getServerSidePropsDestino = paginaDeDestino('es')
+export const getServerSidePropsDestinoEn = paginaDeDestino('en')
+export const getServerSidePropsDestinoPt = paginaDeDestino('pt')
+
+/** /blog: todas las notas. Sin ninguna publicada, no hay página que mostrar. */
+export const getServerSidePropsBlog = paginaDeTraslados<DatosPaginaBlog>(
+  null,
+  (slug, _, cfg) => conTimeout(blogConMemoria(slug, () => cargarBlog(slug, cfg))),
+  async (r, cfg, contexto) => (r.notas.length === 0 ? { ir: '' } : { props: { __blog: r }, seo: seoBlog(await contexto(), cfg, r.notas) }),
+)
+
+/** /blog/<nota>. Si se ocultó o se borró, lleva al blog. */
+export const getServerSidePropsNota = paginaDeTraslados<{ datos: DatosPaginaNota | null }>(
+  'nota',
+  (slug, pedida, cfg) => conTimeout(notaConMemoria(`${slug}/${pedida}`, async () => ({ datos: await cargarNota(slug, pedida, cfg) }))),
+  async ({ datos }, cfg, contexto) => (datos ? { props: { __nota: datos }, seo: seoNota(await contexto(), cfg, datos.nota) } : { ir: `/${RUTA_BLOG}` }),
+)
+
+/** /opinar: el enlace que el dueño manda al terminar el viaje. No va a los buscadores. */
+const paginaParaOpinar = (idioma: Idioma) => paginaDeTraslados<DatosPaginaOpinar>(
+  null,
+  (slug, _, cfg) => conTimeout(opinarConMemoria(`${slug}/${idioma}`, () => cargarOpinar(slug, cfg, idioma))),
+  async (r) => (idioma !== 'es' && !r.idioma
+    ? { ir: `/${RUTA_OPINAR}` }
+    : { props: { __opinar: r, __idioma: idioma }, seo: seoNoIndexable(r.nombreNegocio, crearTraductor(idioma).t('Dejá tu testimonio')) }),
+)
+export const getServerSidePropsOpinar = paginaParaOpinar('es')
+export const getServerSidePropsOpinarEn = paginaParaOpinar('en')
+export const getServerSidePropsOpinarPt = paginaParaOpinar('pt')
+
+const portadaDeTienda = crearGetServerSideProps('inicio')
+
+/** La portada. En Traslados lleva además todo su contenido; si la API tarda, la arma el navegador como en una tienda. */
+const portada = (idioma: Idioma): GetServerSideProps => async (ctx) => {
+  const res = await portadaDeTienda(ctx)
+  if (!('props' in res)) return res
+  const props = (await res.props) as PropsTienda
+  if (props.__storeStatus !== 'ok' || !props.__storeMeta) return res
+  // /en y /pt existen solo en Traslados.
+  if (!esDeTraslados(props)) return idioma === 'es' ? res : { notFound: true }
+  const slug = String(ctx.params?.slug ?? '')
+  const datos = await conTimeout(portadaConMemoria(`${slug}/${idioma}`, async () => cargarPortada(slug, await getStorefrontConfig(slug), idioma)))
+  if (!datos) return res
+  if (idioma !== 'es' && !datos.idioma) return redirigirEnElSitio(ctx, slug, '')
+  const { nombre } = props.__storeMeta
+  const seo = seoPortadaTraslados(await contextoSeo(slug, nombre, datos.config), datos.config, datos.destinos, crearTraductor(idioma, datos.idioma?.textos))
+  return { props: { ...props, __seo: esNavegacionInterna(ctx) ? soloTitulo(seo, nombre) : seo, __portada: serializable(datos), __idioma: idioma } }
+}
+export const getServerSidePropsInicio = portada('es')
+export const getServerSidePropsInicioEn = portada('en')
+export const getServerSidePropsInicioPt = portada('pt')
+
+const fichaDeProducto = crearGetServerSideProps('producto')
+
+/** La ficha de un producto. En Traslados esa dirección ya circuló (WhatsApp, buscadores): lleva a la página del destino. */
+export const getServerSidePropsProducto: GetServerSideProps = async (ctx) => {
+  const res = await fichaDeProducto(ctx)
+  if (!('props' in res)) return res
+  const props = (await res.props) as PropsTienda
+  if (props.__storeStatus !== 'ok' || !esDeTraslados(props)) return res
+  const slug = String(ctx.params?.slug ?? '')
+  const direcciones = await conTimeout(direccionesConMemoria(slug, async () => direccionesDeDestinos(await listarDestinos(slug))))
+  if (!direcciones) return res
+  const direccion = direcciones.get(String(ctx.params?.id ?? ''))
+  return redirigirEnElSitio(ctx, slug, direccion ? `/${RUTA_DESTINOS}/${direccion}` : '')
+}
+
+/** El catálogo y las categorías. Traslados no los tiene: sus destinos están todos en la portada. */
+const catalogoSalvoTraslados = (base: GetServerSideProps): GetServerSideProps => async (ctx) => {
+  const res = await base(ctx)
+  if (!('props' in res)) return res
+  const props = (await res.props) as PropsTienda
+  return props.__storeStatus === 'ok' && esDeTraslados(props) ? redirigirEnElSitio(ctx, String(ctx.params?.slug ?? ''), '') : res
+}
+export const getServerSidePropsCatalogo = catalogoSalvoTraslados(crearGetServerSideProps('catalogo'))
+export const getServerSidePropsCategoria = catalogoSalvoTraslados(crearGetServerSideProps('categoria'))
+
 // Sin tipo: la página no se indexa (carrito, checkout, perfil, login, legales…).
 // Es el valor por defecto a propósito: una página nueva de la tienda no aparece
 // en Google hasta que alguien decida que tiene que aparecer.
 export const getServerSideProps = crearGetServerSideProps()
-export const getServerSidePropsInicio = crearGetServerSideProps('inicio')
-export const getServerSidePropsCatalogo = crearGetServerSideProps('catalogo')
-export const getServerSidePropsCategoria = crearGetServerSideProps('categoria')
-export const getServerSidePropsProducto = crearGetServerSideProps('producto')
 export const getServerSidePropsAlquileres = soloAlquileres(crearGetServerSideProps())
 export const getServerSidePropsReserva = soloSitiosDeReservas(crearGetServerSideProps())
 /** Lo que es solo del sitio de un negocio de Turnos (Mis turnos). */

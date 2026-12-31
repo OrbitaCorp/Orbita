@@ -1,5 +1,5 @@
-// El alta única de Órbita: un solo recorrido para los cuatro módulos (Tienda,
-// Turnos, Alquileres y Gimnasio). Tiene dos usos, según la prop `real`:
+// El alta única de Órbita: un solo recorrido para los cinco módulos (Tienda,
+// Turnos, Alquileres, Gimnasio y Traslados). Tiene dos usos, según la prop `real`:
 //
 //   - real (pages/onboarding/rubro.tsx): es el alta de producción. El subdominio
 //     y el email se chequean contra la API y, al terminar "Tu cuenta", lo
@@ -9,11 +9,11 @@
 //     apagados en Superadmin → Wizard (modulosAlta.ts) se muestran pero no
 //     se pueden elegir: Tienda sigue igual que siempre.
 //   - demo (pages/{turnos,alquileres,gimnasio}-demo/onboarding.tsx): lo que
-//     sigue, todo local y con los cuatro módulos habilitados.
+//     sigue, todo local y con todos los módulos habilitados.
 //
 // DEMO INTERNA — arranca eligiendo con qué se quiere empezar (cada página de
 // demo lo trae elegido con `modulo`, y cualquiera acepta ?modulo=) y el arco de
-// arriba suma las estaciones de ese módulo. Los cuatro caminos andan de punta
+// arriba suma las estaciones de ese módulo. Los cinco caminos andan de punta
 // a punta:
 //
 //   Tienda     → módulo · qué vendés · tu negocio · ubicación · tu cuenta · pago
@@ -23,6 +23,8 @@
 //                tu página · tu cuenta · pago
 //   Gimnasio   → módulo · rubro · actividades · precios · tu negocio · ubicación ·
 //                tu página · tu cuenta · pago
+//   Traslados  → módulo · tu negocio · ubicación (la ciudad base) · tus destinos ·
+//                tus vehículos · tu página · tu cuenta · pago
 //
 // Pide lo mismo que el alta real de Tienda (modules/onboarding): logo, nombre,
 // teléfono, subdominio con chequeo, ubicación con mapa, cuenta con confirmación
@@ -59,11 +61,13 @@ import { EstiloTurnos } from '@/modules/turnos/_shared/orbita/estilo'
 import type { AltaAlquiler } from '@/modules/alquileres/onboarding/pasos'
 import type { AltaGym } from '@/modules/gimnasio/onboarding/pasos'
 import { EscenaEspacial } from '@/modules/landing/components/v2/EscenaEspacial'
+import { CuponEnElAlta } from '@/modules/landing/components/v2/PromoGratis'
 import { ApiError, checkEmail, checkSubdomain, esLaClaveDeSuCuenta } from '@/lib/api'
 import { flush as flushAnalitica, track, trackDisponibilidad, trackPaso, trackVolverAtras } from '@/lib/analytics/wizardTracker'
 import { useOnboardingHidratado, useOnboardingStore } from '@/modules/onboarding/useOnboardingStore'
 import { CSS_ONBOARDING } from './estilo'
 import { useAlta } from './estadoAlta'
+import { useModulosAlta } from './modulosAlta'
 import { OrbitaPasos } from './OrbitaPasos'
 import { BotonTutorialAlta } from './TutorialAlta'
 import { OrbiAlta } from './OrbiAlta'
@@ -74,6 +78,7 @@ import { PasoServicios } from './PasoServicios'
 import { PasoNegocio } from './PasoNegocio'
 import { PasoUbicacion } from './PasoUbicacion'
 import { PasoPagina } from './PasoPagina'
+import { PasoDestinos, PasoFlota } from './PasosTraslados'
 import { PasoCuenta } from './PasoCuenta'
 import { PasoPago, importeDe } from './PasoPago'
 import { Listo } from './Listo'
@@ -81,9 +86,10 @@ import { useReservas } from './cargaReservas'
 import type { Destino } from './CierreReservas'
 import { TEXTOS, TITULOS, rotuloQueAlquilas } from './textos'
 import { altaTurnosDe } from './altaTurnos'
+import { altaTrasladosDe, datosDeAltaTraslados } from './altaTraslados'
 import {
-  EMAIL_OK, aSlug, chequeoEmail, chequeoSubdominio, esModulo, esPasoReservas, identidadDe, modalidadesAlta, moduloHabilitado, pasosDe, serviciosIniciales, validar,
-  type Chequeo, type ContextoAlta, type DatosAlta, type Modulo, type PasoId, type ServicioAlta,
+  EMAIL_OK, RUBRO_TRASLADOS, aSlug, chequeoEmail, chequeoSubdominio, esModulo, esPasoReservas, identidadDe, modalidadesAlta, moduloDelWizard, moduloHabilitado, pasosDe, serviciosIniciales, validar,
+  type Chequeo, type ContextoAlta, type DatosAlta, type DestinoAlta, type Modulo, type PasoId, type ServicioAlta, type VehiculoAlta,
 } from './modelo'
 
 // Pasos que en celular tienen una vista previa más abajo: la botonera ofrece un atajo.
@@ -127,6 +133,8 @@ function CargandoPaso({ error, pastDelay, retry }: DynamicOptionsLoadingProps) {
 // muestran (ver el comentario de arriba). El cierre lo baja el pago (terminar).
 const PasosReservas = dynamic(() => import('./PasosReservas'), { ssr: false, loading: CargandoPaso })
 const PasoPaginaReservas = dynamic(() => import('./PasoPaginaReservas').then(m => m.PasoPaginaReservas), { ssr: false, loading: CargandoPaso })
+// "Tu página" de Traslados trae los diez diseños: se baja al llegar a ese paso.
+const PasoPaginaTraslados = dynamic(() => import('./PasoPaginaTraslados').then(m => m.PasoPaginaTraslados), { ssr: false, loading: CargandoPaso })
 const CierreReservas = dynamic(() => import('./CierreReservas'), { ssr: false })
 
 export default function Alta({ real = false, modulo: pedido }: {
@@ -245,15 +253,19 @@ export default function Alta({ real = false, modulo: pedido }: {
   useEffect(() => {
     if (!real || !wizardListo || !router.isReady || retomado.current) return
     retomado.current = true
-    if (router.query.paso !== 'cuenta' || datos.modulo || wizard.rubro !== 'tienda' || !wizard.nombre) return
-    const cuenta = pasosDe('tienda').findIndex(p => p.id === 'cuenta')
+    if (router.query.paso !== 'cuenta' || datos.modulo || !wizard.nombre) return
+    // Turnos no: su rubro vive en la URL y la agenda del alta no se puede rearmar desde el wizard.
+    if (wizard.rubro !== 'tienda' && wizard.rubro !== RUBRO_TRASLADOS) return
+    const modulo = moduloDelWizard(wizard.rubro)
+    const cuenta = pasosDe(modulo).findIndex(p => p.id === 'cuenta')
     cambiar(e => ({
       ...e, paso: cuenta, alcanzado: cuenta,
       datos: {
-        ...e.datos, modulo: 'tienda', tipos: wizard.subrubros, modoVenta: wizard.modoVenta || 'ecommerce',
+        ...e.datos, modulo, tipos: wizard.subrubros, modoVenta: wizard.modoVenta || 'ecommerce',
         negocio: wizard.nombre, descripcion: wizard.descripcion, telefono: wizard.telefono, slug: wizard.subdominio,
         modalidades: [...(wizard.operatesPhysical ? ['local' as const] : []), ...(wizard.operatesOnline ? ['domicilio' as const] : [])],
-        direccion: wizard.direccion, latLng: wizard.latLng, nombre: wizard.ownerName, email: wizard.ownerEmail, acepta: true,
+        // En Traslados lo que viaja como dirección es la ciudad base.
+        ...(modulo === 'traslados' ? { ciudad: wizard.direccion, ...datosDeAltaTraslados(wizard.traslados) } : { direccion: wizard.direccion }), latLng: wizard.latLng, nombre: wizard.ownerName, email: wizard.ownerEmail, acepta: true,
       },
     }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -264,15 +276,21 @@ export default function Alta({ real = false, modulo: pedido }: {
   // primer paso; si era del mismo, se sigue donde estaba. Una sola vez: después
   // se puede cambiar a mano. En el alta real solo vale uno habilitado (Tienda).
   const preelegido = useRef(false)
+  const moduloAlEntrar = useRef<Modulo | null | undefined>(undefined)
+  const { cargado: modulosSabidos } = useModulosAlta()
   useEffect(() => {
     if (!router.isReady || preelegido.current) return
-    preelegido.current = true
     const q = router.query.modulo
     const m = pedido ?? (esModulo(q) ? q : null)
-    if (!moduloHabilitado(m, real)) return
+    if (moduloAlEntrar.current === undefined) moduloAlEntrar.current = datos.modulo
+    // Entrando directo por el enlace todavía no llegó de la API qué módulos están abiertos: se espera esa respuesta.
+    if (m && real && !modulosSabidos && !moduloHabilitado(m, real)) return
+    preelegido.current = true
+    // Mientras tanto eligió otro a mano: vale lo que eligió.
+    if (!moduloHabilitado(m, real) || datos.modulo !== moduloAlEntrar.current) return
     cambiar(e => (e.datos.modulo === m ? e : { ...e, paso: 0, alcanzado: 0, datos: { ...e.datos, modulo: m } }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router.isReady])
+  }, [router.isReady, modulosSabidos])
 
   // Embudo: mismos eventos que el alta anterior (entrada, paso visto, volver atrás).
   useEffect(() => { if (real) track('session_start') }, [real])
@@ -383,6 +401,7 @@ export default function Alta({ real = false, modulo: pedido }: {
   const pasarAlPago = () => {
     // Turnos sin rubro (la URL lo perdió): se vuelve a elegir. Seguir de largo daría de alta una tienda.
     if (datos.modulo === 'turnos' && !rubro) { ir(pasos.findIndex(p => p.id === 'rubro')); return }
+    const traslados = datos.modulo === 'traslados'
     const turnos = datos.modulo === 'turnos' && rubro ? altaTurnosDe(datos, rubro, servicios, sena) : undefined
     const modalidades = modalidadesAlta(datos, turnos ? rubro : null)
     const conLocal = modalidades.includes('local')
@@ -390,15 +409,17 @@ export default function Alta({ real = false, modulo: pedido }: {
       // Turnos va por el mismo camino que Tienda: el rubro del negocio es
       // "turnos", el de Turnos (barberia…) va en subrubros y la agenda en `turnos`.
       ...(turnos && rubro
-        ? { rubro: 'turnos', subrubros: [rubro.key], modoVenta: '' as const, turnos }
-        : { rubro: 'tienda', subrubros: datos.tipos, modoVenta: datos.modoVenta, turnos: undefined }),
+        ? { rubro: 'turnos', subrubros: [rubro.key], modoVenta: '' as const, turnos, traslados: undefined }
+        : traslados
+        ? { rubro: RUBRO_TRASLADOS, subrubros: [], modoVenta: '' as const, turnos: undefined, traslados: altaTrasladosDe(datos) }
+        : { rubro: 'tienda', subrubros: datos.tipos, modoVenta: datos.modoVenta, turnos: undefined, traslados: undefined }),
       nombre: datos.negocio.trim(), descripcion: datos.descripcion.trim(), telefono: datos.telefono.trim(),
       subdominio, logoDataUrl: datos.logo ?? '',
-      direccion: conLocal ? [datos.direccion.trim(), datos.ciudad.trim()].filter(Boolean).join(', ') : '',
+      direccion: conLocal ? [datos.direccion.trim(), datos.ciudad.trim()].filter(Boolean).join(', ') : traslados ? datos.ciudad.trim() : '',
       latLng: datos.latLng, operatesPhysical: conLocal, operatesOnline: modalidades.includes('domicilio'),
       ownerName: datos.nombre.trim(), ownerEmail: email, ownerPassword: datos.clave,
     })
-    track('wizard_complete', { step: paso, stepName: 'cuenta', rubro: turnos ? 'turnos' : 'tienda' })
+    track('wizard_complete', { step: paso, stepName: 'cuenta', rubro: turnos ? 'turnos' : datos.modulo ?? 'tienda' })
     flushAnalitica()
     void router.push(PANTALLA_DE_PAGO)
   }
@@ -441,6 +462,10 @@ export default function Alta({ real = false, modulo: pedido }: {
   const cambiarAlquiler = (c: Partial<AltaAlquiler>) => cambiar(e => ({ ...e, alquileres: { ...e.alquileres, ...c } }))
   const cambiarGym = (c: Partial<AltaGym>) => cambiar(e => ({ ...e, gimnasio: { ...e.gimnasio, ...c } }))
 
+  // Traslados: igual que los servicios, cada cambio va sobre la lista vigente.
+  const cambiarDestinos = (f: (l: DestinoAlta[]) => DestinoAlta[]) => cambiar(e => ({ ...e, datos: { ...e.datos, destinos: f(e.datos.destinos) } }))
+  const cambiarFlota = (f: (l: VehiculoAlta[]) => VehiculoAlta[]) => cambiar(e => ({ ...e, datos: { ...e.datos, flota: f(e.datos.flota) } }))
+
   const reiniciar = () => {
     borrar()
     setIntentados([]); setTocados([]); setDireccion('atras')
@@ -458,6 +483,8 @@ export default function Alta({ real = false, modulo: pedido }: {
     tipo: datos.tipos.length ? `${datos.tipos.length} rubro${datos.tipos.length === 1 ? '' : 's'} elegido${datos.tipos.length === 1 ? '' : 's'}` : 'Elegí qué vendés para seguir',
     rubro: rubro ? `${rubro.label} · ${MODO_LABEL[rubro.modo].toLowerCase()}${rubro.sena ? ` · seña sugerida ${rubro.sena}%` : ''}` : 'Elegí tu rubro para seguir',
     servicios: `${servicios.length} servicio${servicios.length === 1 ? '' : 's'} · ${sena ? `seña del ${sena}%` : 'sin seña'}`,
+    destinos: datos.destinos.length ? `${datos.destinos.length} destino${datos.destinos.length === 1 ? '' : 's'}` : 'Cargá al menos un destino',
+    flota: datos.flota.length ? `${datos.flota.length} vehículo${datos.flota.length === 1 ? '' : 's'}` : 'Podés seguir sin cargar ninguno',
   }
   const conError = intentado && cantErrores > 0
   const estadoTxt = conError
@@ -497,6 +524,8 @@ export default function Alta({ real = false, modulo: pedido }: {
               <div className="tuob-titulo">
                 <h1 className="tuob-h1" tabIndex={-1} data-titulo>{t.titulo} <em>{t.resalte}</em></h1>
                 <p>{t.bajada}</p>
+                {/* El cupón de la portada: acompaña todo el alta en la barra de abajo; en una pantalla angosta ahí no entra y va acá, en el primer paso. */}
+                {real && paso === 0 && <CuponEnElAlta className="mt-3 inline-flex min-[900px]:hidden" />}
               </div>
             </div>
             {id === 'modulo' && <PasoModulo elegido={datos.modulo} onElegir={elegirModulo} real={real} />}
@@ -515,6 +544,9 @@ export default function Alta({ real = false, modulo: pedido }: {
             )}
             {id === 'negocio' && <PasoNegocio d={datos} poner={ponerAMano} error={error} tocar={tocar} sub={ctx.sub} sugeridos={sugeridos} />}
             {id === 'ubicacion' && <PasoUbicacion d={datos} poner={ponerAMano} error={error} tocar={tocar} rubro={turnos ? rubro : null} />}
+            {id === 'destinos' && <PasoDestinos destinos={datos.destinos} ciudad={datos.ciudad} onCambio={cambiarDestinos} errores={errores} intentado={intentado} />}
+            {id === 'flota' && <PasoFlota flota={datos.flota} onCambio={cambiarFlota} errores={errores} intentado={intentado} />}
+            {id === 'pagina' && datos.modulo === 'traslados' && <PasoPaginaTraslados d={datos} poner={ponerAMano} />}
             {id === 'pagina' && turnos && rubro && <PasoPagina d={datos} poner={ponerAMano} rubro={rubro} servicios={servicios} />}
             {/* "Tu página" de Alquileres y Gimnasio: lo que va a ver el cliente, armado con lo cargado. */}
             {id === 'pagina' && esReservas && <PasoPaginaReservas d={datos} poner={ponerAMano} alquiler={alquileres} gym={gimnasio} />}
@@ -544,6 +576,7 @@ export default function Alta({ real = false, modulo: pedido }: {
               </div>
               {verPrevia && <a href="#tuob-previa" className="tuo-btn tuo-btn--sm tuob-ver-previa"><Eye size={15} aria-hidden /> Ver cómo queda</a>}
             </div>
+            {real && <CuponEnElAlta className="ml-auto hidden min-[900px]:inline-flex" />}
             <div className="tuob-pie-botones">
               {/* En el primer paso no hay paso anterior: se vuelve al home. */}
               {paso === 0 && real && (

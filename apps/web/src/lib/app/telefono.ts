@@ -132,6 +132,17 @@ export async function probarTelefono(token: string): Promise<{ enviado: boolean;
   }
 }
 
+/**
+ * Lo mismo, y si la API no tenía este teléfono (el permiso es de recién, o se dio de baja en otro lado) lo registra y
+ * prueba otra vez. true si salió.
+ */
+export async function probarEsteTelefono(estado: EstadoDelTelefono): Promise<boolean> {
+  if (!estado.token) return false
+  let r = await probarTelefono(estado.token)
+  if (!r.enviado && r.motivo === 'sin-registrar' && (await registrarTelefono(estado, { forzar: true })) === 'ok') r = await probarTelefono(estado.token)
+  return r.enviado
+}
+
 /** Las pantallas del equipo: el superadmin (la misma RUTA_DEL_EQUIPO de la app). El panel de un negocio no. */
 export const esRutaDelEquipo = (ruta: string): boolean => /^\/superadmin(\/|$)/.test(ruta)
 

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { MarketingLead, MarketingWhatsappBot } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../../mail/mail.service';
+import { NotificacionesEquipoService } from '../../notificaciones-app/notificaciones-equipo.service';
 import { WhatsappService, variantesWaId } from '../../whatsapp/whatsapp.service';
 import { numeroWhatsApp } from '../../whatsapp/plantillas';
 import { describeError } from '../../common/utils/describe-error.util';
@@ -10,11 +11,12 @@ import { escaparHtml } from '../../common/utils/html';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina } from '../../common/utils/hora-argentina';
 import { LeadsService } from '../leads/leads.service';
 import {
-  CIERRE_DEMO, CIERRE_REAL, CIERRES, MUESTRAS, MUESTRA_SEGUNDO, MUESTRA_VENCE, NAVIDAD, NOMBRE_RECORDATORIO, laQueMenosSalio, PIE, PLAZO_RESPUESTA_AUTOMATICA_MS, SEGUNDOS, VARIANTES, YA_TIENEN_WEB, esTiempoDeNavidad, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esBotonDePlantilla, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
+  CIERRE_DEMO, CIERRE_REAL, CIERRES, MUESTRAS, MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO, MUESTRA_SEGUNDO_ANTERIOR, MUESTRA_VENCE, NAVIDAD, NOMBRE_RECORDATORIO, laQueMenosSalio, PIE, PLAZO_RESPUESTA_AUTOMATICA_MS, SEGUNDOS, VARIANTES, YA_TIENEN_WEB, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esDespedida, esBotonDePlantilla, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
 } from './mensajes';
 import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, presupuestoDe, puntajeDelLead, tieneWebPropia, tipoDeTienda, tocaSegundo } from './algoritmo';
 import { dominioDeTienda } from '../instagram-ventas/contenido';
 import { DE_LOS_NEGOCIOS, flujosDePlantillas, type Flujo } from './flujo';
+import { avisoDeCalidad, avisoDeFreno, avisoDeLote, motivoDelRechazo } from './avisos-de-captacion';
 
 // Captación de tiendas por WhatsApp (docs/marketing/CAPTACION-WHATSAPP.md). Desde el número de la empresa, a las tiendas
 // de la lista de leads que DIERON PERMISO, las de mejor puntaje primero: N por tanda, un solo segundo mensaje a los 5 días, y
@@ -51,7 +53,7 @@ export function numeroDelLead(l: { telefono: string | null; whatsappUrl: string 
 }
 
 // También las de antes: un envío de esas que falla se sigue anotando en su lead.
-const NOMBRES = [...[...MUESTRAS, MUESTRA_SEGUNDO, NAVIDAD, YA_TIENEN_WEB, ...VARIANTES, ...SEGUNDOS, ...VARIANTES_ANTERIORES].map((v) => v.nombre), NOMBRE_RECORDATORIO];
+const NOMBRES = [...[...MUESTRAS, ...MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO, MUESTRA_SEGUNDO_ANTERIOR, NAVIDAD, YA_TIENEN_WEB, ...VARIANTES, ...SEGUNDOS, ...VARIANTES_ANTERIORES].map((v) => v.nombre), NOMBRE_RECORDATORIO];
 
 const ultimos10 = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '').slice(-10);
 
@@ -80,6 +82,8 @@ export class CaptacionService {
     private readonly whatsapp: WhatsappService,
     @Optional() private readonly mail?: MailService,
     @Optional() private readonly leads?: LeadsService,
+    // El teléfono del equipo: cómo salió el lote, y si la captación se frenó o Meta bajó la calidad del número.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
   private get dias(): number {
@@ -185,46 +189,38 @@ export class CaptacionService {
     const { businessId, cfg } = e as { businessId: string; cfg: MarketingWhatsappBot };
     // Apagada no se le pide nada a Meta: los textos se revisan antes.
     if (!cfg.captacionActiva) return { enviados: 0, motivo: 'apagada' };
-    // Las de la muestra con sus fotos (23/12): apenas Meta aprueba una, el primer mensaje sale solo con ellas, y lo mismo el
-    // segundo. Mientras las revisa (o si las rechaza) siguen las de antes: la captación no se queda sin mensajes.
-    const muestras = await this.pedir(businessId, MUESTRAS);
-    const segundoDeMuestra = await this.pedir(businessId, [MUESTRA_SEGUNDO]);
-    const conMuestra = muestras.aprobadas.length > 0;
-    const primeros = conMuestra ? muestras : await this.pedir(businessId, VARIANTES);
-    const segundos = segundoDeMuestra.aprobadas.length ? segundoDeMuestra : await this.pedir(businessId, SEGUNDOS);
+    // Solo salen las del 30/12, y cuando Meta las aprueba: hasta entonces la tanda espera y no sale ninguna de las anteriores
+    // (pedido de Mateo, 30/12/2026). Arranca sola con la primera aprobada; el segundo mensaje espera a la suya.
+    const primeros = await this.pedir(businessId, MUESTRAS);
+    const segundos = await this.pedir(businessId, [MUESTRA_SEGUNDO]);
     // Las del cierre y la del vencimiento de la muestra no se mandan desde acá (retomar y MuestraWhatsappService): se piden
     // junto con las demás.
     await this.pedir(businessId, [...CIERRES, MUESTRA_VENCE]);
     const deWeb = (await this.pedir(businessId, [YA_TIENEN_WEB])).aprobadas[0];
     const fecha = fechaArgentina(ahora);
-    // La de Navidad, hasta Reyes. Mientras Meta la revisa no frena nada: salen las de siempre.
-    const navidad = !conMuestra && esTiempoDeNavidad(fecha) ? await this.pedir(businessId, [NAVIDAD]) : { aprobadas: [], enRevision: false };
-    const paraElPrimero = [...primeros.aprobadas, ...navidad.aprobadas];
     if (cfg.captacionPausa) return { enviados: 0, motivo: 'pausada' };
     if (fecha < INICIO || esFechaSinEnvios(fecha)) return { enviados: 0, motivo: 'fuera-de-fecha' };
     const { dia, hhmm } = diaYHoraArgentina(ahora);
     const tanda = TANDAS.find((t) => hhmm >= t.desde && hhmm < t.hasta);
     if (dia === 0 || !tanda) return { enviados: 0, motivo: 'fuera-de-horario' };
-    // Las de antes no se mandan más: se espera a que Meta termine de revisar las nuevas (pedido de Mateo, 19/12).
-    if (!conMuestra && primeros.enRevision && !navidad.aprobadas.length) return { enviados: 0, motivo: 'plantilla-en-revision' };
-    if (paraElPrimero.length === 0) return { enviados: 0, motivo: 'plantilla-sin-aprobar' };
+    if (primeros.aprobadas.length === 0) return { enviados: 0, motivo: primeros.enRevision ? 'plantilla-en-revision' : 'plantilla-sin-aprobar' };
 
     await this.anotarLosQueNoLlegaron(businessId);
     const freno = await this.motivoParaFrenar(businessId, cfg);
     if (freno) {
-      await this.frenar(businessId, cfg, freno);
+      await this.frenar(businessId, cfg, freno.motivo, freno.enElTelefono);
       return { enviados: 0, motivo: 'pausada' };
     }
 
     // El plan de gastos por mes: al llegar al tope (o sin uno cargado para hoy) se frena y avisa.
     const presupuesto = presupuestoDe(fecha);
     if (!presupuesto) {
-      await this.frenar(businessId, cfg, `No hay presupuesto cargado para ${fecha}. Febrero: $43.000 (480 mensajes) si en enero se crearon al menos 4 tiendas; si no, $25.000 o menos. Hay que pedir que se cargue antes de volver a prenderla.`);
+      await this.frenar(businessId, cfg, `No hay presupuesto cargado para ${fecha}. Febrero: $43.000 (480 mensajes) si en enero se crearon al menos 4 tiendas; si no, $25.000 o menos. Hay que pedir que se cargue antes de volver a prenderla.`, 'No hay presupuesto cargado para hoy');
       return { enviados: 0, motivo: 'sin-presupuesto' };
     }
     const usados = await this.usadosDelPresupuesto(presupuesto);
     if (usados >= presupuesto.mensajes) {
-      await this.frenar(businessId, cfg, `Se llegó al tope de ${presupuesto.nombre}: ${usados} mensajes del ${presupuesto.desde} al ${presupuesto.hasta}. Para seguir hay que cargar el presupuesto siguiente.`);
+      await this.frenar(businessId, cfg, `Se llegó al tope de ${presupuesto.nombre}: ${usados} mensajes del ${presupuesto.desde} al ${presupuesto.hasta}. Para seguir hay que cargar el presupuesto siguiente.`, 'Se llegó al tope de mensajes del presupuesto');
       return { enviados: 0, motivo: 'presupuesto-agotado' };
     }
 
@@ -238,9 +234,9 @@ export class CaptacionService {
 
     // "Buen día" no sale a la tarde.
     const deEstaHora = (v: Variante) => tanda.manana || !v.soloManana;
-    // El primer mensaje sale parejo entre todas, la de Navidad incluida mientras dure: la que menos salió desde el
-    // arranque (pedido de Mateo, 21/12/2026: uno y uno). El segundo se turna aparte.
-    const primero = laQueMenosSalio(paraElPrimero.filter(deEstaHora), await this.salidasDesdeElInicio(businessId, paraElPrimero));
+    // El primer mensaje sale parejo entre todas: la que menos salió desde el arranque (pedido de Mateo, 21/12/2026: uno y
+    // uno). El segundo se turna aparte.
+    const primero = laQueMenosSalio(primeros.aprobadas.filter(deEstaHora), await this.salidasDesdeElInicio(businessId, primeros.aprobadas));
     const segundo = elegirVariante(segundos.aprobadas.filter(deEstaHora), lote.segundos);
     // A quien ya tiene web le va la suya, nunca una general: si Meta todavía no la aprobó, espera y pasa el siguiente.
     const conSuMensaje = (leads: Candidato[], general: Variante | undefined) => {
@@ -409,7 +405,7 @@ export class CaptacionService {
       await this.prisma.marketingLead.updateMany({ where: { id: leadId }, data: { envioError: describeError(err).slice(0, 300) } });
       return;
     }
-    await this.frenar(businessId, cfg, `Meta rechazó un envío (código ${codigo}): ${describeError(err).slice(0, 200)}`);
+    await this.frenar(businessId, cfg, `Meta rechazó un envío (código ${codigo}): ${describeError(err).slice(0, 200)}`, motivoDelRechazo(codigo));
   }
 
   /** La charla queda creada con el mensaje, así Orbi sabe qué se le dijo cuando contesta. No frena el envío si falla. */
@@ -448,7 +444,8 @@ export class CaptacionService {
     }
   }
 
-  private async motivoParaFrenar(businessId: string, cfg: MarketingWhatsappBot): Promise<string | null> {
+  /** `enElTelefono`: lo mismo para el aviso al equipo, o null si ya salió otro que lo dice (el de la calidad). */
+  private async motivoParaFrenar(businessId: string, cfg: MarketingWhatsappBot): Promise<{ motivo: string; enElTelefono: string | null } | null> {
     const desde = cfg.captacionDesde ?? new Date(0);
     const ultimos = (
       await this.prisma.marketingLead.findMany({
@@ -459,14 +456,33 @@ export class CaptacionService {
       .sort((a, b) => ultimoEnvio(b) - ultimoEnvio(a))
       .slice(0, ULTIMOS_PARA_EL_FRENO);
     const bajas = ultimos.filter((l) => l.bajaAt).length;
-    if (bajas >= BAJAS_QUE_FRENAN) return `${bajas} de los últimos ${ultimos.length} pidieron la baja.`;
+    if (bajas >= BAJAS_QUE_FRENAN) {
+      const motivo = `${bajas} de los últimos ${ultimos.length} pidieron la baja.`;
+      return { motivo, enElTelefono: `Hubo más bajas de lo normal: ${motivo.slice(0, -1)}` };
+    }
     const calidad = await this.whatsapp.calidadDelNumero(businessId).catch(() => null);
-    if (calidad === 'RED' || calidad === 'YELLOW') return `Meta bajó la calidad del número (${calidad === 'RED' ? 'roja' : 'amarilla'}).`;
+    const bajo = await this.avisarSiBajoLaCalidad(calidad);
+    if (calidad === 'RED' || calidad === 'YELLOW') {
+      const motivo = `Meta bajó la calidad del número (${calidad === 'RED' ? 'roja' : 'amarilla'}).`;
+      return { motivo, enElTelefono: bajo ? null : motivo.slice(0, -1) };
+    }
     return null;
   }
 
-  private async frenar(businessId: string, cfg: MarketingWhatsappBot, motivo: string): Promise<void> {
+  /** Le avisa al equipo si la calidad es peor que la última que se vio (y por eso se frena). Devuelve si avisó. Nunca tira. */
+  private async avisarSiBajoLaCalidad(calidad: string | null): Promise<boolean> {
+    let bajo = false;
+    await this.equipo?.avisar(async () => {
+      const aviso = await avisoDeCalidad(this.prisma, calidad, { frenada: true });
+      bajo = !!aviso;
+      return aviso;
+    });
+    return bajo;
+  }
+
+  private async frenar(businessId: string, cfg: MarketingWhatsappBot, motivo: string, enElTelefono: string | null): Promise<void> {
     await this.prisma.marketingWhatsappBot.update({ where: { businessId }, data: { captacionPausa: motivo } });
+    if (enElTelefono) await this.equipo?.avisar(avisoDeFreno(enElTelefono));
     await this.avisar(cfg, 'Captación por WhatsApp: se frenó sola', `<p>${escaparHtml(motivo)}</p><p>No sale ningún mensaje más hasta que se vuelva a prender en Superadmin → Marketing → WhatsApp.</p>`);
   }
 
@@ -486,9 +502,9 @@ export class CaptacionService {
   /**
    * Llegó un mensaje al número de la empresa. Si es de una tienda a la que se le escribió: queda como respondido (no hay
    * recordatorio), y si pide la baja no se le escribe nunca más. Devuelve 'baja' (confirmarla), 'automatica' (el saludo
-   * automático del comercio: no se contesta), 'primera' (presentarse), 'contactado' (sigue la charla) o null (no es de acá).
+   * automático del comercio: no se contesta), 'despedida' (ya pidió la baja y solo saluda: tampoco), 'primera' (presentarse), 'contactado' (sigue la charla) o null (no es de acá).
    */
-  async alResponder(waId: string, texto: string | null | undefined, ahora = new Date()): Promise<'baja' | 'automatica' | 'primera' | 'contactado' | null> {
+  async alResponder(waId: string, texto: string | null | undefined, ahora = new Date()): Promise<'baja' | 'automatica' | 'despedida' | 'primera' | 'contactado' | null> {
     const variantes = variantesWaId(waId);
     if (variantes.length === 0) return null;
     const lead = await this.prisma.marketingLead.findFirst({
@@ -503,6 +519,8 @@ export class CaptacionService {
       await this.prisma.marketingLead.updateMany({ where: { id: lead.id }, data: { bajaAt: lead.bajaAt ?? ahora, respondioAt: lead.respondioAt ?? ahora, estado: 'NO_CONTACTAR' } });
       return 'baja';
     }
+    // Por la baja guardada y no por nuestra despedida: un "Saludos" puede llegar segundos después, antes de que esa salga.
+    if (texto && lead.bajaAt && ahora.getTime() - lead.bajaAt.getTime() < 86_400_000 && esDespedida(texto)) return 'despedida';
     if (lead.respondioAt) return 'contactado';
     if (texto && esRespuestaAutomatica(texto)) return 'automatica';
     // Llegó a los segundos de la plantilla (o del recordatorio) y no es uno de sus botones: lo mandó el teléfono, no una persona.
@@ -545,7 +563,8 @@ export class CaptacionService {
   async resumenDelDia(ahora = new Date()): Promise<void> {
     const e = await this.empresa();
     if (!e?.cfg?.captacionActiva) return;
-    const n = await this.numeros(e.businessId, inicioDeDiaArgentina(fechaArgentina(ahora)));
+    const inicio = inicioDeDiaArgentina(fechaArgentina(ahora));
+    const n = await this.numeros(e.businessId, inicio);
     if (n.enviados + n.recordatorios + n.respondieron + n.bajas + n.noLlego + n.tiendas + n.esperando === 0) return;
     const filas = [
       ['Tiendas nuevas contactadas', n.enviados], ['Segundos mensajes', n.recordatorios], ['Respondieron', n.respondieron],
@@ -553,6 +572,12 @@ export class CaptacionService {
     ].map(([k, v]) => `<li>${k}: <b>${v}</b></li>`).join('');
     const pausa = e.cfg.captacionPausa ? `<p><b>Está frenada:</b> ${escaparHtml(e.cfg.captacionPausa)}</p>` : '';
     await this.avisar(e.cfg, 'Captación por WhatsApp: resumen de hoy', `${pausa}<ul>${filas}</ul>`);
+    const enviados = n.enviados + n.recordatorios;
+    if (!enviados) return;
+    await this.equipo?.avisar(async () => {
+      const leidos = await this.prisma.whatsappPlantillaEnviada.count({ where: { businessId: e.businessId, plantilla: { in: NOMBRES }, estado: 'read', createdAt: { gte: inicio } } });
+      return avisoDeLote(fechaArgentina(ahora), { enviados, leidos, respondieron: n.respondieron, bajas: n.bajas });
+    });
   }
 
   private async numeros(businessId: string, desde: Date | null) {
@@ -583,13 +608,12 @@ export class CaptacionService {
     await this.leads?.asegurarSemilla();
     const estadoDe = async (nombre: string) => (await this.whatsapp.estadoPlantilla(e.businessId, nombre).catch(() => null))?.estado ?? null;
     const mostrar = (variantes: Variante[]) => Promise.all(variantes.map(async (v) => ({ id: v.id, texto: ejemploDe(v), estado: await estadoDe(v.nombre) })));
-    const conMuestra = (await Promise.all(MUESTRAS.map((v) => estadoDe(v.nombre)))).includes('APPROVED');
     const [candidatos, totales, mensajes, segundos, conWeb, cierres, lote, porSegunda] = await Promise.all([
       this.candidatos(e.businessId, e.cfg),
       this.numeros(e.businessId, null),
       // Las que salen ahora (la misma decisión que enviarTanda). El resto se ve en Superadmin → Plantillas.
-      mostrar(conMuestra ? MUESTRAS : esTiempoDeNavidad(fechaArgentina(new Date())) ? [NAVIDAD, ...VARIANTES] : VARIANTES),
-      estadoDe(MUESTRA_SEGUNDO.nombre).then((s) => mostrar(s === 'APPROVED' ? [MUESTRA_SEGUNDO] : SEGUNDOS)),
+      mostrar(MUESTRAS),
+      mostrar([MUESTRA_SEGUNDO]),
       mostrar([YA_TIENEN_WEB]),
       mostrar([...CIERRES, MUESTRA_VENCE]),
       e.cfg ? this.lote(e.cfg) : null,

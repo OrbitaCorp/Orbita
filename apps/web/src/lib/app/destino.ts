@@ -13,7 +13,7 @@
 import type { AuthUser } from '@/lib/auth/AuthContext'
 
 export interface ArmadoDeUrls {
-  /** URL absoluta en el dominio raíz. Ver lib/tenant.ts#apexUrl. */
+  /** URL absoluta en el dominio raíz. Ver lib/tenant.ts#urlEnLaPlataforma. */
   urlDeOrbita: (ruta: string) => string
 }
 
@@ -24,9 +24,9 @@ export type DestinoDeEntrada = { tipo: 'ir'; url: string } | { tipo: 'solo-equip
 // Al tocar una notificación (una consulta de soporte, un negocio nuevo), la app
 // abre /app?ir=<pantalla> (apps/mobile/src/notificaciones). La pantalla la arma
 // la API (apps/api/src/notificaciones-app/avisos-del-equipo.ts) y es siempre
-// una del superadmin: /superadmin?seccion=soporte. Pasa por acá, y no directo,
-// para que valga lo mismo que al entrar: sin sesión pide la contraseña y
-// después va a esa pantalla.
+// una del superadmin: /superadmin?seccion=soporte. Pasar por acá hace que valga
+// lo mismo que al entrar: sin sesión pide la contraseña y después va a esa
+// pantalla. Con la sesión ya hecha, la app va directo a la pantalla desde la 1.0.2.
 
 const RUTA_DEL_SUPERADMIN = /^\/superadmin(\/[A-Za-z0-9\-._~/]*)?(\?[A-Za-z0-9\-._~%&=+]*)?$/
 

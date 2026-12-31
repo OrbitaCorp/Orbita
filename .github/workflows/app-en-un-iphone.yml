@@ -1,0 +1,79 @@
+# La app en un iPhone simulado. Se corre a mano.
+#
+# En el equipo no hay una Mac, y sin una no hay cómo ver la app de iPhone antes de publicarla. Este workflow la compila
+# para el simulador en una Mac de GitHub (no gasta minutos: el repositorio es público), la abre en claro, en oscuro y
+# con el bloqueo, y deja un video de cada apertura. No firma nada, no publica y no usa ninguna cuenta: la versión de la
+# App Store la compila Codemagic (codemagic.yaml).
+#
+#   gh workflow run app-en-un-iphone.yml
+#   gh run download <id> --name iphone-simulado      cuando termina (unos 15 minutos)
+#
+# Qué mirar y qué no dice: apps/mobile/README.md, § Cómo se prueba.
+name: App en un iPhone simulado
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulador:
+    name: Compilar, abrir y grabar
+    runs-on: macos-26
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      # Lo mismo que el perfil `production` de apps/mobile/eas.json.
+      EXPO_PUBLIC_ORBITA_WEB: https://www.orbita.site
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_GIT_STATUS: '1'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/mobile/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Elegir el iPhone y prenderlo
+        run: |
+          xcodebuild -version
+          ID="$(xcrun simctl list devices available -j | node scripts/elegir-simulador.cjs)"
+          echo "SIMULADOR=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID"
+
+      - name: Proyecto de Xcode (expo prebuild)
+        run: npx expo prebuild --platform ios
+
+      - name: Compilar para el simulador
+        run: |
+          ESPACIO="$(ls -d ios/*.xcworkspace | head -1)"
+          set -o pipefail
+          xcodebuild -workspace "$ESPACIO" -scheme "$(basename "$ESPACIO" .xcworkspace)" \
+            -configuration Release -sdk iphonesimulator -destination "id=$SIMULADOR" \
+            -derivedDataPath compilado CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+            build > "$RUNNER_TEMP/xcodebuild.log" 2>&1 || { grep -E "error:|BUILD FAILED" "$RUNNER_TEMP/xcodebuild.log" | tail -40; exit 1; }
+          ls -d compilado/Build/Products/Release-iphonesimulator/*.app
+
+      - name: Abrirla y grabarla
+        run: bash scripts/grabar-en-simulador.sh "$(ls -d compilado/Build/Products/Release-iphonesimulator/*.app | head -1)" "$SIMULADOR" "$RUNNER_TEMP/iphone"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-simulado
+          path: |
+            ${{ runner.temp }}/iphone
+            ${{ runner.temp }}/xcodebuild.log
+          retention-days: 7

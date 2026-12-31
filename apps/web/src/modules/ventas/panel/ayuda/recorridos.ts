@@ -128,6 +128,24 @@ export const RECORRIDOS: Record<string, Recorrido> = {
             { titulo: 'Pedí más reseñas', texto: 'Copiá o compartí por WhatsApp tu enlace para que cada pasajero deje su experiencia al terminar el viaje.', opcional: true },
         ],
     },
+    vehiculos: {
+        titulo: 'Vehículos',
+        pasos: [
+            { titulo: 'Agregá tu vehículo', texto: 'Con una foto, el modelo y cuántos pasajeros entran alcanza. Aparece en tu página y en cada destino.' },
+        ],
+    },
+    blog: {
+        titulo: 'Blog',
+        pasos: [
+            { titulo: 'Contá lo que siempre te preguntan', texto: 'Cómo llegar, qué llevar, cuánto se tarda. Cada nota es otra página que Google puede mostrar.' },
+        ],
+    },
+    'google-ads': {
+        titulo: 'Google Ads',
+        pasos: [
+            { titulo: 'Anunciá un destino', texto: 'Conectás tu cuenta de Google Ads, elegís el destino y cuánto gastar por día. Los anuncios se los pagás a Google.' },
+        ],
+    },
     facturacion: {
         titulo: 'Facturas',
         pasos: [

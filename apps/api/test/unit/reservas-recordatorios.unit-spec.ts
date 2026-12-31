@@ -102,8 +102,8 @@ describe('el email del recordatorio', () => {
 describe('el disparo de cada 5 minutos', () => {
   // El servicio va último en el constructor (los demás opcionales quedan vacíos).
   const ctrl = (recordatorios: object) => {
-    // Los recordatorios por email van antes de los dos de WhatsApp, del alta por WhatsApp, del reporte semanal, de la captación, del aviso de pedido nuevo y de los cinco de los correos de Turnos (los últimos del constructor).
-    const args = [{}, {}, {}, {}, ...Array<undefined>(InternalCronController.length - 16).fill(undefined), recordatorios, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]
+    // Los recordatorios por email van antes de los dos de WhatsApp, del alta por WhatsApp, del reporte semanal, de la captación, del aviso de pedido nuevo y de los cinco de los correos de Turnos y del de los anuncios de Google (los últimos del constructor).
+    const args = [{}, {}, {}, {}, ...Array<undefined>(InternalCronController.length - 17).fill(undefined), recordatorios, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]
     return new (InternalCronController as unknown as new (...a: unknown[]) => InternalCronController)(...args)
   };
 

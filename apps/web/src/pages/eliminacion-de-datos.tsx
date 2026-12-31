@@ -12,7 +12,7 @@ import type { SitioPublico } from '@/lib/sitio/tipos';
 
 const DOCUMENTO: DocumentoLegal = {
     title: 'Eliminación de datos personales',
-    date: 'Última actualización: 28 de septiembre, 2026',
+    date: 'Última actualización: 29 de diciembre, 2026',
     sections: [
         {
             subtitle: '1. Cómo pedir que eliminemos tus datos',
@@ -20,7 +20,7 @@ const DOCUMENTO: DocumentoLegal = {
         },
         {
             subtitle: '2. Si sos dueño de un negocio en Órbita',
-            text: 'Podés dar de baja tu cuenta desde el panel, o pedirnos el borrado por el correo indicado arriba. Tenés 60 días para reactivarla; cumplido ese plazo sin reactivación, la eliminación se vuelve definitiva y los datos personales se suprimen de forma irreversible.\n\nSi conectaste WhatsApp Business, además podés desconectarlo cuando quieras desde tu cuenta de Meta (Configuración → Integraciones comerciales → Órbita → Quitar), o pedirnos que lo desconectemos. Al desconectarlo dejamos de recibir tus mensajes y eliminamos las credenciales de acceso que guardamos.',
+            text: 'Podés dar de baja tu cuenta desde el panel, o pedirnos el borrado por el correo indicado arriba. Tenés 60 días para reactivarla; cumplido ese plazo sin reactivación, la eliminación se vuelve definitiva y los datos personales se suprimen de forma irreversible.\n\nSi conectaste WhatsApp Business, además podés desconectarlo cuando quieras desde tu cuenta de Meta (Configuración → Integraciones comerciales → Órbita → Quitar), o pedirnos que lo desconectemos. Al desconectarlo dejamos de recibir tus mensajes y eliminamos las credenciales de acceso que guardamos.\n\nSi conectaste Google Ads, tocá "Desconectar" en la pantalla Google Ads de tu panel: borramos el permiso y los datos de tu cuenta de Google Ads. También podés quitar el permiso desde tu cuenta de Google (myaccount.google.com/connections).',
         },
         {
             subtitle: '3. Si le escribiste a un negocio por WhatsApp o compraste en su tienda',

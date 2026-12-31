@@ -9,8 +9,9 @@ import { EmailSendStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsageMeteringService } from '../platform/costs/usage-metering.service';
 import { escaparHtml } from '../common/utils/html';
+import { RUBRO_TRASLADOS } from '../onboarding/modulos-alta';
 import { FIXTURE_BUSINESS_BRANDING, MAIL_PREVIEW_FIXTURES } from './mail-preview.fixtures';
-import { botonWhatsappAHtml, cuerpoAHtml, extraerDestinatarios, firmaAHtml, MAX_DESTINATARIOS_DIRECTO, remitenteParaFrom, type BotonWhatsapp, type FirmaCorreo } from './correo-directo';
+import { cuerpoAHtml, extraerDestinatarios, firmaAHtml, MAX_DESTINATARIOS_DIRECTO, remitenteParaFrom, type FirmaCorreo } from './correo-directo';
 
 // Referencias opcionales para el registro de envíos: a qué negocio pertenece
 // el mail y a qué cliente/miembro le llegó. Todo opcional para que los flujos
@@ -21,6 +22,14 @@ export type MailMeta = {
   customerId?: string;
   memberId?: string;
 };
+
+// Cómo se le dice a lo que el dueño tiene en Órbita: en Traslados es una página, no una tienda. Las dos son femeninas a
+// propósito: «tu {{sitio}}», «la {{sitio}}» y «Reactivar mi {{sitio}}» se leen bien con cualquiera. Turnos dice «tienda»
+// como hasta ahora.
+type Sitio = 'tienda' | 'página';
+type NegocioDelEnvio = { esDemo: boolean; esTraslados: boolean };
+const SIN_NEGOCIO: NegocioDelEnvio = { esDemo: false, esTraslados: false };
+const sitioDe = (n: NegocioDelEnvio): Sitio => (n.esTraslados ? 'página' : 'tienda');
 
 // Asunto de una sola línea: sin saltos ni caracteres de control (el asunto
 // arma el encabezado Subject; un salto de línea ahí es la puerta para colar
@@ -137,10 +146,10 @@ const ORDER_ITEMS_TABLE_PARTIAL = `
   </tr>
 </table>`;
 
-// Isotipo de Órbita (el mismo anillo+satélite del logo real de orbita.site)
+// Isotipo de Órbita: el logo del home (OrbitaLogo.tsx en apps/web), quieto
 // — firma de plataforma en el footer de cada email. Colores fijos de marca
 // (no varían con el negocio): es la identidad de Órbita, no la del negocio.
-const ORBITA_ISOTIPO_PARTIAL = `<svg width="14" height="14" viewBox="0 0 30 30" fill="none"><circle cx="15" cy="15" r="13" stroke="#2563eb" stroke-width="3.2" stroke-dasharray="60 22" stroke-linecap="round"/><circle cx="25.5" cy="7.5" r="4" fill="#93c5fd"/><circle cx="15" cy="15" r="4.5" fill="#1e3a8a"/></svg>`;
+const ORBITA_ISOTIPO_PARTIAL = `<svg width="14" height="14" viewBox="0 0 100 100" fill="none"><circle cx="50" cy="50" r="46.5" stroke="#b1cdfb" stroke-width="7"/><circle cx="50" cy="50" r="17" fill="#3b82f6"/><circle cx="79.9" cy="14.4" r="9.6" fill="#93c5fd"/></svg>`;
 
 // Íconos de red social del footer (negocio→cliente). Trazo fino en
 // currentColor, mismo lenguaje visual que TEMPLATE_ICON — el color real lo
@@ -216,6 +225,8 @@ export class MailService {
     'business-cancellation-undone',
     // Dominio comprado por vencer: lo avisa Órbita, que es quien lo gestiona.
     'domain-expiring-soon',
+    // La cuenta se la conectó a Órbita, no a su negocio.
+    'google-ads-conectado',
     'platform-admin-login-code',
     // Contraseña temporal de un admin de plataforma (la genera el superadmin desde Admins).
     'platform-admin-temp-password',
@@ -402,6 +413,8 @@ export class MailService {
     }
     this.from = this.config.get<string>('MAIL_FROM') ?? '"Órbita" <no-reply@orbita-corp.com>';
     if (apiKey) this._resend = new Resend(apiKey);
+    // Para armar el texto de un botón con la palabra que toca: label=(concat "Ver mi " sitio).
+    Handlebars.registerHelper('concat', (...partes: unknown[]) => partes.slice(0, -1).join(''));
     Handlebars.registerPartial('cta-button', CTA_BUTTON_PARTIAL);
     Handlebars.registerPartial('order-items-table', ORDER_ITEMS_TABLE_PARTIAL);
     Handlebars.registerPartial('orbita-isotipo', ORBITA_ISOTIPO_PARTIAL);
@@ -501,9 +514,10 @@ export class MailService {
   // el layout no muestra la insignia circular, y acá le damos un poco más de
   // aire arriba del contenido para que no se sienta apretado contra el
   // header sin esa insignia de por medio.
-  private envolverEnLayout(contentHtml: string, branding: Branding, isPlatform: boolean, icon: string, isDirect = false): string {
+  private envolverEnLayout(contentHtml: string, branding: Branding, isPlatform: boolean, icon: string, isDirect = false, esTraslados = false): string {
     return this.compile('email-layout')({
       isDirect,
+      esTraslados,
       ...branding,
       colorPrimaryDark: this.darken(branding.colorPrimary),
       // Fondo de la insignia circular del ícono — más saturado que el tint
@@ -606,26 +620,32 @@ export class MailService {
   // corta acá, en el envío, en vez de en cada llamador. Tampoco sale nada a
   // un dominio .invalid (RFC 2606): son las cuentas inventadas de la demo.
   // Se responde "enviado" para que ningún flujo lo trate como un error.
-  private readonly demoCache = new Map<string, { esDemo: boolean; hasta: number }>();
+  private readonly negocioCache = new Map<string, NegocioDelEnvio & { hasta: number }>();
 
   private async esDeLaDemo(to: string, meta?: MailMeta): Promise<boolean> {
     if (/\.invalid$/i.test(to.trim())) return true;
+    return (await this.negocioDelEnvio(meta)).esDemo;
+  }
+
+  // Lo que hay que saber del negocio para mandarle un mail: si es la demo y si es de Traslados (cambian las palabras).
+  // Una sola consulta por negocio cada 5 minutos. Ante un error, como una tienda común: un mail nunca se frena por esto.
+  private async negocioDelEnvio(meta?: MailMeta): Promise<NegocioDelEnvio> {
     const businessId = meta?.businessId;
-    if (!businessId) return false;
+    if (!businessId) return SIN_NEGOCIO;
     const ahora = Date.now();
-    const cacheado = this.demoCache.get(businessId);
-    if (cacheado && cacheado.hasta > ahora) return cacheado.esDemo;
+    const cacheado = this.negocioCache.get(businessId);
+    if (cacheado && cacheado.hasta > ahora) return cacheado;
     const negocio = await this.prisma.business
-      .findUnique({ where: { id: businessId }, select: { isDemo: true } })
+      .findUnique({ where: { id: businessId }, select: { isDemo: true, industry: true } })
       .catch(() => null);
-    const esDemo = negocio?.isDemo ?? false;
-    this.demoCache.set(businessId, { esDemo, hasta: ahora + 5 * 60 * 1000 });
-    return esDemo;
+    const datos = { esDemo: negocio?.isDemo ?? false, esTraslados: negocio?.industry === RUBRO_TRASLADOS };
+    this.negocioCache.set(businessId, { ...datos, hasta: ahora + 5 * 60 * 1000 });
+    return datos;
   }
 
   private async sendOrLog(
     to: string,
-    subject: string,
+    asunto: string | ((sitio: Sitio) => string),
     template: string,
     context: Record<string, any>,
     meta?: MailMeta,
@@ -635,9 +655,12 @@ export class MailService {
     // responderle DIRECTO a quien escribió, sin copiar/pegar su email a mano.
     replyToOverride?: string,
   ): Promise<boolean> {
-    subject = limpiarAsunto(subject);
-    if (!esDestinatarioUnico(to)) return this.rechazarDestinatario(to, subject, template, meta);
+    const asuntoPara = (sitio: Sitio) => limpiarAsunto(typeof asunto === 'function' ? asunto(sitio) : asunto);
+    if (!esDestinatarioUnico(to)) return this.rechazarDestinatario(to, asuntoPara('tienda'), template, meta);
     if (await this.esDeLaDemo(to, meta)) return true;
+    const negocio = await this.negocioDelEnvio(meta);
+    const sitio = sitioDe(negocio);
+    const subject = asuntoPara(sitio);
     if (!this.isConfigured) {
       this.logger.log(`[MAIL STUB] To: ${to} | Subject: ${subject} | Template: ${template} | Data: ${MailService.datosDelStub(context)}`);
       await this.registrar(to, subject, template, EmailSendStatus.SIMULATED, meta);
@@ -659,13 +682,15 @@ export class MailService {
       // nada de color a mano.
       const contentHtml = this.compile(template)({
         ...context,
+        sitio,
+        esTraslados: negocio.esTraslados,
         colorPrimary: branding.colorPrimary,
         colorPrimaryDark: this.darken(branding.colorPrimary),
         colorPrimaryGlow: this.toRgba(branding.colorPrimary, 0.35),
         colorPrimaryTint: this.toRgba(branding.colorPrimary, 0.08),
       });
       const icon = this.TEMPLATE_ICON[template] ?? '';
-      const html = this.envolverEnLayout(contentHtml, branding, isPlatform, icon);
+      const html = this.envolverEnLayout(contentHtml, branding, isPlatform, icon, false, negocio.esTraslados);
       // Reply-To al contacto del negocio: si el cliente responde el mail, le
       // responde al dueño de la tienda, no a la casilla no-reply de Órbita.
       const { error } = await this.enviarConReintento({
@@ -722,7 +747,7 @@ export class MailService {
         // acá, que es donde entra al HTML (auditoría interna 10/09).
         `<h2 style="margin:0; font-size:20px; font-weight:700; color:#1a1f36; line-height:1.35; letter-spacing:-0.01em;">${escaparHtml(subject)}</h2>` +
         `<div style="margin-top:12px; color:#4f566b; font-size:13.5px; line-height:1.7;">${htmlBody}</div>`;
-      const html = this.envolverEnLayout(contentHtml, branding, false, '');
+      const html = this.envolverEnLayout(contentHtml, branding, false, '', false, (await this.negocioDelEnvio(meta)).esTraslados);
       const { error } = await this.resend.emails.send({
         from: this.from, to, subject, html,
         ...(branding.contactEmail ? { replyTo: branding.contactEmail } : {}),
@@ -1189,7 +1214,7 @@ export class MailService {
     },
     meta?: MailMeta,
   ) {
-    await this.sendOrLog(to, `Tu tienda en Orbita fue suspendida`, 'subscription-suspended', data, meta);
+    await this.sendOrLog(to, (sitio) => `Tu ${sitio} en Orbita fue suspendida`, 'subscription-suspended', data, meta);
   }
 
   // ── Ciclo de vida de suscripciones (RBT, 2026-09) ─────
@@ -1253,7 +1278,16 @@ export class MailService {
     data: { businessName: string; storeUrl: string },
     meta?: MailMeta,
   ) {
-    await this.sendOrLog(to, `¡Tu tienda en Orbita está activa de nuevo!`, 'subscription-reactivated', data, meta);
+    await this.sendOrLog(to, (sitio) => `¡Tu ${sitio} en Orbita está activa de nuevo!`, 'subscription-reactivated', data, meta);
+  }
+
+  /** Al conectar Google Ads (Traslados): lleva la guía para anunciantes que Google exige mandar. */
+  async sendGoogleAdsConectado(
+    to: string,
+    data: { memberName: string; businessName: string; guiaUrl: string; panelUrl: string; privacidadUrl: string },
+    meta?: MailMeta,
+  ) {
+    await this.sendOrLog(to, 'Conectaste tu cuenta de Google Ads', 'google-ads-conectado', data, meta);
   }
 
   // Se cobró el último mes a precio congelado (campañas de precio, 2026-10):
@@ -1325,17 +1359,15 @@ export class MailService {
   // hotel, un posible cliente): la plantilla de Órbita, el cuerpo tal cual se
   // escribió y la firma de la casilla. Sin título adentro de la tarjeta: es
   // una carta, no un aviso.
-  // `whatsapp`: el botón de los correos de seguimiento, entre el cuerpo y la firma.
-  directoHtml(cuerpo: string, firma: FirmaCorreo, whatsapp?: BotonWhatsapp): string {
-    const boton = whatsapp ? botonWhatsappAHtml(whatsapp) : '';
-    return this.envolverEnLayout(cuerpoAHtml(cuerpo) + boton + firmaAHtml(firma), this.DEFAULT_BRANDING, true, '', true);
+  directoHtml(cuerpo: string, firma: FirmaCorreo): string {
+    return this.envolverEnLayout(cuerpoAHtml(cuerpo) + firmaAHtml(firma), this.DEFAULT_BRANDING, true, '', true);
   }
 
   // Sale DESDE la casilla elegida (no desde no-reply) y con Reply-To a ella:
   // la respuesta le llega a esa persona. El dominio de la casilla tiene que
   // estar verificado en Resend; si no, Resend lo rechaza y el motivo vuelve en
   // `error` para mostrarlo en el panel.
-  async sendDirecto(e: { to: string | string[]; subject: string; cuerpo: string; firma: FirmaCorreo; whatsapp?: BotonWhatsapp }): Promise<{ status: EmailSendStatus; error?: string }> {
+  async sendDirecto(e: { to: string | string[]; subject: string; cuerpo: string; firma: FirmaCorreo }): Promise<{ status: EmailSendStatus; error?: string }> {
     const subject = limpiarAsunto(e.subject);
     const template = 'platform-direct';
     const destinatarios = Array.isArray(e.to) ? e.to : extraerDestinatarios(e.to);
@@ -1354,7 +1386,7 @@ export class MailService {
         from: remitenteParaFrom(e.firma.name, e.firma.email),
         to: destinatarios.length === 1 ? destinatarios[0] : destinatarios,
         subject,
-        html: this.directoHtml(e.cuerpo, e.firma, e.whatsapp),
+        html: this.directoHtml(e.cuerpo, e.firma),
         replyTo: e.firma.email,
       });
       if (error) {
@@ -1445,6 +1477,8 @@ export class MailService {
     const branding = fixture.isPlatform ? this.DEFAULT_BRANDING : FIXTURE_BUSINESS_BRANDING;
     const contentHtml = this.compile(fixture.template)({
       ...fixture.data,
+      sitio: sitioDe(SIN_NEGOCIO),
+      esTraslados: false,
       colorPrimary: branding.colorPrimary,
       colorPrimaryDark: this.darken(branding.colorPrimary),
       colorPrimaryGlow: this.toRgba(branding.colorPrimary, 0.35),

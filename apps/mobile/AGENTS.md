@@ -51,6 +51,11 @@ Corré `pnpm typecheck` y `pnpm test` antes de dar algo por terminado.
   guarda ningún secreto: el archivo de `guardado.ts` es un recordatorio para taparse antes, no una
   llave. Si agregás otra forma de destrabar, que no sea algo que una página pueda decir sola.
   README, § El bloqueo.
+- **El arranque animado (`src/pantallas/Arranque.tsx`) tapa toda la app dos segundos**, así que no
+  puede fallar ni trabarse: un solo reloj con `useNativeDriver`, solo posición, giro, tamaño y
+  opacidad, y figuras rellenas, nunca `borderWidth` (en un iPhone cada círculo con borde es una
+  imagen de su tamaño, y ahí hay círculos de dos pantallas de alto). Las medidas y los tiempos son
+  lógica pura con pruebas (`src/arranque/`). README, § El arranque.
 - **Toda navegación pasa por `src/navegacion/clasificar.ts`.** Es lógica pura con pruebas: una
   regla nueva va con su caso en `__tests__/clasificar.test.ts`. Adentro se abre el superadmin
   (`RUTA_DEL_EQUIPO`), la entrada y recuperar la contraseña; lo de un negocio va siempre al
@@ -63,8 +68,9 @@ Corré `pnpm typecheck` y `pnpm test` antes de dar algo por terminado.
   que aparezcan. Usarlos directo al arrancar falla callado (pasó: el cambio de tema no se
   vigilaba).
 - **Las notificaciones** (`src/notificaciones/`) son las del equipo: la app no sabe de eventos.
-  Muestra lo que llega, abre la pantalla del superadmin que trae (`/app?ir=…`, y solo si empieza
-  con `/superadmin`) y le cuenta a la página el permiso y el token; el teléfono lo registra la
+  Muestra lo que llega, abre la pantalla del superadmin que trae (directo si hay una sesión hecha;
+  si no, por `/app?ir=…`; y solo si empieza con `/superadmin`) y le cuenta a la página el permiso y
+  el token; el teléfono lo registra la
   web, con la sesión del superadmin. Lo que se puede probar sin teléfono va en `aviso.ts`, con su
   caso en `__tests__/aviso.test.ts`. Los ids de los canales de Android (`soporte`, `negocios`,
   `avisos`) no se cambian nunca: los nombra la API (`avisos-del-equipo.ts`). Las de los negocios

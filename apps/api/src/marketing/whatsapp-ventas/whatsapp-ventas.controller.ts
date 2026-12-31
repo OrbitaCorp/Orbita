@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Req, UnprocessableEntityException, UseGuards } from '@nestjs/common';
 import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
-import { SoloSuperadmin, SuperadminYMarketing } from '../../common/decorators/platform-role.decorator';
+import { SoloSuperadmin } from '../../common/decorators/platform-role.decorator';
 import { PlatformAdminContext } from '../../common/types/auth-context.type';
 import { WhatsappService } from '../../whatsapp/whatsapp.service';
 import { EmbeddedSignupDto } from '../../whatsapp/dto/embedded-signup.dto';
@@ -12,11 +12,15 @@ interface RequestWithAdmin {
   user: PlatformAdminContext;
 }
 
-// Superadmin → Marketing → WhatsApp: el número de la empresa y Orbi atendiéndolo. Mismo permiso que el bot de ventas
-// de Instagram. El número se conecta desde acá (y no desde el panel del negocio de la empresa, donde el super admin no
-// tiene sesión) con la misma incorporación de Meta que usan las tiendas, con coexistencia: sigue andando en el celular.
+// Superadmin → Marketing → WhatsApp: el número de la empresa y Orbi atendiéndolo. El número se conecta desde acá (y no
+// desde el panel del negocio de la empresa, donde el super admin no tiene sesión) con la misma incorporación de Meta
+// que usan las tiendas, con coexistencia: sigue andando en el celular.
+//
+// Solo superadmin, también para leer (29/12/2026): el estado trae quién le escribe al número (las
+// charlas en manos del equipo, con nombre, teléfono y lo último que dijeron) y los teléfonos de quienes crearon su
+// tienda por WhatsApp. Marketing ve cómo es el recorrido en Plantillas (captacion/flujo) y la lista de Leads, no esto.
 @UseGuards(PlatformAdminGuard)
-@SuperadminYMarketing()
+@SoloSuperadmin()
 @Controller('platform/marketing/whatsapp')
 export class WhatsappVentasController {
   constructor(

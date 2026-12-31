@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/router'
 import { Mail, Lock, Eye, ArrowLeft, ShieldCheck } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
+import { useAlVolverAtras } from '@/hooks/useAlVolverAtras'
 import { AuthError, googleLoginUrl } from '@/lib/auth/authClient'
 import { urlDelPanel, type ElegirEspacio as OpcionesDeEspacio } from '@/lib/auth/espacios'
 import { guardarVuelta, vueltaDelLogin } from '@/lib/auth/volverAlPanel'
@@ -30,6 +31,7 @@ function LoginContenido() {
   const [showPw, setShowPw] = useState(false)
   const [error,  setError]  = useState('')
   const [enviando, setEnviando] = useState(false)
+  useAlVolverAtras(() => setEnviando(false))
   // Se activa con cuenta bloqueada (403) o rate-limit (429) — casos donde
   // reintentar de inmediato no tiene sentido. Se desactiva solo cuando el
   // usuario edita el email o la contraseña (señal de que va a intentar de

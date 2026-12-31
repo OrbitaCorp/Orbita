@@ -3,7 +3,7 @@ import { OrbiSurface } from '../../src/orbi/dto/orbi-chat.dto';
 import { toolsDeTurnos, minutosDe } from '../../src/orbi/tools/definitions/turnos.tools';
 import { contextoTurnosWhatsapp } from '../../src/orbi/whatsapp/turnos-para-el-dueno';
 import { WhatsappDuenosService, ID_ELEGIR_TIENDA, type NegocioDelNumero } from '../../src/whatsapp/whatsapp-duenos';
-import { esSoloElNegocio, negociosNombrados, quePodesHacer } from '../../src/whatsapp/whatsapp-dueno-negocios';
+import { esSoloElNegocio, negociosNombrados, quePodesHacer, sonTodasTiendas } from '../../src/whatsapp/whatsapp-dueno-negocios';
 import { fechaYMinutos, sumarDias } from '../../src/reservas/dominio/tiempo';
 
 // El dueño de un negocio de Turnos maneja su agenda por el WhatsApp de Órbita, y con varios negocios Orbi pregunta cuál.
@@ -165,5 +165,19 @@ describe('de cuál de sus negocios habla', () => {
     expect(quePodesHacer([{ esTurnos: true }])).not.toMatch(/producto|stock/i);
     expect(quePodesHacer([{ esTurnos: false }])).not.toMatch(/agenda/i);
     expect(quePodesHacer([{ esTurnos: true }, { esTurnos: false }])).toMatch(/En tu tienda[\s\S]*En tus turnos/);
+  });
+
+  it('a Traslados le ofrece lo suyo y no le habla de una tienda', () => {
+    const remis = { tienda: 'Traslados Ríos', rubro: 'Traslados', esTurnos: false };
+    const lista = quePodesHacer([remis]);
+    expect(lista).toMatch(/destinos[\s\S]*tarifa[\s\S]*vehículos[\s\S]*testimonios/);
+    expect(lista).not.toMatch(/tienda|producto|stock|pedidos/i);
+    expect(quePodesHacer([remis, { esTurnos: false, rubro: 'Tienda' }])).toMatch(/En tu tienda[\s\S]*En tu página de traslados/);
+    expect(sonTodasTiendas([remis, { rubro: 'Tienda', esTurnos: false }])).toBe(false);
+    expect(sonTodasTiendas([{ rubro: 'Tienda', esTurnos: false }])).toBe(true);
+    // Con una tienda y un remís, "la tienda" es una sola.
+    const dos = [remis, { tienda: 'Luna', rubro: 'Tienda', esTurnos: false }];
+    expect(negociosNombrados('en la tienda subí los precios', dos, true)).toEqual([dos[1]]);
+    expect(negociosNombrados('cambiá un destino en traslados', dos, true)).toEqual([dos[0]]);
   });
 });

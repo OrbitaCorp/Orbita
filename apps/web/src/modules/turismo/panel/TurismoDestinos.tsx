@@ -25,9 +25,40 @@ import {
   type ApiProductImage,
   type ApiCategory,
 } from '@/lib/api'
-import { textoPrecioTurismo } from '../tipos'
+import { leerMonto } from '../googleAds'
+import { MAX_RENGLONES_DESTINO, leerDatosDestino, specsDeDestino, textoPrecioTurismo, type DatosDestino } from '../tipos'
+import { traducirLoNuevo } from './PaginaEnIdiomas'
+import { RUTA_DESTINOS, direccionesDeDestinos } from '../direcciones'
+import { Cargando } from '@/design-system/reservas/Cargando'
+import { useAuthSiHay } from '@/lib/auth/AuthContext'
+import { currentSlug } from '@/lib/tenant'
+import { EnlacePagina } from './EnlacePagina'
+
+const campoDato: React.CSSProperties = {
+  width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-border-strong)',
+  background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 14.5, fontWeight: 400, fontFamily: 'inherit',
+}
+
+/** Una lista escrita en un cuadro de texto, un punto por renglón. Los renglones vacíos se descartan al guardar. */
+function Renglones({ titulo, valor, onCambio, ejemplo }: { titulo: string; valor: string[]; onCambio: (v: string[]) => void; ejemplo: string }) {
+  return (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, fontWeight: 600 }}>
+      {titulo}
+      <textarea
+        rows={3}
+        value={valor.join('\n')}
+        onChange={(e) => onCambio(e.target.value.split('\n').slice(0, MAX_RENGLONES_DESTINO).map((r) => r.slice(0, 160)))}
+        placeholder={ejemplo}
+        style={{ ...campoDato, resize: 'vertical' }}
+      />
+      <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--color-muted)' }}>Escribí uno por renglón.</span>
+    </label>
+  )
+}
 
 export default function TurismoDestinos() {
+  const user = useAuthSiHay()?.user
+  const slug = currentSlug() ?? (user?.type === 'member' ? user.business?.subdomain : null) ?? ''
   const [destinos, setDestinos] = useState<ApiProductRow[]>([])
   const [zonas, setZonas] = useState<ApiCategory[]>([])
   const [zonaFiltro, setZonaFiltro] = useState('')
@@ -41,12 +72,15 @@ export default function TurismoDestinos() {
   const [nombre, setNombre] = useState('')
   const [zonaId, setZonaId] = useState('')
   const [descripcion, setDescripcion] = useState('')
+  const [datos, setDatos] = useState<DatosDestino>(() => leerDatosDestino())
   const [modoPrecio, setModoPrecio] = useState<'consultar' | 'estimado'>('consultar')
   const [precioEstimado, setPrecioEstimado] = useState('')
   const [estado, setEstado] = useState<'PUBLISHED' | 'DRAFT'>('PUBLISHED')
   const [fotosExistentes, setFotosExistentes] = useState<ApiProductImage[]>([])
   const [fotosNuevas, setFotosNuevas] = useState<File[]>([])
   const [guardando, setGuardando] = useState(false)
+  // Hay algo escrito o elegido que todavía no se guardó.
+  const [tocado, setTocado] = useState(false)
 
   // Alta rápida de zona / categoría
   const [nuevaZonaNombre, setNuevaZonaNombre] = useState('')
@@ -74,18 +108,34 @@ export default function TurismoDestinos() {
     cargarTodo()
   }, [])
 
+  useEffect(() => {
+    if (!abierto || !tocado) return
+    const avisar = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', avisar)
+    return () => window.removeEventListener('beforeunload', avisar)
+  }, [abierto, tocado])
+
+  const cerrar = () => {
+    if (guardando) return
+    if (tocado && !window.confirm('¿Salir sin guardar? Se pierde lo que cargaste.')) return
+    setError(null)
+    setAbierto(false)
+  }
+
   const abrirNuevo = () => {
     setEditId(null)
     setEditVariantId(undefined)
     setNombre('')
     setZonaId(zonas[0]?.id ?? '')
     setDescripcion('')
+    setDatos(leerDatosDestino())
     setModoPrecio('consultar')
     setPrecioEstimado('')
     setEstado('PUBLISHED')
     setFotosExistentes([])
     setFotosNuevas([])
     setMostrarNuevaZona(zonas.length === 0)
+    setTocado(false)
     setError(null)
     setAbierto(true)
   }
@@ -99,6 +149,7 @@ export default function TurismoDestinos() {
       setNombre(full.name)
       setZonaId(full.categoryId ?? zonas[0]?.id ?? '')
       setDescripcion(full.description ?? '')
+      setDatos(leerDatosDestino(full.specs))
       const p = Number(full.basePrice ?? 0)
       setModoPrecio(p > 0 ? 'estimado' : 'consultar')
       setPrecioEstimado(p > 0 ? String(Math.round(p)) : '')
@@ -106,6 +157,7 @@ export default function TurismoDestinos() {
       setFotosExistentes(full.images ?? [])
       setFotosNuevas([])
       setMostrarNuevaZona(false)
+      setTocado(false)
       setAbierto(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo abrir el destino')
@@ -159,19 +211,22 @@ export default function TurismoDestinos() {
       }
     }
 
-    const precioNum = modoPrecio === 'estimado' ? Math.max(0, Number(precioEstimado.replace(/[^\d.]/g, '')) || 0) : 0
+    const precioNum = modoPrecio === 'estimado' ? Math.round(leerMonto(precioEstimado) ?? 0) : 0
     if (modoPrecio === 'estimado' && precioNum <= 0) {
-      setError('Ingresá un precio estimado mayor a $0 o elegí "Consultar por WhatsApp".')
+      setError('Escribí el precio solo con números (por ejemplo 45.000) o elegí "Consulta directa por WhatsApp".')
       return
     }
 
     setGuardando(true)
+    let guardado = false
     try {
       const payload = {
         name: nombre.trim(),
         categoryId: catFinal,
         description: descripcion.trim() || undefined,
         basePrice: precioNum,
+        // La API reemplaza las características enteras: sin mandarlas, cada guardado las borraba.
+        specs: specsDeDestino(datos),
         status: estado,
         byOrder: true,
         variants: [
@@ -189,18 +244,27 @@ export default function TurismoDestinos() {
         ? await panelUpdateProduct(editId, payload)
         : await panelCreateProduct(payload)
 
-      // Subir fotos nuevas elegidas
-      for (let i = 0; i < fotosNuevas.length; i++) {
-        const f = fotosNuevas[i]
-        await panelUploadProductImage(saved.id, f, f.name, {
-          isPrimary: fotosExistentes.length === 0 && i === 0,
-        })
+      // Desde acá el destino ya existe: si falla una foto, volver a guardar lo actualiza en vez de crear otro igual.
+      guardado = true
+      setEditId(saved.id)
+      setEditVariantId(saved.variants[0]?.id)
+      let hayPrincipal = fotosExistentes.length > 0
+      for (const f of fotosNuevas) {
+        const subida = await panelUploadProductImage(saved.id, f, f.name, { isPrimary: !hayPrincipal })
+        hayPrincipal = true
+        // La que ya subió pasa a las guardadas: al reintentar no se sube dos veces.
+        setFotosExistentes((prev) => [...prev, subida])
+        setFotosNuevas((prev) => prev.filter((x) => x !== f))
       }
 
+      traducirLoNuevo()
+      setTocado(false)
       setAbierto(false)
       await cargarTodo()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pudimos guardar el destino')
+      const motivo = err instanceof Error ? err.message : 'No pudimos guardar el destino'
+      if (guardado) await cargarTodo()
+      setError(guardado ? `El destino se guardó, pero falló una foto: ${motivo}. Tocá Guardar para probar de nuevo, o sacá esa foto.` : motivo)
     } finally {
       setGuardando(false)
     }
@@ -226,6 +290,9 @@ export default function TurismoDestinos() {
     }
   }
 
+  const direcciones = direccionesDeDestinos(destinos.filter((d) => d.status !== 'DRAFT').map((d) => ({ id: d.id, nombre: d.name })))
+  const montoLeido = leerMonto(precioEstimado)
+  const precioLeido = montoLeido === null ? null : Math.round(montoLeido)
   const filtrados = zonaFiltro
     ? destinos.filter((d) => d.categoryId === zonaFiltro)
     : destinos
@@ -287,14 +354,16 @@ export default function TurismoDestinos() {
         </div>
       )}
 
-      {error && (
-        <div style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--color-error-bg)', border: '1px solid var(--color-error)', color: 'var(--chip-error-fg)', fontSize: 13.5, marginBottom: 16 }}>
+      {error && !abierto && (
+        <div role="alert" style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--color-error-bg)', border: '1px solid var(--color-error)', color: 'var(--chip-error-fg)', fontSize: 13.5, marginBottom: 16 }}>
           {error}
         </div>
       )}
 
       {cargando ? (
-        <p style={{ color: 'var(--color-muted)' }}>Cargando destinos...</p>
+        <Cargando forma="pagina" texto="Buscando tus destinos" />
+      ) : filtrados.length === 0 && destinos.length > 0 ? (
+        <p style={{ margin: 0, padding: '32px 4px', fontSize: 15, color: 'var(--color-muted)' }}>No tenés destinos en esta zona.</p>
       ) : filtrados.length === 0 ? (
         <div
           style={{
@@ -381,6 +450,8 @@ export default function TurismoDestinos() {
                     </span>
                   </div>
 
+                  {slug && direcciones.has(d.id) && <EnlacePagina slug={slug} ruta={`${RUTA_DESTINOS}/${direcciones.get(d.id)!}`} />}
+
                   <div style={{ display: 'flex', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--color-border)' }}>
                     <button
                       type="button"
@@ -426,7 +497,7 @@ export default function TurismoDestinos() {
       {/* Modal Crear / Editar Destino */}
       {abierto && (
         <div
-          onClick={() => setAbierto(false)}
+          onClick={cerrar}
           style={{
             position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,0.72)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
@@ -443,12 +514,12 @@ export default function TurismoDestinos() {
               <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>
                 {editId ? 'Editar destino' : 'Nuevo destino o traslado'}
               </h2>
-              <button type="button" onClick={() => setAbierto(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text)' }}>
+              <button type="button" aria-label="Cerrar" onClick={cerrar} style={{ width: 44, height: 44, margin: '-10px -12px -10px 0', display: 'grid', placeItems: 'center', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text)' }}>
                 <X size={20} />
               </button>
             </div>
 
-            <form onSubmit={handleGuardar} style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
+            <form onSubmit={handleGuardar} onChange={() => setTocado(true)} style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
               <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, fontWeight: 600 }}>
                 Nombre del destino o traslado *
                 <input
@@ -560,7 +631,7 @@ export default function TurismoDestinos() {
                         <img src={URL.createObjectURL(file)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                         <button
                           type="button"
-                          onClick={() => setFotosNuevas((prev) => prev.filter((_, i) => i !== idx))}
+                          onClick={() => { setTocado(true); setFotosNuevas((prev) => prev.filter((_, i) => i !== idx)) }}
                           aria-label="Quitar foto"
                           style={{
                             position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 999,
@@ -578,16 +649,45 @@ export default function TurismoDestinos() {
 
               {/* Descripción */}
               <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, fontWeight: 600 }}>
-                Descripción (qué incluye, tiempos, espera)
+                Descripción
                 <textarea
                   rows={4}
                   maxLength={5000}
                   value={descripcion}
                   onChange={(e) => setDescripcion(e.target.value)}
-                  placeholder="Ej: Traslado ida y vuelta desde tu hotel hasta el Parque Nacional Iguazú con espera sin apuro."
+                  placeholder="Ej: Te buscamos en tu hotel, te dejamos en la entrada del parque y coordinamos la hora para volver."
                   style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 14, resize: 'vertical' }}
                 />
               </label>
+
+              {/* Lo que se pregunta siempre antes de reservar. Todo opcional: lo vacío no se muestra. */}
+              <fieldset style={{ margin: 0, padding: 0, border: 'none', display: 'grid', gap: 14 }}>
+                <legend style={{ padding: 0, marginBottom: 10, fontSize: 14.5, fontWeight: 700 }}>Datos del viaje (opcional)</legend>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, fontWeight: 600 }}>
+                    Distancia
+                    <input value={datos.distancia} maxLength={60} onChange={(e) => setDatos({ ...datos, distancia: e.target.value })} placeholder="Ej: 18 km" style={campoDato} />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, fontWeight: 600 }}>
+                    Tiempo de viaje
+                    <input value={datos.tiempo} maxLength={60} onChange={(e) => setDatos({ ...datos, tiempo: e.target.value })} placeholder="Ej: 25 minutos" style={campoDato} />
+                  </label>
+                </div>
+                <Renglones titulo="Qué incluye" valor={datos.incluye} onCambio={(incluye) => setDatos({ ...datos, incluye })} ejemplo={'Búsqueda en tu hotel\nIda y vuelta'} />
+                <Renglones titulo="Qué saber antes de viajar" valor={datos.antes} onCambio={(antes) => setDatos({ ...datos, antes })} ejemplo={'La entrada al parque se paga aparte\nLlevá algo para la lluvia'} />
+                {datos.otros.length > 0 && (
+                  <ul style={{ listStyle: 'none', margin: 0, padding: 0, fontSize: 14 }}>
+                    {datos.otros.map((o, i) => (
+                      <li key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                        <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><strong>{o.label}:</strong> {o.value}</span>
+                        <button type="button" aria-label={`Sacar ${o.label}`} onClick={() => { setTocado(true); setDatos({ ...datos, otros: datos.otros.filter((_, j) => j !== i) }) }} style={{ width: 44, height: 44, flexShrink: 0, display: 'grid', placeItems: 'center', border: 'none', background: 'none', color: 'var(--color-muted)', cursor: 'pointer' }}>
+                          <X size={16} aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </fieldset>
 
               {/* Precio estimado opcional vs Consulta directa por WhatsApp */}
               <div style={{ background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', borderRadius: 12, padding: 14 }}>
@@ -597,7 +697,7 @@ export default function TurismoDestinos() {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   <button
                     type="button"
-                    onClick={() => setModoPrecio('consultar')}
+                    onClick={() => { setTocado(true); setModoPrecio('consultar') }}
                     style={{
                       padding: '10px 12px', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer',
                       border: `1.5px solid ${modoPrecio === 'consultar' ? 'var(--color-primary)' : 'var(--color-border-strong)'}`,
@@ -609,7 +709,7 @@ export default function TurismoDestinos() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setModoPrecio('estimado')}
+                    onClick={() => { setTocado(true); setModoPrecio('estimado') }}
                     style={{
                       padding: '10px 12px', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer',
                       border: `1.5px solid ${modoPrecio === 'estimado' ? 'var(--color-primary)' : 'var(--color-border-strong)'}`,
@@ -625,17 +725,25 @@ export default function TurismoDestinos() {
                   <label style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 12, fontSize: 13, fontWeight: 600 }}>
                     Precio estimado desde (ARS)
                     <input
-                      type="number"
-                      min={1}
-                      step="100"
+                      inputMode="decimal"
+                      maxLength={15}
                       value={precioEstimado}
                       onChange={(e) => setPrecioEstimado(e.target.value)}
-                      placeholder="Ej: 25000"
+                      placeholder="Ej: 25.000"
                       style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 15, fontWeight: 700 }}
                     />
+                    {precioLeido !== null && (
+                      <span style={{ fontWeight: 400, color: 'var(--color-muted)' }}>En tu página se ve: {textoPrecioTurismo(precioLeido).etiqueta}</span>
+                    )}
                   </label>
                 )}
               </div>
+
+              {error && (
+                <div role="alert" style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--color-error-bg)', border: '1px solid var(--color-error)', color: 'var(--chip-error-fg)', fontSize: 14 }}>
+                  {error}
+                </div>
+              )}
 
               {/* Estado */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>

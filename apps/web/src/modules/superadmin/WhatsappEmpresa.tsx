@@ -5,6 +5,7 @@ import { Card, Chip, ConfirmModal, Loader, ErrorBox, btnGhost, btnGhostSm, btnPr
 import { AVISO_RETOMO, BandejaWhatsapp } from './BandejaWhatsapp'
 import { CaptacionWhatsapp } from './CaptacionWhatsapp'
 import { Cuenta } from './contenidoUi'
+import type { CharlaPedida } from './avisos/datos'
 
 // Marketing → WhatsApp: el número de WhatsApp de Órbita y Orbi atendiéndolo (apps/api/src/marketing/whatsapp-ventas).
 //
@@ -48,7 +49,7 @@ function Interruptor({ marcado, onChange, texto, detalle, deshabilitado }: { mar
   )
 }
 
-export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: boolean; puedeEditarSocios: boolean }) {
+export function WhatsappEmpresa({ permitido, puedeEditarSocios, pedida = null }: { permitido: boolean; puedeEditarSocios: boolean; pedida?: CharlaPedida | null }) {
   const [bot, setBot] = useState<WaBotEmpresa | null>(null)
   const [form, setForm] = useState<Form | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -158,7 +159,7 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
       )}
 
       {/* La bandeja tiene las charlas de los socios (datos internos): solo superadmin, igual que la lista de socios. */}
-      {conectado && puedeEditarSocios && <BandejaWhatsapp onCambioBot={cargar} />}
+      {conectado && puedeEditarSocios && <BandejaWhatsapp onCambioBot={cargar} pedida={pedida} />}
 
       {conectado && (
         <Card title="Charlas en manos del equipo" subtitle="Se responden desde la app del celular. Orbi vuelve solo si la persona escribe 12 horas después del último mensaje del equipo (es otra consulta), o antes si tocás «Volver a Orbi».">
@@ -227,9 +228,9 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
 
             {bot.numerosTurismo !== undefined && (
               <div>
-                <h3 className="sa-subtitulo">Turismo y traslados</h3>
+                <h3 className="sa-subtitulo">Traslados</h3>
                 <p className="sa-nota">
-                  Cuando escribe uno de estos números, Orbi no le ofrece una tienda: le presenta la página de turismo (destinos con fotos y consulta por WhatsApp) y se la arma en la charla. No hace falta cargar a todos: a quien nombra «turismo», «traslados» o «excursiones» lo reconoce solo. Necesita «Crear tiendas por WhatsApp» prendido.
+                  Cuando escribe uno de estos números, Orbi no le ofrece una tienda: le presenta la página de traslados (destinos con fotos y consulta por WhatsApp) y se la arma en la charla. No hace falta cargar a todos: a quien nombra «traslados», «taxi», «remís», «chofer», «combi» o «excursiones» lo reconoce solo. Necesita «Crear tiendas por WhatsApp» prendido y Traslados habilitado en el alta (Wizard); si no, el pedido pasa al equipo.
                 </p>
                 <div className="mk-numeros-lista">
                   {form.numerosTurismo.map((s, i) => (

@@ -1,5 +1,5 @@
 import { WeeklyReportsService, resumenCorto } from '../../src/weekly-reports/weekly-reports.service';
-import { NOMBRE_REPORTE_SEMANAL, plantillaReporteSemanal } from '../../src/whatsapp/plantillas';
+import { NOMBRE_REPORTE_SEMANAL, NOMBRE_REPORTE_SEMANAL_TRASLADOS, plantillaPruebaVencida, plantillaReporteSemanal } from '../../src/whatsapp/plantillas';
 import type { ReporteSemanalData } from '../../src/weekly-reports/reporte-semanal.types';
 
 function datos(ventas: { total: number; pedidos: number }, visitas: number): ReporteSemanalData {
@@ -49,6 +49,18 @@ describe('plantillaReporteSemanal', () => {
   });
 });
 
+describe('las plantillas de Traslados', () => {
+  it('no hablan de tienda ni de ventas y cumplen las reglas de Meta', () => {
+    for (const p of [plantillaReporteSemanal('https://orbita.site', true), plantillaPruebaVencida(['Quiero pagar', 'No quiero pagar'], true)]) {
+      const { text, example } = p.components[0] as { text: string; example: { body_text: string[][] } };
+      expect(p.name).toMatch(/^[a-z_]+_traslados$/);
+      expect(text).not.toMatch(/tienda|vend|producto|^\{\{|\}\}$/i);
+      expect(text.match(/\{\{\d\}\}/g)).toEqual(['{{1}}', '{{2}}']);
+      expect(example.body_text[0]).toHaveLength(2);
+    }
+  });
+});
+
 describe('WeeklyReportsService.enviarSemana', () => {
   const EMPRESA = 'empresa-1';
   const negocios = [
@@ -80,6 +92,17 @@ describe('WeeklyReportsService.enviarSemana', () => {
     }));
     return { servicio, prisma, whatsapp, mail };
   }
+
+  it('a Traslados le sale la suya solo si está aprobada; si no, la de siempre. Si no se pidió nunca, la pide', async () => {
+    for (const [suya, nombre] of [['APPROVED', NOMBRE_REPORTE_SEMANAL_TRASLADOS], ['PENDING', NOMBRE_REPORTE_SEMANAL], [null, NOMBRE_REPORTE_SEMANAL]] as const) {
+      const { servicio, prisma, whatsapp } = armar('APPROVED');
+      prisma.business.findMany.mockResolvedValue([negocios[0], { ...negocios[0], id: 'n9', industry: 'turismo' }]);
+      whatsapp.estadoPlantilla.mockImplementation(async (_e: string, n: string) => (n === NOMBRE_REPORTE_SEMANAL_TRASLADOS ? (suya ? { estado: suya, motivo: null } : null) : { estado: 'APPROVED', motivo: null }));
+      await servicio.enviarSemana(new Date('2026-12-07T12:00:00Z'));
+      expect(whatsapp.enviarPlantilla.mock.calls.map((c) => c[2])).toEqual([NOMBRE_REPORTE_SEMANAL, nombre]);
+      expect(whatsapp.asegurarPlantilla.mock.calls.map((c) => c[1].name)).toEqual(suya ? [] : [NOMBRE_REPORTE_SEMANAL_TRASLADOS]);
+    }
+  });
 
   it('con la plantilla aprobada manda por WhatsApp desde la empresa, y el resto por email salvo quien lo apagó o ya recibe el aviso', async () => {
     const { servicio, prisma, whatsapp, mail } = armar('APPROVED');
@@ -124,10 +147,10 @@ describe('WeeklyReportsService.enviarSemana', () => {
     expect(r.porEmail).toBe(2);
   });
 
-  it('prepararPlantilla la pide a Meta una sola vez, aunque después la rechacen', async () => {
+  it('prepararPlantilla pide a Meta la de siempre y la de Traslados una sola vez, aunque después la rechacen', async () => {
     const nueva = armar(null);
     expect(await nueva.servicio.prepararPlantilla()).toBe('PENDING');
-    expect(nueva.whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(1);
+    expect(nueva.whatsapp.asegurarPlantilla.mock.calls.map((c) => c[1].name).sort()).toEqual([NOMBRE_REPORTE_SEMANAL, NOMBRE_REPORTE_SEMANAL_TRASLADOS]);
     const rechazada = armar('REJECTED');
     expect(await rechazada.servicio.prepararPlantilla()).toBe('REJECTED');
     expect(rechazada.whatsapp.asegurarPlantilla).not.toHaveBeenCalled();

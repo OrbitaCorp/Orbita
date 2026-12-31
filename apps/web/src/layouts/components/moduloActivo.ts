@@ -8,7 +8,7 @@ const SECCION_MODULO: Record<string, string> = {
     dashboard: 'dashboard', pedidos: 'pedidos', clientes: 'clientes',
     catalogo: 'productos', categorias: 'productos', inventario: 'productos', reportes: 'productos',
     mensajes: 'mensajes', difusion: 'difusion', descuentos: 'descuentos', cupones: 'descuentos', configuracion: 'config',
-    avanzado: 'avanzado', manual: 'manual', testimonios: 'testimonios', facturacion: 'facturacion',
+    avanzado: 'avanzado', manual: 'manual', testimonios: 'testimonios', vehiculos: 'vehiculos', blog: 'blog', 'google-ads': 'google-ads', facturacion: 'facturacion',
 }
 
 /** Id del módulo del menú (`dashboard`, `pedidos`, …, `manual`). Cae en `dashboard`. */

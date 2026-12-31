@@ -2,6 +2,7 @@ import { JOB_RETOMAR, WhatsappVentasService, quedoEnArmarla } from '../../src/ma
 import { AltaWhatsappService, BOTON } from '../../src/marketing/whatsapp-ventas/alta/alta-whatsapp.service';
 import { elEquipoDiceTurismo, mencionaTurismo } from '../../src/marketing/whatsapp-ventas/alta/rubros';
 import { BOTONES_OFERTA, RETOMA_LA_MUESTRA } from '../../src/marketing/whatsapp-ventas/muestra/muestra';
+import { DESPEDIDA_NO_PUEDE } from '../../src/marketing/captacion/mensajes';
 import { DUDA, PIDE_LA_DUDA, cerroLaCharla, esHoraDeRetomar, leerDeLaIa, pendienteDe, tocaRetomar } from '../../src/marketing/whatsapp-ventas/seguimiento';
 import { OFRECE_DEMO, OPCION, enlacesDe, respuestaDe } from '../../src/marketing/instagram-ventas/contenido';
 
@@ -58,6 +59,7 @@ describe('retomar la charla: piezas', () => {
   it('de la IA solo acepta un mensaje corto, sin precios, links ni marcas', () => {
     expect(leerDeLaIa('NADA')).toBe('nada');
     expect(leerDeLaIa('Nada.')).toBe('nada');
+    expect(leerDeLaIa('[CIERRE]')).toBe('nada');
     expect(leerDeLaIa('Hola, ¿pudiste ver lo de\nlos talles?')).toEqual({ texto: 'Hola, ¿pudiste ver lo de los talles?' });
     for (const t of [null, '', 'Mirá https://x.com', 'Sale $ 9900', '[DERIVAR]', 'a'.repeat(400)]) expect(leerDeLaIa(t)).toBe('fijo');
   });
@@ -137,7 +139,7 @@ function armar(o: Opciones) {
       yield { type: 'text', chunk: o.ia ?? 'Hola, ¿pudiste ver lo de los talles?' };
     }),
   };
-  const altaSvc = new AltaWhatsappService(prisma as never, config as never, suscripciones as never, {} as never, {} as never, llm as never);
+  const altaSvc = new AltaWhatsappService(prisma as never, config as never, suscripciones as never, { modulosAlta: async () => ({ traslados: true }) } as never, {} as never, llm as never);
   const captacion = { plantillaDelCierre: jest.fn(async (_b: string, p: string) => (o.cierrePago ? { nombre: `orbita_cierre_${p}`, componentes: [], texto: 'cierre' } : null)) };
   const muestras = { situacion: jest.fn().mockResolvedValue({ estado: 'ofrecida', contexto: 'le ofreciste la muestra' }), laSigue: jest.fn().mockResolvedValue(false) };
   const svc = new WhatsappVentasService(prisma as never, config as never, whatsapp as never, { registrar: jest.fn() } as never, suscripciones as never, llm as never, undefined, altaSvc, 'cierrePago' in o ? (captacion as never) : undefined, undefined, undefined, o.ofrecida ? (muestras as never) : undefined);
@@ -165,6 +167,12 @@ describe('retomar la charla: a quién y qué', () => {
 
     expect(await t.svc.retomarCharlas(AHORA)).toEqual({ enviados: 0 });
     expect(t.salidos).toHaveLength(1);
+  });
+
+  it('si lo último nuestro fue la despedida, no se le vuelve a escribir', async () => {
+    const t = armar({ mensajes: [{ sender: 'CUSTOMER', text: 'No puedo vender por internet', h: 6 }, { sender: 'STORE', text: DESPEDIDA_NO_PUEDE, viaOrbi: true, h: 6 }] });
+    expect(await t.svc.retomarCharlas(AHORA)).toEqual({ enviados: 0 });
+    expect(t.salidos).toEqual([]);
   });
 
   it('el cierre espera una hora de silencio; sin datos de la captación, habla de la suya', async () => {
@@ -294,7 +302,7 @@ describe('retomar la charla: a quién y qué', () => {
     expect(await t.svc.retomarCharlas(AHORA)).toEqual({ enviados: 1 });
     const todo = t.salidos.map((x) => x.texto).join('\n');
     expect(todo).toContain('¿seguimos con tu página?');
-    expect(todo).toContain('Turismo / Traslados');
+    expect(todo).toContain('Traslados');
     expect(todo).not.toMatch(/tienda|carrito/i);
     expect(t.salidos[t.salidos.length - 1].botones).toEqual([BOTON.RUBRO_SI, BOTON.RUBRO_NO_TURISMO]);
     expect(t.alta()!).toMatchObject({ paso: 'rubro_confirma' });
@@ -306,7 +314,7 @@ describe('retomar la charla: a quién y qué', () => {
       alta: { paso: 'modo', datos: { nombre: 'Viajes Sur', rubros: ['otro'] } },
     });
     await t.svc.atender([{ businessId: NEGOCIO, conversationId: 'conv-1', customerId: 'cli-1', messageId: 'm9', waId: CLIENTE, esTexto: true, texto: 'Hola, ¿seguimos?' }]);
-    expect(t.salidos[0].texto).toContain('Turismo / Traslados');
+    expect(t.salidos[0].texto).toContain('Traslados');
     expect(t.salidos[0].texto).not.toMatch(/tienda|carrito/i);
   });
 

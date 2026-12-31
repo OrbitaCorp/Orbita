@@ -6,8 +6,6 @@ import { platformApi, type McpSolicitud } from '@/lib/platform/api'
 import { guardarConexionPendiente, olvidarConexionPendiente } from '@/lib/platform/conexionClaude'
 import { OrbitLogo, btnGhost, btnPrimary } from '@/modules/superadmin/ui'
 import { ESTILO } from '@/modules/superadmin/estilo'
-import { Consentimiento as ConsentimientoAnterior } from '@/modules/superadmin/anterior/Consentimiento'
-import { SegunElEquipo } from '@/modules/superadmin/SegunElEquipo'
 
 // Pantalla donde un superadmin autoriza que SU Claude se conecte a Órbita (Marketing: prospección y videos, con un solo conector).
 //
@@ -24,10 +22,7 @@ export default function ConectarClaudePage() {
   useEffect(() => { if (req) guardarConexionPendiente(req) }, [req])
   return (
     <RequireAuth type="platform_admin">
-      <SegunElEquipo
-        nuevo={<Consentimiento req={req} listo={router.isReady} />}
-        anterior={<ConsentimientoAnterior req={req} listo={router.isReady} />}
-      />
+      <Consentimiento req={req} listo={router.isReady} />
     </RequireAuth>
   )
 }

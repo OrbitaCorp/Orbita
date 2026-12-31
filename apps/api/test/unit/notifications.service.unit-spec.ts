@@ -1,3 +1,4 @@
+import { rutaDelAviso } from '../../src/notificaciones-app/avisos';
 import { NotificationsService } from '../../src/notifications/notifications.service';
 
 // Unit test del motor de despacho (RBT-645): dispatch() es el único entry
@@ -8,6 +9,7 @@ function svcCon(matrix: any, members: { email: string; role?: { name: string; no
     notificationConfig: { findUnique: jest.fn().mockResolvedValue({ matrix }) },
     notification: { create: jest.fn() },
     member: { findMany: jest.fn().mockResolvedValue(members) },
+    business: { findUnique: jest.fn().mockResolvedValue({ industry: 'tienda' }) },
   };
   const mail = { sendCustomEmail: jest.fn().mockResolvedValue(true), sendNewOrderToTeam: jest.fn().mockResolvedValue(true) };
   return { svc: new NotificationsService(prisma as any, mail as any), prisma, mail };
@@ -69,6 +71,19 @@ describe('NotificationsService — eventos nuevos (25/09)', () => {
     expect(spy).toHaveBeenCalledWith('cobro_suscripcion', 'biz-1', expect.objectContaining({ body: expect.stringContaining('14900.00') }));
   });
 
+  it.each([
+    ['Traslados, sin preferencia guardada', 'turismo', {}, 1],
+    ['Traslados, con el email apagado a propósito', 'turismo', { cobro_suscripcion: { panel: true, email: false } }, 0],
+    ['una tienda, sin preferencia guardada', 'tienda', {}, 0],
+  ])('cobro_suscripcion por email: %s', async (_caso, industry, matrix, correos) => {
+    const { svc, prisma, mail } = svcCon(matrix, [{ email: 'a@test.com' }]);
+    prisma.business.findUnique.mockResolvedValue({ industry });
+    await svc.onCobroSuscripcion({ businessId: 'biz-1', amount: 14900 });
+    expect(mail.sendCustomEmail).toHaveBeenCalledTimes(correos);
+    expect(prisma.notification.create).toHaveBeenCalledTimes(1);
+    if (correos) expect(mail.sendCustomEmail.mock.calls[0][2]).toContain('$14.900.');
+  });
+
   it('primera_venta dispara dispatch() apuntando al pedido', async () => {
     const { svc } = svcCon({ primera_venta: { panel: true, email: false } });
     const spy = jest.spyOn(svc, 'dispatch');
@@ -86,5 +101,28 @@ describe('NotificationsService — eventos nuevos (25/09)', () => {
       resourceType: 'review',
       resourceId: 'r-1',
     }));
+  });
+
+  it('testimonio_nuevo lleva a Testimonios, con el texto en el email y sin preferencia guardada va por panel y email', async () => {
+    const { svc, prisma } = svcCon({});
+    const spy = jest.spyOn(svc, 'dispatch');
+    const email = jest.spyOn(svc as never as { sendEmailToMembers: () => Promise<void> }, 'sendEmailToMembers').mockResolvedValue();
+    await svc.onTestimonioNuevo({ businessId: 'biz-1', testimonialId: 't-1', autor: 'Lucía', estrellas: 1, texto: 'Muy puntual.' });
+    expect(spy).toHaveBeenCalledWith('testimonio_nuevo', 'biz-1', expect.objectContaining({
+      title: 'Lucía dejó un testimonio', body: expect.stringContaining('1 estrella.'), emailBody: expect.stringMatching(/“Muy puntual\.”[\s\S]*\/admin\/biz-1\/ventas\/testimonios$/),
+    }));
+    expect(prisma.notification.create).toHaveBeenCalled();
+    expect(email).toHaveBeenCalled();
+    expect(rutaDelAviso('testimonio_nuevo')).toBe('/admin/ventas/testimonios');
+  });
+
+  it('anuncio_pausado dice qué pasó, y si no se pudo pausar pide hacerlo a mano', async () => {
+    const { svc } = svcCon({});
+    const spy = jest.spyOn(svc, 'dispatch').mockResolvedValue();
+    await svc.onAnuncioPausado({ businessId: 'biz-1', motivo: 'destino', destinos: ['Cataratas'], pausado: true });
+    await svc.onAnuncioPausado({ businessId: 'biz-1', motivo: 'pagina', destinos: [], pausado: false });
+    expect(spy.mock.calls[0]).toEqual(['anuncio_pausado', 'biz-1', expect.objectContaining({ title: 'Pausamos tu anuncio de Cataratas', emailBody: expect.stringMatching(/\/admin\/biz-1\/ventas\/google-ads$/) })]);
+    expect(spy.mock.calls[1][2]).toMatchObject({ title: expect.stringMatching(/^No pudimos/), body: expect.stringContaining('ads.google.com') });
+    expect(rutaDelAviso('anuncio_pausado')).toBe('/admin/ventas/google-ads');
   });
 });

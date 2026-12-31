@@ -148,6 +148,11 @@ export function numeroWhatsApp(telefono?: string | null): string | null {
 /** Los estados de Meta en los que la plantilla todavía puede cambiar (se vuelve a preguntar). */
 export const EN_REVISION: readonly string[] = ['PENDING', 'IN_APPEAL', 'PENDING_DELETION'];
 
+// ── Traslados ───────────────────────────────────────────────────────────────
+// El reporte y el aviso de la prueba tienen su versión para Traslados: no vende productos ni tiene una tienda. Mientras
+// Meta no las apruebe, a esos negocios les sale la de siempre. Textos aprobados por Mateo el 29/12/2026: se le piden a
+// Meta solas, con el primer disparo de cada 5 minutos en producción.
+
 // ── Reporte semanal del dueño ──────────────────────────────────────────────
 // Esta NO va en la cuenta de cada negocio: sale del WhatsApp de la EMPRESA
 // (el número de Órbita, ver marketing/whatsapp-ventas) hacia el celular de cada
@@ -156,18 +161,23 @@ export const EN_REVISION: readonly string[] = ['PENDING', 'IN_APPEAL', 'PENDING_
 // pasa a MARKETING, cada mensaje cuesta más del doble.
 
 export const NOMBRE_REPORTE_SEMANAL = 'orbita_reporte_semanal';
+export const NOMBRE_REPORTE_SEMANAL_TRASLADOS = 'orbita_reporte_semanal_traslados';
 
 const CUERPO_REPORTE_SEMANAL =
   'Hola, ya está el resumen de la semana de {{1}}: {{2}}. Tocá el botón para ver lo que más miraron, lo que más se vendió y qué conviene hacer esta semana.';
+const CUERPO_REPORTE_SEMANAL_TRASLADOS =
+  'Hola, ya está el resumen de la semana de {{1}}: {{2}}. Tocá el botón para ver qué destinos miraron más y qué conviene hacer esta semana.';
 
 /** Lo que se manda a Meta para crear la plantilla del reporte semanal. `web`: la base del link, sin barra final. */
-export function plantillaReporteSemanal(web: string) {
+export function plantillaReporteSemanal(web: string, traslados = false) {
   return {
-    name: NOMBRE_REPORTE_SEMANAL,
+    name: traslados ? NOMBRE_REPORTE_SEMANAL_TRASLADOS : NOMBRE_REPORTE_SEMANAL,
     language: IDIOMA,
     category: 'UTILITY',
     components: [
-      { type: 'BODY', text: CUERPO_REPORTE_SEMANAL, example: { body_text: [['Nébula Moda', 'vendiste $120.000 en 6 pedidos y entraron 340 personas a tu tienda']] } },
+      traslados
+        ? { type: 'BODY', text: CUERPO_REPORTE_SEMANAL_TRASLADOS, example: { body_text: [['Traslados del Sur', 'entraron 48 personas a tu página y tocaron Llamar o WhatsApp 9 veces']] } }
+        : { type: 'BODY', text: CUERPO_REPORTE_SEMANAL, example: { body_text: [['Nébula Moda', 'vendiste $120.000 en 6 pedidos y entraron 340 personas a tu tienda']] } },
       { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Ver mi reporte', url: `${web}/reporte/{{1}}`, example: [`${web}/reporte/Ab3x9KqLmNoPqRsTuVwXyZ0123456789AbCdEfGhIj`] }] },
     ],
   };
@@ -180,29 +190,66 @@ export function plantillaReporteSemanal(web: string) {
 // el reporte: dentro de las 24 h de un mensaje del dueño no tiene costo.
 
 export const NOMBRE_PRUEBA_VENCIDA = 'orbita_prueba_vencida';
+export const NOMBRE_PRUEBA_VENCIDA_TRASLADOS = 'orbita_prueba_vencida_traslados';
 
-const cuerpoPruebaVencida = (negocio: string, hasta: string) =>
-  `Hola, terminaron los días gratis de tu tienda ${negocio}. Sigue online hasta el ${hasta}; después queda en pausa, sin que se borre nada. ¿Querés activar el plan para que siga funcionando?`;
+const cuerpoPruebaVencida = (negocio: string, hasta: string, traslados = false) =>
+  `Hola, terminaron los días gratis de ${traslados ? 'tu página de traslados' : 'tu tienda'} ${negocio}. Sigue online hasta el ${hasta}; después queda en pausa, sin que se borre nada. ¿Querés activar el plan para que siga funcionando?`;
 
 /** Lo que se manda a Meta para crear la plantilla. Los títulos de los botones salen de alta/pago.ts. */
-export function plantillaPruebaVencida(botones: string[]) {
+export function plantillaPruebaVencida(botones: string[], traslados = false) {
   return {
-    name: NOMBRE_PRUEBA_VENCIDA,
+    name: traslados ? NOMBRE_PRUEBA_VENCIDA_TRASLADOS : NOMBRE_PRUEBA_VENCIDA,
     language: IDIOMA,
     category: 'UTILITY',
     components: [
-      { type: 'BODY', text: cuerpoPruebaVencida('{{1}}', '{{2}}'), example: { body_text: [['Nébula Moda', '9 de enero']] } },
+      { type: 'BODY', text: cuerpoPruebaVencida('{{1}}', '{{2}}', traslados), example: { body_text: [[traslados ? 'Traslados del Sur' : 'Nébula Moda', '9 de enero']] } },
       { type: 'BUTTONS', buttons: botones.map((text) => ({ type: 'QUICK_REPLY', text })) },
     ],
   };
 }
 
 /** Los componentes del mensaje, y el mismo texto para dejarlo guardado en la charla. */
-export function mensajePruebaVencida(v: { negocio: string; hasta: string }) {
+export function mensajePruebaVencida(v: { negocio: string; hasta: string; traslados?: boolean }) {
   const valores = [v.negocio, v.hasta].map((x) => limpiarParametro(x));
   return {
     componentes: [{ type: 'body', parameters: valores.map((text) => ({ type: 'text', text })) }],
-    texto: cuerpoPruebaVencida(valores[0], valores[1]),
+    texto: cuerpoPruebaVencida(valores[0], valores[1], v.traslados),
+  };
+}
+
+// ── Vence el plan: "Pagar ahora" ────────────────────────────────────────────
+// A cada dueño que tiene que pagar a mano (prueba gratis, cortesía o suscripción sin débito automático), una vez por
+// vencimiento, desde el número de la EMPRESA (29/12/2026). El botón abre su link de pago, que no pide iniciar sesión. Dice
+// "con vencimiento el" para que se entienda igual el día antes y al día siguiente, y no dice "tienda": también le llega a
+// un negocio de Turnos. Lo manda marketing/whatsapp-ventas/aviso-pago.service.ts.
+
+export const NOMBRE_PAGAR_PLAN = 'orbita_pagar_plan';
+export const BOTON_PAGAR_AHORA = 'Pagar ahora';
+
+const cuerpoPagarPlan = (negocio: string, vence: string, hasta: string) =>
+  `Hola, te escribimos de Órbita por el plan de ${negocio}, con vencimiento el ${vence}. Para que siga funcionando sin cortes, tocá el botón: elegís el plan y pagás con Mercado Pago, sin iniciar sesión.\n\nSi no lo pagás, sigue online hasta el ${hasta} y después queda en pausa, sin que se borre nada.`;
+
+export function plantillaPagarPlan(web: string) {
+  return {
+    name: NOMBRE_PAGAR_PLAN,
+    language: IDIOMA,
+    category: 'UTILITY',
+    components: [
+      { type: 'BODY', text: cuerpoPagarPlan('{{1}}', '{{2}}', '{{3}}'), example: { body_text: [['Nébula Moda', '2 de enero', '9 de enero']] } },
+      { type: 'BUTTONS', buttons: [{ type: 'URL', text: BOTON_PAGAR_AHORA, url: `${web}/activar/{{1}}`, example: [`${web}/activar/Ab3x9KqLmNoPqRsTuVwXyZ.0123456789AbCdEf`] }] },
+    ],
+  };
+}
+
+/** `link`: el de SubscriptionsService.linkDeActivacion. En la plantilla la dirección es fija y solo cambia el final. */
+export function mensajePagarPlan(v: { negocio: string; vence: string; hasta: string; link: string }) {
+  const valores = [v.negocio, v.vence, v.hasta].map((x) => limpiarParametro(x));
+  return {
+    componentes: [
+      { type: 'body', parameters: valores.map((text) => ({ type: 'text', text })) },
+      { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: v.link.split('/activar/')[1] }] },
+    ],
+    texto: cuerpoPagarPlan(valores[0], valores[1], valores[2]),
   };
 }
 

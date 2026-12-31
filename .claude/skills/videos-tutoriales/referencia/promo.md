@@ -3,7 +3,7 @@
 Un tutorial enseña una operación de punta a punta; una **promo** vende: es un
 **montaje** de planos cortos (1–3 s) de varias tomas, con la **voz primero**, textos
 grandes, música y cortes sobre el ritmo. Mismo estilo de la casa (fondo de marca,
-logo del loader al cierre, cursor, sonidos), otra estructura. Ejemplo completo en
+logo del home al cierre, cursor, sonidos), otra estructura. Ejemplo completo en
 `../ejemplo-promo/` (reel con ganchos A/B + versión de YouTube).
 
 ## Preguntas antes de empezar (además de las del tutorial)
@@ -71,7 +71,7 @@ logo del loader al cierre, cursor, sonidos), otra estructura. Ejemplo completo e
 - Celular: toques como círculo blanco + onda celeste; navegador: cursor del tutorial.
 - Transiciones: `desliza` (cambio de dispositivo, automático), `escala` (+ `flash` blanco
   para el remate del gancho), `fundido`, `corte` (mismo dispositivo, sobre el pulso).
-- Cierre (3,4 s): círculo blanco, logo del loader, frase final, subtítulo azul y
+- Cierre (3,4 s): círculo blanco, logo del home, frase final, subtítulo azul y
   píldora orbita.site. La última frase de voz se ancla para que su remate ("Sin
   comisión por venta") coincida con la aparición del subtítulo del cierre.
 

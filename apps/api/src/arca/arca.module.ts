@@ -11,5 +11,7 @@ import { ReservasModule } from '../reservas/reservas.module';
   imports: [ReservasModule],
   controllers: [ArcaController, ArcaTurnosController, ArcaPlataformaController],
   providers: [ArcaService],
+  // El cron de cada 5 minutos habilita a los que estaban esperando (internal-cron).
+  exports: [ArcaService],
 })
 export class ArcaModule {}

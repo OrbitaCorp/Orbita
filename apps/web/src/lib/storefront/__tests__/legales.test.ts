@@ -17,6 +17,7 @@ function config(over: Partial<StorefrontConfigResponse> = {}): StorefrontConfigR
     ...over,
   } as StorefrontConfigResponse
 }
+import { armarLegalTraslados } from '../legalesTraslados'
 
 describe('datosLegalesDe — variables de la plantilla', () => {
   it('nombre: el de Apariencia si hay, si no el del negocio', () => {
@@ -64,7 +65,7 @@ describe('armarTerminos / armarPrivacidad', () => {
   const completo: DatosLegales = {
     nombreComercio: 'Zapatos Lorena', razonSocial: null, cuit: null, email: 'hola@lorena.com',
     canalAlternativo: 'WhatsApp (+54 9 11 5555-0000)', mediosDePago: 'Mercado Pago', politicaEnvios: 'Envíos a todo el país.',
-    conPixelMeta: false,
+    conPixelMeta: false, conGoogleAds: false, traslados: false,
   }
 
   it('con razón social y CUIT, el Comercio queda identificado en Términos y Privacidad', () => {
@@ -118,7 +119,7 @@ describe('armarCookies', () => {
   const completo: DatosLegales = {
     nombreComercio: 'Zapatos Lorena', razonSocial: null, cuit: null, email: 'hola@lorena.com',
     canalAlternativo: 'WhatsApp (+54 9 11 5555-0000)', mediosDePago: 'Mercado Pago', politicaEnvios: 'Envíos a todo el país.',
-    conPixelMeta: false,
+    conPixelMeta: false, conGoogleAds: false, traslados: false,
   }
 
   it('sin píxel dice que no usa publicidad; con píxel de Meta lo explica y cómo apagarlo', () => {
@@ -131,6 +132,22 @@ describe('armarCookies', () => {
     expect(con).not.toContain('no usa cookies de publicidad')
     expect(JSON.stringify(armarPrivacidad({ ...completo, conPixelMeta: true }))).toContain('Meta Platforms')
     expect(JSON.stringify(armarPrivacidad(completo))).not.toContain('Meta Platforms')
+  })
+
+  it('un sitio de Traslados no habla de compras, y dice qué cuenta y si mide con Google Ads', () => {
+    const d: DatosLegales = { ...completo, traslados: true }
+    const todo = (x: DatosLegales) => (['terminos', 'privacidad', 'cookies'] as const).map(tipo => JSON.stringify(armarLegalTraslados(tipo, x)))
+    for (const doc of [...todo(d), ...todo({ ...d, email: null, canalAlternativo: null, conGoogleAds: true, conPixelMeta: true })]) {
+      expect(doc).not.toMatch(/tienda|carrito|env[ií]o|comprador|undefined|null/i)
+    }
+    const [, privacidad, cookies] = todo(d)
+    expect(cookies).toContain('Si tocás Llamar o WhatsApp, sumamos uno a un contador')
+    expect(cookies).toContain('no usa cookies de publicidad')
+    expect(privacidad).toContain('Ley N.º 25.326')
+    const conGoogle = todo({ ...d, conGoogleAds: true })
+    expect(conGoogle[2]).toContain('medición de Google Ads')
+    expect(conGoogle[2]).not.toContain('no usa cookies de publicidad')
+    expect(conGoogle[1]).toContain('le avisamos a Google que hubo un contacto')
   })
 
   it('nombra al comercio y describe lo que la tienda guarda de verdad', () => {

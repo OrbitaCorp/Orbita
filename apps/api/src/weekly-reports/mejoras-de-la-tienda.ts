@@ -44,23 +44,24 @@ function cuales(nombres: string[]): string {
 
 export function mejorasPara(d: DatosDeLaTienda, max = 3): string[] {
   const que = d.esTurismo ? 'destinos' : 'productos';
-  const panel = d.esTurismo ? 'Mi página' : 'Catálogo';
+  const panel = d.esTurismo ? 'Destinos' : 'Catálogo';
+  const sitio = d.esTurismo ? 'página' : 'tienda';
   if (d.productos.length === 0) {
-    return [`Todavía no tenés ${que} publicados. Es lo primero: con algunos cargados la tienda ya se puede compartir.`];
+    return [`Todavía no tenés ${que} publicados. Es lo primero: con algunos cargados la ${sitio} ya se puede compartir.`];
   }
   const mejoras: string[] = [];
 
   const sinFoto = d.productos.filter((p) => p.fotos === 0);
   if (sinFoto.length) {
     const verbo = sinFoto.length === 1 ? 'no tiene' : 'no tienen';
-    mejoras.push(`${cuales(sinFoto.map((p) => p.nombre))} ${verbo} foto. Sin foto casi nadie compra: subile una desde ${panel} en el panel.`);
+    mejoras.push(`${cuales(sinFoto.map((p) => p.nombre))} ${verbo} foto. Sin foto casi nadie ${d.esTurismo ? 'consulta' : 'compra'}: subile una desde ${panel} en el panel.`);
   }
 
   const unaFoto = d.productos.filter((p) => p.fotos === 1);
   // Una sola foto en un par de productos es normal; se avisa cuando es lo común en la tienda.
   if (unaFoto.length >= 3 && unaFoto.length * 2 >= d.productos.length) {
     mejoras.push(
-      `${cuales(unaFoto.map((p) => p.nombre))} tienen una sola foto. Sumá 2 o 3 más (de cerca, de costado, en uso): ayudan a decidir sin tener que preguntarte.`,
+      `${cuales(unaFoto.map((p) => p.nombre))} tienen una sola foto. Sumá 2 o 3 más (${d.esTurismo ? 'del lugar, del camino, de tus pasajeros' : 'de cerca, de costado, en uso'}): ayudan a decidir sin tener que preguntarte.`,
     );
   }
 
@@ -68,12 +69,12 @@ export function mejorasPara(d: DatosDeLaTienda, max = 3): string[] {
   if (sinDescripcion.length) {
     const verbo = sinDescripcion.length === 1 ? 'no tiene' : 'no tienen';
     mejoras.push(
-      `${cuales(sinDescripcion.map((p) => p.nombre))} ${verbo} descripción. Contá medidas, material o talles: es lo primero que te preguntan por mensaje.`,
+      `${cuales(sinDescripcion.map((p) => p.nombre))} ${verbo} descripción. Contá ${d.esTurismo ? 'qué incluye, cuánto dura y desde dónde salís' : 'medidas, material o talles'}: es lo primero que te preguntan por mensaje.`,
     );
   }
 
   if (!d.tieneLogo) {
-    mejoras.push('Tu tienda no tiene logo. Subilo en Configuración → Apariencia: se ve arriba de todo y en la pestaña del navegador.');
+    mejoras.push(`Tu ${sitio} no tiene logo. Subilo en ${d.esTurismo ? 'Configuración' : 'Configuración → Apariencia'}: se ve arriba de todo y en la pestaña del navegador.`);
   }
 
   if (!d.bannerConFoto && !d.esTurismo) {
@@ -94,19 +95,20 @@ export function mejorasPara(d: DatosDeLaTienda, max = 3): string[] {
   }
 
   if (!d.tieneInstagram) {
-    mejoras.push('Sumá tu Instagram en Configuración → Redes: aparece al pie de la tienda y da confianza ver que hay alguien detrás.');
+    mejoras.push(`Sumá tu Instagram en ${d.esTurismo ? 'Configuración' : 'Configuración → Redes'}: aparece al pie de la ${sitio} y da confianza ver que hay alguien detrás.`);
   }
 
   return mejoras.slice(0, max);
 }
 
 /** El mensaje de WhatsApp cuando el dueño pregunta cómo mejorar su tienda. */
-export function mensajeDeMejoras(mejoras: string[]): string {
+export function mensajeDeMejoras(mejoras: string[], esTraslados = false): string {
   if (mejoras.length === 0) {
+    if (esTraslados) return 'Tu página está muy completa: fotos, descripciones y logo. Lo que más suma ahora es compartirla: el link en tus estados de WhatsApp y en la bio de Instagram.';
     return 'Tu tienda está muy completa: fotos, descripciones, logo, banner y promos. Lo que más suma ahora es compartirla: el link en tus estados de WhatsApp y en la bio de Instagram.';
   }
   const lista = mejoras.map((m, i) => `${i + 1}. ${m}`).join('\n\n');
-  return `Te paso lo que más le sumaría a tu tienda hoy:\n\n${lista}\n\nCuando lo hagas, preguntame de nuevo y te digo lo que sigue.`;
+  return `Te paso lo que más le sumaría a tu ${esTraslados ? 'página' : 'tienda'} hoy:\n\n${lista}\n\nCuando lo hagas, preguntame de nuevo y te digo lo que sigue.`;
 }
 
 // "¿Cómo mejoro mi tienda?", "dame consejos para la página", "qué le falta a mi tienda", "tips para vender más".

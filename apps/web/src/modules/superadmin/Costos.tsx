@@ -707,6 +707,7 @@ const AI_FEATURE_LABELS: Record<string, string> = {
   'ai-assist': 'Redactar y especificaciones (Orbi)',
   'ai-variants': 'Sugerir variantes (Orbi)',
   'ai-scan': 'Escaneo de producto por foto',
+  'blog-borrador': 'Borrador de nota del blog (Traslados)',
   // Eventos anteriores a la fase 1 de Orbi, que no traían feature.
   'orbi-chat': 'Chat de Orbi',
   'orbi-panel': 'Orbi (panel)',

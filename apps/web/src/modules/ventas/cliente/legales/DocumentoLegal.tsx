@@ -7,7 +7,7 @@
 // WhatsApp flotante) para que se lea como parte de la tienda y no como un
 // PDF pegado.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { useRouter } from 'next/router'
 import { Cookie, FileText, ShieldCheck } from 'lucide-react'
 import { StorefrontChrome } from '@/components/storefront/StorefrontChrome'
@@ -16,6 +16,11 @@ import { FloatingWhatsapp } from '@/components/storefront/FloatingWhatsapp'
 import { Breadcrumb } from '@/components/storefront/Breadcrumb'
 import { SkeletonText } from '@/design-system/components/Skeleton'
 import { getStorefrontConfig, toTiendaConfig, type StorefrontConfigResponse } from '@/lib/storefront/api'
+import { Loader } from '@/design-system/components/Loader'
+import { marcaDelSitio } from '@/modules/turismo/blog'
+import { inicioDelSitio } from '@/modules/turismo/direcciones'
+import { MarcoSitio } from '@/modules/turismo/storefront/MarcoSitio'
+import { esRubroTurismo, mensajeWhatsappGeneral, temaDelNegocio, urlWhatsappMensaje } from '@/modules/turismo/tipos'
 import { armarDocumentoLegal, type TipoDocumentoLegal } from '@/lib/storefront/legales'
 
 const META: Record<TipoDocumentoLegal, { corto: string; Icon: typeof FileText }> = {
@@ -25,7 +30,7 @@ const META: Record<TipoDocumentoLegal, { corto: string; Icon: typeof FileText }>
 }
 const ORDEN: TipoDocumentoLegal[] = ['terminos', 'privacidad', 'cookies']
 
-export default function DocumentoLegal({ tipo }: { tipo: TipoDocumentoLegal }) {
+export default function DocumentoLegal({ tipo, industry }: { tipo: TipoDocumentoLegal; industry?: string | null }) {
   const router = useRouter()
   const { slug } = router.query as { slug: string }
   const base = `/tienda/${slug}`
@@ -41,9 +46,11 @@ export default function DocumentoLegal({ tipo }: { tipo: TipoDocumentoLegal }) {
 
   const meta = META[tipo]
   const doc = config ? armarDocumentoLegal(tipo, config) : null
+  // Traslados tiene su propio sitio: sin cabecera de tienda, carrito ni devoluciones.
+  const traslados = esRubroTurismo(config?.business.industry ?? industry)
 
-  return (
-    <StorefrontChrome tienda={tienda} config={config}>
+  const contenido = (
+    <>
       <style>{`
         .sf-legal { max-width: 820px; margin: 0 auto; padding: 32px 32px 72px; }
         .sf-legal-head { display: flex; align-items: flex-start; gap: 16px; margin: 20px 0 8px; }
@@ -65,7 +72,7 @@ export default function DocumentoLegal({ tipo }: { tipo: TipoDocumentoLegal }) {
       `}</style>
 
       <div className="sf-legal">
-        <Breadcrumb items={[{ label: 'Inicio', href: base }, { label: meta.corto }]} />
+        {!traslados && <Breadcrumb items={[{ label: 'Inicio', href: base }, { label: meta.corto }]} />}
 
         {!doc ? (
           <div aria-hidden="true" style={{ marginTop: 20 }}>
@@ -102,7 +109,7 @@ export default function DocumentoLegal({ tipo }: { tipo: TipoDocumentoLegal }) {
             </div>
 
             <div className="sf-legal-pie">
-              <span>{tienda.nombre} · tienda creada con Órbita</span>
+              <span>{tienda.nombre} · {traslados ? 'página' : 'tienda'} creada con Órbita</span>
               <span style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
                 {ORDEN.filter(t => t !== tipo).map(t => (
                   <a key={t} href={`${base}/legales/${t}`} className="ds-link">{META[t].corto} →</a>
@@ -112,7 +119,32 @@ export default function DocumentoLegal({ tipo }: { tipo: TipoDocumentoLegal }) {
           </article>
         )}
       </div>
+    </>
+  )
 
+  if (traslados) {
+    if (!config) return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}><Loader /></div>
+    const marca = marcaDelSitio(config)
+    const tema = temaDelNegocio(marca.plantilla, marca.colorPrimario)
+    // El documento se pinta con las variables de la tienda: acá toman los colores del diseño elegido.
+    const colores = {
+      '--color-text': tema.text, '--color-body': tema.text, '--color-muted': tema.muted, '--color-border': tema.border,
+      '--color-primary': tema.text, '--color-primary-bg': tema.surface,
+    } as CSSProperties
+    return (
+      <MarcoSitio
+        tema={tema} nombreNegocio={marca.nombreNegocio} logoUrl={marca.logoUrl} numero={marca.numero}
+        urlWhatsapp={urlWhatsappMensaje(marca.numero, mensajeWhatsappGeneral(marca.nombreNegocio))}
+        hrefVolver={inicioDelSitio(slug, router.asPath) || '/'}
+      >
+        <div style={colores}>{contenido}</div>
+      </MarcoSitio>
+    )
+  }
+
+  return (
+    <StorefrontChrome tienda={tienda} config={config}>
+      {contenido}
       <StorefrontFooter tienda={tienda} slug={slug} logoUrl={config?.appearance?.logoUrl} contact={config?.contact} showSocial={config?.appearance?.showSocialFooter ?? true} />
       <FloatingWhatsapp wpp={tienda.wpp} visible={!!config?.appearance?.showWhatsapp && !!tienda.wpp} message={config?.appearance?.whatsappText} />
     </StorefrontChrome>

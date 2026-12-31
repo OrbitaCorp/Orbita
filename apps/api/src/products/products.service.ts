@@ -13,7 +13,9 @@ import {
 import { Prisma } from '@prisma/client';
 import sharp from 'sharp';
 import { ENTRADA_IMAGEN } from '../common/utils/subida-imagen';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
+import { DESTINO_FUERA, avisarYEsperar } from '../google-ads/eventos';
 import { AuditService } from '../audit/audit.service';
 
 const MAX_IMAGENES_POR_PRODUCTO = 30;
@@ -122,6 +124,8 @@ export class ProductsService {
     // Registro de auditoría (cambios de precio/estado y borrados). Opcional
     // solo para los tests que construyen el service a mano.
     private readonly audit?: AuditService,
+    // Traslados: sacar un destino pausa su anuncio de Google (src/google-ads/eventos.ts).
+    private readonly eventos?: EventEmitter2,
   ) {}
 
   // ── Listado ──────────────────────────────────────────────────────────────
@@ -621,6 +625,7 @@ export class ProductsService {
     if (cambios.length > 0) {
       await this.audit?.registrar({ businessId, memberId, entityType: 'product', entityId: id, action: 'UPDATE', changes: cambios });
     }
+    if (dto.status === 'DRAFT' && existing.status !== 'DRAFT') await avisarYEsperar(this.eventos, DESTINO_FUERA, { businessId, productId: id });
 
     return this.findOne(businessId, id);
   }
@@ -648,6 +653,7 @@ export class ProductsService {
       businessId, memberId, entityType: 'product', entityId: id, action: 'DELETE',
       changes: [{ field: 'name', before: producto.name, after: null }],
     });
+    if (producto.status !== 'DRAFT') await avisarYEsperar(this.eventos, DESTINO_FUERA, { businessId, productId: id });
     return { ok: true };
   }
 
@@ -1174,6 +1180,7 @@ export class ProductsService {
       where: { id: product.id },
       data: { status: dto.status },
     });
+    if (dto.status === 'DRAFT' && product.status !== 'DRAFT') await avisarYEsperar(this.eventos, DESTINO_FUERA, { businessId, productId: product.id });
 
     return { ok: true, status: dto.status };
   }

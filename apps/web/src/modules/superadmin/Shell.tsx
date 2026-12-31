@@ -4,6 +4,8 @@ import { useDatosDeApp } from '@/lib/app/enApp'
 import { Avatar, OrbitLogo } from './ui'
 import { IconoMas, type IconoOrbita } from './iconos'
 import { BotonDeNotificaciones } from './EsteTelefono'
+import { InvitacionANotificaciones } from './avisos/Invitacion'
+import { Novedades } from './novedades/Novedades'
 import { ESTILO, ANCHO_APP } from './estilo'
 
 // El armazón del panel de plataforma.
@@ -142,8 +144,8 @@ export function SuperAdminShell<T extends string>({
                 <div>{usuario.rol}</div>
               </div>
             </div>
-            {/* Solo dentro de la app de celular: cómo están las notificaciones de este teléfono. */}
-            <BotonDeNotificaciones />
+            {/* Solo dentro de la app de celular: las notificaciones que llegaron, cuáles quiere y cómo está este teléfono. */}
+            <BotonDeNotificaciones onAbrirAviso={() => setAbierto(false)} />
             <button type="button" className="sa-salir" onClick={onCerrarSesion} title="Cerrar sesión"><LogOut size={18} strokeWidth={1.75} aria-hidden="true" /><span className="flex-1 text-left">Cerrar sesión</span></button>
           </div>
         </div>
@@ -161,6 +163,11 @@ export function SuperAdminShell<T extends string>({
           <p aria-hidden="true">{titulo}</p>
           <button type="button" className="sa-yo" onClick={() => setAbierto(true)} aria-label="Abrir menú"><Avatar persona nombre={usuario.nombre} size={34} /></button>
         </header>
+
+        {/* Solo dentro de la app: lo que cambió, una vez, y la invitación a las notificaciones mientras este teléfono no
+            las reciba. La cuenta de demostración ve la invitación de la app, y ninguna novedad. */}
+        {!demostracion && <Novedades />}
+        {!demostracion && <InvitacionANotificaciones />}
 
         {demostracion && (
           <div className="sa-demo" role="note">

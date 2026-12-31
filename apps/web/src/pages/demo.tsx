@@ -7,7 +7,7 @@ import { Seo } from '@/modules/landing/components/Seo';
 import { DemoEntrada } from '@/modules/landing/components/v2/DemoEntrada';
 
 export default function DemoPage() {
-    const { query, isReady } = useRouter();
+    const { query } = useRouter();
     const rol = query.rol === 'tienda' || query.rol === 'panel' ? query.rol : null;
     return (
         <>
@@ -16,8 +16,8 @@ export default function DemoPage() {
                 description="Probá Órbita sin cuenta: entrá a una tienda de verdad como cliente o al panel como dueño, con pedidos, clientes y reportes."
                 path="/demo"
             />
-            {/* Espera al router para que `?rol=` llegue como estado inicial. */}
-            {isReady && <DemoEntrada rolInicial={rol} />}
+            {/* Sin esperar al router: así el texto ya viene en el HTML, que es lo que lee Google. */}
+            <DemoEntrada rolInicial={rol} />
         </>
     );
 }

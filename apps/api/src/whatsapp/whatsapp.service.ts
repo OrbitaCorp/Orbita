@@ -1,5 +1,6 @@
 import { pausarSiAtendiaOrbi, type MensajeEntrante } from '../orbi/atencion/estado';
 import { ID_PEDIDO, leerBotonDelPedido } from './whatsapp-dueno-pedidos';
+import { esParaUnaPersona, leerBotonDelSeguimiento, respuestaDelSeguimiento, type AccionSeguimiento } from './plantillas-seguimiento';
 import { codigoDeVinculo, pareceIntentoDeVinculo, WhatsappDuenosService, type MensajeDelDueno } from './whatsapp-duenos';
 import {
   BadGatewayException,
@@ -14,14 +15,18 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { RUBRO_TRASLADOS } from '../onboarding/modulos-alta';
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import { CHARLA_NUEVA_MS, quePodesHacer } from './whatsapp-dueno-negocios';
+import { CHARLA_NUEVA_MS, quePodesHacer, rubroDelNegocio } from './whatsapp-dueno-negocios';
 import { describeError } from '../common/utils/describe-error.util';
 import { ConnectWhatsappDto } from './dto/connect-whatsapp.dto';
 import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 import type { EmbeddedSignupDto } from './dto/embedded-signup.dto';
 import { WhatsappMediosService } from './whatsapp-medios.service';
+import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
+import { negocioDeLaEmpresa } from '../notificaciones-app/sistema/conexiones';
+import { avisoDePlantillaRechazada } from './aviso-de-plantilla';
 import type { ReservaModulo } from '@prisma/client';
 import {
   BOTON_AVISO_QUE_PUEDO_HACER, EN_REVISION, IDIOMA, nombreRecordatorio, nombreRecordatorioConBotones, plantillaRecordatorio, plantillaRecordatorioConBotones,
@@ -206,6 +211,8 @@ export class WhatsappService {
     @Optional() private readonly ruteo?: WhatsappRuteoService,
     // Opcional: los números del dueño (cargar productos desde su WhatsApp). Sin él, todo mensaje es de un cliente.
     @Optional() private readonly duenos?: WhatsappDuenosService,
+    // Opcional: el teléfono del equipo de Órbita, si Meta rechaza una plantilla de la cuenta de la empresa.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
   private get graph(): string {
@@ -372,7 +379,7 @@ export class WhatsappService {
       const tienda = r?.ok && r.businessId ? await this.prisma.business.findUnique({ where: { id: r.businessId }, select: { name: true, industry: true } }) : null;
       await contestar(
         r?.ok
-          ? `Listo, tu número quedó vinculado a *${tienda?.name ?? 'tu negocio'}* ✅\n\n${quePodesHacer([{ esTurnos: tienda?.industry === 'turnos' }])}`
+          ? `Listo, tu número quedó vinculado a *${tienda?.name ?? 'tu negocio'}* ✅\n\n${quePodesHacer([{ esTurnos: tienda?.industry === 'turnos', rubro: rubroDelNegocio(tienda?.industry, null) }])}`
           : r && r.motivo === 'limite'
             ? 'Ese negocio ya tiene el máximo de números vinculados. Quitá uno desde el panel para sumar este.'
             : 'Ese código no es válido o ya venció. Generá uno nuevo desde el panel y mandalo de nuevo.',
@@ -384,6 +391,9 @@ export class WhatsappService {
     // Los botones de un pedido andan igual: no son una charla, hacen lo que dicen.
     const delPedido = leerBotonDelPedido(m.button?.payload ?? m.interactive?.button_reply?.id);
     if (!delPedido && (await this.ruteo?.estaEnManosDelEquipo(canalId, m.from))) return false;
+    // Un botón de un seguimiento (superadmin → Seguimiento). Antes que nada: puede ser de un negocio dado de baja.
+    const delSeguimiento = leerBotonDelSeguimiento(m.button?.payload);
+    if (delSeguimiento && (await this.botonDelSeguimiento(canalId, m, nombrePerfil, delSeguimiento, contestar))) return true;
     let tiendas = await this.duenos.enTiendas(m.from);
     // Ya maneja un negocio y creó otro después (una tienda y ahora una barbería): al empezar una charla se mira si hay
     // alguno nuevo con este celular. Con el botón de un pedido no hace falta: es de un negocio que ya maneja.
@@ -428,6 +438,33 @@ export class WhatsappService {
       ...(esTurnos ? { esTurnos } : {}), ...(preguntar ? { preguntarNegocio: true } : {}),
       ...(tiendas.length > 1 ? { tiendas: tiendas.map((x) => ({ numeroId: x.id, businessId: x.businessId, nombre: x.tienda, rubro: x.rubro, esTurnos: x.esTurnos })) } : {}),
     });
+    return true;
+  }
+
+  /**
+   * Contesta el botón de un seguimiento: con un texto fijo, o pasándole la charla a una persona del equipo. false: no se la pudo
+   * pasar, y sigue como cualquier mensaje suyo (nunca se le dice que alguien le va a contestar si nadie se enteró).
+   */
+  private async botonDelSeguimiento(
+    canalId: string, m: WaMessage, nombrePerfil: string | undefined, b: { accion: AccionSeguimiento; businessId: string }, contestar: (t: string) => Promise<unknown>,
+  ): Promise<boolean> {
+    const negocio = await this.prisma.business.findUnique({ where: { id: b.businessId }, select: { subdomain: true, industry: true } });
+    if (esParaUnaPersona(b.accion) || !negocio) {
+      const avisado = await this.ruteo?.derivarDuenoAHumano(canalId, b.businessId, m.from, nombrePerfil ?? null, `${m.button?.text ?? 'Respondió'} (respuesta al seguimiento)`);
+      if (!avisado) return false;
+      await contestar(respuestaDelSeguimiento(negocio ? b.accion : 'persona', ''));
+      return true;
+    }
+    // Lo que mande después (la foto del producto) lo atiende el asistente de SU negocio: se lo reconoce ahora, así no le llega
+    // en el medio la bienvenida de la primera vez.
+    let suyas = await this.duenos!.enTiendas(m.from);
+    if (!suyas.some((t) => t.businessId === b.businessId) && !(await this.ruteo?.esSocioDeLaEmpresa(m.from))) {
+      await this.duenos!.vincularPorCelular(m.from, nombrePerfil);
+      suyas = await this.duenos!.enTiendas(m.from);
+    }
+    const suya = suyas.find((t) => t.businessId === b.businessId);
+    if (suya) await this.duenos!.registrarEntrada(suya.businessId, suya.id);
+    await contestar(respuestaDelSeguimiento(b.accion, negocio.subdomain, negocio.industry === RUBRO_TRASLADOS));
     return true;
   }
 
@@ -1170,6 +1207,8 @@ export class WhatsappService {
     const estado = creada.status ?? 'PENDING';
     const fila = { metaId: creada.id ?? null, estado, motivo: null, idioma: IDIOMA, revisadaEn: new Date() };
     await this.prisma.whatsappPlantilla.upsert({ where: donde, create: { businessId, wabaId: cred.waba_id, nombre, ...fila }, update: fila });
+    // Si ya estaba rechazada y se volvió a pedir igual, no es una novedad.
+    if (estado === 'REJECTED' && !ya) await this.avisarQueLaRechazaron(businessId, nombre, null);
     return { estado, motivo: null };
   }
 
@@ -1260,7 +1299,15 @@ export class WhatsappService {
     const estado = meta?.status ?? p.estado;
     const motivo = meta?.rejected_reason && meta.rejected_reason !== 'NONE' ? meta.rejected_reason.slice(0, 300) : null;
     await this.prisma.whatsappPlantilla.update({ where: { id: p.id }, data: { estado, motivo, revisadaEn: ahora } });
+    if (estado === 'REJECTED' && p.estado !== 'REJECTED') await this.avisarQueLaRechazaron(p.businessId, p.nombre, motivo);
     return { estado, motivo };
+  }
+
+  /** Al teléfono del equipo, si la plantilla es de la cuenta de Órbita. Nunca tira. */
+  private async avisarQueLaRechazaron(businessId: string, nombre: string, motivo: string | null): Promise<void> {
+    await this.equipo?.avisar(async () =>
+      (await negocioDeLaEmpresa(this.prisma, this.config)) === businessId ? avisoDePlantillaRechazada(nombre, motivo) : null,
+    );
   }
 
   /** Cómo califica Meta al número conectado: GREEN, YELLOW, RED o UNKNOWN. La captación se frena si baja. */

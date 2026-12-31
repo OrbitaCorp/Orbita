@@ -15,10 +15,12 @@ Cada negocio factura con **su** CUIT. Órbita firma con **un solo certificado** 
 | `arca.controller.ts` | Rutas de Tienda (pedidos), con los permisos `orders.*` |
 | `arca-turnos.controller.ts` | Las mismas para Turnos, con el alcance del rol: facturar es de quien cobra (`caja.cobrar`), configurar de quien configura |
 | `arca.service.ts` | Emisión, nota de crédito, reintento, verificación y habilitación |
+| `punto-venta.ts` | El punto de venta que se le pide a cada negocio: la prueba de que el CUIT es suyo |
 
 ## Reglas que no se pueden romper
 
-- **El certificado puede facturar por cualquier CUIT que lo haya delegado.** Por eso ningún negocio usa un CUIT hasta que un superadmin lo habilita (Superadmin → Negocios → el negocio → Facturación ARCA). Cambiar el CUIT borra la habilitación.
+- **El certificado puede facturar por cualquier CUIT que lo haya delegado.** Por eso ningún negocio usa un CUIT hasta que demuestra que es suyo. Se habilita solo cuando ARCA muestra, para ese CUIT, el punto de venta asignado a ese negocio (`puntoVentaAsignado`): solo quien entra a esa cuenta puede crearlo. Cambiar el CUIT borra la habilitación. El superadmin puede habilitar a mano como respaldo (Superadmin → Negocios → el negocio → Facturación ARCA).
+- La delegación del comercio hay que **aceptarla en ARCA** con la clave fiscal del representante (no hay API). Se prueba al guardar, al tocar «Probar conexión con ARCA» y en el cron de cada 5 minutos. El acceso de WSAA dura 12 h y trae las delegaciones que había al pedirlo: una recién aceptada puede tardar unas horas en verse.
 - La numeración se serializa por (CUIT, punto de venta, tipo) con un candado en `arca_secuencias`.
 - El comprobante se guarda como `PENDIENTE` **antes** de llamar a ARCA. Si no hay respuesta, primero se consulta ese número y recién después se pide otro.
 - Un comprobante es de un pedido o de un turno, nunca de los dos (CHECK). Una factura por pedido o turno y una nota de crédito por factura (índices únicos parciales en la migración).
@@ -30,7 +32,7 @@ Se factura un turno **atendido**, por su precio entero (la seña ya está adentr
 
 ## Avisos
 
-Correo a `ALERTAS_PLATAFORMA_EMAIL` cuando un negocio carga un CUIT nuevo, y al dueño cuando se lo habilita.
+Correo a `ALERTAS_PLATAFORMA_EMAIL` cuando un negocio carga un CUIT nuevo (falta aceptar su delegación), y al dueño cuando queda habilitado.
 
 ## Lo que no hace todavía
 

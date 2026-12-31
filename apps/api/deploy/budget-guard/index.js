@@ -55,6 +55,33 @@ async function enableMaintenanceMode() {
   });
 }
 
+// El teléfono del equipo se entera a los 50, 80 y 100 % (26 de los avisos de src/notificaciones-app/avisos-del-equipo.ts).
+// Cuál toca, y que salga uno solo por mes de cada uno, lo decide la API (POST /sistema/gasto). Necesita el secreto de los
+// cron montado en la función (DEPLOYMENT.md § Freno de gasto automático): sin él no avisa. Nunca tira: si no se pudo
+// avisar, el freno sigue igual.
+const DESDE_QUE_PARTE_AVISA = 0.5;
+const API_URL = process.env.API_URL || 'https://api.orbita.site/api/v1';
+
+async function avisarAlEquipo({ costAmount, budgetAmount, costIntervalStart }) {
+  try {
+    if (!(costAmount >= budgetAmount * DESDE_QUE_PARTE_AVISA)) return;
+    if (!process.env.CRON_SECRET) {
+      console.log('Sin CRON_SECRET no se le puede avisar al equipo.');
+      return;
+    }
+    const mes = /^\d{4}-\d{2}/.exec(costIntervalStart ?? '')?.[0] ?? new Date().toISOString().slice(0, 7);
+    const res = await fetch(`${API_URL}/sistema/gasto`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-cron-secret': process.env.CRON_SECRET },
+      body: JSON.stringify({ costo: costAmount, presupuesto: budgetAmount, mes }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    console.log(`Aviso al equipo: ${res.status}`);
+  } catch (e) {
+    console.log(`No se pudo avisar al equipo: ${e.message}`);
+  }
+}
+
 /**
  * Disparado por notificaciones de Cloud Billing Budgets (via Pub/Sub, tópico
  * "budget-alerts"). El presupuesto tiene 2 umbrales configurados: 80% ($20,
@@ -79,6 +106,9 @@ exports.pauseIfOverBudget = async (cloudEvent) => {
   console.log(
     `Notificación de presupuesto: costo=${costAmount} de ${budgetAmount} (umbral: ${alertThresholdExceeded})`,
   );
+
+  // Antes de frenar: con la API en mantenimiento ya no sale.
+  await avisarAlEquipo(payload);
 
   if (typeof costAmount !== 'number' || typeof budgetAmount !== 'number' || costAmount < budgetAmount) {
     console.log('Todavía no se alcanzó el 100% del presupuesto — no se activa mantenimiento.');

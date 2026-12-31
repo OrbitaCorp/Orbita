@@ -48,6 +48,22 @@ export interface SenalesDeOrigen {
   app?: unknown; // 'instagram' | 'facebook' si se abrió adentro de esa app
 }
 
+/**
+ * Las señales que llegan con el alta (PendingWizardDto.origen), para que el aviso de «Negocio nuevo» diga de dónde vino.
+ * Es un pedido público: quedan solo las conocidas, cortas, y lo que venga mal se descarta en vez de frenar el alta.
+ */
+export function senalesDelAlta(v: unknown): SenalesDeOrigen | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const crudas = v as Record<string, unknown>;
+  const limpias: SenalesDeOrigen = {};
+  for (const clave of ['utmSource', 'utmMedium', 'ref', 'app'] as const) {
+    const valor = crudas[clave];
+    if (typeof valor === 'string' && valor.trim()) limpias[clave] = valor.trim().slice(0, 40);
+  }
+  for (const clave of ['fbclid', 'gclid'] as const) if (crudas[clave] === true) limpias[clave] = true;
+  return Object.keys(limpias).length > 0 ? limpias : undefined;
+}
+
 const PAGO = /^(paid|pago|cpc|ppc|ads?|anuncio|promo|promocion|paid_social|paidsocial)$/;
 const texto = (v: unknown) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 

@@ -3,6 +3,7 @@
 // adentro de su tarjeta, que se ensancha según cuántos hay (anchoDeLaTarjeta).
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { LoaderCircle, Search } from 'lucide-react'
+import { useAlVolverAtras } from '@/hooks/useAlVolverAtras'
 import { AuthError } from '@/lib/auth/authClient'
 import type { Vuelta } from '@/lib/auth/volverAlPanel'
 import { elegirEspacio, type ElegirEspacio as Opciones } from '@/lib/auth/espacios'
@@ -35,6 +36,7 @@ export function ElegirEspacio({ opciones, vuelta, onVolver }: { opciones: Opcion
   const [error, setError] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const buscador = useRef<HTMLInputElement>(null)
+  useAlVolverAtras(() => setEntrando(null))
 
   const total = opciones.espacios.length
   const visibles = espaciosAMostrar(opciones.espacios, busqueda)

@@ -12,6 +12,7 @@ import { PanelLeads } from './Leads'
 import { PanelVideos } from './Videos'
 import { ConectarClaude } from './ConectarClaude'
 import { Cuenta } from './contenidoUi'
+import type { CharlaPedida } from './avisos/datos'
 import {
   useFetch, Card, Table, Chip, Loader, ErrorBox, Empty, PageHeader, ConfirmModal, dateTime,
   Field, Foto, Medidor, Segmentos, Solapas, btnGhost, btnGhostSm, btnPrimary, inputStyle,
@@ -58,7 +59,11 @@ type Tono = 'green' | 'amber' | 'gray'
 type Estado = { texto: string; tono: Tono }
 
 // puedeEditarSocios: la lista de socios del WhatsApp de la empresa da acceso a los datos internos (cobros incluidos): solo superadmin.
-export function TabMarketing({ puedePublicar, puedeVerLeads = false, puedeEditarSocios = false }: { puedePublicar: boolean; puedeVerLeads?: boolean; puedeEditarSocios?: boolean }) {
+// puedeEditarLeads: la lista de leads la llevan los socios; quien solo la ve (marketing) no marca, no carga ni borra.
+// verWhatsapp: el WhatsApp de la empresa muestra quién escribe; a marketing no se le muestra (la API tampoco se lo da).
+export function TabMarketing({ puedePublicar, puedeVerLeads = false, puedeEditarLeads = puedePublicar, verWhatsapp = true, puedeEditarSocios = false }: {
+  puedePublicar: boolean; puedeVerLeads?: boolean; puedeEditarLeads?: boolean; verWhatsapp?: boolean; puedeEditarSocios?: boolean
+}) {
   const router = useRouter()
   const [tick, setTick] = useState(0)
   const { data: tiktok, loading: cargandoTiktok } = useFetch(() => platformApi.tiktokEstado(), [tick])
@@ -86,6 +91,18 @@ export function TabMarketing({ puedePublicar, puedeVerLeads = false, puedeEditar
     if (r) { setCanal('instagram'); setTickCanales((n) => n + 1); void router.replace('/superadmin?seccion=marketing', undefined, { shallow: true }) }
   }, [router.query.ig]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Un aviso del teléfono trae el canal y, si la hay, la charla (?canal=whatsapp&charla=…).
+  const [pedida, setPedida] = useState<CharlaPedida | null>(null)
+  useEffect(() => {
+    const { canal: aCual, charla } = router.query
+    if (aCual !== 'whatsapp' && aCual !== 'instagram') return
+    // Un aviso viejo de WhatsApp en el teléfono de quien ya no lo ve: se queda donde estaba.
+    if (aCual === 'whatsapp' && !verWhatsapp) { void router.replace('/superadmin?seccion=marketing', undefined, { shallow: true }); return }
+    setCanal(aCual)
+    setPedida(typeof charla === 'string' ? { charla } : null)
+    void router.replace('/superadmin?seccion=marketing', undefined, { shallow: true })
+  }, [router.query.canal, router.query.charla]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const ig = canales?.instagram
   const sinLeer = ig?.conectado ? ig.mensajesSinLeer : 0
   // Los videos que esperan revisión, para el número de la sección Videos (se vuelve a mirar al cambiar de sección).
@@ -96,7 +113,7 @@ export function TabMarketing({ puedePublicar, puedeVerLeads = false, puedeEditar
   const secciones: { id: Canal; texto: string; punto?: 'ok' | 'sin'; cuenta?: number; grupo: 'canales' | 'herramientas' }[] = [
     { id: 'tiktok', texto: 'TikTok', punto: tiktok?.conectado ? 'ok' : 'sin', grupo: 'canales' },
     { id: 'instagram', texto: 'Instagram', punto: ig?.conectado ? 'ok' : 'sin', cuenta: sinLeer, grupo: 'canales' },
-    { id: 'whatsapp', texto: 'WhatsApp', grupo: 'canales' },
+    ...(verWhatsapp ? [{ id: 'whatsapp' as const, texto: 'WhatsApp', grupo: 'canales' as const }] : []),
     ...(puedeVerLeads ? [{ id: 'leads' as const, texto: 'Leads', grupo: 'herramientas' as const }] : []),
     { id: 'videos', texto: 'Videos', cuenta: porRevisar, grupo: 'herramientas' },
   ]
@@ -123,9 +140,9 @@ export function TabMarketing({ puedePublicar, puedeVerLeads = false, puedeEditar
       />
 
       {canal === 'tiktok' && <PanelTiktok estado={tiktok} puedePublicar={puedePublicar} refrescar={tick} onCambio={() => setTick((n) => n + 1)} onDesconectar={() => setConfirmar('tiktok')} setAviso={setAviso} />}
-      {canal === 'instagram' && <PanelInstagram canales={canales} puedeVer={puedePublicar} onCambio={() => setTickCanales((n) => n + 1)} onDesconectar={() => setConfirmar('instagram')} setAviso={setAviso} />}
-      {canal === 'whatsapp' && <WhatsappEmpresa permitido={puedePublicar} puedeEditarSocios={puedeEditarSocios} />}
-      {puedeVerLeads && canal === 'leads' && <PanelLeads puedeEditar={puedePublicar} setAviso={setAviso} />}
+      {canal === 'instagram' && <PanelInstagram canales={canales} puedeVer={puedePublicar} pedida={pedida} onCambio={() => setTickCanales((n) => n + 1)} onDesconectar={() => setConfirmar('instagram')} setAviso={setAviso} />}
+      {verWhatsapp && canal === 'whatsapp' && <WhatsappEmpresa permitido={puedePublicar} puedeEditarSocios={puedeEditarSocios} pedida={pedida} />}
+      {puedeVerLeads && canal === 'leads' && <PanelLeads puedeEditar={puedeEditarLeads} setAviso={setAviso} />}
       {canal === 'videos' && <PanelVideos puedeEditar={puedePublicar} setAviso={setAviso} />}
 
       {confirmar === 'tiktok' && (
@@ -245,9 +262,10 @@ const VISTAS_INSTAGRAM: { id: VistaInstagram; texto: string }[] = [
   { id: 'estadisticas', texto: 'Estadísticas' },
 ]
 
-function PanelInstagram({ canales, puedeVer, onCambio, onDesconectar, setAviso }: { canales: MarketingCanales | null; puedeVer: boolean; onCambio: () => void; onDesconectar: () => void; setAviso: (a: Aviso) => void }) {
+function PanelInstagram({ canales, puedeVer, pedida, onCambio, onDesconectar, setAviso }: { canales: MarketingCanales | null; puedeVer: boolean; pedida: CharlaPedida | null; onCambio: () => void; onDesconectar: () => void; setAviso: (a: Aviso) => void }) {
   const [conectando, setConectando] = useState(false)
   const [vista, setVista] = useState<VistaInstagram>('mensajes')
+  useEffect(() => { if (pedida) setVista('mensajes') }, [pedida])
   if (!canales) return <Card title="Instagram"><Loader /></Card>
   const { instagram: ig, negocio } = canales
   // Sin los permisos del kit (publicar, comentarios y estadísticas) esas pestañas no pueden leer nada: hay que volver a conectar.
@@ -312,7 +330,7 @@ function PanelInstagram({ canales, puedeVer, onCambio, onDesconectar, setAviso }
         </div>
       )}
 
-      {ig.conectado && vista === 'mensajes' && <InstagramBandeja permitido={puedeVer} onCambio={onCambio} />}
+      {ig.conectado && vista === 'mensajes' && <InstagramBandeja permitido={puedeVer} pedida={pedida} onCambio={onCambio} />}
       {ig.conectado && vista === 'bot' && <InstagramBotVentas permitido={puedeVer} />}
       {ig.conectado && vista === 'publicaciones' && <InstagramPublicaciones puedePublicar={puedeVer} permisoDePublicar={ig.permisos.publicar} setAviso={setAviso} />}
       {ig.conectado && vista === 'comentarios' && <InstagramComentarios puedePublicar={puedeVer} setAviso={setAviso} />}

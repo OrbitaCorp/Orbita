@@ -494,7 +494,7 @@ export function PanelLeads({ puedeEditar, setAviso }: { puedeEditar: boolean; se
                 )
               })}
             </ul>
-            <div className="sa-total">{visibles.length === statsRubro.total ? `${visibles.length} leads` : `${visibles.length} de ${statsRubro.total} leads`}. Tildá el check apenas contactes un comercio: se guarda para Mateo, Alan y Ale.</div>
+            <div className="sa-total">{visibles.length === statsRubro.total ? `${visibles.length} leads` : `${visibles.length} de ${statsRubro.total} leads`}. {puedeEditar ? 'Tildá el check apenas contactes un comercio: se guarda para Mateo, Alan y Ale.' : 'El check marca a los que ya se contactó: lo van tildando Mateo, Alan y Ale.'}</div>
           </>
         )}
       </Card>

@@ -119,7 +119,8 @@ const ESTRELLA_4 = 'M0-10Q1.5-1.5 10 0Q1.5 1.5 0 10Q-1.5 1.5-10 0Q-1.5-1.5 0-10Z
 
 // Qué cuelga de cada hilo: la forma, su tamaño y cuál de los colores de la fiesta usa
 // (0 el acento, 1 el segundo color, 2 el casi blanco, 3 el acento claro).
-const PIEZAS: { forma: 'esfera' | 'destello' | 'estrella'; escala: number; color: number }[] = [
+type Forma = 'esfera' | 'destello' | 'estrella' | 'espejos' | 'serpentina';
+const PIEZAS: { forma: Forma; escala: number; color: number }[] = [
     { forma: 'esfera', escala: 1, color: 1 },
     { forma: 'destello', escala: 1, color: 0 },
     { forma: 'esfera', escala: 0.7, color: 2 },
@@ -128,7 +129,20 @@ const PIEZAS: { forma: 'esfera' | 'destello' | 'estrella'; escala: number; color
     { forma: 'destello', escala: 0.72, color: 1 },
 ];
 
-function Colgantes({ colores }: { colores: string[] }) {
+// En Año Nuevo cuelga otra cosa: bolas de espejos y serpentinas en lugar de las esferas de Navidad.
+const PIEZAS_ANIO_NUEVO: { forma: Forma; escala: number; color: number }[] = [
+    { forma: 'espejos', escala: 1.12, color: 1 },
+    { forma: 'serpentina', escala: 1, color: 0 },
+    { forma: 'estrella', escala: 0.9, color: 3 },
+    { forma: 'serpentina', escala: 0.86, color: 1 },
+    { forma: 'espejos', escala: 0.86, color: 0 },
+    { forma: 'destello', escala: 0.8, color: 1 },
+];
+// Los azulejos de la bola: meridianos y paralelos, curvados como en una esfera.
+const ESPEJOS = 'M-7.6 0H7.6M-6.6-3.8H6.6M-6.6 3.8H6.6M0-7.6V7.6M0-7.6C-5.4-4-5.4 4 0 7.6M0-7.6C5.4-4 5.4 4 0 7.6';
+const SERPENTINA = 'M0-8C6-6 6-2 0-1C-6 0-6 4 0 5C6 6 6 10 0 11C-5 12-5 15-1 17';
+
+function Colgantes({ colores, piezas }: { colores: string[]; piezas: typeof PIEZAS }) {
     return (
         <>
             <svg width="0" height="0" style={{ position: 'absolute' }}>
@@ -159,7 +173,7 @@ function Colgantes({ colores }: { colores: string[] }) {
                     {COLGANTES.map(([x], i) => {
                         const n = tramo * COLGANTES.length + i;
                         const largo = largoDelHilo(n);
-                        const pieza = PIEZAS[n % PIEZAS.length];
+                        const pieza = piezas[n % piezas.length];
                         const cual = pieza.color % colores.length;
                         const color = colores[cual];
                         return (
@@ -171,10 +185,13 @@ function Colgantes({ colores }: { colores: string[] }) {
                                 <path className="oc-hilo" d={`M${x} 0V${largo}`} stroke={colores[3]} strokeWidth="0.8" opacity="0.55" />
                                 <g transform={`translate(${x} ${largo + 8}) scale(${pieza.escala})`}>
                                     <circle r="19" fill={`url(#oc-halo-${cual})`} />
-                                    {pieza.forma === 'esfera' ? (
+                                    {pieza.forma === 'serpentina' ? (
+                                        <path d={SERPENTINA} fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
+                                    ) : pieza.forma === 'esfera' || pieza.forma === 'espejos' ? (
                                         <>
                                             <rect x="-2.2" y="-11" width="4.4" height="3.6" rx="1.1" fill={colores[3]} stroke="rgba(0,0,0,.2)" strokeWidth="0.4" />
                                             <circle r="7.6" fill={color} stroke="rgba(0,0,0,.2)" strokeWidth="0.6" />
+                                            {pieza.forma === 'espejos' && <path d={ESPEJOS} fill="none" stroke="#0f172a" strokeOpacity="0.4" strokeWidth="0.7" />}
                                             <circle r="7.6" fill="url(#oc-esf-sombra)" />
                                             <circle r="7.6" fill="url(#oc-esf-brillo)" />
                                         </>
@@ -208,7 +225,7 @@ const LUGAR: Record<Exclude<Adorno, 'ninguno'>, { clase: string; estilo: CSSProp
     colgantes: { clase: 'oc-adorno-tira oc-adorno-colgantes', estilo: { top: 'calc(var(--oc-anuncio-h, 0px) + 66px)', height: ALTO_COLGANTES + 6 } },
 };
 
-export function AdornoTematica({ adorno, colores }: { adorno: Adorno; colores: string[] }) {
+export function AdornoTematica({ adorno, colores, anioNuevo = false }: { adorno: Adorno; colores: string[]; anioNuevo?: boolean }) {
     if (adorno === 'ninguno') return null;
     const { clase, estilo } = LUGAR[adorno];
     return (
@@ -218,7 +235,7 @@ export function AdornoTematica({ adorno, colores }: { adorno: Adorno; colores: s
             <div className="oc-adorno-fila">
                 {adorno === 'luces' && <Luces colores={colores} />}
                 {adorno === 'banderines' && <Banderines colores={colores} />}
-                {adorno === 'colgantes' && <Colgantes colores={colores} />}
+                {adorno === 'colgantes' && <Colgantes colores={colores} piezas={anioNuevo ? PIEZAS_ANIO_NUEVO : PIEZAS} />}
             </div>
         </div>
     );

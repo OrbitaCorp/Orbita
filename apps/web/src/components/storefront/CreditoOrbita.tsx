@@ -18,12 +18,18 @@ type Props = {
   fontFamily?: string
   /** Sin enlaces (la vista previa de la plantilla en el panel: ahí no se navega). */
   sinEnlaces?: boolean
+  /** Lo que dice; sin esto, los textos de una tienda. */
+  textos?: { creada: string; pregunta: string; crear: string }
+  /** Adónde lleva la invitación, dentro del sitio de Órbita. */
+  rutaCrear?: string
   style?: CSSProperties
 }
 
-export function CreditoOrbita({ color, colorSuave, fontFamily, sinEnlaces, style }: Props) {
-  const [urls, setUrls] = useState({ inicio: `https://${ROOT_DOMAIN}/`, crear: `https://${ROOT_DOMAIN}/onboarding/rubro` })
-  useEffect(() => setUrls({ inicio: apexUrl('/'), crear: apexUrl('/onboarding/rubro') }), [])
+const DE_TIENDA = { creada: 'Tienda creada con', pregunta: '¿Querés tu tienda?', crear: 'Creala acá' }
+
+export function CreditoOrbita({ color, colorSuave, fontFamily, sinEnlaces, textos = DE_TIENDA, rutaCrear = '/onboarding/rubro', style }: Props) {
+  const [urls, setUrls] = useState({ inicio: `https://${ROOT_DOMAIN}/`, crear: `https://${ROOT_DOMAIN}${rutaCrear}` })
+  useEffect(() => setUrls({ inicio: apexUrl('/'), crear: apexUrl(rutaCrear) }), [rutaCrear])
 
   const enlace = (href: string, hijos: React.ReactNode, extra?: CSSProperties) =>
     sinEnlaces
@@ -33,10 +39,10 @@ export function CreditoOrbita({ color, colorSuave, fontFamily, sinEnlaces, style
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontFamily, ...style }}>
       <div style={{ fontSize: 12, color: colorSuave }}>
-        {enlace(urls.inicio, <>Tienda creada con <strong style={{ color }}>Órbita</strong></>)}
+        {enlace(urls.inicio, <>{textos.creada} <strong style={{ color }}>Órbita</strong></>)}
       </div>
       <div style={{ fontSize: 11, color: colorSuave, opacity: 0.85 }}>
-        ¿Querés tu tienda? {enlace(urls.crear, 'Creala acá', { color, fontWeight: 600, textDecoration: sinEnlaces ? 'none' : 'underline', textUnderlineOffset: 2 })}
+        {textos.pregunta} {enlace(urls.crear, textos.crear, { color, fontWeight: 600, textDecoration: sinEnlaces ? 'none' : 'underline', textUnderlineOffset: 2 })}
       </div>
     </div>
   )

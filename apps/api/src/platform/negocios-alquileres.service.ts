@@ -1,10 +1,12 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service';
 import { PERMISSIONS } from '../common/permisos/catalogo';
 import { motivoSubdominioInvalido } from '../common/utils/subdominio';
 import { ROLE_DEFS, ROLE_PERMISSIONS } from '../onboarding/onboarding.service';
+import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
+import { avisoDeAltaDirecta } from '../subscriptions/avisos-al-telefono';
 import { CrearNegocioAlquileresDto } from './dto/crear-negocio-alquileres.dto';
 
 /** Alojamiento por noche. Las claves son las de RUBROS_ALQUILERES del front (apps/web/src/modules/alquileres/datos). */
@@ -53,7 +55,11 @@ const MOTIVO_CORTESIA = 'Alquileres todavía no se cobra: negocio creado desde S
  */
 @Injectable()
 export class NegociosAlquileresService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // El teléfono del equipo de Órbita. Opcional para los tests que arman el service a mano.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
+  ) {}
 
   async crear(adminId: string, dto: CrearNegocioAlquileresDto) {
     const subdomain = dto.subdominio.trim().toLowerCase();
@@ -172,6 +178,13 @@ export class NegociosAlquileresService {
       },
       { timeout: 15000 },
     );
+
+    // Al resto del equipo: quien lo creó ya lo sabe. Nunca tira.
+    await this.equipo?.avisar(async () => {
+      const admin = await this.prisma.platformAdmin.findUnique({ where: { id: adminId }, select: { name: true } });
+      const como = `Alquileres, con un año de cortesía. Lo creó ${admin?.name ?? 'alguien del equipo'} desde el superadmin.`;
+      return { ...avisoDeAltaDirecta({ id: business.id, name: nombre }, como), salvo: adminId };
+    });
 
     return { business: { id: business.id, name: business.name, subdomain: business.subdomain }, owner: { email: member.email } };
   }

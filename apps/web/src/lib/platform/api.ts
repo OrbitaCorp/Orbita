@@ -10,6 +10,8 @@ import { enModoDemo } from './demo/modo'
 import { NO_SE_CAMBIA_EN_LA_DEMO, SIEMPRE_A_LA_API, resolverDemo, type MetodoDemo } from './demo/resolver'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
+/** Para que la página abra la conexión con la API mientras baja el panel: el primer pedido ya la encuentra hecha. */
+export const ORIGEN_DE_LA_API = API_BASE.replace(/^(https?:\/\/[^/]+).*$/, '$1')
 
 // Error con el código HTTP a mano: la pantalla decide qué decir según el
 // código. El caso que importa es el 404 de ruta: la API desplegada es más
@@ -90,7 +92,6 @@ export type CasillaCorreo = {
   name: string
   jobTitle: string | null
   phone: string | null
-  // Número del botón de WhatsApp de los correos de Seguimiento (solo dígitos, con código de país).
   whatsapp: string | null
   signatureImageUrl: string | null
   // La imagen es la firma completa (una tarjeta) y reemplaza a la de texto.
@@ -104,37 +105,37 @@ export type CasillaCorreoInput = Omit<CasillaCorreo, 'id' | 'verified'>
 export type EtapaSeguimiento =
   | 'baja' | 'pago_pendiente' | 'pausada' | 'por_vencer' | 'bienvenida'
   | 'sin_productos' | 'sin_publicar' | 'se_enfrio' | 'sin_ventas' | 'vendiendo'
-export type PlantillaSeguimiento = {
-  etapa: EtapaSeguimiento
-  nombre: string
-  cuando: string
-  asunto: string
-  cuerpo: string
-  botonWhatsapp: string
-  mensajeWhatsapp: string
-}
+export type InfoDeEtapa = { etapa: EtapaSeguimiento; nombre: string; cuando: string }
 export type FilaSeguimiento = {
   id: string
   name: string
   subdomain: string
+  modulo: ModuloNegocio
+  esTraslados: boolean
   etapa: EtapaSeguimiento
-  // Le falta un correo por su etapa actual (no se le escribió por esta etapa en los últimos 30 días).
+  // Le falta un mensaje por su etapa actual (no se le escribió por esta etapa en los últimos 30 días).
   pendiente: boolean
   createdAt: string
   publicada: boolean
-  productos: number
+  // Productos y pedidos en una tienda; destinos y consultas en Traslados; agendas o espacios y reservas en los otros módulos.
+  cargados: number
   pedidos: number
+  // El celular del dueño (solo dígitos). null: no hay a dónde escribirle.
+  whatsapp: string | null
   owner: { name: string; email: string; lastAccessAt: string | null } | null
-  suscripcion: { status: string; currentPeriodEnd: string } | null
-  ultimoSeguimiento: { etapa: EtapaSeguimiento | null; asunto: string; enviadoPor: string; fecha: string; cantidad: number } | null
+  // `estado`, solo si salió por WhatsApp: sent, delivered, read o failed. Los de antes del 30/12/2026 eran correos.
+  ultimoSeguimiento: { etapa: EtapaSeguimiento | null; canal: 'whatsapp' | 'correo'; estado: string | null; fecha: string; cantidad: number } | null
 }
-export type BorradorSeguimiento = {
-  to: string | null
-  subject: string
-  body: string
-  whatsapp: { numero: string; texto: string; mensaje: string } | null
+export type MensajeSeguimiento = {
+  numero: string | null
+  texto: string
+  botones: { texto: string; hace: string }[]
+  // Lo que dice Meta de esta plantilla (APPROVED, PENDING…). null: todavía no se le pidió.
+  estado: string | null
+  // Por qué no se puede mandar, dicho para leerlo. null: se puede.
+  impedimento: string | null
 }
-type SeguimientoInput = { businessId: string; etapa: EtapaSeguimiento; senderId: string }
+type SeguimientoInput = { businessId: string; etapa: EtapaSeguimiento }
 export type CorreoEnviado = {
   id: string
   fromEmail: string
@@ -256,6 +257,8 @@ export type WaCharlaResumen = {
   botEstado?: WaBotEstado
   botMotivo?: string | null
   esSocio?: boolean
+  /** Con cuál se la nombra en los avisos del teléfono (?charla=…). Falta si no hay una conversación, o si la API no se actualizó. */
+  conversacionId?: string
 }
 export type WaMensajeBandeja = {
   id: string
@@ -656,7 +659,7 @@ export interface PriceCampaignList {
   campaigns: PriceCampaignRow[]
 }
 /** Un módulo en el alta: si se puede crear y si su alta ya crea el negocio de verdad (listo). */
-export interface AltaModuloFila { modulo: 'tienda' | 'turnos' | 'alquileres' | 'gimnasio'; activo: boolean; listo: boolean; deFabrica: boolean; updatedAt: string | null }
+export interface AltaModuloFila { modulo: 'tienda' | 'turnos' | 'alquileres' | 'gimnasio' | 'traslados'; activo: boolean; listo: boolean; deFabrica: boolean; updatedAt: string | null }
 export type PlanPriceKey = 'mensual' | 'semestral' | 'anual' | 'mensualAvanzado' | 'semestralAvanzado' | 'anualAvanzado'
 export type PlanPricesInput = Record<PlanPriceKey, number>
 export interface PriceCampaignInput {
@@ -692,16 +695,69 @@ export interface UpdateDiscountCodeInput {
 
 export type BusinessStatus = 'draft' | 'active' | 'paused'
 
-// Lo único de los negocios que ve el rol MARKETING (GET /platform/business-contacts): contacto y dirección de la tienda.
-export interface BusinessContactRow {
+// La cartera (GET /platform/cartera): los negocios reales con su plan, si pagan y renovaron, cómo vienen armando, cómo
+// venden, su tamaño y su contacto. Es lo único de los negocios que ve el rol MARKETING, y no trae plata: ni lo que
+// paga cada uno ni lo que vende (apps/api/src/platform/cartera.ts).
+export type ArmadoDeNegocio = 'bienvenida' | 'sin_productos' | 'sin_publicar' | 'se_enfrio' | 'sin_ventas' | 'vendiendo'
+export interface PagoDeCartera {
+  /** De dónde sale la suscripción: la paga el negocio, es la prueba gratis o una cortesía del equipo. */
+  tipo: 'paga' | 'prueba' | 'cortesia'
+  /** Cómo está hoy: al día, con el pago vencido (los días de gracia), suspendida por no pagar o dada de baja. */
+  estado: 'al_dia' | 'vencido' | 'suspendida' | 'baja'
+  /** Cuántos cobros se le aprobaron. Con dos o más, renovó. */
+  pagos: number
+  /** Empezó con la prueba gratis y después pagó. */
+  vinoDePrueba: boolean
+  /** Hasta cuándo llega el período actual. */
+  hasta: string
+  /** Débito automático: se renueva sin que nadie haga nada. */
+  renuevaSolo: boolean
+}
+export interface FilaDeCartera {
   id: string
   name: string
   industry: string
+  subrubros: string[]
+  modulo: ModuloNegocio
+  createdAt: string
+  /** FULL: tienda online, vende y cobra. SHOWCASE: vidriera, solo catálogo. */
+  mode: 'FULL' | 'SHOWCASE'
+  /** Si atiende en un local. null: no lo dijo en el alta. */
+  localFisico: boolean | null
+  /** Productos en una tienda; en Turnos, Alquileres y Gimnasio, lo que se reserva. */
+  cargado: number
+  /** Personas que entran al panel, contando a la dueña o al dueño. */
+  equipo: number
+  plan: { clave: string; turnos: string | null; turnosAvanzado: boolean } | null
+  /** null: no tiene suscripción. */
+  pago: PagoDeCartera | null
+  armado: ArmadoDeNegocio
+  pausada: boolean
+  ultimoAcceso: string | null
+  /** La última vez que el equipo le escribió un correo desde el panel. null: nunca. */
+  ultimoCorreo: string | null
   owner: { name: string; email: string } | null
   contact: { email: string | null; whatsapp: string | null; instagram: string | null; tiktok: string | null; facebook: string | null }
   store: { subdomain: string; customDomains: string[] }
 }
-export interface BusinessContactList { data: BusinessContactRow[]; total: number; page: number; limit: number }
+export interface Cartera { data: FilaDeCartera[]; total: number }
+
+// Escribirle a los negocios de la cartera, a uno o a varios (apps/api/src/platform/correo/a-negocios.ts). Viajan ids
+// de negocios, nunca direcciones: a quién se le escribe lo resuelve la API, y cada negocio recibe su propio correo
+// con su nombre, su negocio y la dirección de su tienda completados.
+export type CorreoANegociosInput = { senderId: string; businessIds: string[]; subject: string; body: string }
+/** Cómo le fue a cada negocio. `repetido`: ese mismo correo ya le había salido hace unos minutos, y no se le mandó otra vez. */
+export interface ResultadoDeNegocio {
+  businessId: string
+  negocio: string | null
+  /** A qué dirección fue, o iba. */
+  to: string | null
+  estado: 'enviado' | 'simulado' | 'sin_email' | 'repetido' | 'no_esta' | 'tope' | 'fallo'
+  error: string | null
+}
+export interface EnvioANegocios { resultados: ResultadoDeNegocio[]; enviados: number; simulated: boolean }
+/** Cuántos correos se pueden mandar todavía hoy desde el panel, entre todo el equipo. */
+export interface CupoDeCorreo { tope: number; quedan: number }
 
 export interface Overview {
   businesses: {
@@ -1349,6 +1405,19 @@ export interface SupportSummary {
   manual: SupportManualChapter[]
 }
 
+// ─── «Notificaciones», al pie del menú (apps/api/src/notificaciones-app) ──────
+// Cada persona elige las suyas; valen para todos sus teléfonos.
+
+export interface TipoDeAviso { tipo: string; nombre: string; detalle: string; recibe: boolean }
+export interface MisAvisos {
+  /** Los que le corresponden a su rol, en el orden en que se muestran. */
+  tipos: TipoDeAviso[]
+  /** Si el aviso muestra los montos y lo que escribió la gente. */
+  detalle: boolean
+}
+/** `tipo` es null en la prueba y en un aviso que ya no existe. `ir`: la pantalla del superadmin que abre. */
+export interface AvisoRecibido { id: string; evento: string; tipo: string | null; titulo: string; cuerpo: string; ir: string; enviadoEn: string }
+
 // ─── Control de costos (super admin → Costos) ─────────────────────────────
 export interface CostProviderSummary {
   slug: string
@@ -1489,8 +1558,7 @@ export const platformApi = {
     return getJSON<BusinessList>(`/platform/businesses${q ? `?${q}` : ''}`)
   },
   business: (id: string) => getJSON<BusinessDetail>(`/platform/businesses/${id}`),
-  businessContacts: (params: { search?: string; page?: number; limit?: number } = {}) =>
-    getJSON<BusinessContactList>(`/platform/business-contacts${toQuery(params)}`),
+  cartera: () => getJSON<Cartera>('/platform/cartera'),
   suspendBusiness: (id: string, reason?: string) => sendJSON<{ ok: true }>(`/platform/businesses/${id}/suspend`, 'POST', { reason }),
   reactivateBusiness: (id: string) => sendJSON<{ ok: true }>(`/platform/businesses/${id}/reactivate`, 'POST'),
   markBusinessTest: (id: string) => sendJSON<{ ok: true }>(`/platform/businesses/${id}/mark-test`, 'POST'),
@@ -1658,6 +1726,11 @@ export const platformApi = {
   changeOwnPassword: (currentPassword: string, newPassword: string) =>
     sendJSON<{ message: string }>('/platform/me/change-password', 'POST', { currentPassword, newPassword }),
 
+  misAvisos: () => getJSON<MisAvisos>('/platform/me/avisos'),
+  /** `tipo`: uno de los suyos, o `detalle` para ver o no los montos y los mensajes. */
+  elegirAviso: (tipo: string, recibe: boolean) => sendJSON<{ tipo: string; recibe: boolean }>('/platform/me/avisos', 'PUT', { tipo, recibe }),
+  avisosRecibidos: () => getJSON<AvisoRecibido[]>('/platform/me/avisos/recibidos'),
+
   logs: (params: { adminId?: string; action?: string; businessId?: string; page?: number; limit?: number } = {}) => {
     const qs = new URLSearchParams()
     Object.entries(params).forEach(([k, v]) => {
@@ -1766,13 +1839,17 @@ export const platformApi = {
   correoVistaPrevia: (input: { senderId: string; body: string }) => sendJSON<{ html: string }>('/platform/correo/vista-previa', 'POST', input),
   enviarCorreo: (input: CorreoInput) => sendJSON<{ sent: boolean; simulated: boolean; error: string | null }>('/platform/correo/enviar', 'POST', input),
   correosEnviados: () => getJSON<CorreoEnviado[]>('/platform/correo/enviados'),
+  correoCupo: () => getJSON<CupoDeCorreo>('/platform/correo/cupo'),
+  /** Cómo le llega a ese negocio: su dirección, y el asunto y el mensaje con sus datos completados. */
+  correoANegocioVistaPrevia: (input: { senderId: string; businessId: string; subject: string; body: string }) =>
+    sendJSON<{ to: string | null; subject: string; html: string }>('/platform/correo/negocios/vista-previa', 'POST', input),
+  /** Hasta 10 negocios por pedido: para un grupo más grande se hacen varios seguidos (modules/superadmin/correoANegocios.ts). */
+  enviarCorreoANegocios: (input: CorreoANegociosInput) => sendJSON<EnvioANegocios>('/platform/correo/negocios/enviar', 'POST', input),
 
   seguimiento: () => getJSON<FilaSeguimiento[]>('/platform/seguimiento'),
-  seguimientoPlantillas: () => getJSON<PlantillaSeguimiento[]>('/platform/seguimiento/plantillas'),
-  seguimientoBorrador: (input: SeguimientoInput) => sendJSON<BorradorSeguimiento>('/platform/seguimiento/borrador', 'POST', input),
-  seguimientoVistaPrevia: (input: SeguimientoInput & { body: string }) => sendJSON<{ html: string }>('/platform/seguimiento/vista-previa', 'POST', input),
-  enviarSeguimiento: (input: SeguimientoInput & { subject: string; body: string }) =>
-    sendJSON<{ sent: boolean; simulated: boolean; error: string | null }>('/platform/seguimiento/enviar', 'POST', input),
+  seguimientoEtapas: () => getJSON<InfoDeEtapa[]>('/platform/seguimiento/etapas'),
+  seguimientoMensaje: (input: SeguimientoInput) => sendJSON<MensajeSeguimiento>('/platform/seguimiento/mensaje', 'POST', input),
+  enviarSeguimiento: (input: SeguimientoInput) => sendJSON<{ ok: true; numero: string }>('/platform/seguimiento/enviar', 'POST', input),
   correosRecibidos: () => getJSON<CorreoRecibido[]>('/platform/correo/recibidos'),
   correoRecibidoDetalle: (folderId: string, messageId: string) =>
     getJSON<{ html: string }>(`/platform/correo/recibidos/${encodeURIComponent(folderId)}/${encodeURIComponent(messageId)}`),

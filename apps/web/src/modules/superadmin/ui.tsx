@@ -73,6 +73,7 @@ export const ACTION_LABELS: Record<string, string> = {
   mfa_code_blocked: 'Código de acceso bloqueado',
   send_mail_test: 'Enviar mail de prueba',
   send_direct_mail: 'Enviar correo',
+  enviar_seguimiento: 'Enviar un seguimiento por WhatsApp',
   password_reset: 'Restablecer contraseña',
   // Orbi: ajuste de cupo mensual y lectura de una conversación (platform-admin-log.service.ts).
   orbi_cupo_ajuste: 'Ajustar cupo de Orbi',
@@ -587,7 +588,7 @@ export const inputStyle: React.CSSProperties = { height: 'var(--sa-campo, 38px)'
  * cierra; sí la cruz y los botones propios. Para modales que perderían algo al
  * cerrarse sin querer (un formulario a medio llenar, una lectura registrada).
  */
-export function ModalShell({ title, children, onClose, cerrarAlClickAfuera = true, ancho = 460 }: { title: string; children: React.ReactNode; onClose: () => void; cerrarAlClickAfuera?: boolean; ancho?: number }) {
+export function ModalShell({ title, children, onClose, cerrarAlClickAfuera = true, ancho = 460, portada }: { title: string; children: React.ReactNode; onClose: () => void; cerrarAlClickAfuera?: boolean; ancho?: number; portada?: React.ReactNode }) {
   // Escape cierra, también con `cerrarAlClickAfuera` en falso: es un gesto a propósito, como la cruz.
   // Con `role="dialog"` es además lo que usa el botón atrás de Android dentro de la app de celular
   // (apps/mobile): sin esto, atrás sacaba de la pantalla con el cuadro abierto.
@@ -601,8 +602,8 @@ export function ModalShell({ title, children, onClose, cerrarAlClickAfuera = tru
   return (
     <div className="sa-velo" onClick={cerrarAlClickAfuera ? onClose : undefined}>
       <div role="dialog" aria-modal="true" aria-label={title} className="sa-cuadro" onClick={(e) => e.stopPropagation()} style={{ width: `min(${ancho}px, 100%)` }}>
-        <div className="sa-cuadro-cab">
-          <h3>{title}</h3>
+        <div className={portada ? 'sa-cuadro-cab sa-con-portada' : 'sa-cuadro-cab'}>
+          {portada ?? <h3>{title}</h3>}
           <button type="button" onClick={onClose} aria-label="Cerrar" className="ds-hover sa-cuadro-x">
             <X size={18} />
           </button>

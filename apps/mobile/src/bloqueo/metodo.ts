@@ -1,10 +1,10 @@
 // ─── Con qué se desbloquea cada teléfono ────────────────────────────────────
 //
 // No todos tienen lo mismo: un iPhone tiene Face ID o Touch ID, un Android
-// huella, cara o las dos, y hay quien solo usa un patrón o un PIN. La app no
-// elige: pide "lo que desbloquea este teléfono" y el sistema muestra lo que la
-// persona tenga configurado, con la clave del teléfono como respaldo si la
-// huella no anda. Acá solo se decide cómo NOMBRARLO en la pantalla.
+// huella, cara o las dos, y hay quien solo usa un patrón o un PIN. La app pide
+// "lo que desbloquea este teléfono" y el sistema muestra lo que la persona tenga
+// configurado. Si la huella o la cara no andan, en Android el respaldo es la
+// clave del teléfono; en un iPhone, el email y la contraseña (soloBiometria).
 //
 // Los números son los de expo-local-authentication (SecurityLevel y
 // AuthenticationType), que llegan tal cual del sistema. Lógica pura, con sus
@@ -32,6 +32,15 @@ export function metodoDe(nivelDelSistema: number, tipos: readonly number[]): Met
 }
 
 export type Plataforma = 'ios' | 'android'
+
+/**
+ * En un iPhone con Face ID (o Touch ID) se pide solo eso, sin ofrecer el código
+ * del teléfono: el iPhone deja intentar dos veces y después se entra con el email
+ * (pedido de Ale, 28/12/2026). Si no hay una cara cargada, o iOS la frenó por
+ * demasiados intentos, el nivel es `clave` y se pide el código, que es también lo
+ * que la vuelve a habilitar.
+ */
+export const soloBiometria = (m: Metodo | null, plataforma: Plataforma): boolean => plataforma === 'ios' && m?.nivel === 'biometria'
 
 export interface Textos {
   /** Cómo se llama, para una frase: "Entrás con tu huella". */

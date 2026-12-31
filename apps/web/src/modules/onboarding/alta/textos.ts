@@ -18,6 +18,9 @@ export interface TextosModulo {
     /** La pregunta y la ayuda de "dónde atendés" (solo si el módulo ofrece más de una opción). */
     leyenda: string
     ayuda: string
+    /** La pregunta por la ciudad cuando no hay un local que ubicar en el mapa. */
+    ciudadSinLocal?: string
+    ayudaCiudadSinLocal?: string
     errorDireccion: string
     errorCiudad: string
   }
@@ -63,7 +66,7 @@ export const TEXTOS: Record<Modulo, TextosModulo> = {
     ubicacion: {
       titulo: '¿Dónde y cuándo', resalte: 'atendés?', bajada: 'Tus clientes solo van a poder reservar dentro de estos días y horarios.',
       leyenda: '¿Dónde atendés?', ayuda: 'Marcá todas las que correspondan: tus clientes eligen al reservar.',
-      errorDireccion: 'Escribí la dirección del local.', errorCiudad: 'Escribí la ciudad donde atendés.',
+      errorDireccion: 'Escribí la dirección del local.', errorCiudad: 'Escribí la ciudad donde atendés.', ciudadSinLocal: '¿En qué ciudad atendés?',
     },
     pagina: { bajada: 'Es lo que ven tus clientes cuando entran a tu link para reservar.' },
     procesando: 'Pago aprobado. Armando tu agenda…',
@@ -103,6 +106,24 @@ export const TEXTOS: Record<Modulo, TextosModulo> = {
     procesando: 'Pago aprobado. Armando tu grilla de clases…',
     precios: PRECIO_DE('Gimnasio'),
   },
+  traslados: {
+    nombre: 'Traslados',
+    sinNombre: 'Tu página en Órbita',
+    negocio: {
+      bajada: 'Con estos datos armamos tu página. Los podés cambiar cuando quieras.',
+      ejemplo: 'Ej: Traslados del Litoral',
+      ayudaDescripcion: 'Una o dos líneas que cuenten qué viajes hacés. Aparece en tu página.',
+      ejemploDescripcion: 'Contá en pocas palabras qué viajes hacés…',
+    },
+    ubicacion: {
+      titulo: '¿Desde dónde', resalte: 'salís?', bajada: 'Con tu ciudad armamos tu página para quienes buscan un traslado en Google.',
+      leyenda: '¿Desde dónde salís?', ayuda: '', errorDireccion: 'Escribí la dirección.', errorCiudad: 'Escribí la ciudad desde donde salís.',
+      ciudadSinLocal: 'Ciudad base', ayudaCiudadSinLocal: 'Sale en tu página. No hace falta tu dirección: con la ciudad alcanza.',
+    },
+    pagina: { bajada: 'Elegí uno de los diez diseños. Lo podés cambiar cuando quieras, sin perder lo que cargaste.' },
+    procesando: 'Pago aprobado. Armando tu página…',
+    precios: 'Los valores son los de los planes de hoy. ',
+  },
 }
 
 // El segundo paso de Alquileres pide algo distinto según qué se alquila: cambia
@@ -129,6 +150,8 @@ export const TITULOS: Record<PasoId, (m: Modulo | null, tipo: TipoAlquiler | nul
   'rubro-gym': () => ({ titulo: '¿Qué clases', resalte: 'das?', bajada: 'Elegí tu rubro y te dejamos cargadas las actividades y los precios típicos. Después podés cambiar todo.' }),
   actividades: () => ({ titulo: '¿Qué', resalte: 'actividades tenés?', bajada: 'Cada una con su duración y su cupo por clase. La grilla de la semana la armás después, en el panel.' }),
   planes: () => ({ titulo: '¿Cuánto', resalte: 'cobrás?', bajada: 'Clase de prueba, clase suelta, packs y membresías por mes. Con 0, ese plan no se ofrece.' }),
+  destinos: () => ({ titulo: '¿A dónde', resalte: 'llevás?', bajada: 'Cada destino tiene su propia página, con el botón para llamarte y para escribirte. Empezá por los que más te piden.' }),
+  flota: () => ({ titulo: '¿En qué', resalte: 'viajan?', bajada: 'Mostrá tu auto o tus vehículos. Es opcional: si querés, seguí y los cargás después en tu panel.' }),
   negocio: m => ({ titulo: 'Contanos de', resalte: 'tu negocio.', bajada: de(m).negocio.bajada }),
   ubicacion: m => ({ titulo: de(m).ubicacion.titulo, resalte: de(m).ubicacion.resalte, bajada: de(m).ubicacion.bajada }),
   pagina: m => ({ titulo: '¿Cómo querés', resalte: 'tu página?', bajada: de(m).pagina.bajada }),

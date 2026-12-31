@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -7,6 +7,7 @@ import {
   IsIn,
   IsLatitude,
   IsLongitude,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
@@ -16,7 +17,9 @@ import {
 } from 'class-validator';
 import { RegisterBusinessDto } from '../../onboarding/dto/register-business.dto';
 import { AltaTurnosDto } from '../../onboarding/dto/alta-turnos.dto';
+import { AltaTrasladosDto } from '../../onboarding/dto/alta-traslados.dto';
 import { EsSubdominio } from '../../common/utils/subdominio';
+import { senalesDelAlta, type SenalesDeOrigen } from '../../wizard-analytics/origen';
 
 // Datos del wizard de onboarding (ver WizardData en apps/web/src/lib/api.ts),
 // sin los campos de cuenta (esos van en `account`, reusando RegisterBusinessDto).
@@ -67,6 +70,11 @@ export class PendingWizardDto {
   // Solo el alta de Turnos (rubro "turnos"): horario, seña, primera agenda y
   // servicios, que confirmAndCreate() siembra con OnboardingService.sembrarTurnos().
   @IsOptional() @ValidateNested() @Type(() => AltaTurnosDto) turnos?: AltaTurnosDto;
+  // Solo el alta de Traslados (rubro "turismo"): destinos, flota, diseño y portada, con los que nace su página.
+  @IsOptional() @ValidateNested() @Type(() => AltaTrasladosDto) traslados?: AltaTrasladosDto;
+
+  // De dónde llegó (un anuncio, Instagram, Google…), si aceptó las estadísticas: solo para el aviso al equipo.
+  @IsOptional() @IsObject() @Transform(({ value }) => senalesDelAlta(value)) origen?: SenalesDeOrigen;
 }
 
 export class StartPendingCheckoutDto {

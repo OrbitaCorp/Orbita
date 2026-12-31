@@ -25,6 +25,9 @@ export const SECCIONES_DEL_PANEL = [
   'avanzado',
   'manual',
   'testimonios',
+  'vehiculos',
+  'blog',
+  'google-ads',
   'facturacion',
 ] as const;
 

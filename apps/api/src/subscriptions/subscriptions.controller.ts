@@ -11,6 +11,7 @@ import { ConfirmSubscriptionDto } from './dto/confirm-subscription.dto';
 import { CambiarPlanTurnosDto } from './dto/cambiar-plan-turnos.dto';
 import { StartPendingCheckoutDto } from './dto/start-pending-checkout.dto';
 import { ChangePlanDto } from './dto/change-plan.dto';
+import { CancelBusinessDto } from './dto/cancel-business.dto';
 import { ActivatePlanDto } from './dto/activate-plan.dto';
 import { ActivarPruebaDto } from './dto/activar-prueba.dto';
 import { ConfirmPlanActivationDto } from './dto/confirm-plan-activation.dto';
@@ -183,9 +184,9 @@ export class SubscriptionsController {
   // POST /business/pause.
   @Post('cancel')
   @Roles('owner')
-  cancel(@CurrentBusiness() ctx: AuthContext) {
+  cancel(@CurrentBusiness() ctx: AuthContext, @Body() dto: CancelBusinessDto) {
     const member = assertMemberContext(ctx);
-    return this.subscriptionsService.cancelBusiness(member.businessId);
+    return this.subscriptionsService.cancelBusiness(member.businessId, { porElDueno: true, motivo: dto?.motivo });
   }
 
   @Post('reactivate-from-cancellation')

@@ -71,6 +71,18 @@ export function TabSoporte({ onCambio }: { currentAdminId: string; onCambio?: ()
   const [reloadKey, setReloadKey] = useState(0)
   const [abierta, setAbierta] = useState<string | null>(null)
 
+  // Un aviso del teléfono trae el número de la consulta (?consulta=42). Se usa una vez y sale de la dirección: así tocar
+  // de nuevo el mismo aviso la vuelve a abrir. Si no se la encuentra, queda la lista.
+  const router = useRouter()
+  const pedida = router.query.consulta
+  useEffect(() => {
+    if (typeof pedida !== 'string' || !/^\d{1,9}$/.test(pedida)) return
+    void router.replace('/superadmin?seccion=soporte', undefined, { shallow: true })
+    platformApi.supportRequests({ q: `#${pedida}` })
+      .then((r) => setAbierta(r.data.find((x) => x.number === Number(pedida))?.id ?? null))
+      .catch(() => {})
+  }, [pedida]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Cambiar un filtro vuelve a la primera página en el MISMO render (no en un
   // efecto aparte): si no, se pedía la página 3 con el filtro nuevo, llegaba
   // vacía, y recién ahí se corregía a la 1 con un segundo pedido.

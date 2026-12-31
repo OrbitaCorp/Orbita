@@ -6,7 +6,7 @@ import {
   normalizarInstagram,
   normalizarWhatsappUrl,
 } from '../../src/marketing/leads/leads-seed.data';
-import { LeadsService } from '../../src/marketing/leads/leads.service';
+import { LeadsService, leadParaLeer } from '../../src/marketing/leads/leads.service';
 
 describe('Marketing → Leads: semilla y reglas de negocio', () => {
   it('contiene al menos los 189 negocios base sin claves ni placeIds duplicados', () => {
@@ -122,5 +122,41 @@ describe('Marketing → Leads: semilla y reglas de negocio', () => {
     });
 
     await expect(svc.eliminar('no-existe')).rejects.toThrow(NotFoundException).catch(() => null);
+  });
+});
+
+// Marketing lee la lista (29/12/2026) pero no ve el WhatsApp de la empresa: de cada lead le llega lo que cargó y fue
+// marcando el equipo, sin el rastro de la captación (a qué número se le escribió, si contestó, si pidió la baja).
+describe('Marketing → Leads: lo que ve quien solo lee la lista', () => {
+  const lead = {
+    id: 'l-1', clave: 'tienda-rama', placeId: null, rubro: 'TIENDA', subrubro: 'Indumentaria', clasificacion: 'LEAD', negocio: 'Rama',
+    zona: 'Norte', departamento: 'Iguazú', localidad: 'Puerto Iguazú', telefono: '03757 000000', whatsappUrl: 'https://wa.me/5493757000000',
+    instagram: '@rama', webActual: null, resenas: null, direccion: null, fuente: 'semilla', contactado: true, contactadoPor: 'Mateo',
+    contactadoAt: new Date('2026-12-20T12:00:00.000Z'), estado: 'RESPONDIO', asignadoA: 'Mateo', notas: 'Le gustó la demo',
+    permisoAt: new Date('2026-12-18T12:00:00.000Z'), permisoPor: 'Mateo', permisoComo: 'En el local', waId: '5493757000000',
+    envioAt: new Date('2026-12-19T12:00:00.000Z'), recordatorioAt: null, instagramEnvioAt: null, instagramRecordatorioAt: null,
+    respondioAt: new Date('2026-12-19T15:00:00.000Z'), bajaAt: null, envioError: null,
+    createdAt: new Date('2026-12-01T12:00:00.000Z'), updatedAt: new Date('2026-12-20T12:00:00.000Z'),
+  };
+  const DE_LA_CAPTACION = ['permisoAt', 'permisoPor', 'permisoComo', 'waId', 'envioAt', 'recordatorioAt', 'instagramEnvioAt', 'instagramRecordatorioAt', 'respondioAt', 'bajaAt', 'envioError'];
+
+  it('lleva lo que carga y marca el equipo, y nada de la captación por WhatsApp', () => {
+    const r = leadParaLeer(lead as never) as Record<string, unknown>;
+    expect(Object.keys(r).sort()).toEqual(Object.keys(lead).filter((k) => !DE_LA_CAPTACION.includes(k)).sort());
+    for (const campo of DE_LA_CAPTACION) expect(r).not.toHaveProperty(campo);
+    expect(r).toMatchObject({ negocio: 'Rama', contactado: true, contactadoPor: 'Mateo', estado: 'RESPONDIO', notas: 'Le gustó la demo', whatsappUrl: 'https://wa.me/5493757000000' });
+  });
+
+  it('la lista sale entera para quien la lleva y recortada para quien solo la lee', async () => {
+    const prisma = { marketingLead: { count: jest.fn().mockResolvedValue(1), findMany: jest.fn().mockResolvedValue([lead]) } };
+    const svc = new LeadsService(prisma as never);
+    const entera = await svc.listar();
+    expect(entera.leads[0]).toHaveProperty('waId', '5493757000000');
+    expect(entera.leads[0]).toHaveProperty('respondioAt');
+    const paraLeer = await svc.listar(undefined, true);
+    expect(paraLeer.leads).toHaveLength(1);
+    for (const campo of DE_LA_CAPTACION) expect(paraLeer.leads[0]).not.toHaveProperty(campo);
+    // Los números de arriba (cuántos hay, cuántos se contactaron) son los mismos.
+    expect(paraLeer.resumen).toEqual(entera.resumen);
   });
 });

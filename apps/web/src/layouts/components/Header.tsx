@@ -284,6 +284,9 @@ export default function Header({ onMenuClick }: Props) {
         if (esTurismo) {
             if (seccion === 'catalogo') return [{ label: 'Destinos' }]
             if (seccion === 'categorias') return [{ label: 'Zonas y categorías' }]
+            if (seccion === 'vehiculos') return [{ label: 'Vehículos' }]
+            if (seccion === 'blog') return [{ label: 'Blog' }]
+            if (seccion === 'google-ads') return [{ label: 'Google Ads' }]
             if (seccion === 'testimonios') return [{ label: 'Testimonios' }]
             if (seccion === 'configuracion') {
                 if (vista === 'apariencia') return [{ label: 'Mi Página' }]
@@ -470,7 +473,7 @@ export default function Header({ onMenuClick }: Props) {
 
                 {/* Breadcrumb completo — solo desktop */}
                 <div className="admin-bc-full items-center gap-2 text-sm" style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ color: 'var(--color-muted)', whiteSpace: 'nowrap' }} className="capitalize">{esTurismo ? 'Turismo' : moduloPadre}</span>
+                    <span style={{ color: 'var(--color-muted)', whiteSpace: 'nowrap' }} className="capitalize">{esTurismo ? 'Traslados' : moduloPadre}</span>
                     {bcItems.map((item, i) => (
                         <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <span style={{ color: 'var(--color-muted)' }}>›</span>

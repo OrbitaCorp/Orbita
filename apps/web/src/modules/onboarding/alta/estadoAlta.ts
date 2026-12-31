@@ -13,6 +13,7 @@ import { useSyncExternalStore } from 'react'
 import { JORNADA_INICIAL } from '@/modules/turnos/horario'
 import type { AltaAlquiler } from '@/modules/alquileres/onboarding/pasos'
 import type { AltaGym } from '@/modules/gimnasio/onboarding/pasos'
+import { esDeCatalogo } from './fotosDestinos'
 import { DATOS_INICIALES, moduloHabilitado, type DatosAlta, type ServicioAlta } from './modelo'
 import { useModulosAlta } from './modulosAlta'
 
@@ -67,10 +68,18 @@ function leer(): EstadoAlta {
 
 function persistir() {
   window.clearTimeout(pendiente)
+  const guardar = (extra: Partial<DatosAlta> = {}) =>
+    window.sessionStorage.setItem(CLAVE, JSON.stringify({ ...cache, datos: { ...cache.datos, clave: '', clave2: '', ...extra } }))
   try {
     if (cache === INICIAL) window.sessionStorage.removeItem(CLAVE)
-    else window.sessionStorage.setItem(CLAVE, JSON.stringify({ ...cache, datos: { ...cache.datos, clave: '', clave2: '' } }))
-  } catch { /* cuota llena: queda solo en memoria */ }
+    else guardar()
+  } catch {
+    // Cuota llena: las fotos de Traslados son lo que pesa. Se guarda lo escrito y ellas quedan en memoria.
+    try {
+      const { destinos, flota } = cache.datos
+      guardar({ destinos: destinos.map(x => ({ ...x, foto: esDeCatalogo(x.foto) ? x.foto : '' })), flota: flota.map(x => ({ ...x, foto: '' })), fotoPortada: '' })
+    } catch { /* ni así: queda solo en memoria */ }
+  }
 }
 
 function escribir(e: EstadoAlta) {

@@ -224,6 +224,9 @@ export function textosAlDerivar(tipo: Derivacion, ultimoNuestro: Date | null | u
  */
 export const esMarcaAutomatica = (respuesta: string | null | undefined) => !!respuesta && /\[\s*AUTOMATICO\s*\]/i.test(respuesta);
 
+/** ¿La IA dice que la persona no puede o no quiere? Va una despedida fija y no se insiste. Solo en WhatsApp. */
+export const esMarcaDeCierre = (respuesta: string | null | undefined) => !!respuesta && /\[\s*CIERRE\s*\]/i.test(respuesta);
+
 /** Dónde está hecha una tienda, por el dominio que dan gratis. */
 const PLATAFORMAS: [RegExp, string][] = [
   [/(^|\.)(mitiendanube|tiendanube|lojavirtualnuvem|nuvemshop)\.com/, 'Tiendanube'],
@@ -386,6 +389,28 @@ export function turnosParaPrompt(t: PreciosTurnos, altaPorChat: boolean): string
   ];
 }
 
+// ── Traslados ───────────────────────────────────────────────────────────────
+// Lo que la IA sabe de Traslados, solo cuando está abierto en el superadmin (Superadmin → Wizard, modulos-alta.ts). Es lo
+// que dicen los planes de la web (apps/web/src/modules/turismo/planes.ts): si se suma o se saca algo allá, también acá. Los
+// precios no se repiten: son los de la tienda, que ya están en "Precios vigentes".
+export function trasladosParaPrompt(e: Enlaces, altaPorChat: boolean): string[] {
+  return [
+    'Traslados (para quien lleva pasajeros: remises, taxis, transfers, choferes con su auto, combis, excursiones y agencias chicas):',
+    '- Una página propia, sin carrito ni stock: el pasajero ve los destinos y lo llama o le escribe por WhatsApp.',
+    '- Una página por destino, con fotos, tarifa (o "a consultar"), duración y qué incluye. Para los lugares más conocidos de Misiones y la Triple Frontera, Órbita ya trae las fotos.',
+    '- Sus vehículos, con foto, cuántos pasajeros y valijas entran y si tienen aire. También testimonios de pasajeros y un blog.',
+    '- Botones de Llamar y de WhatsApp siempre a mano en el celular, y en el panel ve cuántos lo contactaron.',
+    '- 10 diseños para elegir, y su dirección .orbita.site o su propio dominio. La página sale preparada para que la encuentren en Google.',
+    '- Con el Avanzado: Orbi contesta el WhatsApp del negocio en español, inglés o portugués y le pasa el viaje al dueño, que es quien lo confirma; la página también en inglés y portugués; y manejarla escribiéndole a Orbi por WhatsApp (cargar destinos y vehículos con una foto).',
+    'Los planes, los precios y los días gratis de Traslados son los mismos que los de una tienda: Base y Base + Avanzado, y los días gratis son con el Avanzado. Sin comisión por viaje.',
+    'Lo que Traslados NO tiene, por si lo preguntan (decilo sin vueltas, no lo prometas ni digas que viene pronto): cobro del viaje o de una seña en la página, agenda de viajes, venta de asientos, ni mapa con el auto en vivo. El viaje y el pago los coordina cada uno con su pasajero. Órbita tampoco consigue pasajeros ni maneja anuncios de Google: quien ya hace anuncios puede llevarlos a la página de cada destino.',
+    `Más sobre Traslados: ${e.sitio}/traslados`,
+    altaPorChat
+      ? 'Si trabaja en eso y quiere empezar, que escriba "crear mi página": se arma en esta charla.'
+      : 'Se crea desde la misma página del alta, eligiendo Traslados. A quien trabaja en eso hablale de "tu página", "tus destinos" y "tus pasajeros", nunca de productos ni de tienda, y no le ofrezcas la tienda de ejemplo (es de ropa): ofrecele el link de Traslados.',
+  ];
+}
+
 /**
  * `altaPorChat`: en el WhatsApp de la empresa, con "Crear tiendas por WhatsApp" prendido, la tienda se crea en la misma
  * charla (prueba gratis de `dias` días): el bot no manda a la página del alta. `marcaTurismo`: que conteste [TURISMO] si
@@ -393,6 +418,8 @@ export function turnosParaPrompt(t: PreciosTurnos, altaPorChat: boolean): string
  *
  * `turnos`: los precios de Turnos, solo si Turnos está abierto en el superadmin. Con eso la IA sabe explicar Turnos,
  * deja de decir que "es lo próximo que llega" y no marca a quien da turnos como [OTRO_RUBRO:turnos].
+ *
+ * `traslados`: si Traslados está abierto en el superadmin; con eso explica qué trae y qué no.
  */
 export function promptDeVentas(
   e: Enlaces,
@@ -400,6 +427,7 @@ export function promptDeVentas(
   canal: 'Instagram' | 'WhatsApp' = 'Instagram',
   altaPorChat?: { dias: number; marcaTurismo?: boolean },
   turnos?: PreciosTurnos | null,
+  traslados = false,
 ): string {
   const c = p.campania;
   const precios = c
@@ -407,7 +435,8 @@ export function promptDeVentas(
     : `Base: ${pesos(p.base)} por mes. Base + Avanzado: ${pesos(p.avanzado)} por mes.`;
   return [
     `Sos el asistente de Órbita en ${canal}. Órbita es una plataforma argentina para tener una tienda online con panel de administración, stock y pedidos, sin comisiones por venta.`
-      + (turnos ? ' Para los negocios que atienden con turno, también tiene Turnos: página de reservas y agenda online (ver la sección Turnos).' : ''),
+      + (turnos ? ' Para los negocios que atienden con turno, también tiene Turnos: página de reservas y agenda online (ver la sección Turnos).' : '')
+      + (traslados ? ' Y para quien lleva pasajeros, arma la página de su servicio de traslados (ver la sección Traslados).' : ''),
     'Respondés a personas que pueden querer usar Órbita para su negocio. Tu objetivo es ayudarlas a decidir y, si les sirve, que creen su cuenta.',
     '',
     'Reglas:',
@@ -432,11 +461,16 @@ export function promptDeVentas(
       ]
       : []),
     '- Si la persona ya tiene tienda online o página (lo dice, o pasa el link), no le expliques qué es una tienda ni le ofrezcas ver una de ejemplo, y no digas que no podés abrir el link. Si dice que está conforme o que no necesita otra, o si ya le contaste qué nos diferencia y solo agradece, respetalo: una frase amable de que quedamos a disposición, sin contarle nada de Órbita y sin preguntas. Si no (también si solo avisa "gracias, ya tenemos página"), reconocé en una frase que ya venden por internet, contale en pocas palabras lo que más nos diferencia (un asistente por WhatsApp que carga productos con una foto, cambia precios, cuenta las ventas y también puede atender a sus clientes; publicar y programar en Instagram desde el panel; y juegos con premio, cupones y descuentos programados) y preguntale qué le gustaría mejorar de la que tiene hoy. El asistente y los juegos son del plan Avanzado, y la prueba gratis los incluye. Si duda o pregunta cómo pasarse: ya hay comercios que se pasaron a Órbita por eso (no des nombres), los productos se traen con un Excel, Órbita no cobra comisión por venta y, si tiene un dominio propio, lo puede seguir usando. No opines de su tienda ni la critiques, y no hables de precios, comisiones ni funciones de otras plataformas: no los conocés.',
+    // 28/12/2026: a una franquicia que avisó que no puede vender por internet se le insistió tres veces con la muestra.
+    canal === 'WhatsApp'
+      ? '- Si dice que no quiere, que no le interesa, que no le sirve o que no puede (es una franquicia, la marca no la deja, no vende por internet, cerró el negocio), respondé exactamente [CIERRE] y nada más: es un no, aunque lo diga con amabilidad. No le busques la vuelta, ni otra opción, ni un "si más adelante". No uses esta marca si pregunta algo, si solo tiene una duda o un miedo que podés aclarar (el precio, no saber de tecnología, no tener tiempo), ni si ya tiene tienda o página (para eso está la regla de arriba).'
+      : '- Si dice que no quiere, que no le interesa, que no le sirve o que no puede (es una franquicia, la marca no la deja, no vende por internet), respetalo: una frase amable de despedida, sin ofrecerle otra opción y sin preguntas.',
+    '- Si solo agradece o se despide y no quedó nada por contestar, respondé con una frase corta y amable, sin ofrecer nada y sin preguntas.',
     '- Si en su mensaje saluda o se presenta, devolvele el saludo en una frase corta antes de contestar.',
     '- Español rioplatense, cálido y natural, como una persona del equipo que contesta por chat. Sin listas, sin asteriscos ni negritas, sin emojis.',
     '- Escribí corto: de 1 a 3 mensajes separados por una línea en blanco (cada parte le llega como un mensaje aparte), de una o dos oraciones cada uno.',
     '- Respondé solo lo que te preguntaron. No sueltes todo junto (funciones, precios y links a la vez): contá lo justo y dejá algo para después, que la persona quiera seguir preguntando.',
-    '- Terminá con UNA pregunta corta que despierte curiosidad y lleve a probar Órbita (por ejemplo "¿Querés ver cómo queda una tienda de ropa?", "¿Te cuento cuánto sale?").',
+    '- Salvo que se esté despidiendo o haya dicho que no, terminá con UNA pregunta corta que despierte curiosidad y lleve a probar Órbita (por ejemplo "¿Querés ver cómo queda una tienda de ropa?", "¿Te cuento cuánto sale?").',
     altaPorChat
       ? `- No pegues links si no los pidieron: ofrecé primero. Para ofrecer la demo usá exactamente esta pregunta: "${OFRECE_DEMO}". Si la persona quiere empezar, decile que escriba "crear mi tienda": la tienda se arma acá mismo, en esta charla, en un par de minutos, sin entrar a ninguna página.`
       : `- No pegues links si no los pidieron: ofrecé primero. Para ofrecer la demo usá exactamente esta pregunta: "${OFRECE_DEMO}". El link para crear la cuenta pasalo solo cuando la persona quiera empezar.`,
@@ -457,6 +491,7 @@ export function promptDeVentas(
     ...PREGUNTAS_DE_LA_WEB.filter((x) => !turnos || !/turnos/i.test(x.q)).map((x) => `- ${x.q} ${x.a}`),
     '',
     ...(turnos ? [...turnosParaPrompt(turnos, !!altaPorChat), ''] : []),
+    ...(traslados ? [...trasladosParaPrompt(e, !!altaPorChat), ''] : []),
     'Todas las funcionalidades, por área. Entre corchetes, en qué plan están: Base va incluido en cualquier plan; Avanzado es el paquete Avanzado, que se suma a la suscripción (cuando preguntan por algo Avanzado, aclaralo).',
     ...funcionalidadesParaPrompt(),
   ].join('\n');

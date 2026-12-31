@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { SoloSuperadmin } from '../../common/decorators/platform-role.decorator';
+import { SoloSuperadmin, SuperadminYMarketing } from '../../common/decorators/platform-role.decorator';
 import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
 import { PlatformAdminContext } from '../../common/types/auth-context.type';
 import { LeadsDiscoveryService } from './leads-discovery.service';
@@ -10,6 +10,8 @@ interface RequestWithAdmin {
   user: PlatformAdminContext;
 }
 
+// La lista la llevan los socios: cargar, marcar, asignar, borrar y buscar más (que además gasta búsquedas pagas) es
+// solo de superadmin. Marketing la lee (29/12/2026): a quién ya se contactó, quién respondió y quién falta.
 @UseGuards(PlatformAdminGuard)
 @SoloSuperadmin()
 @Controller('platform/marketing/leads')
@@ -20,14 +22,17 @@ export class LeadsController {
   ) {}
 
   @Get()
+  @SuperadminYMarketing()
   listar(
+    @Req() req: RequestWithAdmin,
     @Query('rubro') rubro?: string,
     @Query('clasificacion') clasificacion?: string,
     @Query('estado') estado?: string,
     @Query('localidad') localidad?: string,
     @Query('q') q?: string,
   ) {
-    return this.leads.listar({ rubro, clasificacion, estado, localidad, q });
+    // Quien no es superadmin la lee sin el rastro de la captación por WhatsApp.
+    return this.leads.listar({ rubro, clasificacion, estado, localidad, q }, req.user.adminRole !== 'SUPERADMIN');
   }
 
   @Get('busquedas')

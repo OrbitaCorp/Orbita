@@ -2,6 +2,7 @@
 // en el celular y el de los paneles de reservas): cada uno los pinta con sus filas.
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/hooks/useAuth'
+import { useAlVolverAtras } from '@/hooks/useAlVolverAtras'
 import { esVisitanteDemo } from '@/lib/demo/modo'
 import { useEnApp } from '@/lib/app/enApp'
 import { apexUrl } from '@/lib/tenant'
@@ -27,6 +28,7 @@ export function useEspacios(activo: boolean): EspaciosDeLaCuenta {
   const [otros, setOtros] = useState<Espacio[]>([])
   const [abriendo, setAbriendo] = useState<string | null>(null)
   const [error, setError] = useState('')
+  useAlVolverAtras(() => setAbriendo(null))
 
   const memberId = miembro?.member.id
   useEffect(() => {

@@ -2,12 +2,12 @@
   "expo": {
     "name": "Órbita",
     "slug": "orbita-site",
-    "version": "1.0.0",
+    "version": "1.0.3",
     "scheme": "orbita",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#000000",
+    "backgroundColor": "#050A18",
     "locales": {
       "es": {
         "ios": {
@@ -72,9 +72,9 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 168,
+          "imageWidth": 118,
           "resizeMode": "contain",
-          "backgroundColor": "#000000"
+          "backgroundColor": "#050A18"
         }
       ],
       "expo-web-browser",

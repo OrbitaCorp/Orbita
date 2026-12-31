@@ -1,7 +1,7 @@
 import { diaYHoraArgentina, fechaArgentina } from '../../common/utils/hora-argentina';
 import { CIERRE_DEMO, CIERRE_REAL, ES_TIENDA_DE_EJEMPLO, ES_TIENDA_REAL, loVaAPensar, esBaja, esUnNo } from '../captacion/mensajes';
 import { tipoDeTienda } from '../captacion/algoritmo';
-import { OFRECE_DEMO, derivacionDe } from '../instagram-ventas/contenido';
+import { OFRECE_DEMO, derivacionDe, esMarcaDeCierre } from '../instagram-ventas/contenido';
 import { normalizar, otroRubroDeMarca } from './alta/rubros';
 
 // Retomar la charla con quien dejó de contestar (pedido de Mateo, 19/12/2026): preguntó algo, Orbi le respondió y no
@@ -137,7 +137,7 @@ export const diceArmar = (respuesta: string | null): boolean => /^\W*armar\W*$/i
 /** Lo que escribió la IA: el mensaje, `nada` si no hay que escribirle, o `fijo` si no sirve y va el de respaldo. */
 export function leerDeLaIa(respuesta: string | null): { texto: string } | 'nada' | 'fijo' {
   const t = (respuesta ?? '').trim();
-  if (NADA.test(t)) return 'nada';
+  if (NADA.test(t) || esMarcaDeCierre(t)) return 'nada';
   if (!t || t.length > 350 || /https?:|www\.|\$\s?\d|\[/.test(t) || derivacionDe(t) || otroRubroDeMarca(t)) return 'fijo';
   return { texto: t.replace(/\s*\n+\s*/g, ' ') };
 }

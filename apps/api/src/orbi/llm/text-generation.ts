@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { GatewayTimeoutException, Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { createGeminiClient, THINKING_MINIMO } from './gemini-client';
 import { createGroqClient, GROQ_AUX_MODEL } from './groq-client';
@@ -12,8 +12,14 @@ export interface GenerarTextoOpts {
   maxTokens: number;
   /** Fuerza salida JSON (responseMimeType / response_format json_object). */
   json?: boolean;
-  /** ID de modelo Gemini a usar (el de fallback es siempre GROQ_AUX_MODEL). */
+  /** ID de modelo Gemini a usar. */
   geminiModel: string;
+  /** Con qué modelo contesta Groq si Gemini no está. Sin esto, GROQ_AUX_MODEL: alcanza para textos cortos, no para una nota. */
+  groqModel?: string;
+  /** Cuánto se espera a Gemini antes de pasar a Groq. Sin esto, lo que tarde. */
+  esperaMs?: number;
+  /** Va directo a Groq, si está configurado. */
+  directoAGroq?: boolean;
 }
 
 export interface GenerarTextoResult {
@@ -45,12 +51,27 @@ export async function generarTexto(
   config: ConfigService,
   opts: GenerarTextoOpts,
 ): Promise<GenerarTextoResult> {
+  if (opts.directoAGroq && config.get<string>('GROQ_API_KEY')) return conGroq(config, opts);
   try {
-    return await conGemini(config, opts);
+    return await conLimite(conGemini(config, opts), opts.esperaMs);
   } catch (err) {
     if (!config.get<string>('GROQ_API_KEY') || !esErrorDeDisponibilidad(err)) throw err;
     logger.warn(`Gemini no disponible (${(err as Error)?.message ?? err}); generando con Groq`);
     return await conGroq(config, opts);
+  }
+}
+
+/** La demora sale como un 504: para el que llama es lo mismo que Gemini caído. */
+async function conLimite<T>(tarea: Promise<T>, ms?: number): Promise<T> {
+  if (!ms) return tarea;
+  let reloj: NodeJS.Timeout | undefined;
+  const demora = new Promise<never>((_, rechazar) => {
+    reloj = setTimeout(() => rechazar(new GatewayTimeoutException(`Gemini no contestó en ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([tarea, demora]);
+  } finally {
+    clearTimeout(reloj);
   }
 }
 
@@ -83,7 +104,7 @@ async function conGemini(config: ConfigService, opts: GenerarTextoOpts): Promise
 async function conGroq(config: ConfigService, opts: GenerarTextoOpts): Promise<GenerarTextoResult> {
   const client = createGroqClient(config);
   const response = await client.chat.completions.create({
-    model: GROQ_AUX_MODEL,
+    model: opts.groqModel ?? GROQ_AUX_MODEL,
     reasoning_effort: 'low',
     max_completion_tokens: opts.maxTokens,
     ...(opts.json ? { response_format: { type: 'json_object' as const } } : {}),
@@ -98,7 +119,7 @@ async function conGroq(config: ConfigService, opts: GenerarTextoOpts): Promise<G
     finishReason: finish === 'length' ? 'MAX_TOKENS' : finish ?? undefined,
     viaFallback: true,
     provider: 'groq',
-    model: GROQ_AUX_MODEL,
+    model: opts.groqModel ?? GROQ_AUX_MODEL,
     promptTokens: response.usage?.prompt_tokens,
     completionTokens: response.usage?.completion_tokens,
     cachedTokens: (response.usage as { prompt_tokens_details?: { cached_tokens?: number } } | undefined)?.prompt_tokens_details?.cached_tokens,

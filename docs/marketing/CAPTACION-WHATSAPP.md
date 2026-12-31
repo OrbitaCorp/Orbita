@@ -160,7 +160,7 @@ no se le vuelve a escribir a nadie.
 
 **Plan de gastos (`PRESUPUESTO` en `algoritmo.ts`).** Del 21/12/2026 al 31/1/2027, 280 mensajes en total (primeros y segundos, unos $25.000): diciembre se descuenta de enero (Mateo, 21/12). Al llegar al tope, o en una fecha sin período cargado, se frena sola y avisa por correo. Febrero ($43.000, 480 mensajes) se carga solo si en enero se crearon al menos 4 tiendas; si no, $25.000 o menos. El plan está en `Desktop/Orbita/plan-captacion-whatsapp-2027.pdf`.
 
-**Navidad (21/12/2026 al 6/1/2027).** `orbita_captacion_navidad` (`NAVIDAD` en `mensajes.ts`) presenta el precio de la campaña «Primeros 30 comercios» ($10.000 por mes los primeros 3 meses, después de los 25 días gratis) como el descuento de Navidad, con los botones de K a P. Mientras Meta la revisa salen las de siempre; aprobada, sale pareja con las otras hasta Reyes (`NAVIDAD_HASTA`).
+**Navidad (ya no se manda desde el 26/12/2026).** `orbita_captacion_navidad` (`NAVIDAD` en `mensajes.ts`) presenta el precio de la campaña «Primeros 30 comercios» ($10.000 por mes los primeros 3 meses, después de los 25 días gratis) como el descuento de Navidad, con los botones de K a P. Mientras Meta la revisa salen las de siempre; aprobada, sale pareja con las otras hasta Reyes (`NAVIDAD_HASTA`).
 
 **Primer mensaje, parejo (21/12/2026).** Las plantillas del primer mensaje (K, L, M, N, P y la de Navidad mientras dure) salen uno y uno: cada vez va la que menos salió desde el arranque, según `whatsapp_plantillas_enviadas` (`laQueMenosSalio`). Si una salió de más, las otras la alcanzan. Después no se vuelve a pedir.
 
@@ -172,10 +172,12 @@ De 72 comercios contactados, los que contestaron pidieron la demo y ninguno cre�
 les arma la suya: «pásennos 5 fotos y se la armamos, sin compromiso». Los mensajes cuentan también qué es Órbita, cómo funciona y
 cuánto sale, como los de antes: quien los recibe no nos conoce.
 
-**Plantillas** (`MUESTRAS`, `MUESTRA_SEGUNDO` y `MUESTRA_VENCE` en `mensajes.ts`): `orbita_muestra_a` y `_b` de primer mensaje,
-`orbita_muestra_segundo` a los 5 días y `orbita_muestra_vence` el día antes de que venza. **Apenas Meta aprueba una de las dos
-primeras, el primer mensaje sale solo con ellas** (ni K a P ni la de Navidad); el segundo cambia cuando se aprueba el suyo.
-Mientras las revisa, o si las rechaza, siguen las de antes. Quien ya había recibido una de antes conserva su recorrido. A quien
+**Plantillas** (`MUESTRAS`, `MUESTRA_SEGUNDO` y `MUESTRA_VENCE` en `mensajes.ts`): `orbita_muestra_k`, `_l` y `_m` de primer mensaje,
+`orbita_muestra_s` a los 5 días y `orbita_muestra_vence` el día antes de que venza. Desde el 30/12/2026 son los textos de K, L, M y S
+con un párrafo nuevo que pide las fotos, y dicen que la tienda se maneja desde el panel o desde WhatsApp. Reemplazan a
+`orbita_muestra_a`, `_b` y `_segundo`, que no se mandan más. **Mientras Meta las revisa, o si las rechaza, la tanda espera: no sale
+ninguna de las anteriores** (pedido de Mateo, 30/12/2026). Apenas aprueba una, arranca sola; el segundo mensaje espera al suyo.
+Quien ya había recibido una de antes conserva su recorrido. A quien
 ya tiene página web le sigue yendo la suya (W).
 
 **El recorrido, sin que intervenga nadie:**
@@ -203,6 +205,23 @@ Superadmin → **Plantillas** (solo superadmin): todas las plantillas de WhatsAp
 uno, si salen o no, qué dice Meta y cuántas se mandaron. Se ve entero de entrada, con acercar, alejar y pantalla completa. Los textos y los botones salen de las constantes que se envían; los hilos
 están escritos en `apps/api/src/marketing/captacion/flujo.ts`. **Si cambia lo que hace un botón o se suma una plantilla, hay que
 tocarlo ahí**: `test/unit/flujo-plantillas.unit-spec.ts` falla si un botón queda sin hilo.
+
+## Seguimiento a clientes (30/12/2026)
+
+Superadmin → **Seguimiento**: en qué etapa está cada negocio y el mensaje de esa etapa. Desde el 30/12/2026 sale **por WhatsApp, del
+número de Órbita al celular del dueño** (antes eran correos). Se manda **a mano, uno por uno**: no hay envío automático.
+
+- **Los mensajes** son diez plantillas (`orbita_seguimiento_*`), una por etapa, con sus botones y lo que contesta cada uno en
+  `apps/api/src/whatsapp/plantillas-seguimiento.ts`. El texto no se edita en el panel: lo aprueba Meta. Para cambiarlo, va con otro nombre.
+- **Se piden solas a Meta** en el cron de 5 minutos. Hasta que las aprueba, el panel muestra el mensaje pero no deja mandarlo.
+- **Botones:** «Pagar ahora» abre el link de pago sin iniciar sesión; «Quiero empezar», «¿Cómo la publico?», «Quiero las ideas» y
+  «Quiero volver a abrir» los contesta Orbi con un texto fijo; «Necesito ayuda», «Tengo una idea», «Ya no lo uso» y los de la baja le pasan la
+  charla al equipo (Orbi se calla ahí). En Turnos, Alquileres y Gimnasio los que hablan del panel de una tienda también van al equipo.
+- **No deja mandar:** a quien no tiene un WhatsApp cargado, dos veces el mismo mensaje en 24 horas, ni uno de pago a quien está al día,
+  tiene débito automático o fue suspendido desde el superadmin con el plan pago.
+- **Queda registrado** en Actividad (`enviar_seguimiento`) y la columna «Último seguimiento» dice si le llegó y si lo leyó. Los correos
+  de antes siguen contando.
+- Solo un **SUPERADMIN** los manda; un OPERATOR los puede mirar.
 
 ## Frenos
 

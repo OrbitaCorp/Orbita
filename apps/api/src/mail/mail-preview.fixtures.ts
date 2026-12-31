@@ -437,6 +437,21 @@ export const MAIL_PREVIEW_FIXTURES: MailPreviewFixture[] = [
     },
   },
   {
+    id: 'google-ads-conectado',
+    label: 'Conectó su cuenta de Google Ads (Traslados)',
+    group: 'Plataforma',
+    template: 'google-ads-conectado',
+    isPlatform: true,
+    subject: 'Conectaste tu cuenta de Google Ads',
+    data: {
+      memberName: 'Lucas',
+      businessName: 'Traslados del Iguazú',
+      guiaUrl: 'https://support.google.com/adspolicy/answer/9457109?hl=es-419',
+      panelUrl: 'https://panel.orbita.site/admin/biz-1/ventas/google-ads',
+      privacidadUrl: 'https://www.orbita.site/privacidad#google-ads',
+    },
+  },
+  {
     id: 'business-welcome',
     label: 'Bienvenida al dueño (fin del onboarding)',
     group: 'Plataforma',

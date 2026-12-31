@@ -22,7 +22,8 @@ import { useSitio } from '@/lib/sitio/SitioContext';
 import { heroVigente } from '@/lib/sitio/normalizar';
 import { ATRIBUTO_PREVIA } from '@/lib/sitio/previa';
 import { coloresDeFiesta } from '@/lib/sitio/color';
-import { conDetallesDeNavidad } from '@/lib/sitio/tematicas';
+import { conDetallesDeAnioNuevo, conDetallesDeNavidad } from '@/lib/sitio/tematicas';
+import { GlobosDelAnio } from '@/modules/landing/components/v2/tematica/DetallesAnioNuevo';
 import { ConGorro, TrineoConSaludo, letraParaGorro } from '@/modules/landing/components/v2/tematica/DetallesNavidad';
 
 // Acá abajo había un carrusel de testimonios, pero eran INVENTADOS: Órbita
@@ -75,6 +76,9 @@ export function HeroCinematic() {
 
     // Los detalles de Navidad (v2/tematica/DetallesNavidad.tsx), mientras dure esa temática.
     const navidad = conDetallesDeNavidad(sitio.tematica);
+    // Los de Año Nuevo (v2/tematica/DetallesAnioNuevo.tsx): el año en globos y el contador, que hasta
+    // la medianoche ocupa el lugar de la insignia.
+    const anioNuevo = conDetallesDeAnioNuevo(sitio.tematica);
     const fiesta = coloresDeFiesta(sitio.tematica);
     // Un solo gorro: en la parte resaltada («en órbita.») o, si no tiene dónde, en la primera.
     const gorroEnResalte = navidad && letraParaGorro(t.resalte) >= 0;
@@ -138,6 +142,8 @@ export function HeroCinematic() {
                     <div className="max-w-full" style={aparece(120)}>
                         <TrineoConSaludo colores={fiesta} corto={t.insignia.length > 0 && t.insignia.length <= INSIGNIA_CORTA}>{insignia}</TrineoConSaludo>
                     </div>
+                ) : anioNuevo ? (
+                    <div className="max-w-full" style={aparece(120)}><GlobosDelAnio colores={fiesta}>{insignia}</GlobosDelAnio></div>
                 ) : insignia && <div className="max-w-full" style={aparece(120)}>{insignia}</div>}
 
                 {/* El piso sube de 44 a 58px: en celulares angostos el 9.5vw

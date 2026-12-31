@@ -10,13 +10,15 @@ import dynamic from 'next/dynamic'
 import type { ComponentProps } from 'react'
 import Inicio from '@/modules/ventas/cliente/inicio/Inicio'
 import { rubroDeTurnos, sitioDelNegocio } from '@/lib/reservas/destinoPanel'
+import { PortadaTraslados } from '@/modules/turismo/storefront/PortadaTraslados'
+import type { DatosPortada } from '@/modules/turismo/cargarPortada'
 import { useSitioDelNavegador } from '@/lib/storefront/sitioDelNavegador'
 
 const SitioAlquileres = dynamic(() => import('@/modules/alquileres/storefront/SitioReal'))
 const SitioGimnasio = dynamic(() => import('@/modules/gimnasio/storefront/SitioReal'))
 const SitioTurnos = dynamic(() => import('@/modules/turnos/storefront/SitioReal'))
 
-type Props = ComponentProps<typeof Inicio> & { __industry?: string | null; __subrubros?: string[] | null; __slug?: string | null; __storeMeta?: unknown }
+type Props = ComponentProps<typeof Inicio> & { __industry?: string | null; __subrubros?: string[] | null; __slug?: string | null; __storeMeta?: unknown; __portada?: DatosPortada | null }
 
 export default function Page(props: Props) {
   // __storeMeta solo viene si la config llegó al servidor: sin ella, el rubro no se sabe todavía.
@@ -27,6 +29,7 @@ export default function Page(props: Props) {
   if (sitio === 'gimnasio' && props.__slug) return <SitioGimnasio slug={props.__slug} pagina="inicio" />
   const turnos = rubroDeTurnos(props.__industry, props.__subrubros) ?? delNavegador?.turnos ?? null
   if (sitio === 'turnos' && turnos && props.__slug) return <SitioTurnos slug={props.__slug} rubro={turnos} pagina="inicio" />
+  if (props.__portada && props.__slug) return <PortadaTraslados slug={props.__slug} datos={props.__portada} />
   return <Inicio {...props} />
 }
 

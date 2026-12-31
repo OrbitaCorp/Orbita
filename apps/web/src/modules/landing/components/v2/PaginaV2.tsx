@@ -14,7 +14,7 @@ import { ThemeProvider, useTheme } from '@/modules/landing/context/ThemeContext'
 import { SitioProvider, useSitio, useTemaDePrevia } from '@/lib/sitio/SitioContext';
 import { coloresDeFiesta, cssDeTematica } from '@/lib/sitio/color';
 import { esPrevia } from '@/lib/sitio/previa';
-import { conDetallesDeNavidad } from '@/lib/sitio/tematicas';
+import { conDetallesDeAnioNuevo } from '@/lib/sitio/tematicas';
 import type { SitioPublico } from '@/lib/sitio/tipos';
 import { ContactoProvider } from './Contacto';
 import { EscenaEspacial } from './EscenaEspacial';
@@ -321,7 +321,7 @@ function Marco({ children, scrollKey, planeta, adorno }: { children: ReactNode; 
                 {/* Una sola escena espacial detrás de TODA la página. Con
                     `planeta` en false quedan solo las estrellas: ver el
                     comentario del prop en EscenaEspacial.tsx. */}
-                <EscenaEspacial planeta={planeta} regalos={adorno && conDetallesDeNavidad(tematica)} />
+                <EscenaEspacial planeta={planeta} detalles={adorno} />
 
                 {/* El efecto de la temática (nieve, confeti…): otro canvas fijo,
                     entre la escena y el contenido. */}
@@ -331,7 +331,7 @@ function Marco({ children, scrollKey, planeta, adorno }: { children: ReactNode; 
 
                 <NavbarV2 />
 
-                {adorno && <AdornoTematica adorno={tematica.adorno} colores={fiesta} />}
+                {adorno && <AdornoTematica adorno={tematica.adorno} colores={fiesta} anioNuevo={conDetallesDeAnioNuevo(tematica)} />}
 
                 <ContactoProvider>
                 <main className="relative" style={{ paddingTop: 'var(--oc-anuncio-h, 0px)' }}>{children}</main>

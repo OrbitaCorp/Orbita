@@ -1,24 +1,29 @@
-// Primer paso del alta: con qué módulo arranca el negocio. Son cuatro tarjetas
+// Primer paso del alta: con qué módulo arranca el negocio. Son cinco tarjetas
 // (radios de verdad: el rol y el estado los da el navegador y se recorren con
 // las flechas), una columna en celular y dos desde tablet. Cada una dice qué
 // trae y para quién es; lo que se elige acá decide qué estaciones suma el arco
 // de arriba. Un módulo que el alta real todavía no habilita
 // (apagado en Superadmin → Wizard, ver modulosAlta.ts) se muestra igual, con su chip de "Próximamente", pero
-// no se puede elegir; en las demos se eligen los cuatro.
-import { CalendarClock, Check, Clock, Dumbbell, KeyRound, ShoppingBag, type LucideIcon } from 'lucide-react'
+// no se puede elegir; en las demos se eligen todos.
+import { CalendarClock, Car, Check, Clock, Dumbbell, KeyRound, ShoppingBag, type LucideIcon } from 'lucide-react'
 import { moduloHabilitado, pasosDe, type Modulo } from './modelo'
 import { useModulosAlta } from './modulosAlta'
 import { TEXTOS } from './textos'
 
 /** El ícono de cada módulo: el de su tarjeta y el de la botonera mientras no hay uno más preciso. */
-export const ICONO_MODULO: Record<Modulo, LucideIcon> = { tienda: ShoppingBag, turnos: CalendarClock, alquileres: KeyRound, gimnasio: Dumbbell }
+export const ICONO_MODULO: Record<Modulo, LucideIcon> = { tienda: ShoppingBag, turnos: CalendarClock, alquileres: KeyRound, gimnasio: Dumbbell, traslados: Car }
 
-// Exportado para Orbi (OrbiAlta.tsx): son las opciones que puede elegir en este paso.
+// Exportado para Orbi (OrbiAlta.tsx): son las opciones que puede elegir en este paso. Primero los que ya se pueden crear.
 export const MODULOS: { id: Modulo; Icon: LucideIcon; titulo: string; bajada: string; puntos: string[]; para: string }[] = [
   {
     id: 'tienda', Icon: ICONO_MODULO.tienda, titulo: TEXTOS.tienda.nombre, bajada: 'Vendé tus productos con catálogo, carrito y cobro online.',
     puntos: ['Catálogo con variantes, fotos y stock', 'Cobrás con Mercado Pago o por transferencia', 'Pedidos, clientes y cupones en un solo panel'],
     para: 'Indumentaria, electrónica, almacenes, regalería…',
+  },
+  {
+    id: 'traslados', Icon: ICONO_MODULO.traslados, titulo: TEXTOS.traslados.nombre, bajada: 'Una página con tus destinos y tu flota, para que te llamen o te escriban.',
+    puntos: ['Una página por destino, lista para tus anuncios', 'Botones de Llamar y de WhatsApp siempre a mano', 'Flota, testimonios de pasajeros y blog'],
+    para: 'Remises, taxis, traslados al aeropuerto, agencias chicas…',
   },
   {
     id: 'turnos', Icon: ICONO_MODULO.turnos, titulo: TEXTOS.turnos.nombre, bajada: 'Tus clientes reservan solos, a cualquier hora y sin llamarte.',
@@ -47,7 +52,7 @@ export function PasoModulo({ elegido, onElegir, real }: { elegido: Modulo | null
   const pronto = MODULOS.filter(m => !moduloHabilitado(m.id, real))
   const uno = pronto.length === 1
   return (
-    // A todo el ancho: en escritorio los cuatro módulos van en una fila (estilo.ts) y el paso entra sin deslizar.
+    // A todo el ancho: en escritorio los módulos van de a tres por fila (estilo.ts).
     <div className="tuob-ancho">
       <div className="tuob-modulos" role="radiogroup" aria-label="Módulo">
         {MODULOS.map(m => {

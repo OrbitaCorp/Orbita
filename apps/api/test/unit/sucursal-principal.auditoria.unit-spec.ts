@@ -131,6 +131,28 @@ describe('La tienda vende contra la sucursal principal', () => {
       select: { name: true, address: true },
     });
   });
+
+  // Traslados no tiene retiro en local, pero su página dice desde qué ciudad sale: es la dirección de la principal.
+  it.each([['turismo', 'Puerto Iguazú, Misiones'], ['ropa', null]])('sin retiro en local, el rubro %s entrega la dirección: %s', async (industry, esperado) => {
+    const prisma = {
+      business: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: BIZ, name: 'T', subdomain: 't', mode: 'SHOWCASE', industry, isActive: true, isPaused: false, deletedAt: null,
+        }),
+      },
+      googleAdsTag: { findUnique: jest.fn().mockResolvedValue(null) },
+      storefrontConfig: { findUnique: jest.fn().mockResolvedValue(null) },
+      businessConfig: {
+        findUnique: jest.fn().mockResolvedValue({
+          acceptsPickup: false, acceptsMercadopago: false, acceptsTransfer: false,
+          pickupPaymentMethods: [], ivaDisabled: true, enabledCarriers: [],
+        }),
+      },
+      branch: { findFirst: jest.fn().mockResolvedValue({ name: 'Principal', address: 'Puerto Iguazú, Misiones' }) },
+    };
+    const svc = new StorefrontService(prisma as never, {} as never, {} as never, { pixelPublico: async () => null } as never);
+    expect((await svc.getConfig('t')).payment?.pickupAddress).toBe(esperado);
+  });
 });
 
 describe('Un pedido del panel sin sucursal usa la principal', () => {

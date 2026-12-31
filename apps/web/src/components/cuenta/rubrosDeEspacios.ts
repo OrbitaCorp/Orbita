@@ -3,7 +3,7 @@
 // (modules/turnos/datos) porque el login no carga los datos de ese módulo; un
 // test cuida que sean los mismos.
 import {
-  Activity, Apple, BookOpen, Brain, Brush, Building2, Dumbbell, Ear, Eye, Feather, Flower, Footprints, Hand, Hospital, House, Leaf, PenTool,
+  Activity, Apple, BookOpen, Brain, Brush, Building2, CarFront, Dumbbell, Ear, Eye, Feather, Flower, Footprints, Hand, Hospital, House, Leaf, PenTool,
   Scissors, Smile, Sparkles, Stethoscope, Store, Syringe, UserRound, Zap, type LucideIcon,
 } from 'lucide-react'
 import { moduloDe, type Espacio } from '@/lib/auth/espacios'
@@ -39,6 +39,7 @@ export const DE_TURNOS: Record<string, RubroDeEspacio> = {
 
 const DEL_MODULO: Record<string, RubroDeEspacio> = {
   Tienda: { label: 'Tienda', Icon: Store },
+  Traslados: { label: 'Página web de traslados', Icon: CarFront },
   Turnos: { label: 'Turnos', Icon: Scissors },
   Alquileres: { label: 'Alquileres', Icon: House },
   Gimnasio: { label: 'Gimnasio', Icon: Dumbbell },

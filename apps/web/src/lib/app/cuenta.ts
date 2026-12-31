@@ -23,7 +23,7 @@ import { useEffect } from 'react'
 import { useRouter } from 'next/router'
 import type { AuthUser } from '@/lib/auth/AuthContext'
 import { useAuth } from '@/hooks/useAuth'
-import { apexUrl } from '@/lib/tenant'
+import { urlEnLaPlataforma } from '@/lib/tenant'
 import { avisarALaApp } from './puente'
 import { datosDeApp } from './enApp'
 
@@ -58,7 +58,7 @@ export function useCuentaEnLaApp(): void {
     if (!datosDeApp()) return
     const salir = () => {
       // Con `replace`: la pantalla que se deja no queda en el historial. La entrada muestra el formulario.
-      void logout().finally(() => window.location.replace(apexUrl('/app')))
+      void logout().finally(() => window.location.replace(urlEnLaPlataforma('/app')))
     }
     window.addEventListener(EVENTO_SALIR, salir)
     return () => window.removeEventListener(EVENTO_SALIR, salir)

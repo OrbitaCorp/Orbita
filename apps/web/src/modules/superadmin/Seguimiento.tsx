@@ -2,27 +2,26 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import {
   platformApi,
-  type BorradorSeguimiento,
-  type CasillaCorreo,
   type EtapaSeguimiento,
   type FilaSeguimiento,
-  type PlantillaSeguimiento,
+  type InfoDeEtapa,
+  type MensajeSeguimiento,
 } from '@/lib/platform/api'
-import { VentanaDeCorreo } from './Correo'
 import {
   useFetch, Avatar, Buscador, Card, Quien, Solapas, Table, Chip, Loader, ErrorBox, Empty, ModalShell, PageHeader,
   btnGhost, btnGhostSm, btnPrimary,
 } from './ui'
 
 // Superadmin → Seguimiento: en qué etapa está cada tienda (la calcula la API
-// con sus datos: productos, si está publicada, pedidos, último acceso del
-// dueño, suscripción) y el correo de seguimiento de esa etapa, con un botón
-// para que el dueño te escriba por WhatsApp al número de la casilla. Se manda
-// uno por uno, revisándolo antes: no hay envío automático.
+// con sus datos: qué cargó, si está publicada, pedidos, último acceso del
+// dueño, suscripción) y el mensaje de esa etapa. Sale del WhatsApp de Órbita al
+// celular del dueño, uno por uno y mirándolo antes: no hay envío automático.
+// El texto no se edita acá: es una plantilla que aprueba Meta
+// (apps/api/src/whatsapp/plantillas-seguimiento.ts).
 
 // Color solo donde el dato lo pide: rojo lo que corta la tienda, ámbar lo que
 // está por cortarse o se frenó. El armado va en texto común y lo que ya vende,
-// apagado: es a quien menos falta le hace un correo.
+// apagado: es a quien menos falta le hace un mensaje.
 const TONO: Record<EtapaSeguimiento, 'red' | 'amber' | 'green' | 'gray'> = {
   baja: 'red',
   pago_pendiente: 'red',
@@ -45,11 +44,10 @@ function Etapa({ etapa, nombre }: { etapa: EtapaSeguimiento; nombre: string }) {
 
 type Filtro = 'pendientes' | 'todas' | EtapaSeguimiento
 
-export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boolean; adminEmail: string }) {
+export function TabSeguimiento({ puedeEnviar }: { puedeEnviar: boolean }) {
   const [recarga, setRecarga] = useState(0)
   const { data: filas, error } = useFetch(() => platformApi.seguimiento(), [recarga])
-  const { data: plantillas } = useFetch(() => platformApi.seguimientoPlantillas(), [])
-  const { data: casillas } = useFetch(() => platformApi.correoCasillas(), [])
+  const { data: etapas, error: sinEtapas } = useFetch(() => platformApi.seguimientoEtapas(), [])
   const [filtro, setFiltro] = useState<Filtro>('pendientes')
   const [busqueda, setBusqueda] = useState('')
   const [escribiendo, setEscribiendo] = useState<FilaSeguimiento | null>(null)
@@ -57,9 +55,9 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
 
   const nombreEtapa = useMemo(() => {
     const m = new Map<string, string>()
-    for (const p of plantillas ?? []) m.set(p.etapa, p.nombre)
+    for (const p of etapas ?? []) m.set(p.etapa, p.nombre)
     return (e: string | null) => (e ? m.get(e) ?? e : '')
-  }, [plantillas])
+  }, [etapas])
 
   const visibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
@@ -67,15 +65,15 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
       if (filtro === 'pendientes' && !f.pendiente) return false
       if (filtro !== 'pendientes' && filtro !== 'todas' && f.etapa !== filtro) return false
       if (!q) return true
-      return [f.name, f.subdomain, f.owner?.name ?? '', f.owner?.email ?? ''].some((t) => t.toLowerCase().includes(q))
+      return [f.name, f.subdomain, f.owner?.name ?? '', f.owner?.email ?? '', f.whatsapp ?? ''].some((t) => t.toLowerCase().includes(q))
     })
   }, [filas, filtro, busqueda])
 
-  if (error || !filas || !plantillas) {
+  if (error || sinEtapas || !filas || !etapas) {
     return (
       <div className="sa-pantalla">
         <PageHeader title="Seguimiento" />
-        <div className="me-bandeja">{error ? <ErrorBox msg="No se pudo cargar el seguimiento." /> : <Loader />}</div>
+        <div className="me-bandeja">{error || sinEtapas ? <ErrorBox msg="No se pudo cargar el seguimiento." /> : <Loader />}</div>
       </div>
     )
   }
@@ -84,15 +82,15 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
   const opciones: { id: Filtro; texto: string; n: number }[] = [
     { id: 'pendientes', texto: 'Pendientes', n: filas.filter((f) => f.pendiente).length },
     { id: 'todas', texto: 'Todas', n: filas.length },
-    ...plantillas.map((p) => ({ id: p.etapa as Filtro, texto: p.nombre, n: cuenta(p.etapa) })).filter((o) => o.n > 0),
+    ...etapas.map((p) => ({ id: p.etapa as Filtro, texto: p.nombre, n: cuenta(p.etapa) })).filter((o) => o.n > 0),
   ]
   const escribir = (f: FilaSeguimiento) => (
     <button
       key="b"
       type="button"
       onClick={() => { setAviso(''); setEscribiendo(f) }}
-      disabled={!f.owner}
-      title={f.owner ? undefined : 'Este negocio no tiene un dueño con email'}
+      disabled={!f.whatsapp}
+      title={f.whatsapp ? undefined : 'Este negocio no tiene cargado un WhatsApp'}
       data-falta={f.pendiente ? '' : undefined}
       className="ds-hover me-escribirle"
       style={btnGhostSm}
@@ -105,7 +103,7 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
     <div className="sa-pantalla">
       <PageHeader
         title="Seguimiento"
-        subtitle="Cada correo lleva un botón para que el dueño te escriba por WhatsApp."
+        subtitle="Le llega al dueño por WhatsApp, desde el número de Órbita."
       />
 
       {aviso && (
@@ -113,7 +111,7 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
       )}
 
       <div className="sa-filtros">
-        <Solapas etiqueta="Filtrar por etapa" valor={filtro} onCambiar={setFiltro} opciones={opciones.map((o, i) => ({ id: o.id, texto: o.texto, cuenta: o.n, aviso: o.id === 'pendientes' && o.n > 0 ? 'sin un correo por su etapa' : undefined, aparte: i === 2 }))} />
+        <Solapas etiqueta="Filtrar por etapa" valor={filtro} onCambiar={setFiltro} opciones={opciones.map((o, i) => ({ id: o.id, texto: o.texto, cuenta: o.n, aviso: o.id === 'pendientes' && o.n > 0 ? 'sin un mensaje por su etapa' : undefined, aparte: i === 2 }))} />
         <div className="sa-herramientas sa-con-aire">
           <Buscador valor={busqueda} onCambiar={setBusqueda} placeholder="Negocio, dirección web o dueño" etiqueta="Buscar" />
         </div>
@@ -121,7 +119,7 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
 
       <Card noPad>
         {visibles.length === 0 ? (
-          <Empty text={filtro === 'pendientes' ? 'No hay seguimientos pendientes: a todas las tiendas ya les escribiste por su etapa actual.' : 'No hay tiendas con este filtro.'} />
+          <Empty text={filtro === 'pendientes' ? 'No hay seguimientos pendientes: ya les escribiste a todos por su etapa actual.' : 'No hay negocios con este filtro.'} />
         ) : (
           <Table
             head={['Negocio', 'Etapa', 'Avance', 'Último seguimiento', '']}
@@ -132,10 +130,9 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
                 imagen: <Avatar nombre={f.name} size={42} />,
                 titulo: f.name,
                 detalle: [
-                  <span key="e" className="me-tira"><Etapa etapa={f.etapa} nombre={nombreEtapa(f.etapa)} /><span>{f.owner?.name ?? 'Sin dueño con email'}</span></span>,
+                  <span key="e" className="me-tira"><Etapa etapa={f.etapa} nombre={nombreEtapa(f.etapa)} /><span>{f.owner?.name ?? 'Sin dueño'}</span></span>,
                   <span key="a" className="me-tira">
-                    <span>{plural(f.productos, 'producto', 'productos')}</span>
-                    <span>{plural(f.pedidos, 'pedido', 'pedidos')}</span>
+                    {avance(f).map((t) => <span key={t}>{t}</span>)}
                     {f.owner && <span>{f.owner.lastAccessAt ? `entró ${hace(f.owner.lastAccessAt)}` : 'nunca entró'}</span>}
                   </span>,
                 ],
@@ -149,10 +146,10 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
                 ),
               },
               cells: [
-                <Quien key="n" nombre={f.name} detalle={f.owner ? `${f.owner.name} · ${f.owner.email}` : 'Sin dueño con email'} />,
+                <Quien key="n" nombre={f.name} detalle={[f.owner?.name, f.whatsapp ? `+${f.whatsapp}` : 'Sin WhatsApp'].filter(Boolean).join(' · ')} />,
                 <Etapa key="e" etapa={f.etapa} nombre={nombreEtapa(f.etapa)} />,
                 <span key="a" className="sa-dos">
-                  <span style={{ whiteSpace: 'nowrap' }}>{plural(f.productos, 'producto', 'productos')} · {plural(f.pedidos, 'pedido', 'pedidos')}</span>
+                  <span style={{ whiteSpace: 'nowrap' }}>{avance(f).join(' · ')}</span>
                   <small>{f.owner?.lastAccessAt ? `Entró ${hace(f.owner.lastAccessAt)}` : 'Nunca entró al panel'}</small>
                 </span>,
                 <Ultimo key="u" fila={f} nombreEtapa={nombreEtapa} />,
@@ -162,8 +159,8 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
           />
         )}
         <div className="sa-total">
-          {visibles.length === 1 ? '1 tienda' : `${visibles.length} tiendas`}
-          {filtro === 'pendientes' ? ' sin un correo por su etapa en los últimos 30 días' : ''}
+          {visibles.length === 1 ? '1 negocio' : `${visibles.length} negocios`}
+          {filtro === 'pendientes' ? ' sin un mensaje por su etapa en los últimos 30 días' : ''}
         </div>
       </Card>
 
@@ -172,16 +169,14 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
         <summary>Cómo se elige la etapa <ChevronDown size={16} strokeWidth={2} aria-hidden="true" /></summary>
         <p className="sa-nota">Se mira en este orden y gana la primera que se cumple. La demo pública no aparece.</p>
         <ol className="sa-pasos sa-suelta">
-          {plantillas.map((p) => <li key={p.etapa}><b>{p.nombre}:</b> {p.cuando}</li>)}
+          {etapas.map((p) => <li key={p.etapa}><b>{p.nombre}:</b> {p.cuando}</li>)}
         </ol>
       </details>
 
       {escribiendo && (
         <EscribirSeguimiento
           fila={escribiendo}
-          plantillas={plantillas}
-          casillas={casillas ?? []}
-          adminEmail={adminEmail}
+          etapas={etapas}
           puedeEnviar={puedeEnviar}
           onClose={() => setEscribiendo(null)}
           onEnviado={(texto) => { setEscribiendo(null); setAviso(texto); setRecarga((k) => k + 1) }}
@@ -191,152 +186,112 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
   )
 }
 
-/** El último correo que se le mandó. Si por su etapa de ahora todavía falta uno, se marca: es a quien hay que escribirle. En la lista no hay títulos de columna: se dice que es un correo. */
+/** Cómo le fue al último mensaje. Los de antes eran correos. */
+const COMO_LLEGO: Record<string, string> = { sent: 'enviado', delivered: 'entregado', read: 'leído', failed: 'no le llegó' }
+
+/** El último mensaje que se le mandó. Si por su etapa de ahora todavía falta uno, se marca: es a quien hay que escribirle. */
 function Ultimo({ fila, nombreEtapa, enLista = false }: { fila: FilaSeguimiento; nombreEtapa: (e: string | null) => string; enLista?: boolean }) {
   const u = fila.ultimoSeguimiento
-  const texto = u ? (enLista ? `Correo ${hace(u.fecha)}` : capitalizar(hace(u.fecha))) : enLista ? 'Sin correos todavía' : 'Nunca'
+  const texto = u ? (enLista ? `Mensaje ${hace(u.fecha)}` : capitalizar(hace(u.fecha))) : enLista ? 'Sin mensajes todavía' : 'Nunca'
+  const como = u && (u.canal === 'correo' ? 'por correo' : COMO_LLEGO[u.estado ?? ''])
   return (
     <div className="me-ultimo">
-      {fila.pendiente ? <Chip text={texto} tone="amber" dot title="Le falta un correo por su etapa" /> : texto}
-      {u && <small>{nombreEtapa(u.etapa)}{u.cantidad > 1 ? ` · ${u.cantidad} en total` : ''}</small>}
+      {fila.pendiente ? <Chip text={texto} tone="amber" dot title="Le falta un mensaje por su etapa" /> : texto}
+      {u && <small>{[nombreEtapa(u.etapa), como, u.cantidad > 1 && `${u.cantidad} en total`].filter(Boolean).join(' · ')}</small>}
     </div>
   )
 }
 
-function EscribirSeguimiento({ fila, plantillas, casillas, adminEmail, puedeEnviar, onClose, onEnviado }: {
+function EscribirSeguimiento({ fila, etapas, puedeEnviar, onClose, onEnviado }: {
   fila: FilaSeguimiento
-  plantillas: PlantillaSeguimiento[]
-  casillas: CasillaCorreo[]
-  adminEmail: string
+  etapas: InfoDeEtapa[]
   puedeEnviar: boolean
   onClose: () => void
   onEnviado: (aviso: string) => void
 }) {
-  // Por defecto, la casilla de quien está usando el panel; si no tiene una, la
-  // primera con WhatsApp cargado.
-  const inicial = casillas.find((c) => c.email === adminEmail.toLowerCase()) ?? casillas.find((c) => c.whatsapp) ?? casillas[0]
-  const [senderId, setSenderId] = useState(inicial?.id ?? '')
   const [etapa, setEtapa] = useState<EtapaSeguimiento>(fila.etapa)
-  const [borrador, setBorrador] = useState<BorradorSeguimiento | null>(null)
-  const [asunto, setAsunto] = useState('')
-  const [cuerpo, setCuerpo] = useState('')
-  const [html, setHtml] = useState('')
+  const [mensaje, setMensaje] = useState<MensajeSeguimiento | null>(null)
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
 
-  // Cambiar la etapa o la casilla vuelve a armar el borrador desde la plantilla.
   useEffect(() => {
-    if (!senderId) return
     let vivo = true
-    platformApi.seguimientoBorrador({ businessId: fila.id, etapa, senderId })
-      .then((b) => { if (vivo) { setBorrador(b); setAsunto(b.subject); setCuerpo(b.body) } })
-      .catch((e) => { if (vivo) setError(e instanceof Error ? e.message : 'No se pudo armar el correo.') })
+    platformApi.seguimientoMensaje({ businessId: fila.id, etapa })
+      .then((m) => { if (vivo) setMensaje(m) })
+      .catch((e) => { if (vivo) setError(e instanceof Error ? e.message : 'No se pudo armar el mensaje.') })
     return () => { vivo = false }
-  }, [fila.id, etapa, senderId])
-
-  // Vista previa: espera a que se deje de escribir un momento.
-  useEffect(() => {
-    if (!senderId || !borrador) return
-    let vivo = true
-    const t = setTimeout(() => {
-      platformApi.seguimientoVistaPrevia({ businessId: fila.id, etapa, senderId, body: cuerpo })
-        .then((r) => { if (vivo) setHtml(r.html) })
-        .catch(() => {})
-    }, 400)
-    return () => { vivo = false; clearTimeout(t) }
-  }, [fila.id, etapa, senderId, cuerpo, borrador])
+  }, [fila.id, etapa])
 
   async function enviar() {
     setError('')
-    if (asunto.trim().length < 3) { setError('Escribí un asunto.'); return }
-    if (cuerpo.trim().length < 10) { setError('El mensaje es muy corto.'); return }
     setEnviando(true)
     try {
-      const r = await platformApi.enviarSeguimiento({ businessId: fila.id, etapa, senderId, subject: asunto.trim(), body: cuerpo })
-      if (!r.sent) { setError(r.error ?? 'El proveedor de correo rechazó el envío.'); setEnviando(false); return }
-      onEnviado(r.simulated
-        ? `Correo a ${fila.name} registrado (en este entorno no sale de verdad).`
-        : `Le escribiste a ${fila.owner?.name ?? fila.name} (${borrador?.to}).`)
+      const r = await platformApi.enviarSeguimiento({ businessId: fila.id, etapa })
+      onEnviado(`Le escribiste a ${fila.owner?.name ?? fila.name} por WhatsApp (+${r.numero}).`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo enviar.')
       setEnviando(false)
     }
   }
 
-  const desde = casillas.find((c) => c.id === senderId)
-  const sinWhatsapp = !!borrador && !borrador.whatsapp
-  const sinCasillas = casillas.length === 0
-
+  const numero = mensaje?.numero ?? fila.whatsapp
   return (
-    <ModalShell title={`Seguimiento a ${fila.name}`} onClose={onClose} cerrarAlClickAfuera={false} ancho={1040}>
-      {sinCasillas ? (
-        <ErrorBox msg="No hay casillas de correo. Creá una en Correo → Casillas, con su número de WhatsApp." />
-      ) : (
-        <div className="me-escribir">
-          <div className="sa-redactar">
-            <label className="sa-redactar-fila">
-              <span>Desde</span>
-              <select value={senderId} onChange={(e) => { setError(''); setSenderId(e.target.value) }}>
-                {casillas.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.email}</option>)}
-              </select>
-            </label>
-            <label className="sa-redactar-fila">
-              <span>Plantilla</span>
-              <select value={etapa} onChange={(e) => { setError(''); setEtapa(e.target.value as EtapaSeguimiento) }}>
-                {plantillas.map((p) => (
-                  <option key={p.etapa} value={p.etapa}>{p.nombre}{p.etapa === fila.etapa ? ' (su etapa)' : ''}</option>
-                ))}
-              </select>
-            </label>
-            <label className="sa-redactar-fila">
-              <span>Para</span>
-              <input value={borrador?.to ?? fila.owner?.email ?? ''} readOnly />
-            </label>
-            <label className="sa-redactar-fila">
-              <span>Asunto</span>
-              <input value={asunto} onChange={(e) => setAsunto(e.target.value)} maxLength={200} />
-            </label>
-            <textarea aria-label="Mensaje" value={cuerpo} onChange={(e) => setCuerpo(e.target.value)} rows={11} />
-            <p className="sa-nota">La firma de la casilla y el botón de WhatsApp se agregan solos. Una línea en blanco separa párrafos; «- » al principio arma una lista.</p>
-          </div>
+    <ModalShell title={`Seguimiento a ${fila.name}`} onClose={onClose} cerrarAlClickAfuera={false} ancho={900}>
+      <div className="me-escribir">
+        <div className="sa-redactar">
+          <label className="sa-redactar-fila">
+            <span>Mensaje</span>
+            <select value={etapa} disabled={enviando} onChange={(e) => { setError(''); setMensaje(null); setEtapa(e.target.value as EtapaSeguimiento) }}>
+              {etapas.map((p) => (
+                <option key={p.etapa} value={p.etapa}>{p.nombre}{p.etapa === fila.etapa ? ' (su etapa)' : ''}</option>
+              ))}
+            </select>
+          </label>
+          <label className="sa-redactar-fila">
+            <span>Para</span>
+            <input value={[fila.owner?.name, numero ? `+${numero}` : 'sin WhatsApp'].filter(Boolean).join(' · ')} readOnly />
+          </label>
+          {mensaje && (
+            <dl className="me-al-tocar">
+              {mensaje.botones.map((b) => <div key={b.texto}><dt>{b.texto}</dt><dd>{b.hace}</dd></div>)}
+            </dl>
+          )}
+        </div>
 
-          <div className="me-escribir-pie">
-            {error && <ErrorBox msg={error} />}
-            {sinWhatsapp && (
-              <ErrorBox msg="Esta casilla no tiene un número de WhatsApp ni un teléfono con código de país (por ejemplo +54 9 3757 123456), así que el correo no llevaría el botón. Cargalo en Correo → Casillas o elegí otra casilla." />
-            )}
-            {!puedeEnviar && (
-              <p className="sa-nota">Podés ver el correo, pero enviarlo es de un superadmin.</p>
-            )}
-            <div className="sa-acciones">
-              <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
-              <button
-                type="button"
-                onClick={enviar}
-                disabled={!puedeEnviar || enviando || !borrador || sinWhatsapp}
-                className="ds-hover"
-                style={btnPrimary}
-              >
-                {enviando ? 'Enviando…' : 'Enviar correo'}
-              </button>
-            </div>
-          </div>
-
-          <div className="me-escribir-vista">
-            <h4>Vista previa</h4>
-            <VentanaDeCorreo asunto={asunto.trim()} nombre={desde?.name ?? ''} email={desde?.email ?? ''} para={borrador?.to ?? fila.owner?.email ?? ''}>
-              {html ? <iframe title="Vista previa del correo" srcDoc={html} className="sa-hoja" /> : <Loader />}
-            </VentanaDeCorreo>
-            {borrador?.whatsapp && (
-              <p className="sa-nota">
-                El botón «{borrador.whatsapp.texto}» abre un chat con +{borrador.whatsapp.numero} y le deja escrito: «{borrador.whatsapp.mensaje}»
-              </p>
-            )}
+        <div className="me-escribir-pie">
+          {error && <ErrorBox msg={error} />}
+          {!error && mensaje?.impedimento && <p className="sa-nota" role="status">{mensaje.impedimento}</p>}
+          {!puedeEnviar && <p className="sa-nota">Podés ver el mensaje, pero enviarlo es de un superadmin.</p>}
+          <div className="sa-acciones">
+            <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
+            <button type="button" onClick={enviar} disabled={!puedeEnviar || enviando || !mensaje || !!mensaje.impedimento} className="ds-hover" style={btnPrimary}>
+              {enviando ? 'Enviando…' : 'Enviar por WhatsApp'}
+            </button>
           </div>
         </div>
-      )}
+
+        <div className="me-escribir-vista">
+          <h4>Así le llega</h4>
+          <div className="me-wa">
+            {mensaje ? (
+              <div className="me-wa-globo">
+                <p>{mensaje.texto}</p>
+                <ul aria-label="Botones">{mensaje.botones.map((b) => <li key={b.texto}>{b.texto}</li>)}</ul>
+              </div>
+            ) : !error && <Loader />}
+          </div>
+        </div>
+      </div>
     </ModalShell>
   )
+}
+
+/** Lo que cargó y lo que le entró, con el nombre que tiene en su módulo. */
+function avance(f: FilaSeguimiento): [string, string] {
+  if (f.esTraslados) return [plural(f.cargados, 'destino', 'destinos'), plural(f.pedidos, 'consulta', 'consultas')]
+  if (f.modulo === 'TURNOS') return [plural(f.cargados, 'agenda', 'agendas'), plural(f.pedidos, 'turno', 'turnos')]
+  if (f.modulo === 'TIENDA' || f.modulo === 'POS') return [plural(f.cargados, 'producto', 'productos'), plural(f.pedidos, 'pedido', 'pedidos')]
+  return [plural(f.cargados, 'espacio', 'espacios'), plural(f.pedidos, 'reserva', 'reservas')]
 }
 
 function plural(n: number, uno: string, varios: string) {

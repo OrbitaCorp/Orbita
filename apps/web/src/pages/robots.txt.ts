@@ -17,7 +17,11 @@ import { getStorefrontSeo } from '@/lib/storefront/api'
 import { esHostPrincipal, tiendaDeHost } from '@/lib/storefront/hostTienda'
 import { origenDeTienda, robotsDeTienda } from '@/lib/storefront/seo'
 
-const DISALLOWED_PATHS = [
+// OJO: Google compara el PRINCIPIO de la dirección. «/tienda» también tapaba
+// «/tiendas», que es la página que enlaza a todas las tiendas, y no la pudo leer
+// hasta el 28/12/2026. Una carpeta va con la barra del final (lo mira
+// lib/sitio/__tests__/paginasPublicas.test.tsx).
+export const DISALLOWED_PATHS = [
     '/panel',
     '/admin',
     '/api',
@@ -30,11 +34,12 @@ const DISALLOWED_PATHS = [
     '/onboarding',
     '/design-system',
     '/superadmin',
-    '/tienda',
+    '/tienda/',
     '/propuestas',
     '/nueva-home',
     '/turnos-demo',
     '/alquileres-demo',
+    '/traslados-demo',
 ]
 
 export const getServerSideProps: GetServerSideProps = async ({ req, res }) => {

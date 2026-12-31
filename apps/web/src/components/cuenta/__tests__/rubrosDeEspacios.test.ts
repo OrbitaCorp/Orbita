@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RUBROS_TURNOS } from '@/modules/turnos/datos'
-import type { Espacio } from '@/lib/auth/espacios'
+import { detalleDe, type Espacio } from '@/lib/auth/espacios'
 import { DE_TURNOS, anchoDeLaTarjeta, columnasDe, espaciosAMostrar, rubroDeEspacio } from '../rubrosDeEspacios'
 
 const espacio = (nombre: string, industry = 'tienda', subrubros: string[] = []): Espacio =>
@@ -18,6 +18,13 @@ describe('los rubros de la grilla de espacios', () => {
   it('un negocio que no es de Turnos muestra su módulo', () => {
     expect(rubroDeEspacio(espacio('Moda Sur', 'tienda', ['indumentaria'])).label).toBe('Tienda')
     expect(rubroDeEspacio(espacio('Norte', 'turnos', ['barberia'])).label).toBe('Barbería')
+  })
+
+  it('uno de Traslados no dice que es una tienda', () => {
+    const maxi = espacio('Maxi', 'turismo')
+    expect(rubroDeEspacio(maxi).label).toBe('Página web de traslados')
+    expect(detalleDe(maxi)).toMatch(/^Traslados · /)
+    expect(espaciosAMostrar([maxi, espacio('Moda Sur')], 'tienda').map(e => e.nombre)).toEqual(['Moda Sur'])
   })
 })
 

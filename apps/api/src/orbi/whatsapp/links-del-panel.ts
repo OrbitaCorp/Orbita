@@ -14,7 +14,7 @@ const PANTALLAS_DE_TIENDA: Record<string, string> = {
   'configuracion?vista=peligro': 'Pausar la tienda',
 };
 const PANTALLAS_DE_TURISMO: Record<string, string> = {
-  catalogo: 'Destinos', 'configuracion?vista=apariencia': 'Mi Página: portada, colores, textos y fotos', testimonios: 'Testimonios', configuracion: 'Configuración', perfil: 'Mi perfil y contraseña',
+  catalogo: 'Destinos', vehiculos: 'Vehículos: la flota con fotos y cuántos entran', blog: 'Blog: notas para viajeros, con borradores de Orbi', 'configuracion?vista=apariencia': 'Mi Página: portada, colores, textos y fotos', testimonios: 'Testimonios', configuracion: 'Configuración', perfil: 'Mi perfil y contraseña',
 };
 export const PANTALLAS_CON_LINK = { tienda: PANTALLAS_DE_TIENDA, turismo: PANTALLAS_DE_TURISMO };
 

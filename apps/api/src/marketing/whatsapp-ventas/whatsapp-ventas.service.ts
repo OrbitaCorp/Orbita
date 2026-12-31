@@ -14,10 +14,11 @@ import { dormir, partirEnBloques, pausaDeEscritura } from '../../orbi/atencion/b
 import { describeError } from '../../common/utils/describe-error.util';
 import { escaparHtml } from '../../common/utils/html';
 import {
-  BIENVENIDA, BIENVENIDA_CON_TURNOS, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, esMarcaAutomatica, sabeQueTieneTienda, textosAlDerivar, tiendaPropiaEn,
+  BIENVENIDA, BIENVENIDA_CON_TURNOS, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, esMarcaAutomatica, esMarcaDeCierre, sabeQueTieneTienda, textosAlDerivar, tiendaPropiaEn,
   DIAS_PRUEBA, enlacesDe, esPedidoDeInfo, esSaludo, esSi, promptDeVentas, respuestaDe, type Opcion, type Precios,
 } from '../instagram-ventas/contenido';
-import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
+import { MOTIVO_AL_DERIVAR, opcionDe } from '../instagram-ventas/instagram-ventas.service';
+import { MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_OTRO_RUBRO, MOTIVO_PAUSA_MANUAL, MOTIVO_PIDIO_PERSONA, MOTIVO_TURISMO_CON_TIENDA } from '../motivos-de-charla';
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from './datos-internos';
 import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
 import { AltaWhatsappService, BOTON as BOTON_DEL_ALTA, esPedidoDeAlta, esPedidoDeAltaDeTurnos, type CanalDeAlta } from './alta/alta-whatsapp.service';
@@ -31,8 +32,11 @@ import type { PreciosTurnos } from '../../subscriptions/planes-turnos';
 import { CaptacionService } from '../captacion/captacion.service';
 import { StorefrontService } from '../../storefront/storefront.service';
 import { NotificacionesEquipoService } from '../../notificaciones-app/notificaciones-equipo.service';
+import { citar } from '../../notificaciones-app/avisos-del-equipo';
+import { avisoAlPasarla, avisoDeQueEscribio, avisoDeQueVolvio, avisoSinCupo, enNuestrasManos, leerCharla } from './aviso-al-telefono';
+import { avisarInteresado } from './interesado';
 import {
-  DESPEDIDA_NO, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, esBotonDeCaptacion, QUIERO_PROBAR, QUIERO_MI_TIENDA, VER_DEMO, VER_TIENDA_REAL, OFRECE_ARMARLA, bloquesDeLaDemo, bloquesDeTiendaReal, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
+  DESPEDIDA_NO, DESPEDIDA_NO_PUEDE, esDespedida, esNuestraDespedida, seDespide, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, esBotonDeCaptacion, QUIERO_PROBAR, QUIERO_MI_TIENDA, VER_DEMO, VER_TIENDA_REAL, OFRECE_ARMARLA, bloquesDeLaDemo, bloquesDeTiendaReal, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
   SI_ARMALA, TENGO_UNA_DUDA, esBotonDelCierre,
 } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
@@ -40,7 +44,7 @@ import { SABE_DE_TURISMO, TURISMO_CON_TIENDA, fechaCorta, otroRubro as textosDeO
 import { OTROS_RUBROS, clasificacionPorPalabras, elEquipoDiceTurismo, esMarcaDeTurismo, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, vendeProductos, type OtroRubro } from './alta/rubros';
 import { PEDIDO_AL_ACTIVAR, diceArmar, DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoConTiendaPropia, textoParaRetomar, tocaRetomar, tocaSeguirLosPasos } from './seguimiento';
 import {
-  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
+  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PAGAR_PLAN, NOMBRE_PRUEBA_VENCIDA, NOMBRE_PRUEBA_VENCIDA_TRASLADOS, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
   plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
 } from '../../whatsapp/plantillas';
 import { diaYHoraArgentina } from '../../common/utils/hora-argentina';
@@ -74,9 +78,7 @@ const DIA_MS = 86_400_000;
 export const JOB_RETOMAR = 'whatsapp-retomar-charla';
 export const JOB_PRIMEROS_PASOS = 'whatsapp-primeros-pasos';
 const RETOMAR_POR_CORRIDA = 5;
-export const MOTIVO_PAUSA_MANUAL = 'Pausada manualmente desde el panel.';
-export const MOTIVO_TURISMO_CON_TIENDA = 'Ya tiene un espacio con este número y quiere una página de turismo: armársela.';
-export const MOTIVO_OTRO_RUBRO = 'Pidió un rubro que todavía no se crea por WhatsApp; el pedido pasó al equipo.';
+export { MOTIVO_OTRO_RUBRO, MOTIVO_PAUSA_MANUAL, MOTIVO_TURISMO_CON_TIENDA };
 
 export type BotEstadoCharla = 'DEFAULT' | 'ON' | 'OFF' | 'PAUSADO' | 'DERIVADO';
 
@@ -105,6 +107,8 @@ export interface ResumenDeCharla {
   botEstado: BotEstadoCharla;
   botMotivo: string | null;
   esSocio: boolean;
+  /** La conversación, si la hay: con esto un aviso del teléfono abre la charla sin llevar el número en la dirección. */
+  conversacionId?: string;
 }
 
 export interface MensajeDeBandeja {
@@ -182,6 +186,11 @@ export function quedoEnArmarla(textos: string[], ofrecio: string): boolean {
 @Injectable()
 export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit {
   private readonly logger = new Logger(WhatsappVentasService.name);
+  /**
+   * Lo que se supo de un mensaje al atenderlo y no queda en la base, para el aviso al teléfono (avisarQueEscribieron).
+   * `no_es_consulta`: pidió la baja o lo mandó un contestador automático. `atendido`: Orbi lo tomó y contesta después.
+   */
+  private readonly notas = new WeakMap<MensajeEntrante, 'no_es_consulta' | 'atendido'>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -348,6 +357,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const quedo = alta ? await alta.comoQuedo(m) : { estado: null, alta: null };
     if (quedo.estado === 'no_molestar') return false;
     const respuestas = mensajes.slice(0, mensajes.findIndex((x) => x.sender === 'CUSTOMER'));
+    // Lo último nuestro fue una despedida: dijo que no, con las palabras que sea.
+    if (esNuestraDespedida(respuestas[0]?.text)) return false;
     const aMedias = quedo.estado === 'a_medias';
     if (!aMedias && (await this.muestras?.laSigue(m.businessId, m.waId))) return false;
     // Fuera del alta, solo si lo último lo contestó Orbi: si le escribió una persona del equipo, la sigue el equipo.
@@ -438,9 +449,14 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     if (!this.alta) return nada;
     const businessId = await this.negocioId();
     const cfg = businessId ? await this.leer(businessId) : null;
+    // Desde que Meta aprueba la de "Pagar ahora", a todos les llega esa el día antes (aviso-pago.service): esta no sale más.
+    if (businessId && (await this.whatsapp.estadoPlantilla(businessId, NOMBRE_PAGAR_PLAN))?.estado === 'APPROVED') return nada;
     // Con el bot apagado nadie contestaría los botones.
     if (!businessId || !cfg?.activo || !cfg.numero || cfg.numero !== (await this.numeroConectado(businessId))) return nada;
     const plantilla = (await this.whatsapp.estadoPlantilla(businessId, NOMBRE_PRUEBA_VENCIDA)) ?? (await this.whatsapp.asegurarPlantilla(businessId, plantillaPruebaVencida([BOTON_PAGAR, BOTON_NO_PAGAR])));
+    if (!(await this.whatsapp.estadoPlantilla(businessId, NOMBRE_PRUEBA_VENCIDA_TRASLADOS))) {
+      await this.whatsapp.asegurarPlantilla(businessId, plantillaPruebaVencida([BOTON_PAGAR, BOTON_NO_PAGAR], true)).catch((e) => this.logger.warn(`Plantilla de prueba vencida de Traslados: ${describeError(e)}`));
+    }
     const r = { enviados: 0, plantilla: plantilla.estado };
     const { hhmm } = diaYHoraArgentina(ahora);
     if (plantilla.estado !== 'APPROVED' || hhmm < '09:00' || hhmm >= '21:00') return r;
@@ -457,10 +473,12 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
         const p = await this.suscripciones.comoPagar(tiendaId);
         if (!p?.esPrueba || p.vence.getTime() !== vence.getTime()) continue;
         if (!(await this.alta.tomarAviso(alta, vence))) continue;
-        const { componentes, texto } = mensajePruebaVencida({ negocio: p.nombre, hasta: fechaCorta(p.hasta) });
+        // Traslados tiene la suya; mientras Meta no la apruebe, sale la de siempre.
+        const traslados = p.traslados && (await this.whatsapp.estadoPlantilla(businessId, NOMBRE_PRUEBA_VENCIDA_TRASLADOS))?.estado === 'APPROVED';
+        const { componentes, texto } = mensajePruebaVencida({ negocio: p.nombre, hasta: fechaCorta(p.hasta), traslados });
         let externalId: string;
         try {
-          externalId = await this.whatsapp.enviarPlantilla(businessId, alta.waId, NOMBRE_PRUEBA_VENCIDA, componentes);
+          externalId = await this.whatsapp.enviarPlantilla(businessId, alta.waId, traslados ? NOMBRE_PRUEBA_VENCIDA_TRASLADOS : NOMBRE_PRUEBA_VENCIDA, componentes);
         } catch (e) {
           await this.alta.soltarAviso(alta);
           throw e;
@@ -660,7 +678,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
         orderBy: { updatedAt: 'desc' },
         take: 80,
         select: {
-          botEstado: true, botMotivo: true,
+          id: true, botEstado: true, botMotivo: true,
           customer: { select: { firstName: true, lastName: true, whatsappId: true } },
           messages: { where: { channel: 'WHATSAPP' }, orderBy: { createdAt: 'desc' }, take: 1, select: { text: true, createdAt: true, sender: true } },
         },
@@ -716,7 +734,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       const nombre = [c.customer.firstName, c.customer.lastName].filter(Boolean).join(' ').trim() || null;
       sumar({
         waId, nombre, tienda: null, ultimo: m.text, fecha: m.createdAt.toISOString(), deNosotros: m.sender !== 'CUSTOMER',
-        botEstado: c.botEstado as BotEstadoCharla, botMotivo: c.botMotivo,
+        botEstado: c.botEstado as BotEstadoCharla, botMotivo: c.botMotivo, conversacionId: c.id,
       });
     }
     for (const m of deDuenos) {
@@ -1014,6 +1032,36 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     }
   }
 
+  /**
+   * Al teléfono del equipo, cuando alguien escribió al WhatsApp de Órbita. Se llama después de atender, porque el aviso
+   * dice si Orbi contestó. Cuándo sale y cuándo no, en aviso-al-telefono.ts. No van los socios ni los dueños que manejan
+   * su tienda por este número (esos no entran acá), ni quien pidió la baja o un contestador automático.
+   */
+  async avisarQueEscribieron(mensajes: MensajeEntrante[]): Promise<void> {
+    if (!this.equipo) return;
+    const empresa = await this.negocioId();
+    const deLaEmpresa = mensajes.filter((m) => m.businessId === empresa && this.notas.get(m) !== 'no_es_consulta');
+    if (deLaEmpresa.length === 0) return;
+    const cfg = await this.leer(deLaEmpresa[0].businessId);
+    for (const m of deLaEmpresa) {
+      if (cfg && this.esSocio(cfg, m.waId)) continue;
+      if (await avisarInteresado(this.prisma, this.equipo, 'WhatsApp', m, this.notas.get(m) === 'atendido')) continue;
+      await this.equipo.avisar(async () => {
+        const charla = await leerCharla(this.prisma, 'WhatsApp', m);
+        if (!charla) return null;
+        return enNuestrasManos(charla) ? avisoDeQueVolvio(m.messageId, charla) : avisoDeQueEscribio(m.messageId, charla, this.notas.get(m) === 'atendido');
+      });
+    }
+  }
+
+  /** Al teléfono del equipo, cuando Orbi le pasa la charla. Va siempre, haya o no correos de aviso cargados. Nunca tira. */
+  private async avisarQueLaPaso(m: MensajeEntrante, motivo: string): Promise<void> {
+    await this.equipo?.avisar(async () => {
+      const cliente = await this.prisma.customer.findFirst({ where: { id: m.customerId, businessId: m.businessId }, select: { firstName: true } });
+      return avisoAlPasarla({ id: m.conversationId, canal: 'WhatsApp', nombre: cliente?.firstName ?? null }, motivo, m.texto);
+    });
+  }
+
   // ── Clientes: lo mismo que el bot de ventas de Instagram ──────────────────
 
   private async atenderCliente(entrante: MensajeEntrante, cfg: MarketingWhatsappBot): Promise<void> {
@@ -1027,11 +1075,12 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // Una tienda a la que le escribimos (captación): queda como respondida, y la BAJA vale aunque la charla la tenga el equipo.
     const recibido = new Date();
     const captada = this.captacion ? await this.captacion.alResponder(m.waId, m.texto, recibido) : null;
+    if (captada === 'baja' || captada === 'automatica') this.notas.set(entrante, 'no_es_consulta');
     if (captada === 'baja') {
       await this.muestras?.cancelar(m.businessId, m.waId);
       return this.enviarTexto(m, RESPUESTA_A_LA_BAJA, []);
     }
-    if (captada === 'automatica') return;
+    if (captada === 'automatica' || captada === 'despedida') return;
     // Los botones del aviso de "terminaron tus días gratis" se contestan siempre: aunque la charla la tenga el equipo o
     // se haya apagado el alta, quien toca "Quiero pagar" tiene que recibir el link.
     if (this.alta && m.texto && esBotonDePago(m.texto) && (await this.alta.atenderPago(m, this.canalDeAlta(cfg)))) return;
@@ -1039,6 +1088,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // El equipo ya la atendió y la persona vuelve a escribir mucho después: es otra consulta y la toma el bot.
     // Lo último nuestro se lee una sola vez y sirve también para detectar mensajes humanos recientes aunque botEstado siga en DEFAULT.
     const ultimo = await this.ultimoDelNegocio(m);
+    // Ya nos despedimos y solo devuelve el saludo ("Saludos", "gracias"): la charla terminó, no se contesta.
+    if (m.esTexto && !m.opcionId && m.texto && esNuestraDespedida(ultimo?.text) && Date.now() - ultimo!.createdAt.getTime() < DIA_MS && esDespedida(m.texto)) return;
     if (this.debeRetomarTrasEquipo(conv, ultimo)) {
       await this.prisma.conversation.updateMany({
         where: { id: m.conversationId, businessId: m.businessId, botEstado: conv.botEstado },
@@ -1061,7 +1112,10 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const alta = cfg.altaActiva && this.alta ? this.alta : null;
     const canal = alta ? this.canalDeAlta(cfg) : null;
     // La muestra con sus fotos: los botones de esas plantillas, las fotos y lo que diga mientras se la arma.
-    if (await this.muestras?.atender(m, this.canalDeAlta(cfg), { captada: !!captada, altaActiva: !!alta })) return;
+    if (await this.muestras?.atender(m, this.canalDeAlta(cfg), { captada: !!captada, altaActiva: !!alta })) {
+      this.notas.set(entrante, 'atendido');
+      return;
+    }
     // Antes que el alta: tocado con el alta a medias, «Ver demo» no es la respuesta a lo que se le estaba preguntando.
     if (captada && (await this.mostrarEjemplo(m, alta))) return;
     if (alta && canal && (await alta.atender(m, canal))) return;
@@ -1096,6 +1150,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // La bienvenida y el "cómo funciona" hablan de tiendas: a alguien de turismo que todavía no armó su página se le
     // vuelve a presentar eso (a quien ya la tiene no se le insiste).
     if (turismo.armar && alta && canal && (esSaludo(m.texto) || esPedidoDeInfo(m.texto))) return alta.empezar(m, canal, { turismo: true });
+    // "Saludos" en plena charla cierra: no va la bienvenida (aunque nuestra despedida todavía no haya salido).
+    if (seDespide(m.texto) && ultimo && Date.now() - ultimo.createdAt.getTime() < DIA_MS) return;
     if (esSaludo(m.texto)) {
       const s = await this.saludoDe(alta, turismo.es, titulos);
       return this.enviarBloques(m, [SALUDO, s.texto], menu, { titulos: s.titulos });
@@ -1108,9 +1164,12 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       // Lo mandó el contestador automático de un comercio: no se contesta ni llega al equipo como consulta. Si era la
       // "primera respuesta" a la captación, vuelve a quedar sin respuesta (le llega el recordatorio).
       if (esMarcaAutomatica(respuestaDeIa)) {
+        this.notas.set(entrante, 'no_es_consulta');
         if (captada === 'primera') await this.captacion?.noFueRespuesta(m.waId, recibido);
         return;
       }
+      // No puede o no quiere (una franquicia, "no vendo por internet"): se le agradece y no se le ofrece nada más.
+      if (esMarcaDeCierre(respuestaDeIa)) return this.enviarBloques(m, [DESPEDIDA_NO_PUEDE], [], { primeroYa: true });
       // Lo contó con otras palabras ("tengo una combi y llevo gente"). Si en realidad vende productos, sigue como tienda.
       const marcada = esMarcaDeTurismo(respuestaDeIa);
       if (marcada && alta && canal && !turismo.es && !vendeProductos(m.texto)) return this.presentarTurismo(m, cfg, alta, canal, turismo.conTienda);
@@ -1334,6 +1393,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       where: { id: m.conversationId, businessId: m.businessId },
       data: { botEstado: 'DERIVADO', botMotivo: motivo, botCambiadoAt: new Date(), isUnread: true },
     });
+    await this.avisarQueLaPaso(m, motivo);
     await this.avisarAlEquipo(cfg, m, motivo);
   }
 
@@ -1364,10 +1424,12 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   private async pedidoDeOtroRubro(m: MensajeEntrante, cfg: MarketingWhatsappBot, rubro: OtroRubro, negocio?: string): Promise<void> {
     const { nombre: modulo, pide } = OTROS_RUBROS[rubro];
     await this.enviarBloques(m, textosDeOtroRubro(pide), []);
+    const motivo = `${MOTIVO_OTRO_RUBRO} (${modulo})`;
     await this.prisma.conversation.updateMany({
       where: { id: m.conversationId, businessId: m.businessId },
-      data: { botEstado: 'DERIVADO', botMotivo: `${MOTIVO_OTRO_RUBRO} (${modulo})`, botCambiadoAt: new Date(), isUnread: true },
+      data: { botEstado: 'DERIVADO', botMotivo: motivo, botCambiadoAt: new Date(), isUnread: true },
     });
+    await this.avisarQueLaPaso(m, motivo);
     if (!this.mail || cfg.correosAviso.length === 0) return;
     const cliente = await this.prisma.customer.findFirst({ where: { id: m.customerId, businessId: m.businessId }, select: { firstName: true } });
     const quien = cliente?.firstName ?? 'Alguien';
@@ -1503,9 +1565,9 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     }
     // Y al teléfono del equipo (la app es del equipo). Nunca tira.
     await this.equipo?.avisar({
-      evento: 'consulta_humana',
-      titulo: `${tienda?.name ?? 'Un negocio'} pidió hablar con una persona`,
-      cuerpo: texto.trim() ? `Por WhatsApp: «${texto.trim().slice(0, 200)}»` : 'Por WhatsApp. Orbi dejó de responder en ese chat.',
+      ...avisoAlPasarla({ id: conv.id, canal: 'WhatsApp', nombre: nombreDueno }, MOTIVO_PIDIO_PERSONA, texto),
+      titulo: `${tienda?.name ?? 'Un negocio'} pide hablar con una persona`,
+      cuerpo: texto.trim() ? `Por WhatsApp: ${citar(texto)}` : 'Hay que responderle por WhatsApp. Orbi ya no responde en esa conversación.',
     });
     return true;
   }
@@ -1513,12 +1575,6 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   private async avisarAlEquipo(cfg: MarketingWhatsappBot, m: MensajeEntrante, motivo: string): Promise<void> {
     const cliente = await this.prisma.customer.findFirst({ where: { id: m.customerId, businessId: m.businessId }, select: { firstName: true } });
     const nombre = cliente?.firstName ?? 'Alguien';
-    // Al teléfono del equipo va siempre, haya o no correos de aviso cargados. Nunca tira.
-    await this.equipo?.avisar({
-      evento: 'consulta_humana',
-      titulo: `WhatsApp: ${nombre} quiere hablar con alguien`,
-      cuerpo: m.texto ? `${motivo} «${m.texto.slice(0, 200)}»` : motivo,
-    });
     if (!this.mail || cfg.correosAviso.length === 0) return;
     const sitio = (this.config.get<string>('FRONTEND_URL') ?? 'https://orbita.site').replace(/\/+$/, '');
     const html = `<p>${escaparHtml(nombre)} (+${escaparHtml(m.waId)}) escribió al WhatsApp de Órbita. ${escaparHtml(motivo)}</p>`
@@ -1631,6 +1687,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       this.prisma.message.count({ where: { conversationId, conversation: { businessId }, viaOrbi: true, createdAt: { gte: desde } } }),
       this.prisma.message.count({ where: { channel: 'WHATSAPP', viaOrbi: true, createdAt: { gte: desde }, conversation: { businessId } } }),
     ]);
+    if (enElDia >= IA_POR_DIA) await this.equipo?.avisar(avisoSinCupo('WhatsApp', IA_POR_DIA));
     return enLaCharla < IA_POR_CHARLA && enElDia < IA_POR_DIA;
   }
 
@@ -1668,7 +1725,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const corte = AbortSignal.timeout(ESPERA_IA_MS);
     let texto = '';
     try {
-      const ventas = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp', altaPorChat, await this.preciosTurnos());
+      const ventas = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp', altaPorChat, await this.preciosTurnos(), await this.trasladosAbierto());
       // Pasó el link de su tienda, en este mensaje o antes en la charla.
       const suTienda = previos.filter((x) => x.sender === 'CUSTOMER').map((x) => tiendaPropiaEn(x.text)).find((x) => x !== undefined);
       const sobreLaPersona = turismo ? SABE_DE_TURISMO : muestra ? muestra.contexto : suTienda !== undefined ? sabeQueTieneTienda(suTienda) : null;
@@ -1697,6 +1754,15 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       avanzado: o.list.avanzado,
       campania: o.campaign ? { base: o.campaign.priceBase, avanzado: o.campaign.priceAdvanced, meses: o.campaign.months } : null,
     };
+  }
+
+  /** Traslados, con el mismo interruptor del alta web: cerrado (o si algo falla), la IA no cuenta sus planes. */
+  private async trasladosAbierto(): Promise<boolean> {
+    try {
+      return (await leerModulosAlta(this.prisma)).traslados;
+    } catch {
+      return false;
+    }
   }
 
   /**

@@ -1,5 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleInit, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
+import type { AvisoAlEquipo } from '../notificaciones-app/avisos-del-equipo';
+import {
+  avisoDeAlta, avisoDeBaja, avisoDeCobroTrasLaBaja, avisoDeDebitoSinCortar, avisoDePago, avisoDePagoRechazado, avisoDeSuspension, UNA_SEMANA_MS, type NegocioDelAviso,
+} from './avisos-al-telefono';
 import * as argon2 from 'argon2';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -17,11 +21,13 @@ import {
   InvalidWebhookSignatureError,
 } from 'mercadopago';
 import { Prisma } from '@prisma/client';
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { OnboardingService } from '../onboarding/onboarding.service';
+import type { AltaTrasladosDto, VehiculoAltaDto } from '../onboarding/dto/alta-traslados.dto';
 import { BusinessesService } from '../businesses/businesses.service';
 import { suspendidoPorPlataforma } from '../businesses/suspension';
+import { PAGINA_CAIDA, avisarYEsperar } from '../google-ads/eventos';
 import { BranchesService } from '../branches/branches.service';
 import { AuthService } from '../auth/auth.service';
 import { RegisterBusinessDto } from '../onboarding/dto/register-business.dto';
@@ -31,7 +37,8 @@ import { AuditService } from '../audit/audit.service';
 import { MailService } from '../mail/mail.service';
 import { describeError } from '../common/utils/describe-error.util';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { leerModulosAlta, moduloDelRubro } from '../onboarding/modulos-alta';
+import { RUBRO_TRASLADOS, leerModulosAlta, moduloDelRubro } from '../onboarding/modulos-alta';
+import { clasificarOrigen } from '../wizard-analytics/origen';
 import {
   avanzadoIncluido, CLAVE_AVANZADO_INDEPENDIENTE, CLAVE_AVANZADO_TURNOS, copiarPrecios, esPlanTurnos, grupoDeRubro, leerClaveTurnos, montoDeTurnos, NOMBRE_PLAN_TURNOS,
   PRECIOS_TURNOS_POR_DEFECTO, preciosDelAvanzado,
@@ -297,8 +304,9 @@ export class SubscriptionsService implements OnModuleInit {
     // Aviso configurable de cobro exitoso (cobro_suscripcion) — mismo
     // criterio, opcional.
     private readonly eventEmitter?: EventEmitter2,
-    // El teléfono de los fundadores (la app del equipo): los avisos internos
-    // de cobros también llegan ahí. Mismo criterio, opcional.
+    // El teléfono del equipo de Órbita (la app es del equipo): las altas, los
+    // pagos, las suspensiones, las bajas y los avisos internos de cobros
+    // (avisos-al-telefono.ts). Mismo criterio, opcional.
     @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
@@ -1138,9 +1146,12 @@ export class SubscriptionsService implements OnModuleInit {
     let memberId: string;
     let branchId: string;
     try {
-      const result = await (sumarA
-        ? this.onboardingService.registerBusiness(account, passwordHash, { memberId: sumarA, pendiente: ref })
-        : this.onboardingService.registerBusiness(account, passwordHash));
+      const sumar = sumarA ? { memberId: sumarA, pendiente: ref } : undefined;
+      const result = await (wizard?.rubro === RUBRO_TRASLADOS
+        ? this.onboardingService.registerBusiness(account, passwordHash, sumar, RUBRO_TRASLADOS)
+        : sumar
+          ? this.onboardingService.registerBusiness(account, passwordHash, sumar)
+          : this.onboardingService.registerBusiness(account, passwordHash));
       business = result.business;
       memberId = result.member.id;
       branchId = result.branch.id;
@@ -1165,6 +1176,19 @@ export class SubscriptionsService implements OnModuleInit {
       throw err;
     }
 
+    // Al teléfono del equipo. Arranca ahora, y no al final, para que llegue
+    // aunque falle algo de lo que sigue: la cuenta ya existe. Se lo espera antes
+    // de responder (ver NotificacionesEquipoService.avisar); nunca tira.
+    const avisado = this.equipo?.avisar(async () =>
+      avisoDeAlta({
+        negocio: { id: business.id, name: account.businessName },
+        modulo: moduloDelRubro(wizard.rubro),
+        vinoPor: (await this.vinoDeLaCaptacion(wizard.telefono)) ? 'captacion' : clasificarOrigen(wizard.origen),
+        entro: prueba ? { diasGratis: prueba.dias } : esGratis ? 'codigo' : { pago: Number(discount ? discount.amountFinal : cobro.amount) },
+        yaTeniaCuenta: !!sumarA,
+      }),
+    );
+
     // Aplica el resto de los datos del wizard. Ninguno de estos pasos revierte
     // la cuenta si falla — mismo criterio que ya usaba completeOnboarding() en
     // el frontend: el negocio ya existe, el dueño puede completar lo que faltó
@@ -1173,13 +1197,15 @@ export class SubscriptionsService implements OnModuleInit {
     // iban secuenciales y sumaban varios segundos al tiempo de confirmación,
     // que el usuario ve como "tarda mucho" en /onboarding/pago-retorno.
     const pagos = wizard.pagos ?? [];
+    // Traslados no vende online: siempre le consultan por teléfono o WhatsApp, igual que en el alta por WhatsApp.
+    const traslados = wizard.rubro === RUBRO_TRASLADOS;
     const tareas: Promise<unknown>[] = [
       this.onboardingService.updateDraft(business.id, {
         industry: wizard.rubro,
         description: wizard.descripcion,
-        subrubros: wizard.subrubros,
+        subrubros: traslados ? [] : wizard.subrubros,
         subdomain: wizard.subdominio || undefined,
-        mode: wizard.modoVenta ? (wizard.modoVenta === 'vidriera' ? 'SHOWCASE' : 'FULL') : undefined,
+        mode: traslados ? 'SHOWCASE' : wizard.modoVenta ? (wizard.modoVenta === 'vidriera' ? 'SHOWCASE' : 'FULL') : undefined,
         teamSize: wizard.teamSize || undefined,
         operatesPhysical: wizard.operatesPhysical,
         operatesOnline: wizard.operatesOnline,
@@ -1209,8 +1235,11 @@ export class SubscriptionsService implements OnModuleInit {
         }),
       );
     }
+    // La ciudad base de Traslados: no es un local (no va al mapa), pero sale en su página y en lo que lee Google.
+    const ciudadBase = traslados && !wizard.operatesPhysical ? wizard.direccion?.trim() : undefined;
+    if (ciudadBase) tareas.push(this.branchesService.update(business.id, branchId, { address: ciudadBase }));
     const nombres = ['updateDraft', 'updateConfig'];
-    if (wizard.operatesPhysical) nombres.push('branch.update');
+    if (wizard.operatesPhysical || ciudadBase) nombres.push('branch.update');
     if (wizard.logoDataUrl) {
       tareas.push(this.businessesService.uploadLogo(business.id, this.decodeDataUrl(wizard.logoDataUrl)));
       nombres.push('uploadLogo');
@@ -1221,6 +1250,11 @@ export class SubscriptionsService implements OnModuleInit {
     if (wizard.rubro === 'turnos' && wizard.turnos) {
       tareas.push(this.onboardingService.sembrarTurnos(business.id, memberId, wizard.turnos));
       nombres.push('sembrarTurnos');
+    }
+    // Y uno de Traslados, con sus destinos, su flota y su diseño. Mismo criterio: si falla, se cargan desde el panel.
+    if (traslados && wizard.traslados) {
+      tareas.push(this.armarPaginaDeTraslados(business.id, wizard.traslados));
+      nombres.push('armarPaginaDeTraslados');
     }
     const resultados = await Promise.allSettled(tareas);
     resultados.forEach((r, i) => {
@@ -1311,6 +1345,7 @@ export class SubscriptionsService implements OnModuleInit {
       await this.businessesService.publish(business.id);
       const sesion = await this.authService.issueSession(memberId, 'member', business.id);
       await this.prisma.pendingSignup.deleteMany({ where: { preapprovalId: ref } });
+      await avisado;
       return {
         activated: true, subdomain: subdomainFinal, businessId: business.id, free: true, frozen: null,
         prueba: { dias: prueba.dias, vence: vence.toISOString() },
@@ -1389,6 +1424,7 @@ export class SubscriptionsService implements OnModuleInit {
 
     const session = await this.authService.issueSession(memberId, 'member', business.id);
     await this.prisma.pendingSignup.deleteMany({ where: { preapprovalId: ref } });
+    await avisado;
 
     return {
       activated: true,
@@ -1442,14 +1478,27 @@ export class SubscriptionsService implements OnModuleInit {
     turnos?: { alta: AltaTurnosDto; operatesPhysical: boolean; operatesOnline: boolean; direccion?: string | null };
     /** Turismo / Traslados (MVP): el negocio nace con ese rubro (su panel, sus plantillas y su Orbi) en vez de como tienda. */
     rubro?: 'turismo';
+    /** Solo Traslados: lo mismo que pregunta el alta web, la ciudad base y la flota (sin fotos). */
+    traslados?: { ciudad: string | null; vehiculos: Omit<VehiculoAltaDto, 'foto'>[] };
   }): Promise<{ businessId: string; memberId: string; subdomain: string; vence: Date }> {
     await this.cargarPrecios();
     // Nadie conoce esta contraseña: el dueño elige la suya con el link que le llega por WhatsApp
     // (AuthService.crearAccesoPorWhatsapp). Así nunca se escribe una contraseña en el chat.
     const passwordHash = await argon2.hash(randomBytes(32).toString('base64url'), { type: argon2.argon2id });
     const cuenta: RegisterBusinessDto = { ownerName: d.ownerName, email: d.email, businessName: d.businessName, password: '' };
-    const { business, member, branch } = await this.onboardingService.registerBusiness(cuenta, passwordHash);
+    const { business, member, branch } = await (d.rubro
+      ? this.onboardingService.registerBusiness(cuenta, passwordHash, undefined, d.rubro)
+      : this.onboardingService.registerBusiness(cuenta, passwordHash));
     const t = d.turnos;
+    // Al teléfono del equipo, como en confirmAndCreate.
+    const avisado = this.equipo?.avisar(async () =>
+      avisoDeAlta({
+        negocio: { id: business.id, name: d.businessName },
+        modulo: t ? 'turnos' : d.rubro ?? 'tienda',
+        vinoPor: (await this.vinoDeLaCaptacion(d.whatsapp)) ? 'captacion' : 'whatsapp',
+        entro: { diasGratis: d.dias },
+      }),
+    );
 
     // Lo mismo que hace el alta web (confirmAndCreate). Si el subdominio elegido se lo llevó otro en estos segundos,
     // queda el que generó registerBusiness: la tienda igual se crea y el link que se le manda es el real.
@@ -1488,6 +1537,21 @@ export class SubscriptionsService implements OnModuleInit {
         .catch((err) => this.logger.error(`crearNegocioDePrueba — sembrarTurnos falló para ${business.id}: ${describeError(err)}`));
     }
 
+    if (d.traslados) {
+      // Donde los guarda el alta web (confirmAndCreate). Si falla, la página igual existe y se cargan desde el panel.
+      const { ciudad, vehiculos } = d.traslados;
+      if (ciudad && branch?.id) {
+        await this.branchesService
+          .update(business.id, branch.id, { address: ciudad })
+          .catch((err) => this.logger.warn(`crearNegocioDePrueba — la ciudad falló para ${business.id}: ${describeError(err)}`));
+      }
+      if (vehiculos.length) {
+        await this.onboardingService
+          .sembrarTraslados(business.id, { destinos: [], vehiculos })
+          .catch((err) => this.logger.error(`crearNegocioDePrueba — sembrarTraslados falló para ${business.id}: ${describeError(err)}`));
+      }
+    }
+
     const ahora = new Date();
     const vence = new Date(ahora.getTime() + d.dias * 86_400_000);
     // Antes de publish(), que exige que exista la suscripción (ver el comentario equivalente en confirmAndCreate).
@@ -1511,6 +1575,7 @@ export class SubscriptionsService implements OnModuleInit {
     });
     await this.syncAddonAvanzado(this.prisma, business.id, 'mensualAvanzado', vence);
     await this.businessesService.publish(business.id);
+    await avisado;
     return { businessId: business.id, memberId: member.id, subdomain, vence };
   }
 
@@ -1541,7 +1606,7 @@ export class SubscriptionsService implements OnModuleInit {
    */
   private async verificarPruebaDelRubro(email: string, rubro: string): Promise<void> {
     // El rubro de una tienda se puede escribir a mano en Configuración: es tienda todo lo que no es de otro módulo.
-    const otrosModulos = ['turnos', 'alquileres', 'gimnasio'];
+    const otrosModulos = ['turnos', 'alquileres', 'gimnasio', RUBRO_TRASLADOS];
     const industry = otrosModulos.includes(rubro) ? rubro : { notIn: otrosModulos };
     const yaProbo = await this.prisma.subscription.findFirst({
       where: { esPrueba: true, business: { industry, members: { some: { email, role: { name: 'owner' } } } } },
@@ -1621,7 +1686,7 @@ export class SubscriptionsService implements OnModuleInit {
    * su link de activación, que no pide sesión; cualquier otra suscripción, desde el panel. `hasta` es el último día
    * online si no paga (con la gracia).
    */
-  async comoPagar(businessId: string): Promise<{ nombre: string; esPrueba: boolean; alDia: boolean; pausada: boolean; vence: Date; hasta: Date; link: string; turnos: boolean } | null> {
+  async comoPagar(businessId: string): Promise<{ nombre: string; esPrueba: boolean; alDia: boolean; pausada: boolean; vence: Date; hasta: Date; link: string; turnos: boolean; traslados: boolean } | null> {
     const [sub, business] = await Promise.all([
       this.prisma.subscription.findUnique({ where: { businessId } }),
       this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true, industry: true } }),
@@ -1645,6 +1710,7 @@ export class SubscriptionsService implements OnModuleInit {
       link: this.linkDeActivacion(businessId),
       // Un negocio de Turnos elige entre Independiente, Equipo y Centro (no Base o Avanzado): cambia lo que se le dice.
       turnos: business.industry === 'turnos',
+      traslados: business.industry === 'turismo',
     };
   }
 
@@ -1662,17 +1728,44 @@ export class SubscriptionsService implements OnModuleInit {
     return subs.map((s) => ({ businessId: s.businessId, vence: s.currentPeriodEnd }));
   }
 
+  /**
+   * A quién le toca pagar a mano ahora, para el aviso por WhatsApp (marketing/whatsapp-ventas/aviso-pago.service). Una
+   * cortesía o prueba gratis, en sus últimas 24 horas; una suscripción sin débito automático, apenas vence: antes el link
+   * todavía no la deja pagar (ver pruebaDelToken). Hasta dos días después, por si venció de noche o Meta no respondía.
+   */
+  async porPagarAMano(ahora: Date): Promise<{ businessId: string; vence: Date; whatsapp: string | null }[]> {
+    const DIA_MS = 86_400_000;
+    const desde = new Date(ahora.getTime() - 2 * DIA_MS);
+    const subs = await this.prisma.subscription.findMany({
+      where: {
+        status: { in: ['ACTIVE', 'PAST_DUE'] },
+        mpPreapprovalId: null,
+        business: { deletedAt: null, cancelledAt: null, isDemo: false, isTest: false },
+        OR: [
+          { origin: 'COMP', currentPeriodEnd: { gte: desde, lte: new Date(ahora.getTime() + DIA_MS) } },
+          { origin: 'PAID', currentPeriodEnd: { gte: desde, lte: ahora } },
+        ],
+      },
+      orderBy: { currentPeriodEnd: 'asc' },
+      take: 50,
+      select: { businessId: true, currentPeriodEnd: true, business: { select: { businessConfig: { select: { whatsapp: true } } } } },
+    });
+    return subs.map((s) => ({ businessId: s.businessId, vence: s.currentPeriodEnd, whatsapp: s.business.businessConfig?.whatsapp ?? null }));
+  }
+
   /** Lo que muestra la página /activar/{token}: la tienda, hasta cuándo es gratis y cuánto sale cada plan. */
   async activacionDePrueba(token: string) {
     const { businessId, sub, pagado, desde, puedeActivar } = await this.pruebaDelToken(token);
     const [business, oferta, turnos] = await Promise.all([
-      this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true } }),
+      this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true, industry: true } }),
       this.ofertaPublica(),
       this.turnosDe(sub),
     ]);
     return {
       negocio: business?.name ?? '',
       subdominio: business?.subdomain ?? null,
+      // Cambia las palabras de la pantalla ("tu página" y no "tu tienda"); los planes son los mismos.
+      traslados: business?.industry === RUBRO_TRASLADOS,
       esPrueba: sub.esPrueba,
       vence: sub.currentPeriodEnd.toISOString(),
       pausada: sub.status === 'SUSPENDED',
@@ -1718,6 +1811,25 @@ export class SubscriptionsService implements OnModuleInit {
     if (!puedeActivar) return { initPoint: null, plan: elegido };
     // activatePlan no usa el miembro (queda en audit_logs como cambio sin actor, igual que el cron).
     return this.activatePlan(businessId, '');
+  }
+
+  /** Sube las fotos del alta y siembra la página. Una foto que no se pudo subir no frena lo demás: ese destino o vehículo nace sin ella. */
+  private async armarPaginaDeTraslados(businessId: string, alta: AltaTrasladosDto): Promise<void> {
+    const subir = async (foto?: string): Promise<string | undefined> => {
+      if (!foto) return undefined;
+      try {
+        return (await this.businessesService.uploadStorefrontImage(businessId, this.decodeDataUrl(foto))).url;
+      } catch (err) {
+        this.logger.warn(`Alta de Traslados ${businessId}: no se pudo subir una foto (${describeError(err)})`);
+        return undefined;
+      }
+    };
+    const [portadaUrl, destinos, vehiculos] = await Promise.all([
+      subir(alta.fotoPortada),
+      Promise.all(alta.destinos.map(async ({ nombre, precio, foto }) => ({ nombre, precio, fotoUrl: await subir(foto) }))),
+      Promise.all(alta.vehiculos.map(async ({ nombre, pasajeros, valijas, aire, foto }) => ({ nombre, pasajeros, valijas, aire, fotoUrl: await subir(foto) }))),
+    ]);
+    await this.onboardingService.sembrarTraslados(businessId, { plantilla: alta.plantilla, portadaUrl, destinos, vehiculos });
   }
 
   private decodeDataUrl(dataUrl: string): { buffer: Buffer; mimetype: string; originalname: string } {
@@ -2190,7 +2302,12 @@ export class SubscriptionsService implements OnModuleInit {
     }
     const aprobado = (busqueda.results ?? []).find((p) => p.status === 'approved');
     if (!aprobado?.id) {
-      const estado = (busqueda.results ?? [])[0]?.status ?? 'pending';
+      const ultimo = (busqueda.results ?? [])[0];
+      const estado = ultimo?.status ?? 'pending';
+      // Solo uno de hoy: un link sin pagar se vuelve a mirar cada noche y al abrir el panel (rescatarActivacionesPendientes).
+      if (estado === 'rejected' && Date.now() - new Date(ultimo?.date_created ?? 0).getTime() < 86_400_000) {
+        await this.avisarDelNegocio(checkout.businessId, (negocio) => avisoDePagoRechazado(negocio, true));
+      }
       return { activated: false, status: estado };
     }
 
@@ -2319,6 +2436,16 @@ export class SubscriptionsService implements OnModuleInit {
     await this.notificarReactivacion(checkout.businessId).catch((e) =>
       this.logger.warn(`No se pudo mandar el mail de reactivación para ${checkout.businessId}: ${e}`),
     );
+    await this.avisarDelNegocio(checkout.businessId, (negocio) =>
+      avisoDePago(negocio, {
+        pagoId: mpPaymentId,
+        monto: Number(aprobado.transaction_amount ?? checkout.amountFinal),
+        plan,
+        turnosPlan: sub.turnosPlan,
+        // Estaba en la prueba o en una cortesía: hasta acá no había pagado nunca.
+        ...(sub.origin === 'COMP' ? { primero: 'pago' as const } : {}),
+      }),
+    );
 
     return { activated: true, plan, subdomain: business?.subdomain, businessId: checkout.businessId };
   }
@@ -2367,6 +2494,7 @@ export class SubscriptionsService implements OnModuleInit {
       await this.avisarInterno(
         'Un negocio tenía dos suscripciones autorizadas en Mercado Pago',
         `<p>Al activar la suscripción ${nuevaId} del negocio ${businessId}, la anterior (${anteriorId}) seguía autorizada. ${ok ? 'Se dio de baja.' : '<strong>No se pudo dar de baja</strong>: hay que cancelarla a mano en Mercado Pago.'} Revisá si llegó a cobrar este período dos veces y, si es así, devolvé uno de los cobros.</p>`,
+        businessId,
       );
     } catch (err) {
       this.logger.error(`No se pudo revisar la suscripción anterior ${anteriorId} de ${businessId}: ${this.mpErrorMessage(err)}`);
@@ -2470,6 +2598,7 @@ export class SubscriptionsService implements OnModuleInit {
           await this.avisarInterno(
             'Se perdió el aviso de un cobro de suscripción',
             `<p>El negocio ${fila.businessId} (preapproval ${fila.preapprovalId}) tiene ${cobros} cobro(s) registrado(s) y Mercado Pago informa ${segunMP}. El precio rebajado se corta igual cuando corresponde, pero conviene revisar por qué no llegó el aviso y completar el historial de facturación a mano.</p>`,
+            fila.businessId,
           );
           cobros = segunMP;
         }
@@ -2690,8 +2819,10 @@ export class SubscriptionsService implements OnModuleInit {
   // La llama tanto el propio dueño (SubscriptionsController) como un
   // superadmin (platform.service.ts) — mismo efecto en la base, cada uno
   // decide aparte qué auditoría dejar (el superadmin loguea en
-  // PlatformAdminLog, el dueño no necesita esa traza).
-  async cancelBusiness(businessId: string): Promise<{ scheduledDeletionAt: Date }> {
+  // PlatformAdminLog, el dueño no necesita esa traza). `porElDueno`: lo pidió
+  // él, así que el equipo se entera por el teléfono, con el motivo si lo dejó;
+  // si lo hizo un superadmin, ya lo sabe.
+  async cancelBusiness(businessId: string, { porElDueno = false, motivo }: { porElDueno?: boolean; motivo?: string } = {}): Promise<{ scheduledDeletionAt: Date }> {
     const business = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { name: true, subdomain: true, cancelledAt: true, deletedAt: true },
@@ -2743,6 +2874,8 @@ export class SubscriptionsService implements OnModuleInit {
       }),
     ]);
 
+    await avisarYEsperar(this.eventEmitter, PAGINA_CAIDA, { businessId });
+
     const { emails } = await this.destinatarios(businessId);
     const deletionDate = scheduledDeletionAt.toISOString().slice(0, 10);
     const undoUrl = this.manageUrl(business.subdomain);
@@ -2751,6 +2884,17 @@ export class SubscriptionsService implements OnModuleInit {
         .sendBusinessCancellationConfirmed(email, { businessName: business.name, deletionDate, undoUrl }, { businessId })
         .catch((e) => this.logger.warn(`No se pudo mandar la confirmación de cancelación de ${businessId}: ${e}`));
     }
+    const porQue = motivo?.trim();
+    // Queda en el historial del negocio: el aviso al teléfono se borra a los 30 días.
+    if (porQue && sub) {
+      await this.audit?.registrar({
+        businessId, entityType: 'subscription', entityId: sub.id, action: 'DEACTIVATE', changes: [{ field: 'motivo', before: null, after: porQue }],
+      });
+    }
+    if (porElDueno) {
+      await this.avisarDelNegocio(businessId, (negocio) => avisoDeBaja(negocio, porQue, SubscriptionsService.DIAS_VENTANA_CANCELACION));
+    }
+    if (!preapprovalCancelada) await this.avisarDelNegocio(businessId, avisoDeDebitoSinCortar);
 
     return { scheduledDeletionAt };
   }
@@ -2974,6 +3118,24 @@ export class SubscriptionsService implements OnModuleInit {
       await this.notificarPagoFallido(businessId, sub, montoCobro).catch((e) =>
         this.logger.warn(`No se pudo mandar el mail de pago fallido para ${businessId}: ${e}`),
       );
+      if (pago.status === 'rejected') await this.avisarDelNegocio(businessId, (negocio) => avisoDePagoRechazado(negocio));
+    }
+    // Al teléfono del equipo: el pago o, si ya se había dado de baja, que se le cobró igual (hasta acá quedaba en el log).
+    if (aprobado) {
+      await this.avisarDelNegocio(businessId, async (negocio) => {
+        if (cancelada) return avisoDeCobroTrasLaBaja(negocio, mpPaymentId);
+        const anteriores = await this.prisma.subscriptionPayment.count({
+          where: { subscriptionId: sub.id, status: 'APPROVED', mpPaymentId: { not: mpPaymentId } },
+        });
+        return avisoDePago(negocio, {
+          pagoId: mpPaymentId,
+          monto: Number(montoCobro),
+          plan: plan ?? null,
+          turnosPlan: sub.turnosPlan,
+          // «Primer débito», no «primer pago»: quien pagó el primer mes al registrarse no tiene ese pago en el historial.
+          ...(anteriores === 0 ? { primero: 'débito automático' as const } : {}),
+        });
+      });
     }
 
     return { recorded: true, approved: aprobado, cancelled: cancelada, renewed: aprobado && !cancelada && !!plan };
@@ -3345,6 +3507,7 @@ export class SubscriptionsService implements OnModuleInit {
             this.prisma.business.update({ where: { id: sub.businessId }, data: { isPaused: true } }),
           ]);
           this.logger.log(`Suscripción ${sub.id} (${sub.origin}) → SUSPENDED (gracia vencida)`);
+          await this.avisarDelNegocio(sub.businessId, (negocio) => avisoDeSuspension(negocio, sub));
         }
       } catch (err) {
         this.logger.error(`No se pudo reconciliar la suscripción ${sub.id}`, err as Error);
@@ -3703,6 +3866,7 @@ export class SubscriptionsService implements OnModuleInit {
       p.passwordResetToken.deleteMany(delNegocio),
       p.emailVerificationToken.deleteMany({ where: { member: { businessId } } }),
       p.mpCredentials.deleteMany(delNegocio),
+      p.googleAdsConnection.deleteMany(delNegocio),
 
       // 4. Y recién ahora las personas: ya no queda nada que las referencie.
       p.address.deleteMany({ where: { customer: { businessId } } }),
@@ -3809,22 +3973,62 @@ export class SubscriptionsService implements OnModuleInit {
       bloque('Requieren revisión a mano (el pago está aprobado y la cuenta no se pudo crear)', problemas) +
         bloque('Recuperadas solas (el pago estaba aprobado y no se había confirmado)', rescatadas) +
         '<p>Si se repite seguido, revisar que el webhook de Mercado Pago esté llegando.</p>',
+      undefined,
+      // Las recuperadas ya salieron como un negocio nuevo.
+      problemas.length > 0 ? problemas.map((p) => p.ref).join() : null,
     );
   }
 
   // Mail interno a quien atiende la plataforma (ALERTAS_PLATAFORMA_EMAIL,
   // default contacto@orbita-corp.com). Best-effort: si el mail falla, el log de
   // error que se escribió antes de llamar acá ya dejó el rastro.
-  private async avisarInterno(asunto: string, cuerpoHtml: string) {
+  // `negocioId`: de cuál habla, si es de uno solo (la notificación abre su
+  // ficha). `caso`: qué lo identifica, para no repetirlo; null si no va al
+  // teléfono.
+  private async avisarInterno(asunto: string, cuerpoHtml: string, negocioId?: string, caso: string | null = cuerpoHtml) {
     const to = this.config.get<string>('ALERTAS_PLATAFORMA_EMAIL') ?? 'contacto@orbita-corp.com';
     try {
       await this.mail.sendCustomEmail(to, asunto, cuerpoHtml);
     } catch (err) {
       this.logger.warn(`No se pudo mandar el aviso interno "${asunto}": ${describeError(err)}`);
     }
-    // Y al teléfono de los fundadores, con el asunto solo: el detalle (emails,
-    // montos) queda en el mail, no en una pantalla bloqueada. Nunca tira.
-    await this.equipo?.avisar({ evento: 'cobro_para_revisar', titulo: asunto, cuerpo: 'El detalle está en el mail de alertas de la plataforma.' });
+    if (caso === null) return;
+    // Y al teléfono de los socios, con el asunto solo: el detalle (correos, ids)
+    // queda en el mail. El barrido nocturno repite el mismo aviso hasta que
+    // alguien lo resuelve: el mail sale cada noche; el teléfono, una vez por semana.
+    await this.equipo?.avisar(() => ({
+      evento: 'cobro_para_revisar',
+      titulo: 'Cobro para revisar',
+      cuerpo: `${asunto}. El detalle está en el correo de alertas.`,
+      negocioId,
+      asunto: `cobro:${createHash('sha256').update(asunto + caso).digest('hex').slice(0, 40)}`,
+      esperaMs: UNA_SEMANA_MS,
+    }));
+  }
+
+  // Al teléfono de los socios, sobre un negocio. Los de prueba y las demos no
+  // cuentan, igual que en las métricas. Nunca tira: lo que lo dispara (un cobro,
+  // una baja) ya pasó.
+  private async avisarDelNegocio(businessId: string, armar: (negocio: NegocioDelAviso) => AvisoAlEquipo | Promise<AvisoAlEquipo>): Promise<void> {
+    await this.equipo?.avisar(async () => {
+      const negocio = await this.prisma.business.findUnique({ where: { id: businessId }, select: { id: true, name: true, isTest: true, isDemo: true } });
+      return negocio && !negocio.isTest && !negocio.isDemo ? armar(negocio) : null;
+    });
+  }
+
+  // Si ese teléfono es de un comercio al que le escribió la captación
+  // (marketing/captacion). Se comparan los últimos diez dígitos, que son el
+  // código de área y el número con o sin el 54 y el 9 adelante. Si no se puede
+  // saber, no.
+  private async vinoDeLaCaptacion(telefono: string | null | undefined): Promise<boolean> {
+    const numero = (telefono ?? '').replace(/\D/g, '').slice(-10);
+    if (numero.length < 10) return false;
+    try {
+      return !!(await this.prisma.marketingLead.findFirst({ where: { waId: { endsWith: numero }, envioAt: { not: null } }, select: { id: true } }));
+    } catch (e) {
+      this.logger.warn(`No se pudo ver si un alta vino de la captación: ${describeError(e)}`);
+      return false;
+    }
   }
 
   // ── Lectura ──────────────────────────────────────────────────────────────

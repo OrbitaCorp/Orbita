@@ -85,12 +85,18 @@ function VideoDemo({ titulo, video }: { titulo: string; video: (typeof VIDEOS)[F
   )
 }
 
-// El mismo video, suelto: se lo muestra a quien todavía no conectó su Instagram (Difusión) o su WhatsApp (Mensajes y Turnos).
-export function VideoDeFuncion({ funcion }: { funcion: FuncionConVideo }) {
+// El de Mensajes en Traslados: Orbi le contesta a un pasajero, le pasa el viaje al dueño, y cómo se conecta. Se arma en
+// ~/orbita-videos/traslados-mensajes. Está en public/ (no en R2 como los demás).
+const VIDEO_TRASLADOS = { src: '/traslados/orbi-pasajeros.mp4', portada: '/traslados/orbi-pasajeros.jpg', duracion: '1:05' }
+
+// El mismo video, suelto: Difusión y Mensajes se lo muestran a quien todavía no conectó su cuenta.
+export function VideoDeFuncion({ funcion }: { funcion: FuncionConVideo | 'whatsapp-traslados' }) {
   return (
     <>
       <style>{CSS}</style>
-      <VideoDemo titulo={funcion === 'turnos-whatsapp' ? 'WhatsApp en tus turnos' : TEXTOS[funcion].titulo} video={VIDEOS[funcion]} />
+      {funcion === 'whatsapp-traslados'
+        ? <VideoDemo titulo="Orbi atiende a tus pasajeros" video={VIDEO_TRASLADOS} />
+        : <VideoDemo titulo={funcion === 'turnos-whatsapp' ? 'WhatsApp en tus turnos' : TEXTOS[funcion].titulo} video={VIDEOS[funcion]} />}
     </>
   )
 }

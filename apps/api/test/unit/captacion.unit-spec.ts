@@ -1,7 +1,7 @@
 import { CaptacionService, numeroDelLead, ordenDe } from '../../src/marketing/captacion/captacion.service';
 import {
   BOTONES_CAPTACION, BOTONES_MISIONES, bloquesDeLaDemo, bloquesDeTiendaReal, VARIANTES, YA_TIENEN_WEB, VARIANTES_ANTERIORES, esExplicativa, quiereProbar, bloquesDeRespuesta, esBaja, esElUltimoBloque, esOfertaDeTienda, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, preguntaElPrecio,
-  SEGUNDOS, NAVIDAD, CIERRES, MUESTRAS, MUESTRA_SEGUNDO, CIERRE_DEMO, elegirVariante, laQueMenosSalio, seAdapta, type Variante,
+  SEGUNDOS, NAVIDAD, CIERRES, MUESTRAS, MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO, MUESTRA_SEGUNDO_ANTERIOR, CIERRE_DEMO, elegirVariante, laQueMenosSalio, seAdapta, type Variante,
 } from '../../src/marketing/captacion/mensajes';
 import { esFechaSinEnvios, leerResenas, puntajeDelLead, tieneWebPropia, tipoDeTienda, tocaSegundo } from '../../src/marketing/captacion/algoritmo';
 
@@ -12,7 +12,7 @@ const lead = (extra: Record<string, unknown> = {}) => ({
   id: 'l1', negocio: 'Tienda Uno', localidad: 'Puerto Iguazú', telefono: '03757 40-0001', whatsappUrl: null, permisoAt: new Date(), ...extra,
 });
 
-function armar(o: { cfg?: Record<string, unknown>; leads?: unknown[]; nuevosHoy?: number; ultimos?: { bajaAt: Date | null }[]; lote?: Date[]; segundos?: unknown[]; plantillas?: unknown[]; calidad?: string; aRecordar?: unknown; conocidos?: string[]; muestra?: boolean } = {}) {
+function armar(o: { cfg?: Record<string, unknown>; leads?: unknown[]; nuevosHoy?: number; ultimos?: { bajaAt: Date | null }[]; lote?: Date[]; segundos?: unknown[]; plantillas?: unknown[]; calidad?: string; aRecordar?: unknown; conocidos?: string[] } = {}) {
   const cfg = { activo: true, numero: 'pn-1', captacionActiva: true, captacionPorDia: 10, captacionPausa: null, captacionDesde: null, correosAviso: ['aviso@ejemplo.com'], socios: [], ...o.cfg };
   const lista = (x: unknown[] = []) => jest.fn().mockResolvedValue(x);
   const prisma = {
@@ -40,8 +40,7 @@ function armar(o: { cfg?: Record<string, unknown>; leads?: unknown[]; nuevosHoy?
     },
   };
   const whatsapp = {
-    // Las de la muestra, en revisión: mientras tanto salen las de siempre. Con `muestra`, aprobadas.
-    estadoPlantilla: jest.fn(async (_biz: string, nombre: string): Promise<{ estado: string } | null> => ({ estado: !o.muestra && nombre.includes('muestra') ? 'PENDING' : 'APPROVED' })),
+    estadoPlantilla: jest.fn(async (_biz: string, _nombre: string): Promise<{ estado: string } | null> => ({ estado: 'APPROVED' })),
     asegurarPlantilla: jest.fn(),
     calidadDelNumero: jest.fn().mockResolvedValue(o.calidad ?? 'GREEN'),
     enviarPlantilla: jest.fn().mockResolvedValue('wamid.1'),
@@ -253,7 +252,7 @@ describe('Captación: la tanda', () => {
   it('manda un mensaje y deja la charla guardada', async () => {
     const { svc, prisma, whatsapp } = armar();
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_captacion_k', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_muestra_k', expect.anything());
     expect(prisma.message.create).toHaveBeenCalled();
   });
 
@@ -281,34 +280,40 @@ describe('Captación: la tanda', () => {
     const tarde = new Date('2027-01-12T20:30:00.000Z'); // 17:30
     const { svc, whatsapp } = armar({ nuevosHoy: 1, lote: [AHORA] });
     await svc.enviarTanda(tarde);
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_k', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_muestra_k', expect.anything());
   });
 
   it('si Meta no deja crear una, la tanda sale igual con las demás', async () => {
     const { svc, whatsapp } = armar();
-    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => (nombre.endsWith('_p') ? null : { estado: nombre.includes('muestra') ? 'PENDING' : 'APPROVED' }));
+    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => (nombre.endsWith('_m') ? null : { estado: 'APPROVED' }));
     whatsapp.asegurarPlantilla.mockRejectedValue(new Error('Meta: (#100) Invalid parameter'));
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_k', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_muestra_k', expect.anything());
   });
 
-  it('con las de la muestra aprobadas salen solo esas, una y una, y también el segundo mensaje', async () => {
-    const { svc, whatsapp } = armar({ muestra: true });
-    expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(MUESTRAS.map((v) => v.nombre)).toContain(whatsapp.enviarPlantilla.mock.calls[0][2]);
+  it('el segundo mensaje también es el nuevo; mientras Meta lo revisa, espera', async () => {
     const contactada = lead({ id: 'l9', envioAt: new Date('2027-01-05T13:00:00.000Z'), waId: '5493757400009', telefono: '3757 40-0009' });
-    const conSegundo = armar({ muestra: true, leads: [], segundos: [contactada] });
-    expect(await conSegundo.svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(conSegundo.whatsapp.enviarPlantilla.mock.calls[0][2]).toBe(MUESTRA_SEGUNDO.nombre);
+    const con = armar({ leads: [], segundos: [contactada] });
+    expect(await con.svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
+    expect(con.whatsapp.enviarPlantilla.mock.calls[0][2]).toBe(MUESTRA_SEGUNDO.nombre);
+    const sin = armar({ leads: [], segundos: [contactada] });
+    sin.whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => ({ estado: nombre === MUESTRA_SEGUNDO.nombre ? 'PENDING' : 'APPROVED' }));
+    expect(await sin.svc.enviarTanda(AHORA)).toEqual({ enviados: 0, motivo: 'sin-pendientes' });
+    expect(sin.whatsapp.enviarPlantilla).not.toHaveBeenCalled();
   });
 
-  it('espera a que Meta termine de revisar las nuevas: no salen las de antes ni una sola de las nuevas', async () => {
+  it('hasta que Meta apruebe las nuevas no sale nada: tampoco las anteriores, aunque estén aprobadas', async () => {
     const { svc, whatsapp } = armar();
-    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => ({ estado: nombre.endsWith('_n') || nombre.includes('muestra') ? 'PENDING' : 'APPROVED' }));
+    const NUEVAS = [...MUESTRAS, MUESTRA_SEGUNDO].map((v) => v.nombre);
+    const con = (estado: string) => whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => ({ estado: NUEVAS.includes(nombre) ? estado : 'APPROVED' }));
+    con('PENDING');
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 0, motivo: 'plantilla-en-revision' });
-    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => ({ estado: /_[k-p]$|muestra/.test(nombre) ? 'REJECTED' : 'APPROVED' }));
+    con('REJECTED');
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 0, motivo: 'plantilla-sin-aprobar' });
     expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
+    for (const v of [...VARIANTES, ...SEGUNDOS, ...MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO_ANTERIOR, NAVIDAD]) expect(whatsapp.estadoPlantilla).not.toHaveBeenCalledWith('emp', v.nombre);
+    con('APPROVED');
+    expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
   });
 
   it('arranca el lunes 21/12; antes solo le pide las plantillas a Meta, y en Nochebuena no sale', async () => {
@@ -316,42 +321,24 @@ describe('Captación: la tanda', () => {
     antes.whatsapp.estadoPlantilla.mockResolvedValue(null);
     antes.whatsapp.asegurarPlantilla.mockResolvedValue({ estado: 'PENDING' });
     expect(await antes.svc.enviarTanda(new Date('2026-12-19T12:30:00.000Z'))).toEqual({ enviados: 0, motivo: 'fuera-de-fecha' });
-    expect(antes.whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(VARIANTES.length + SEGUNDOS.length + CIERRES.length + MUESTRAS.length + 4); // Navidad, la de quien ya tiene web, y el segundo y el vencimiento de la muestra
+    expect(antes.whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(MUESTRAS.length + CIERRES.length + 3); // el segundo, el vencimiento de la muestra y la de quien ya tiene web
     expect(await armar().svc.enviarTanda(new Date('2026-12-24T12:30:00.000Z'))).toEqual({ enviados: 0, motivo: 'fuera-de-fecha' });
     expect(await armar().svc.enviarTanda(new Date('2026-12-21T21:00:00.000Z'))).toEqual({ enviados: 1 }); // lunes 18:00
   });
 
-  it('Navidad: en revisión no frena nada; aprobada sale pareja con las otras cinco hasta Reyes', async () => {
-    const lunes = new Date('2026-12-21T21:00:00.000Z');
-    const enRevision = armar();
-    enRevision.whatsapp.estadoPlantilla.mockImplementation(async (_b: string, n: string) => ({ estado: n === NAVIDAD.nombre || n.includes('muestra') ? 'PENDING' : 'APPROVED' }));
-    expect(await enRevision.svc.enviarTanda(lunes)).toEqual({ enviados: 1 });
-    expect(enRevision.whatsapp.enviarPlantilla.mock.calls[0][2]).toMatch(/_[k-p]$/);
-
-    // Uno y uno: sale la que menos salió desde el arranque (lo que ya salió lo dice whatsapp_plantillas_enviadas).
+  it('salen parejo, uno y uno: la que menos salió desde el arranque', async () => {
     const usadas: string[] = [];
-    for (let n = 0; n < 12; n++) {
-      const t = armar({ plantillas: usadas.map((plantilla) => ({ plantilla })) });
-      await t.svc.enviarTanda(new Date('2026-12-22T12:30:00.000Z'));
-      usadas.push(t.whatsapp.enviarPlantilla.mock.calls[0][2]);
+    for (let n = 0; n < 6; n++) {
+      const x = armar({ plantillas: usadas.map((plantilla) => ({ plantilla })) });
+      await x.svc.enviarTanda(new Date('2026-12-22T12:30:00.000Z'));
+      usadas.push(x.whatsapp.enviarPlantilla.mock.calls[0][2]);
     }
-    expect(usadas.map((u) => u.replace('orbita_captacion_', ''))).toEqual(['k', 'l', 'm', 'n', 'p', 'navidad', 'k', 'l', 'm', 'n', 'p', 'navidad']);
-    // Si una ya salió de más (como la de Navidad mientras era la única), las otras la alcanzan.
-    expect(laQueMenosSalio([...VARIANTES, NAVIDAD], { orbita_captacion_navidad: 9, orbita_captacion_k: 1 })?.id).toBe('L');
+    expect(usadas.map((u) => u.replace('orbita_muestra_', ''))).toEqual(['k', 'l', 'm', 'k', 'l', 'm']);
+    // Si una ya salió de más, las otras la alcanzan.
+    expect(laQueMenosSalio(MUESTRAS, { orbita_muestra_k: 9, orbita_muestra_l: 1 })?.id).toBe('M2');
+  });
 
-    const soloNavidad = armar();
-    soloNavidad.whatsapp.estadoPlantilla.mockImplementation(async (_b: string, n: string) => ({ estado: n === NAVIDAD.nombre ? 'APPROVED' : 'REJECTED' }));
-    await soloNavidad.svc.enviarTanda(new Date('2026-12-22T12:30:00.000Z'));
-    expect(soloNavidad.whatsapp.enviarPlantilla.mock.calls[0][2]).toBe(NAVIDAD.nombre);
-
-    const reyes = armar({ plantillas: VARIANTES.map((v) => ({ plantilla: v.nombre })) });
-    await reyes.svc.enviarTanda(new Date('2027-01-06T12:30:00.000Z'));
-    expect(reyes.whatsapp.enviarPlantilla.mock.calls[0][2]).toBe(NAVIDAD.nombre);
-    const despues = armar();
-    await despues.svc.enviarTanda(new Date('2027-01-07T12:30:00.000Z'));
-    expect(despues.whatsapp.enviarPlantilla.mock.calls[0][2]).not.toBe(NAVIDAD.nombre);
-    expect(despues.whatsapp.asegurarPlantilla).not.toHaveBeenCalledWith('emp', expect.objectContaining({ name: NAVIDAD.nombre }));
-
+  it('el cierre y la de Navidad: botones, y sin variables en las puntas', () => {
     const cierre = plantillaDeVariante(CIERRE_DEMO);
     expect(cierre.components.map((c) => c.type)).toEqual(['BODY', 'FOOTER', 'BUTTONS']);
     expect(JSON.stringify(cierre)).toContain('"text":"Sí, armala"');
@@ -495,7 +482,7 @@ describe('Captación: la tanda', () => {
     it('sale cuando no quedan tiendas nuevas, y queda anotado', async () => {
       const { svc, prisma, whatsapp } = armar({ leads: [], segundos: [contactada] });
       expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-      expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400002', 'orbita_captacion_s', expect.anything());
+      expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400002', 'orbita_muestra_s', expect.anything());
       expect(prisma.marketingLead.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { recordatorioAt: AHORA } }));
     });
 
@@ -507,7 +494,7 @@ describe('Captación: la tanda', () => {
 
       const conDos = armar({ segundos: [contactada], lote: [AHORA, AHORA] });
       await conDos.svc.enviarTanda(AHORA);
-      expect(conDos.whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400002', 'orbita_captacion_s', expect.anything());
+      expect(conDos.whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400002', 'orbita_muestra_s', expect.anything());
       const sinSegundos = armar({ lote: [AHORA, AHORA] });
       await sinSegundos.svc.enviarTanda(AHORA);
       expect(sinSegundos.whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', expect.stringMatching(/_[k-p]$/), expect.anything());
@@ -544,10 +531,10 @@ describe('Captación: la tanda', () => {
         expect(a.whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', W, expect.anything());
 
         const b = armar({ leads: [nuevaConWeb, lead({ id: 'l3', telefono: '03757 40-0003' })] });
-        b.whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => ({ estado: nombre === W || nombre.includes('muestra') ? 'PENDING' : 'APPROVED' }));
+        b.whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => ({ estado: nombre === W ? 'PENDING' : 'APPROVED' }));
         await b.svc.enviarTanda(AHORA);
         expect(b.whatsapp.enviarPlantilla).toHaveBeenCalledTimes(1);
-        expect(b.whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400003', 'orbita_captacion_k', expect.anything());
+        expect(b.whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400003', 'orbita_muestra_k', expect.anything());
       });
     });
 
@@ -573,6 +560,13 @@ describe('Captación: la tanda', () => {
 });
 
 describe('Captación: las respuestas', () => {
+  it('después de la baja, un saludo de cierre no se contesta; un hola o una pregunta sí', async () => {
+    const lead = (min: number) => ({ aRecordar: { id: 'l1', estado: 'NO_CONTACTAR', respondioAt: AHORA, bajaAt: new Date(AHORA.getTime() - min * 60_000) } });
+    for (const t of ['Saludos', 'gracias!', '👍']) expect(await armar(lead(0)).svc.alResponder('5493757400001', t, AHORA)).toBe('despedida');
+    for (const t of ['Hola', '¿cuánto sale?']) expect(await armar(lead(0)).svc.alResponder('5493757400001', t, AHORA)).toBe('contactado');
+    expect(await armar(lead(3 * 1440)).svc.alResponder('5493757400001', 'Buenas tardes', AHORA)).toBe('contactado');
+  });
+
   it('una baja deja el lead en "no contactar"', async () => {
     const { svc, prisma } = armar({ aRecordar: { id: 'l1', estado: 'CONTACTADO', respondioAt: null, bajaAt: null } });
     expect(await svc.alResponder('5493757400001', 'BAJA', AHORA)).toBe('baja');
