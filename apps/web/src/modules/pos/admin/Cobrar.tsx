@@ -14,6 +14,13 @@ import { Importe } from './Importe'
 import { Papel, type PapelRef } from './Papel'
 import { usePos } from './usePos'
 
+/** Las cuotas más usadas. Payway las pide antes de pasar la tarjeta; los demás posnet las preguntan ellos. */
+const CUOTAS = [1, 3, 6, 12]
+/** Con quién puede cobrar esta caja sola, según el medio. Vacío: se anota a mano. */
+export function quienesCobran(medio: MedioDeCobro, qr: boolean, posnets: Proveedor[]): Proveedor[] {
+  if (medio === 'QR') return [...(qr ? ['MERCADOPAGO' as const] : []), ...posnets.filter(p => p === 'PAYWAY')]
+  return medio === 'DEBIT_CARD' || medio === 'CREDIT_CARD' ? posnets : []
+}
 const rotulo = (m: MedioDeCobro) => (m === 'FIADO' ? 'Fiado' : nombreMedio(m))
 
 export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (v: OpVenta, aFavor: number) => void }) {
@@ -30,7 +37,8 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
   // Lo que ya se pagó en esta venta con el QR o el posnet de la caja. Esa plata entró: no se quita, y si se cierra sin terminar la venta
   // vuelve a aparecer en el próximo cobro.
   const [hechosAca, setHechosAca] = useState<{ id: string; medio: Metodo }[]>([])
-  const [pidiendo, setPidiendo] = useState<{ monto: number; medio: MedioCobro; proveedor: Proveedor } | null>(null)
+  const [pidiendo, setPidiendo] = useState<{ monto: number; medio: MedioCobro; proveedor: Proveedor; cuotas?: number } | null>(null)
+  const [cuotas, setCuotas] = useState(1)
   const [elegido, setElegido] = useState<Proveedor | null>(null)
   const [aMano, setAMano] = useState(false)
   const [dudoso, setDudoso] = useState(false)
@@ -46,11 +54,14 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
 
   const conectada = estado.conexion === 'conectada'
   const posnets = base.posnets ?? []
-  const posnet = posnets.find(p => p === elegido) ?? posnets[0]
+  const quienes = conectada ? quienesCobran(medio, !!base.qr, posnets) : []
+  const quien = quienes.find(p => p === elegido) ?? quienes[0]
   // Lo que en esta caja se cobra solo; lo demás se anota a mano.
-  const solo: { medio: MedioCobro; proveedor: Proveedor } | null = !conectada || aMano ? null : medio === 'QR' ? (base.qr ? { medio, proveedor: 'MERCADOPAGO' } : null) : (medio === 'DEBIT_CARD' || medio === 'CREDIT_CARD') && posnet ? { medio, proveedor: posnet } : null
+  const solo: { medio: MedioCobro; proveedor: Proveedor } | null = quien && !aMano ? { medio: medio as MedioCobro, proveedor: quien } : null
+  const enPantalla = solo?.medio === 'QR' && solo.proveedor === 'MERCADOPAGO'
+  const pideCuotas = solo?.medio === 'CREDIT_CARD' && solo.proveedor === 'PAYWAY'
 
-  const elegir = (m: MedioDeCobro) => { setMedio(m); setAMano(false); setTexto(''); setError(''); campo.current?.focus() }
+  const elegir = (m: MedioDeCobro) => { setMedio(m); setAMano(false); setCuotas(1); setTexto(''); setError(''); campo.current?.focus() }
 
   const confirmar = async () => {
     if (guardando) return
@@ -59,7 +70,7 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
     // Con descuento del 100% no hay nada que cobrar.
     const r = resta === 0 ? { cobro } : cobrar(total, cobro, medio, escrito)
     if (!r.cobro) { setError(r.error); return }
-    if (resta > 0 && solo) { setError(''); setDudoso(false); setPidiendo({ monto: escrito ?? resta, ...solo }); return }
+    if (resta > 0 && solo) { setError(''); setDudoso(false); setPidiendo({ monto: escrito ?? resta, ...solo, ...(pideCuotas && { cuotas }) }); return }
     await avanzar(r.cobro, medio, hechosAca)
   }
   /** Se pagó con el QR o el posnet: se suma con lo que usó de verdad, y si con eso alcanza la venta se cierra sola. */
@@ -99,7 +110,7 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
     <>
       <Modal titulo="Cobrar" onCerrar={onCerrar} onEnviar={() => void confirmar()} ancho={540} foco={campo}
         pie={<button type="submit" className="rv-btn rv-btn--primario rv-btn--ancho pos-cobrar" disabled={guardando}>
-          {resta === 0 ? 'Confirmar' : medio === 'FIADO' && !ticket.clienteId ? 'Elegir a quién se le fía' : solo ? `${solo.medio === 'QR' ? 'Mostrar el QR de' : 'Mandar al posnet'} ${pesos(parcial ? escrito : resta)}` : parcial ? `Sumar ${pesos(escrito)} y seguir` : medio === 'FIADO' ? `Fiar ${pesos(resta)}` : `Cobrar ${pesos(resta)}`}
+          {resta === 0 ? 'Confirmar' : medio === 'FIADO' && !ticket.clienteId ? 'Elegir a quién se le fía' : solo ? `${enPantalla ? 'Mostrar el QR de' : 'Mandar al posnet'} ${pesos(parcial ? escrito : resta)}` : parcial ? `Sumar ${pesos(escrito)} y seguir` : medio === 'FIADO' ? `Fiar ${pesos(resta)}` : `Cobrar ${pesos(resta)}`}
         </button>}>
         <div className="pos-pila">
           <div>
@@ -138,12 +149,17 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
             </div>
           )}
           {(base.qr || posnets.length > 0) && conectada && resta > 0 && <PagosSueltos resta={resta} usados={[...hechosAca.map(c => c.id), ...enCamino]} onUsar={pagado} />}
-          {solo && solo.medio !== 'QR' && posnets.length > 1 && (
-            <div className="pos-opciones" role="group" aria-label="En qué posnet">
-              {posnets.map(p => <button key={p} type="button" className="rv-btn" aria-pressed={posnet === p} onClick={() => setElegido(p)}>Posnet de {PROVEEDORES[p]}</button>)}
+          {solo && quienes.length > 1 && (
+            <div className="pos-opciones" role="group" aria-label="Dónde se cobra">
+              {quienes.map(p => <button key={p} type="button" className="rv-btn" aria-pressed={quien === p} onClick={() => setElegido(p)}>{medio === 'QR' && p === 'MERCADOPAGO' ? 'QR en esta pantalla' : `Posnet de ${PROVEEDORES[p]}`}</button>)}
             </div>
           )}
-          {solo && <div><button type="button" className="rv-btn rv-btn--fantasma" onClick={() => setAMano(true)}>{solo.medio === 'QR' ? 'Ya pagó con otro QR' : 'Ya pagó en otro posnet'}</button></div>}
+          {pideCuotas && (
+            <div className="pos-opciones" role="group" aria-label="Cuotas">
+              {CUOTAS.map(c => <button key={c} type="button" className="rv-btn pos-n" aria-pressed={cuotas === c} onClick={() => setCuotas(c)}>{c === 1 ? 'Un pago' : `${c} cuotas`}</button>)}
+            </div>
+          )}
+          {solo && <div><button type="button" className="rv-btn rv-btn--fantasma" onClick={() => setAMano(true)}>{medio === 'QR' ? 'Ya pagó con otro QR' : 'Ya pagó en otro posnet'}</button></div>}
           {dudoso && <Nota tono="aviso">No pudimos confirmar que ese cobro quedó cancelado. Antes de cobrar de otra forma, fijate que no lo hayan pagado.</Nota>}
           {sinRed && <Nota tono="aviso">No hay internet en este dispositivo. Antes de entregar, fijate que el pago haya llegado.</Nota>}
           </>}

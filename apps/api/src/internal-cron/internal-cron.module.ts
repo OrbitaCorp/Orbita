@@ -22,9 +22,10 @@ import { ResumenesService } from '../notificaciones-app/vigilancia/resumenes.ser
 import { VigilanciaService } from '../notificaciones-app/vigilancia/vigilancia.service';
 import { ArcaModule } from '../arca/arca.module';
 import { PlatformModule } from '../platform/platform.module';
+import { PosCobrosModule } from '../pos-cobros/pos-cobros.module';
 
 @Module({
-  imports: [SubscriptionsModule, NotificationsModule, WizardAnalyticsModule, DomainsModule, MemberProfileModule, CostsModule, SearchConsoleModule, TiktokModule, InstagramModule, ReservasModule, AlquileresModule, WhatsappModule, MarketingModule, WeeklyReportsModule, ArcaModule, GoogleAdsModule, PlatformModule],
+  imports: [SubscriptionsModule, NotificationsModule, WizardAnalyticsModule, DomainsModule, MemberProfileModule, CostsModule, SearchConsoleModule, TiktokModule, InstagramModule, ReservasModule, AlquileresModule, WhatsappModule, MarketingModule, WeeklyReportsModule, ArcaModule, GoogleAdsModule, PlatformModule, PosCobrosModule],
   controllers: [InternalCronController],
   providers: [InternalCronSecretGuard, CronRunsService, RetencionLogsService, ResumenesService, VigilanciaService],
 })

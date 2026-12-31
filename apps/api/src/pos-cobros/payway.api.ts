@@ -6,14 +6,15 @@ import { formatearCuit } from '../common/utils/cuit';
 
 const ESPERA_MS = 10_000;
 const AMBIENTES = {
-  homologacion: { base: 'https://api-homo.payway.com.ar', subred: '9' },
-  produccion: { base: 'https://api.payway.com.ar', subred: '2' },
+  // En homologación no hay aparato: esa dirección lo simula Payway.
+  homologacion: { base: 'https://api-homo.payway.com.ar', subred: '9', recurso: 'paystore_terminals_mock' },
+  produccion: { base: 'https://api.payway.com.ar', subred: '2', recurso: 'paystore_terminals' },
 };
 
 /** Contra qué Payway se habla. null: no está prendido en este servidor. El simulador vale solo en esta máquina. */
-export function ambientePayway(cual = process.env.PAYWAY_AMBIENTE, simulador = process.env.PAYWAY_API_URL): { base: string; subred: string } | null {
+export function ambientePayway(cual = process.env.PAYWAY_AMBIENTE, simulador = process.env.PAYWAY_API_URL): { base: string; subred: string; recurso: string } | null {
   if (simulador) {
-    try { if (['localhost', '127.0.0.1'].includes(new URL(simulador).hostname)) return { base: simulador.replace(/\/$/, ''), subred: '9' }; } catch { /* no es una dirección: como si no estuviera */ }
+    try { if (['localhost', '127.0.0.1'].includes(new URL(simulador).hostname)) return { base: simulador.replace(/\/$/, ''), subred: '9', recurso: 'paystore_terminals' }; } catch { /* no es una dirección: como si no estuviera */ }
   }
   return AMBIENTES[cual as keyof typeof AMBIENTES] ?? null;
 }
@@ -30,6 +31,7 @@ export interface PagoPayway {
   card_brand?: string | null; card_brand_product?: string | null; card_type?: string | null; client_receipt_detail?: string | null; acquirer_response_code?: string | null;
 }
 export interface AnulacionPayway { reversal_status: string; reversal_request_date?: string; acquirer_response_code?: string | null }
+export interface CierrePayway { settlement_id: string; settlement_status: string; settlement_request_date?: string; terminal_id?: string; batch_number?: string | null; acquirer_response_code?: string | null }
 
 const tokens = new Map<string, { token: string; hasta: number }>();
 const claveDe = (base: string, c: ClavesPayway) => createHash('sha256').update(`${base}|${c.publica}|${c.secreta}`).digest('hex');
@@ -65,12 +67,12 @@ async function token(c: ClavesPayway, nuevo = false): Promise<string> {
   return r.access_token;
 }
 
-async function llamar(c: ClavesPayway, metodo: 'GET' | 'POST' | 'PUT', ruta: string, cuerpo?: object): Promise<unknown> {
-  const { base, subred } = donde();
-  const q = new URLSearchParams({ cuit_cuil: formatearCuit(c.cuit), ...(metodo !== 'POST' && { subnet_acquirer_id: subred }) });
+async function llamar(c: ClavesPayway, metodo: 'GET' | 'POST' | 'PUT', ruta: string, cuerpo?: object, mas: Record<string, string> = {}): Promise<unknown> {
+  const { base, subred, recurso } = donde();
+  const q = new URLSearchParams({ cuit_cuil: formatearCuit(c.cuit), ...(metodo !== 'POST' && { subnet_acquirer_id: subred }), ...mas });
   for (let renovado = false; ; renovado = true) {
     const acceso = await token(c, renovado);
-    const { status, json } = await pedir(`${base}/v1/paystore_terminals/${ruta}?${q}`, {
+    const { status, json } = await pedir(`${base}/v1/${recurso}/${ruta}?${q}`, {
       method: metodo, body: cuerpo && JSON.stringify(cuerpo),
       headers: { Accept: 'application/json', Authorization: `Bearer ${acceso}`, ...(cuerpo && { 'Content-Type': 'application/json' }) },
     });
@@ -92,7 +94,15 @@ function unPago(json: unknown): PagoPayway {
   return p;
 }
 
+const cierres = (json: unknown) => filas(json).map((x) => (x.settlements_data ?? x.settlement_data) as CierrePayway | undefined).filter((x): x is CierrePayway => !!x?.settlement_id);
+function unCierre(json: unknown): CierrePayway {
+  const c = cierres(json)[0];
+  if (!c) throw new PaywayError(502, 'incompleta', 'Payway no devolvió el cierre');
+  return c;
+}
+
 const PAGOS = 'terminal_payments/payments';
+const CIERRES = 'terminal_settlements/settlements';
 const PROGRAMA = { ecr_provider: 'Orbita', ecr_name: 'Orbita POS', ecr_version: '1.0' };
 /** Las búsquedas exigen fecha y no pasan de un día. OJO: no dice en qué hora está; se miran los días en que cae por UTC y por hora argentina. */
 export function diasDe(pedido: Date): string[] {
@@ -100,11 +110,11 @@ export function diasDe(pedido: Date): string[] {
 }
 export const payway = {
   probar: async (c: ClavesPayway) => { await token(c, true); },
-  /** El texto de la terminal entra en 20 letras. Los importes van en centavos. OJO: el portal nuevo da las cuotas por obligatorias; sin ellas las elige la terminal. */
-  crear: async (c: ClavesPayway, d: { id: string; terminal: string; centavos: number; texto: string; cuotas: number | null }) => unPago(await llamar(c, 'POST', PAGOS, { payment_request_data: {
+  /** El texto de la terminal entra en 20 letras. Los importes van en centavos. Las cuotas son obligatorias: 1 es sin cuotas. `qr`: la terminal muestra el QR en lugar de pedir la tarjeta. */
+  crear: async (c: ClavesPayway, d: { id: string; terminal: string; centavos: number; texto: string; cuotas: number; qr: boolean }) => unPago(await llamar(c, 'POST', PAGOS, { payment_request_data: {
     subnet_acquirer_id: donde().subred, payment_amount: String(d.centavos), terminal_menu_text: d.texto.slice(0, 20), ecr_transaction_id: d.id,
     ...PROGRAMA, change_amount: '0', installments_number: d.cuotas,
-    print_method: 'MOBITEF_NON_FISCAL', print_copies: 'BOTH', terminals_list: [{ terminal_id: d.terminal }], terminal_operation_method: 'CARD',
+    print_method: 'MOBITEF_NON_FISCAL', print_copies: 'BOTH', terminals_list: [{ terminal_id: d.terminal }], terminal_operation_method: d.qr ? 'QR_CODE' : 'CARD',
   } })),
   ver: async (c: ClavesPayway, pago: string) => unPago(await llamar(c, 'GET', `${PAGOS}/${encodeURIComponent(pago)}`)),
   /** Los que se pidieron con el id de un cobro nuestro. No tiene clave de idempotencia: así se sabe si uno llegó. */
@@ -125,4 +135,11 @@ export const payway = {
     return filas(json).map((x) => x.reversal_data as AnulacionPayway | undefined).filter((x): x is AnulacionPayway => !!x?.reversal_status)
       .sort((a, b) => (b.reversal_request_date ?? '').localeCompare(a.reversal_request_date ?? ''))[0] ?? null;
   },
+  /** Cierra el lote de una terminal, para que acredite lo que cobró. No lleva cuerpo: va todo en la dirección. */
+  cerrarLote: async (c: ClavesPayway, terminal: string) => unCierre(await llamar(c, 'POST', CIERRES, undefined, { subnet_acquirer_id: donde().subred, terminal_id: terminal, print_receipt: 'true' })),
+  verLote: async (c: ClavesPayway, cierre: string) => unCierre(await llamar(c, 'GET', `${CIERRES}/${encodeURIComponent(cierre)}`)),
+  /** Los que se pidieron a esa terminal, por si se perdió la respuesta. */
+  buscarLotes: async (c: ClavesPayway, terminal: string, pedido: Date) => (await Promise.all(diasDe(pedido).map(async (dia) => cierres(await llamar(c, 'POST', `${CIERRES}/searches`, {
+    filters: [{ operation: 'btw', field: 'settlement_request_date', values: [`${dia}T00:00:00.000Z`, `${dia}T23:59:59.999Z`] }], paging: { page_size: '50', page_number: '0' }, sorting: { sort_order: 'DESC', sort_by: 'settlement_request_date' },
+  }))))).flat().filter((x) => x.terminal_id === terminal),
 };

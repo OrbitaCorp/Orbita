@@ -11,11 +11,12 @@ import type { Base, Caja as TipoCaja, Documento, Proveedor, Sucursal } from '../
 import Caja, { AbrirCaja, textoDiferencia } from '../Caja'
 import Cupones, { FormCupon } from '../Cupones'
 import Clientes, { ElegirCliente } from '../Clientes'
-import { Cobrar, VentaHecha } from '../Cobrar'
+import { Cobrar, VentaHecha, quienesCobran } from '../Cobrar'
 import { CloverDeLaCaja, DatosClover, vueltaDeClover } from '../ConfigurarClover'
 import { ElegirSucursal, PosnetDeLaCaja } from '../ConfigurarMp'
 import { DatosNave } from '../ConfigurarNave'
 import { DatosPayway } from '../ConfigurarPayway'
+import { AvisoLote } from '../LotePayway'
 import { DevolverCobro, EsperarCobro } from '../EsperarCobro'
 import Configuracion from '../Configuracion'
 import { Balanza, loQueDice } from '../Balanza'
@@ -413,6 +414,20 @@ describe('cobrar', () => {
   it('el posnet recién aparece al elegir tarjeta', () => {
     const tarjeta = (b: Partial<Base>) => dibujar(<Cobrar onCerrar={nada} onListo={nada} />, b, conVenta)
     expect(tarjeta({ posnets: ['MERCADOPAGO', 'PAYWAY'] })).not.toContain('Posnet de Payway')
+  })
+  it('el QR se cobra en la pantalla o en el posnet de Payway; la tarjeta, en cualquiera de sus posnet', () => {
+    expect(quienesCobran('QR', true, ['MERCADOPAGO', 'PAYWAY', 'CLOVER'])).toEqual(['MERCADOPAGO', 'PAYWAY'])
+    expect(quienesCobran('QR', false, ['PAYWAY'])).toEqual(['PAYWAY'])
+    expect(quienesCobran('CREDIT_CARD', true, ['PAYWAY', 'CLOVER'])).toEqual(['PAYWAY', 'CLOVER'])
+    for (const m of ['CASH', 'TRANSFER', 'FIADO'] as const) expect(quienesCobran(m, true, ['PAYWAY'])).toEqual([])
+    expect(dibujar(<EsperarCobro proveedor="PAYWAY" medio="QR" monto={3000} onPagado={nada} onCerrar={nada} />)).toContain('Mandándolo al posnet')
+  })
+  it('el cierre de lote de Payway: avisa mientras cierra y si no salió, y si no hay nada no molesta', () => {
+    const ver = (estado: 'AL_DIA' | 'FALTA' | 'CERRANDO' | 'FALLO', termino = false) => dibujar(<AvisoLote estado={estado} termino={termino} yendo={false} onPedir={nada} />)
+    expect(ver('AL_DIA') + ver('FALTA')).toBe('')
+    expect(ver('CERRANDO')).toContain('Dejalo prendido')
+    expect(ver('AL_DIA', true)).toContain('Ya lo podés apagar')
+    for (const t of ['no te acredita esos pagos', 'Cerrarlo de nuevo', 'Ya lo cerré en el posnet']) expect(ver('FALLO'), t).toContain(t)
   })
   it('Payway: pide las claves, y después el número de la terminal de esta caja', () => {
     const datos = { disponible: true, conectada: false, cuit: null, terminales: {} }

@@ -53,6 +53,8 @@ export interface Posnet { id: string; nombre: string; /** Está en una sucursal 
 export interface EstadoQr { conectada: boolean; cuenta: string | null; sucursal: string | null; sucursales: { id: string; nombre: string; direccion: string | null }[] }
 /** `terminales`: el número de cada caja. */
 export interface EstadoPayway { disponible: boolean; conectada: boolean; cuit: string | null; terminales: Record<string, string> }
+/** El cierre de lote del posnet de esta caja. FALTA: cobró y todavía no se pidió. CERRANDO: espera al posnet. */
+export interface LoteDePayway { estado: 'AL_DIA' | 'FALTA' | 'CERRANDO' | 'FALLO'; desde: string | null }
 /** `puntos`: el ID del punto de venta de Nave de cada caja. */
 export interface EstadoNave { disponible: boolean; puntos: Record<string, string> }
 /** `cuenta` sin `conectada`: se desconectó del lado de Clover. */
@@ -124,6 +126,9 @@ export const posApi = {
   conectarPayway: (d: { cuit: string; clavePublica: string; claveSecreta: string }) => llamar<EstadoPayway>('/payway', 'PUT', d),
   desconectarPayway: () => llamar<EstadoPayway>('/payway', 'DELETE'),
   elegirTerminal: (puesto: string, terminal: string | null) => llamar<EstadoPayway>('/payway/terminal', 'PUT', { puesto, terminal }),
+  lotePayway: (puesto: string) => llamar<LoteDePayway>(`/payway/lote${puesto ? `?puesto=${encodeURIComponent(puesto)}` : ''}`),
+  /** `aMano`: ya lo cerraron en el aparato. */
+  cerrarLotePayway: (puesto: string, aMano = false) => llamar<LoteDePayway>('/payway/lote', 'POST', { puesto, aMano }),
   estadoNave: () => llamar<EstadoNave>('/nave'),
   elegirPunto: (puesto: string, punto: string | null) => llamar<EstadoNave>('/nave/punto', 'PUT', { puesto, punto }),
   estadoClover: () => llamar<EstadoClover>('/clover'),
@@ -132,7 +137,7 @@ export const posApi = {
   desconectarClover: () => llamar<EstadoClover>('/clover', 'DELETE'),
   aparatosClover: () => llamar<AparatoClover[]>('/clover/posnets'),
   elegirAparato: (puesto: string, posnet: string | null) => llamar<EstadoClover>('/clover/posnets', 'PUT', { puesto, posnet }),
-  crearCobro: (d: { id: string; monto: number; medio: MedioCobro; proveedor: Proveedor; puesto: string }) => llamar<CobroDeCaja>('/cobros', 'POST', d),
+  crearCobro: (d: { id: string; monto: number; medio: MedioCobro; proveedor: Proveedor; puesto: string; cuotas?: number }) => llamar<CobroDeCaja>('/cobros', 'POST', d),
   verCobro: (id: string) => llamar<CobroDeCaja>(`/cobros/${id}`),
   cancelarCobro: (id: string) => llamar<CobroDeCaja>(`/cobros/${id}/cancelar`, 'POST'),
   devolverCobro: (id: string) => llamar<CobroDeCaja>(`/cobros/${id}/devolver`, 'POST'),

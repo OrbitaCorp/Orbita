@@ -199,6 +199,89 @@ describe('Punto de venta: cobrar con la terminal de Payway (e2e)', () => {
     pw.enLista = false;
   }, LARGO);
 
+  it('manda las cuotas que se eligieron, y el QR lo muestra la terminal', async () => {
+    const pedido = (pago: string) => pw.pagos.get(pago)!.pedido;
+    const a = await cobrar(900, { medio: 'CREDIT_CARD', cuotas: 3 });
+    expect(pedido(a.pago)).toMatchObject({ installments_number: 3, terminal_operation_method: 'CARD' });
+    // Sin elegirlas, una. En débito no hay.
+    const b = await cobrar(900, { medio: 'CREDIT_CARD' });
+    const c = await cobrar(900, { cuotas: 3 });
+    expect([b, c].map((x) => pedido(x.pago).installments_number)).toEqual([1, 1]);
+    const d = await cobrar(900, { medio: 'QR' });
+    expect(pedido(d.pago)).toMatchObject({ installments_number: 1, terminal_operation_method: 'QR_CODE' });
+    pw.aprobar(d.pago, 'qr');
+    expect((await pedir('post', '/cobros', cobro(100, { cuotas: 0 }))).status).toBe(400);
+    for (const x of [a, b, c]) pw.deshacer(x.pago);
+    await ver(d.id);
+    expect(await ver(d.id)).toMatchObject({ estado: 'PAGADO', medio: 'QR' });
+  }, LARGO);
+
+  it('al cerrar la caja se cierra el lote: sin eso Payway no acredita', async () => {
+    const lote = async () => (await pedir('get', '/payway/lote')).body.estado;
+    const cerrar = async (mas: object = {}) => (await pedir('post', '/payway/lote', mas)).body.estado;
+    const { PaywayLotes } = await import('../src/pos-cobros/payway.lotes');
+    const lotes = n.app.get(PaywayLotes);
+    const cierres = () => [...pw.cierres.values()];
+    const pagar = async () => { const x = await cobrar(100); pw.aprobar(x.pago); await ver(x.id); expect((await ver(x.id)).estado).toBe('PAGADO'); };
+
+    // Con la caja abierta no se toca la terminal, ni desde la pantalla ni solo.
+    expect(await lote()).toBe('FALTA');
+    expect(await cerrar()).toBe('FALTA');
+    await lotes.cerrarPendientes();
+    expect(cierres()).toHaveLength(0);
+
+    await n.mandar([{ tipo: 'cerrar_caja', id: uuid(), cajaId: n.caja, contado: 0, nota: null }]);
+    // Dos a la vez: uno solo.
+    const juntas = await Promise.all([cerrar(), cerrar()]);
+    expect(juntas).toContain('CERRANDO');
+    expect(cierres()).toHaveLength(1);
+    await lote();
+    expect(await lote()).toBe('AL_DIA');
+    expect(await cerrar()).toBe('AL_DIA');
+    await lotes.cerrarPendientes();
+    expect(cierres()).toHaveLength(1);
+
+    // Falla: se avisa, no insiste enseguida, y se puede repetir a mano.
+    await pagar();
+    pw.cierreSale = 'DECLINED';
+    await cerrar();
+    await lote();
+    expect(await lote()).toBe('FALLO');
+    await lotes.cerrarPendientes();
+    expect(cierres()).toHaveLength(2);
+    pw.cierreSale = 'CONFIRMED';
+    expect(await cerrar()).toBe('CERRANDO');
+    await lote();
+    expect(await lote()).toBe('AL_DIA');
+
+    // Se corta la respuesta: lo encuentra, no lo pide dos veces.
+    await pagar();
+    pw.perderRespuesta = '/settlements';
+    expect(await cerrar()).toBe('CERRANDO');
+    await lote();
+    expect(await lote()).toBe('AL_DIA');
+    expect(cierres()).toHaveLength(4);
+
+    // Nadie lo pidió desde la caja (se cerró sin internet): lo hace la tarea automática. Con el posnet apagado, lo espera.
+    await pagar();
+    pw.terminalPrendida = false;
+    await lotes.cerrarPendientes();
+    expect(cierres()).toHaveLength(5);
+    expect(await lote()).toBe('CERRANDO');
+    // Lo cerraron en el aparato.
+    expect(await cerrar({ aMano: true })).toBe('AL_DIA');
+    pw.terminalPrendida = true;
+
+    // Una caja que nunca se cierra: al otro día se cierra igual.
+    await pagar();
+    const otra = uuid();
+    await n.mandar([{ tipo: 'abrir_caja', id: otra, montoInicial: 0 }]);
+    await lotes.cerrarPendientes();
+    expect(cierres()).toHaveLength(5);
+    await lotes.cerrarPendientes(new Date(Date.now() + 21 * 3_600_000));
+    expect(cierres()).toHaveLength(6);
+  }, LARGO);
+
   it('es de cada negocio, y sin claves no se ofrece', async () => {
     const a = await cobrar(600);
     const otro = new NegocioPos();

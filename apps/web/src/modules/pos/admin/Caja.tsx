@@ -9,6 +9,7 @@ import { nuevoId } from '../datos/motor'
 import { leerImporte, nombreMedio, pesos, sumar } from '../datos/plata'
 import type { Caja as TipoCaja } from '../datos/tipos'
 import { Importe } from './Importe'
+import { LotePayway } from './LotePayway'
 import { usePos } from './usePos'
 
 const cuando = (iso: string) => new Date(iso).toLocaleString('es-AR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
@@ -146,6 +147,7 @@ export default function Caja() {
         <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana('cerrar')}>Cerrar caja</button>
       </> : undefined} />
       <div className="rv-pila">
+        <LotePayway />
         {(varias || sucursal) && <CualEs />}
         {caja && (
           <div className="rv-kpis rv-kpis--3">

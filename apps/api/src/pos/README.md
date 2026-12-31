@@ -208,22 +208,26 @@ pide que la conecte de nuevo. Fiado y señas todavía no lo usan.
 - **No vence solo:** al pasar los 5 minutos la API lo saca de la terminal. El que ya está en pantalla se corta en el aparato.
 - **La devolución se hace en la terminal** y puede pedir la tarjeta: queda `devolviendo` hasta que Payway diga `REVERSED`.
 
-**Nunca se probó contra Payway: solo contra el simulador.** Para preguntarles cuando contesten:
+- **El cierre de lote sale solo** (`payway.lotes.ts`, tabla `pos_payway_lotes`): sin él, Payway **no acredita** los pagos. Lo pide la caja al
+  cerrarse, con el posnet todavía prendido, y si no se pudo lo sigue la tarea de cada 5 minutos: espera a que cierren todas las cajas que
+  usan esa terminal (o a que pasen 20 horas) y, si Payway lo rechaza, prueba cada hora, hasta 5 veces por día. En Caja se ve si está en
+  camino y si falló; ahí también se dice que ya se cerró en el aparato.
+- **QR en la terminal:** con QR elegido y Payway en la caja, el código lo muestra el aparato (`terminal_operation_method: QR_CODE`).
+- **Cuotas:** Payway las pide siempre, así que con crédito las elige la caja (1, 3, 6 o 12).
 
-1. Las **cuotas**: el portal nuevo dice que son obligatorias (1 = sin cuotas). Hoy en crédito no se mandan, para que se elijan en la
-   terminal. Si las rechaza, la caja tiene que preguntarlas.
-2. Las **pruebas**: una tabla del portal pone `paystore_terminals_mock` en la dirección de homologación y los ejemplos no. Probar las dos.
-3. En qué hora está `payment_date`: las búsquedas la exigen y no pasan de un día. Se miran los días por UTC y por hora argentina (`diasDe`).
-4. Cómo distinguir débito de crédito: hoy sale del comprobante (`medioPayway`).
+**Nunca se probó contra Payway: solo contra el simulador.** Para mirar al certificar:
 
-Lo que el portal nuevo contestó: de aprobado pasa solo a `CONFIRMED` (la confirmación de la caja ya no se nombra; queda por si acaso), y
-las claves de producción son **de cada comercio**, atadas a una integración homologada.
+1. En qué hora está `payment_date`: las búsquedas la exigen y no pasan de un día. Se miran los días por UTC y por hora argentina (`diasDe`).
+2. Cómo distinguir débito de crédito: hoy sale del comprobante (`medioPayway`).
+3. Qué contesta al cerrar un lote sin pagos (por ejemplo, si ya lo cerraron en el aparato).
 
-**Falta construir el cierre de lote** (`POST terminal_settlements/settlements`, por terminal y por día): sin el cierre, Payway **no
-acredita** los pagos. Es obligatorio antes de ofrecerlo, y también es uno de los casos de homologación (con cobrar por QR).
+De aprobado pasa solo a `CONFIRMED`: el portal nuevo ya no nombra la confirmación de la caja, que queda por si alguna terminal la espera.
 
-**Para producción:** registrarse en el portal → homologar con sus casos de prueba → un comercio con contrato y terminal de Payway. Sus
-términos (7.2) dicen que vincular el comercio y sacar las claves de producción todavía no se hace desde el portal: las da su equipo.
+**Certificación:** el portal (docs.payway.com.ar) da claves de prueba y marca solo sus 8 casos cuando llegan. Se corren con
+`scripts/payway-certificar.ts`; en homologación el posnet lo simula Payway (`paystore_terminals_mock`), así que no hace falta uno.
+
+**Para producción:** terminar los 8 casos → las claves de producción las da el equipo técnico de Payway, y son **de cada comercio** con
+contrato y terminal suya.
 
 ### Nave (Nave Point)
 

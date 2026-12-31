@@ -12,6 +12,8 @@ import { usePos } from './usePos'
 import { useTraer } from './useTraer'
 
 const CADA_MS = 2_000
+/** Payway pide que no se le pregunte más seguido. */
+const CADA_PAYWAY_MS = 5_000
 const SIN_RED_MS = 4_000
 /** Lo que se espera a que el posnet confirme que lo canceló antes de dejar salir igual. */
 const PACIENCIA_MS = 8_000
@@ -21,10 +23,12 @@ export const PROVEEDORES: Record<Proveedor, string> = { MERCADOPAGO: 'Mercado Pa
 export const conQue = (m: Metodo) => (m === 'QR' ? 'con QR' : m === 'DEBIT_CARD' || m === 'CREDIT_CARD' ? `con tarjeta de ${nombreMedio(m).toLowerCase()}` : `con ${nombreMedio(m).toLowerCase()}`)
 
 /** Pide el cobro y espera el pago. `onPagado` se llama una sola vez; `onCerrar(true)` si no se pudo confirmar que quedó cancelado. */
-export function EsperarCobro({ monto, medio, proveedor, onPagado, onCerrar }: { monto: number; medio: MedioCobro; proveedor: Proveedor; onPagado: (c: CobroDeCaja) => void; onCerrar: (dudoso: boolean) => void }) {
+export function EsperarCobro({ monto, medio, proveedor, cuotas, onPagado, onCerrar }: { monto: number; medio: MedioCobro; proveedor: Proveedor; cuotas?: number; onPagado: (c: CobroDeCaja) => void; onCerrar: (dudoso: boolean) => void }) {
   const { estado } = usePos()
   const puesto = claveDeCaja(estado)
-  const posnet = medio !== 'QR'
+  // El QR de Payway lo muestra el aparato; el de Mercado Pago, esta pantalla.
+  const conQr = medio === 'QR'
+  const posnet = !conQr || proveedor !== 'MERCADOPAGO'
   // `vuelta` pide de nuevo el mismo cobro: si se cortó la respuesta, la API sigue el que ya había mandado.
   const [intento, setIntento] = useState(() => ({ id: nuevoId(), vuelta: 0 }))
   const [cobro, setCobro] = useState<CobroDeCaja | null>(null)
@@ -44,17 +48,17 @@ export function EsperarCobro({ monto, medio, proveedor, onPagado, onCerrar }: { 
       setSinRed(false)
       setCobro(c)
       if (c.estado === 'PAGADO') { terminado.current = true; avisos.current.onPagado(c) }
-      else if (c.estado === 'PENDIENTE') reloj = setTimeout(mirar, CADA_MS)
+      else if (c.estado === 'PENDIENTE') reloj = setTimeout(mirar, proveedor === 'PAYWAY' ? CADA_PAYWAY_MS : CADA_MS)
       else if (cancela.current) { terminado.current = true; avisos.current.onCerrar(false) }
     }
     const mirar = () => { posApi.verCobro(intento.id).then(seguir, () => { if (vigente) { setSinRed(true); reloj = setTimeout(mirar, SIN_RED_MS) } }) }
-    posApi.crearCobro({ id: intento.id, monto, medio, proveedor, puesto }).then(c => {
+    posApi.crearCobro({ id: intento.id, monto, medio, proveedor, puesto, cuotas }).then(c => {
       // Se tocó cancelar antes de que existiera.
       if (cancela.current && c.estado === 'PENDIENTE') posApi.cancelarCobro(intento.id).catch(() => {})
       seguir(c)
     }, (e: Error) => { if (vigente) setFalla({ texto: e.message, pasajera: e instanceof PosApiError && e.pasajero }) })
     return () => { vigente = false; clearTimeout(reloj) }
-  }, [intento, monto, medio, proveedor, puesto])
+  }, [intento, monto, medio, proveedor, puesto, cuotas])
 
   useEffect(() => {
     if (cancelando !== 'si') return
@@ -78,12 +82,12 @@ export function EsperarCobro({ monto, medio, proveedor, onPagado, onCerrar }: { 
   }
   const caido = !!cobro && cobro.estado !== 'PENDIENTE' && cobro.estado !== 'PAGADO' && cancelando === 'no'
   const espera = sinRed ? 'Se cortó internet. Apenas vuelva, vemos si se pagó.'
-    : cobro?.dudoso ? 'Se cortó la conexión y no sabemos si llegó al posnet. Si el importe aparece ahí, pasá la tarjeta. Si no, tocá «Cobrar de otra forma» y mandalo de nuevo.'
+    : cobro?.dudoso ? `Se cortó la conexión y no sabemos si llegó al posnet. Si el importe aparece ahí, ${conQr ? 'que escaneen el QR' : 'pasá la tarjeta'}. Si no, tocá «Cobrar de otra forma» y mandalo de nuevo.`
     : cobro?.aprobado ? 'La tarjeta ya pasó. Confirmando el pago…'
     : cancelando === 'tarda' ? posnet ? `El posnet no lo canceló. Cancelalo ahí${proveedor === 'CLOVER' ? '' : ', con el botón rojo'}.` : 'Mercado Pago tarda en confirmar que se canceló.'
       : cancelando === 'si' ? 'Cancelando…'
         : !posnet ? 'Esperando el pago. Se escanea con Mercado Pago.'
-          : cobro?.enPosnet ? 'Ya está en el posnet. Pasá, apoyá o insertá la tarjeta.' : proveedor === 'CLOVER' ? 'Mandándolo al Clover. Si no aparece, fijate que esté prendido y con la app Cloud Pay Display abierta.' : 'Mandándolo al posnet. Si no aparece, fijate que esté prendido y con internet, y tocá el botón verde.'
+          : cobro?.enPosnet ? conQr ? 'El QR ya está en el posnet. Se escanea con el celular.' : 'Ya está en el posnet. Pasá, apoyá o insertá la tarjeta.' : proveedor === 'CLOVER' ? 'Mandándolo al Clover. Si no aparece, fijate que esté prendido y con la app Cloud Pay Display abierta.' : 'Mandándolo al posnet. Si no aparece, fijate que esté prendido y con internet, y tocá el botón verde.'
   return (
     <Modal titulo={posnet ? `Cobrar ${conQue(medio)}` : 'Cobrar con QR'} encima onCerrar={cerrar} ancho={420} pie={<>
       <button type="button" className="rv-btn" disabled={cancelando === 'si'} onClick={cerrar}>{cancelando === 'si' ? 'Cancelando…' : cancelando === 'tarda' ? 'Salir igual' : 'Cobrar de otra forma'}</button>

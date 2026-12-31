@@ -40,6 +40,7 @@ import { ConexionesService } from '../notificaciones-app/sistema/conexiones.serv
 import { VigilanciaService } from '../notificaciones-app/vigilancia/vigilancia.service';
 import type { Falla, Paso } from '../notificaciones-app/vigilancia/tareas';
 import { ArcaService } from '../arca/arca.service';
+import { PaywayLotes } from '../pos-cobros/payway.lotes';
 
 /**
  * Reemplazo de los @Cron() que tenía el backend antes de migrar a Cloud Run.
@@ -98,6 +99,11 @@ export class InternalCronController {
   @Optional()
   @Inject(AvisoPagoWhatsappService)
   private readonly avisoPago?: AvisoPagoWhatsappService;
+
+  // Punto de venta: cierra el lote de los posnet de Payway que quedaron sin cerrar. Fuera del constructor, igual que los de arriba.
+  @Optional()
+  @Inject(PaywayLotes)
+  private readonly lotesPayway?: PaywayLotes;
 
   // Las plantillas de superadmin → Seguimiento, pedidas a Meta antes de que alguien las use. Fuera del constructor, igual que los de arriba.
   @Optional()
@@ -327,6 +333,12 @@ export class InternalCronController {
       if (arca?.habilitados) this.logger.log(`ARCA: ${arca.habilitados} negocio(s) habilitado(s)`);
     } catch (e) {
       this.noSalio(fallas, 'Habilitación de ARCA', e);
+    }
+    // Punto de venta: sin cerrar el lote, Payway no les acredita a los comercios lo que cobraron.
+    try {
+      await this.lotesPayway?.cerrarPendientes();
+    } catch (e) {
+      this.noSalio(fallas, 'Cierre de lote de Payway', e);
     }
     // Reservas retenidas vencidas → VENCIDA. Nada de la integridad depende de esto (el motor las vence
     // antes de contar): es prolijidad del estado y del historial. Si falla, se anota y sigue.

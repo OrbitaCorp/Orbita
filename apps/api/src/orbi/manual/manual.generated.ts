@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "d458fa35214d830c",
+  "version": "58c0574a587563a9",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1734,8 +1734,8 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "id": "pos.cobrar-con-payway",
           "capitulo": "Vender",
           "titulo": "Cobrar con el posnet de Payway",
-          "pista": "LaPos, terminal, tarjeta, que el importe aparezca solo en el posnet, clave, número de terminal",
-          "texto": "1. Pedile las claves a Payway: Pediles la integración POS Integrado ECR para tu comercio. Te dan una clave pública y una secreta.\n2. Cargalas: Una sola vez: en Configuración, en Cobrar con el posnet de Payway, poné el CUIT y las dos claves, y tocá \"Conectar Payway\".\n3. Decí cuál usa la caja: Escribí el número de terminal, que está en cualquier ticket del posnet al lado de TERM, y tocá \"Usar en esta caja\".\n4. Cobrá: Elegí Débito o Crédito y tocá Mandar al posnet. El importe aparece solo en el aparato, el cliente pasa la tarjeta, y la venta se cierra sola.\n\nSi la caja tiene también el posnet de Mercado Pago, al elegir la tarjeta se elige en cuál cobrar. Un cobro que ya está en el posnet de Payway se cancela en el aparato, con el botón rojo.\n\nDato: Las devoluciones de Payway se terminan en el posnet, que puede pedir la tarjeta con la que se pagó. Para sacarlo de una caja, en Configuración tocá \"Dejar de usarlo\"."
+          "pista": "LaPos, terminal, tarjeta, cuotas, QR en el posnet, cierre de lote, no me acreditan, que el importe aparezca solo en el posnet, clave, número de terminal",
+          "texto": "1. Pedile las claves a Payway: Pediles la integración POS Integrado ECR para tu comercio. Te dan una clave pública y una secreta.\n2. Cargalas: Una sola vez: en Configuración, en Cobrar con el posnet de Payway, poné el CUIT y las dos claves, y tocá \"Conectar Payway\".\n3. Decí cuál usa la caja: Escribí el número de terminal, que está en cualquier ticket del posnet al lado de TERM, y tocá \"Usar en esta caja\".\n4. Cobrá: Elegí Débito, Crédito o QR y tocá Mandar al posnet. Con Crédito, antes se eligen las cuotas. El importe aparece solo en el aparato, el cliente pasa la tarjeta o escanea el QR, y la venta se cierra sola.\n5. Al cerrar la caja, dejalo prendido: Cuando cerrás la caja, el posnet hace su cierre de lote solo. Sin eso, Payway no te acredita los pagos. En Caja te avisa cuándo lo podés apagar.\n\nSi la caja tiene también el posnet de Mercado Pago, al elegir la tarjeta se elige en cuál cobrar. Un cobro que ya está en el posnet de Payway se cancela en el aparato, con el botón rojo.\n\nSi el cierre no salió, en Caja aparece el aviso: tocá \"Cerrarlo de nuevo\" con el posnet prendido, o \"Ya lo cerré en el posnet\" si lo hiciste ahí. Si no, se vuelve a probar solo.\n\nDato: Las devoluciones de Payway se terminan en el posnet, que puede pedir la tarjeta con la que se pagó. Para sacarlo de una caja, en Configuración tocá \"Dejar de usarlo\"."
         },
         {
           "id": "pos.cobrar-con-nave",
