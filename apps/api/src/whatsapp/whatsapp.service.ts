@@ -1,6 +1,6 @@
 import { pausarSiAtendiaOrbi, type MensajeEntrante } from '../orbi/atencion/estado';
 import { ID_PEDIDO, leerBotonDelPedido } from './whatsapp-dueno-pedidos';
-import { analizarPagina, pideAnalisisDeLaPagina } from '../weekly-reports/analisis-de-la-pagina';
+import { contestarElAnalisis, pideAnalisisDeLaPagina } from '../weekly-reports/analisis-de-la-pagina';
 import { SupportService, type TipoPorWhatsapp } from '../support/support.service';
 import { NO_QUEDO_ANOTADO, idDeLaPregunta, quedoAnotado } from './lo-que-nos-cuenta';
 import { ACCION_LOG_SEGUIMIENTO, preguntaDe, leerBotonDelSeguimiento, respuestaDelSeguimiento, type AccionSeguimiento } from './plantillas-seguimiento';
@@ -506,7 +506,7 @@ export class WhatsappService {
 
   /** Qué le mejoraría Orbi a su página. Si no se pudo mirar, se lo dice: no lo deja sin respuesta. */
   private analisisDeLaPagina(businessId: string): Promise<string> {
-    return analizarPagina(this.prisma, businessId).catch((e) => {
+    return contestarElAnalisis(this.prisma, this.config, businessId).catch((e) => {
       this.logger.warn(`No se pudo analizar la página de ${businessId}: ${describeError(e)}`);
       return respuestaDelSeguimiento('analizar', '');
     });
@@ -1045,7 +1045,8 @@ export class WhatsappService {
     if (!ultimaEntrada || Date.now() - ultimaEntrada.getTime() > VENTANA_MS) {
       throw new UnprocessableEntityException('Pasaron más de 24 horas desde el último mensaje de ese número. WhatsApp solo permite responder dentro de ese plazo.');
     }
-    return this.enviarSinChat(businessId, waId, { type: 'text', text: { body: texto, preview_url: false } });
+    // El análisis de la página va con la tarjeta del link; en lo demás, un link no se despliega.
+    return this.enviarSinChat(businessId, waId, { type: 'text', text: { body: texto, preview_url: texto.includes('/analisis/') } });
   }
 
   /** Un mensaje interactivo (botones o lista) a un número que no es un cliente. Mismas reglas de plazo que `responderAlNumero`. */
