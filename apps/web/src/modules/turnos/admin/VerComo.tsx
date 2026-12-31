@@ -79,7 +79,7 @@ function VerComo<M extends Modulo>({ modulo, forma, elegir, rotulos }: { modulo:
       <div className="rv-seg" role="group" aria-labelledby="tuf-ver-como">
         {(FORMAS_DE[modulo] as readonly FormaDe<M>[]).map(f => {
           const Icono: LucideIcon = rotulos?.[f]?.Icono ?? ICONO[f]
-          return <button key={f} type="button" aria-pressed={f === forma} onClick={() => elegir(f)}><Icono size={16} strokeWidth={1.8} aria-hidden />{rotulos?.[f]?.nombre ?? NOMBRE_FORMA[f]}</button>
+          return <button key={f} type="button" aria-pressed={f === forma} title={rotulos?.[f]?.nombre ?? NOMBRE_FORMA[f]} onClick={() => elegir(f)}><Icono size={16} strokeWidth={1.8} aria-hidden /><span>{rotulos?.[f]?.nombre ?? NOMBRE_FORMA[f]}</span></button>
         })}
       </div>
     </div>

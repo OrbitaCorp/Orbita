@@ -49,7 +49,8 @@ import { conCambios, extrasDeDatos, leerDatos } from './datosConfig'
 
 /** Cuántos días para cada lado de hoy trae la agenda: los mismos que arma el panel. */
 export const VENTANA_DIAS = 62
-const POR_PAGINA = 100
+/** El máximo que acepta la API. De a 100 y una tras otra, una barbería con 900 turnos tardaba 12 segundos en abrir (31/12). */
+const POR_PAGINA = 500
 
 /** El horario del negocio, de la config de Turnos. Sin config, el negocio todavía no usa Turnos. */
 export async function semanaApi(): Promise<Semana> {
@@ -63,9 +64,9 @@ export async function configApi() {
   return config
 }
 
-/** Catálogo: las agendas del modo del rubro (con su horario propio) y todos los servicios. */
-export async function catalogoApi(rubro: RubroTurnos, semana: Semana): Promise<{ recursos: Recurso[]; servicios: ServicioBase[]; rolIds: Record<string, string> }> {
-  const [recursos, servicios] = await Promise.all([panel.recursos('TURNOS'), panel.servicios('TURNOS', true)])
+/** Catálogo: las agendas del modo del rubro (con su horario propio) y todos los servicios. La semana puede estar viniendo: no frena estos pedidos. */
+export async function catalogoApi(rubro: RubroTurnos, semanaPedida: Semana | Promise<Semana>): Promise<{ recursos: Recurso[]; servicios: ServicioBase[]; rolIds: Record<string, string> }> {
+  const [recursos, servicios, semana] = await Promise.all([panel.recursos('TURNOS'), panel.servicios('TURNOS', true), semanaPedida])
   const tipo = tipoDeAgenda(rubro)
   const propios = recursos.filter(r => r.tipo === tipo).sort((a, b) => a.orden - b.orden)
   const rolIds: Record<string, string> = {}
@@ -96,17 +97,21 @@ export function tramosDeFechas(desde: ISO, hasta: ISO, porTramo = DIAS_POR_PEDID
   return tramos
 }
 
-/** Las reservas de Turnos entre dos fechas (incluidas), todas las páginas de cada tramo. */
+/**
+ * Las reservas de Turnos entre dos fechas (incluidas), todas las páginas de cada tramo. La primera
+ * dice cuántas hay, y las que falten se piden juntas.
+ */
 export async function reservasEntre(desde: ISO, hasta: ISO): Promise<Reserva[]> {
   const porTramo = await Promise.all(tramosDeFechas(desde, hasta).map(async ([d, h]) => {
-    const todas: Reserva[] = []
-    for (let page = 1; ; page++) {
-      const p = await panel.agenda({ modulo: 'TURNOS', desde: d, hasta: h, page, limit: POR_PAGINA })
-      todas.push(...p.data)
-      if (p.data.length < POR_PAGINA || todas.length >= p.total) return todas
-    }
+    const pagina = (page: number) => panel.agenda({ modulo: 'TURNOS', desde: d, hasta: h, page, limit: POR_PAGINA })
+    const primera = await pagina(1)
+    // Lo que trajo la primera, y no lo que se pidió: si la API da menos por vez, igual se traen todas.
+    const paginas = primera.data.length ? Math.ceil(primera.total / primera.data.length) : 1
+    const resto = await Promise.all(Array.from({ length: paginas - 1 }, (_, i) => pagina(i + 2)))
+    return [primera, ...resto].flatMap(p => p.data)
   }))
-  return porTramo.flat()
+  // Si justo entró un turno entre una página y la otra, el que quedó en el borde viene dos veces.
+  return [...new Map(porTramo.flat().map(r => [r.id, r])).values()]
 }
 
 /** Agenda: las reservas ya traídas, por día. La semana es la de la config (no depende del rubro). */
@@ -163,16 +168,18 @@ export const origenApi: OrigenTurnos = {
   apariencia: aparienciaApi,
   async cargar(rubro): Promise<DatosPanel> {
     const { hoy, minutos } = ahoraArgentina()
-    const config = await configApi()
-    const semana = semanaDeHorario(config.horario)
     const desde = sumarDias(hoy, -VENTANA_DIAS)
     const hasta = sumarDias(hoy, VENTANA_DIAS)
-    const [catalogo, reservas, bloqueos, clientes] = await Promise.all([
-      catalogoApi(rubro, semana),
+    // Todo a la vez: nada espera a la config para salir.
+    const pedida = configApi()
+    const [config, catalogo, reservas, bloqueos, clientes] = await Promise.all([
+      pedida,
+      catalogoApi(rubro, pedida.then(c => semanaDeHorario(c.horario))),
       reservasEntre(desde, hasta),
       panel.bloqueos('TURNOS', desde, hasta),
       panel.clientes('TURNOS').catch(() => null),
     ])
+    const semana = semanaDeHorario(config.horario)
     return {
       recursos: catalogo.recursos,
       servicios: catalogo.servicios,

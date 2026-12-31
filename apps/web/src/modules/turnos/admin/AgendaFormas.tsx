@@ -59,6 +59,17 @@ export const CSS_AGENDA_FORMAS = `
   .tu-tb-renglon + .tu-tb-renglon { border-top: 1px solid var(--color-border); }
   .tu-tb-renglon > b { flex: 0 0 auto; min-width: 48px; max-width: 45%; font-weight: 600; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+  /* El día en una línea es el calendario: se lleva el alto que haya y, con lugar, lo demás va al costado. */
+  @media (min-width: 769px) {
+    .tu-tb-linea { flex: 1 0 auto; display: flex; flex-direction: column; }
+    .tu-tb-dia { flex: 1; grid-template-rows: 22px; grid-auto-rows: minmax(74px, 1fr); }
+    .tu-tb-fila { height: auto; }
+  }
+  @media (min-width: 1360px) {
+    .tu-tb[data-pie='true'] { display: grid; grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: auto minmax(0, 1fr); }
+    .tu-tb[data-pie='true'] > .tu-tb-pie { grid-column: 2; grid-row: 1 / 3; grid-template-columns: minmax(0, 1fr); align-content: start; }
+  }
+
   .tu-lib-hora { flex: 0 0 46px; font-weight: 600; }
   .tuf-linea[data-estado='listo'], .tuf-linea[data-estado='listo'] > .tuf-crece, .tuf-linea[data-estado='cancelado'], .tuf-linea[data-estado='cancelado'] > .tuf-crece { color: var(--color-muted); font-weight: 500; }
   .tuf-linea[data-estado='cancelado'] > .tuf-crece { text-decoration: line-through; }
@@ -68,6 +79,12 @@ export const CSS_AGENDA_FORMAS = `
 
   .tu-est { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; align-items: start; }
   .tu-est > section { padding: 16px 12px 12px; }
+  @media (min-width: 769px) {
+    /* Cada columna llega hasta abajo y se corre sola, con su título siempre a la vista. */
+    .tu-ag-forma > .tu-est { flex: 1 1 0; min-height: 320px; align-items: stretch; grid-auto-rows: minmax(320px, 1fr); }
+    .tu-est > section { overflow-y: auto; padding-top: 0; }
+    .tu-est-cab { position: sticky; top: 0; z-index: 1; padding-top: 16px; background: var(--tuf-pieza); }
+  }
   /* Dónde se puede soltar lo que se arrastra, y dónde no. */
   .tu-est[data-arrastrando='true'] { cursor: grabbing; user-select: none; -webkit-user-select: none; }
   .tu-est[data-arrastrando='true'] * { cursor: grabbing !important; }
@@ -202,7 +219,7 @@ export function AgendaTablero({ rubro, dia, recursos, turnos, jornada, nombreCli
   const puedeDar = (id: string) => puedeAgendar && dia >= 0 && editables.includes(id)
 
   return (
-    <div className="tu-tb">
+    <div className="tu-tb" data-pie={pendientes.length > 0 || dia >= 0}>
       <div className="tu-tb-gente">
         {recursos.map(r => {
           const { ahora, sigue } = ahoraYDespues(turnos, r.id, dia)

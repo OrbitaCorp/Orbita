@@ -114,7 +114,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     bloques: [
                         { tipo: 'parrafo', texto: 'Arriba elegís cómo verla: [[Día]], [[Semana]] o [[Mes]]. Las flechas pasan al anterior o al siguiente y [[Hoy]] vuelve al día de hoy. En el día, cada agenda (cada profesional o cada espacio) es una columna.' },
                         { tipo: 'parrafo', texto: 'Cada turno dice la hora, el cliente y el servicio, con el color de su estado. Tocalo para abrirlo. Los días y horarios cerrados se ven grisados, igual que los días especiales y las vacaciones cargados en Horarios.' },
-                        { tipo: 'parrafo', texto: 'En la compu, el día, la semana y el mes se pueden ver de cuatro formas. La elegís en **Ver como**, debajo de la barra: vale para las tres vistas y queda guardada.' },
+                        { tipo: 'parrafo', texto: 'En la compu, el día, la semana y el mes se pueden ver de cuatro formas. La elegís en **Ver como**, en la barra de arriba: vale para las tres vistas y queda guardada. Si no entran los cuatro nombres se ven los íconos, y el nombre aparece al pasar el mouse. En todas, la agenda ocupa la pantalla entera.' },
                         { tipo: 'campos', items: [
                             { label: 'Columnas', texto: 'Las horas a la izquierda y una columna por agenda (en la semana, una por día). En el mes se llama **Calendario**. Es la que viene elegida. Un turno se arrastra a otra hora, a otro día o a otra persona, y tocar un horario libre da uno nuevo.' },
                             { label: 'Tablero', texto: 'Con quién está cada uno ahora y quién sigue, el día en una línea, lo que falta confirmar y los lugares libres. En el día, un turno se arrastra por la línea a otra hora o a otra persona. En la semana, una tarjeta por día, y se arrastra de un día a otro; en el mes, una por semana con cuántos turnos hay cada día.' },
@@ -122,7 +122,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { label: 'Por estado', texto: 'Los que faltan confirmar, los confirmados, a quién están atendiendo y los atendidos. Se pasa al estado que sigue con un toque o arrastrándolo a otra columna. Al arrastrar aparecen abajo **No vino** y **Cancelar el turno**, que pregunta antes.' },
                         ] },
                         { tipo: 'parrafo', texto: 'Para resolver varios de una vez, **Confirmar los…** confirma juntos los que esperan (en Por estado y en el Tablero) y **Marcar atendidos los…** cierra los que ya pasaron (en Por estado). Antes de hacerlo te pregunta.' },
-                        { tipo: 'parrafo', texto: 'Con la Agenda abierta, los turnos que entran desde tu página o desde WhatsApp aparecen solos (se fija cada dos minutos). Los que faltan confirmar de cualquier día están juntos en **Por confirmar**, arriba, con [[Confirmar]] al lado.' },
+                        { tipo: 'parrafo', texto: 'Con la Agenda abierta, los turnos que entran desde tu página o desde WhatsApp aparecen solos (se fija cada dos minutos). Los que faltan confirmar de cualquier día están juntos en el botón **Por confirmar** de la barra, que dice cuántos son: al tocarlo se abre la lista al costado, con [[Confirmar]] al lado de cada uno.' },
                         { tipo: 'parrafo', texto: 'En la semana y en el mes, tocar un día del **Tablero** (o de la **Libreta** del mes) lo abre. Con más de una agenda, arriba elegís si ver a **Todos** o a uno.' },
                         { tipo: 'nota', variante: 'dato', texto: '**Ver como** está también en Clientes, Servicios, Equipo, Espacios y Ganancias. Cada persona elige la suya, y se recuerda en ese navegador. En el celular no aparece.' },
                         { tipo: 'nota', variante: 'tip', texto: 'En el día y en la semana, tocar un horario libre abre el turno nuevo con el día, la hora y la agenda ya elegidos. Y un turno se puede arrastrar para moverlo.' },
@@ -237,7 +237,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     id: 'lista-de-espera', titulo: 'La lista de espera',
                     pista: 'alguien espera un lugar, darle el lugar',
                     bloques: [
-                        { tipo: 'parrafo', texto: 'Cuando alguien espera un lugar, debajo del título de la Agenda aparece la **Lista de espera**, con el día y el horario que busca.' },
+                        { tipo: 'parrafo', texto: 'Cuando alguien espera un lugar, en la barra de la Agenda aparece el botón **Lista de espera**, con cuántos son. Al tocarlo ves a cada uno, con el día y el horario que busca.' },
                         { tipo: 'parrafo', texto: 'Si se libera exactamente ese horario (mismo inicio y mismo fin), **el lugar pasa solo** al primero que esperaba. Si se libera otro rato en que entra, tocá [[Darle el lugar]]: el panel mira si entra y le da el turno. El aviso dice si le llegó el email o si tenés que avisarle vos.' },
                         { tipo: 'parrafo', texto: '[[Quitar]] lo saca de la lista.' },
                     ],
