@@ -1,4 +1,4 @@
-import { MENSAJE_DERIVADO_A_HUMANO, esPedidoDeHumano, gracias, tipoDeFeedback } from '../../src/whatsapp/whatsapp-dueno-feedback';
+import { esPedidoDeHumano, gracias, tipoDeFeedback } from '../../src/whatsapp/whatsapp-dueno-feedback';
 import { SupportService } from '../../src/support/support.service';
 
 // Lo que un dueño le cuenta a Orbi por WhatsApp sobre Órbita: queda en Soporte del superadmin y se avisa por mail
@@ -134,9 +134,5 @@ describe('esPedidoDeHumano', () => {
     undefined,
   ])('"%s" no es pedido de humano', (t) => {
     expect(esPedidoDeHumano(t)).toBe(false);
-  });
-
-  it('el mensaje de derivación no manda a Configuración ni Soporte', () => {
-    expect(MENSAJE_DERIVADO_A_HUMANO).not.toMatch(/Configuraci[oó]n|Soporte/i);
   });
 });

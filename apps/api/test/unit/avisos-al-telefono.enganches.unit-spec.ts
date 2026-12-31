@@ -166,18 +166,6 @@ describe('el WhatsApp de Órbita', () => {
     for (const { avisos } of [socio, deUnaTienda, baja, automatica]) expect(avisos).toEqual([]);
   });
 
-  it('el dueño de una tienda que pide una persona dice de qué tienda es', async () => {
-    const { svc, prisma, avisos } = whatsapp();
-    prisma.conversation.findFirst.mockResolvedValue({ id: 'c1' } as never);
-    Object.assign(prisma.business, { findUnique: jest.fn().mockResolvedValue({ name: 'Tienda Luna', subdomain: 'luna' }) });
-    Object.assign(prisma, { member: { findFirst: jest.fn().mockResolvedValue(null) } });
-    await expect(svc.derivarDuenoAHumano(EMPRESA, 'tienda-1', '5493765550101', 'Carla', 'Necesito ayuda con un pago')).resolves.toBe(true);
-    expect(avisos).toHaveLength(1);
-    expect(avisos[0]).toMatchObject({
-      evento: 'consulta_humana', titulo: 'Tienda Luna pide hablar con una persona', cuerpo: 'Por WhatsApp: «Necesito ayuda con un pago»', asunto: 'wa:c1', en: { canal: 'whatsapp', charla: 'c1' },
-    });
-  });
-
   it('Orbi llegó al tope de respuestas del día: avisa', async () => {
     const { svc, avisos } = whatsapp({ enElDia: 5000, mensajes: [delCliente('m1', '¿Sirve para una ferretería?')] });
     await svc.atender([entrante({ texto: '¿Sirve para una ferretería?' })]);

@@ -21,7 +21,7 @@ import {
   ultimoMensajePidioFotoFlota,
   ultimoMensajePidioFotoSobreNosotros,
 } from '../../src/whatsapp/whatsapp-dueno-asistente';
-import { MENSAJE_DERIVADO_A_HUMANO } from '../../src/whatsapp/whatsapp-dueno-feedback';
+import { PREGUNTA } from '../../src/whatsapp/lo-que-nos-cuenta';
 import { HerramientasDelDueno } from '../../src/whatsapp/whatsapp-dueno-tools';
 import { turnoDelDueno } from '../../src/whatsapp/whatsapp-dueno-turno';
 import {
@@ -544,7 +544,8 @@ describe('Orbi Turismo (tools + WhatsApp dueño)', () => {
     };
     const orbi: any = { turno: jest.fn() };
     const llm: any = { streamChat: jest.fn() };
-    const ruteo: any = { derivarDuenoAHumano: jest.fn().mockResolvedValue(true) };
+    const ruteo: any = {};
+    const soporte: any = { desdeWhatsapp: jest.fn().mockResolvedValue(7) };
 
     const svc = new WhatsappAsistenteDelDuenoService(
       prisma,
@@ -557,6 +558,8 @@ describe('Orbi Turismo (tools + WhatsApp dueño)', () => {
       undefined,
       orbi,
       ruteo,
+      undefined,
+      soporte,
     );
 
     await svc.atender([
@@ -570,17 +573,11 @@ describe('Orbi Turismo (tools + WhatsApp dueño)', () => {
       },
     ]);
 
-    expect(ruteo.derivarDuenoAHumano).toHaveBeenCalledWith(
-      'biz-orbita-empresa',
-      'biz-turismo',
-      '5493757367481',
-      'Damaris',
-      'Consulta humana',
-    );
+    expect(soporte.desdeWhatsapp).toHaveBeenCalledWith('biz-turismo', '5493757367481', 'Consulta humana', 'persona');
     expect(whatsapp.responderAlNumero).toHaveBeenCalledWith(
       'biz-orbita-empresa',
       '5493757367481',
-      MENSAJE_DERIVADO_A_HUMANO,
+      PREGUNTA.persona,
       expect.any(Date),
     );
     expect(whatsapp.responderAlNumero.mock.calls[0][2]).not.toMatch(/Configuraci[oó]n|Soporte|admin/i);

@@ -85,6 +85,17 @@ type DetalleDb = Prisma.SupportRequestGetPayload<{ include: typeof INCLUDE_DETAL
 // mail no sale, la consulta queda igual y se ve en el superadmin. El destino
 // del aviso es SIEMPRE soporte@orbita.site, fijo acá — el frontend nunca
 // elige a quién le llega.
+const ASUNTO_POR_WHATSAPP = {
+  error: 'Error',
+  sugerencia: 'Sugerencia',
+  mejora: 'Sugerencia',
+  ayuda: 'Necesita ayuda',
+  persona: 'Pide que lo contacten',
+  decidir: 'Duda si seguir',
+  salida: 'Por qué no sigue',
+} as const;
+export type TipoPorWhatsapp = keyof typeof ASUNTO_POR_WHATSAPP;
+
 @Injectable()
 export class SupportService {
   private readonly logger = new Logger(SupportService.name);
@@ -132,15 +143,15 @@ export class SupportService {
   // ── Desde el WhatsApp de Órbita ───────────────────────────────────────────
 
   /**
-   * Un dueño contó por WhatsApp un error o una sugerencia (lo detecta el asistente del dueño, ver
-   * whatsapp-dueno-feedback.ts). Entra a la misma bandeja de Soporte del superadmin, colgada del negocio y de su
+   * Un dueño contó por WhatsApp un error o una sugerencia (whatsapp-dueno-feedback.ts), o contestó en qué necesita ayuda,
+   * qué mejoraría o por qué se fue (whatsapp/lo-que-nos-cuenta.ts). Entra a la misma bandeja de Soporte del superadmin, colgada del negocio y de su
    * propietario (la respuesta del equipo le llega por mail, como cualquier consulta), y avisa por mail a la dirección
    * (ALERTAS_PLATAFORMA_EMAIL, contacto@orbita-corp.com por defecto: pedido de Mateo, 14/12).
    *
    * Si ese negocio ya tiene una consulta de WhatsApp abierta de las últimas 2 horas, se suma al hilo en vez de abrir otra:
    * quien cuenta un problema suele mandarlo en varios mensajes. Devuelve el número de la consulta, o null si no se pudo.
    */
-  async desdeWhatsapp(businessId: string, waId: string, texto: string, tipo: 'error' | 'sugerencia', destino?: string): Promise<number | null> {
+  async desdeWhatsapp(businessId: string, waId: string, texto: string, tipo: TipoPorWhatsapp, destino?: string): Promise<number | null> {
     const cuerpo = texto.trim().slice(0, 4000);
     if (!cuerpo) return null;
     const [business, owner] = await Promise.all([
@@ -166,8 +177,8 @@ export class SupportService {
             businessId,
             memberId: owner?.id ?? null,
             hasAccount: true,
-            category: tipo === 'error' ? 'TECNICO' : 'OTRO',
-            subject: `${tipo === 'error' ? 'Error' : 'Sugerencia'} por WhatsApp: ${this.extracto(cuerpo).slice(0, 90)}`,
+            category: tipo === 'error' ? 'TECNICO' : tipo === 'decidir' || tipo === 'salida' ? 'CUENTA' : 'OTRO',
+            subject: `${ASUNTO_POR_WHATSAPP[tipo]} por WhatsApp: ${this.extracto(cuerpo).slice(0, 90)}`,
             contactPhone: `+${waId.replace(/\D/g, '')}`,
             lastMessageAt: ahora,
             messages: { create: { author: 'MEMBER', memberId: owner?.id ?? null, body: cuerpo, attachments: [] } },

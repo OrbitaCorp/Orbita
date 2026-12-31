@@ -114,16 +114,20 @@ describe('mensajes de seguimiento', () => {
     expect(leerBotonDelSeguimiento('seguimiento:persona')).toBeNull();
     expect(leerBotonDelSeguimiento('dueno-pedido:ok:o1')).toBeNull();
     expect(leerBotonDelSeguimiento(undefined)).toBeNull();
+    // La plantilla anterior pedía una persona: ahora también lo analiza Orbi.
+    expect(leerBotonDelSeguimiento('seguimiento:persona:b1', 'Miren mi página')).toEqual({ accion: 'analizar', businessId: 'b1' });
+    expect(leerBotonDelSeguimiento('seguimiento:persona:b1', 'Necesito ayuda')).toEqual({ accion: 'ayuda', businessId: 'b1' });
+    expect(leerBotonDelSeguimiento('seguimiento:contame:b1', 'Tengo una idea')).toEqual({ accion: 'mejora', businessId: 'b1' });
   });
 
-  it('solo promete cargar por el chat a quien puede: si no, el panel o una persona', () => {
+  it('solo promete cargar por el chat a quien puede: si no, el link del panel', () => {
     const empezar = (o: Partial<typeof DATOS>) => leerBotonDelSeguimiento(payloads(mensajeSeguimiento('sin_productos', { ...DATOS, ...o }))[0])!.accion;
     expect(empezar({})).toBe('cargar');
     expect(empezar({ conOrbi: false })).toBe('panel');
-    expect(empezar({ esTienda: false })).toBe('persona');
+    expect(empezar({ esTienda: false })).toBe('entrar');
     // «Publicar tienda» y «Reactivar tienda» son botones del panel de una tienda.
     for (const e of ['sin_publicar', 'pausada'] as const) {
-      expect(leerBotonDelSeguimiento(payloads(mensajeSeguimiento(e, { ...DATOS, esTienda: false }))[0])!.accion).toBe('persona');
+      expect(leerBotonDelSeguimiento(payloads(mensajeSeguimiento(e, { ...DATOS, esTienda: false }))[0])!.accion).toBe('entrar');
     }
   });
 

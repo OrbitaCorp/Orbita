@@ -31,7 +31,11 @@ import {
   ID_JUNTAR, avisoDeApartadas, borradorDelSiguiente, datosDelSiguiente, diceQueSonDelMismo, juntarApartadas, repartirFotos, type MensajeConFotos, type Reparto,
 } from './whatsapp-dueno-apartadas';
 import { HerramientasDelDueno } from './whatsapp-dueno-tools';
-import { MENSAJE_DERIVADO_A_HUMANO, esPedidoDeHumano, gracias, tipoDeFeedback } from './whatsapp-dueno-feedback';
+import {
+  ESCRIBIMELO, NO_ERA_NADA, NO_QUEDO_ANOTADO, PREGUNTA, VIGENCIA_DE_LA_PREGUNTA_MS, eraNada, idDeLaPregunta, motivoDeLaPregunta, noConto, pideAyuda, quedoAnotado, yaContoParaQue,
+  type Motivo,
+} from './lo-que-nos-cuenta';
+import { esPedidoDeHumano, gracias, tipoDeFeedback } from './whatsapp-dueno-feedback';
 import {
   ID_LOTE_CANCELAR,
   ID_LOTE_CONSULTAR,
@@ -49,7 +53,7 @@ import {
   resumenDelLote,
   type LoteTurismoPendiente,
 } from './whatsapp-turismo-lote';
-import { SupportService } from '../support/support.service';
+import { SupportService, type TipoPorWhatsapp } from '../support/support.service';
 import { MENSAJE_CUPO_AGOTADO, MENSAJE_FALLA_TECNICA, MENSAJE_SIN_ENTENDER } from './whatsapp-dueno-prompt';
 import { turnoDelDueno, type ResultadoDelTurno } from './whatsapp-dueno-turno';
 import { esPedidoDelLink, mensajeDelLink } from './whatsapp-dueno-link';
@@ -67,6 +71,7 @@ import {
   SUGERIR_CADA_MS, aplicarLoDicho, conSusFotos, diceVarios, esCancelarTanda, esTandaPendiente, estaCompleta, invitacionATanda, listaDeLaTanda, nombreDicho, pedirPrecios,
   sonVariosPorLoEscrito, sugerenciaDeTanda, type ProductoDeLaTanda, type TandaPendiente,
 } from './whatsapp-dueno-tanda';
+import { analizarPagina, pideAnalisisDeLaPagina } from '../weekly-reports/analisis-de-la-pagina';
 import { esPedidoDeConsejos, mejorasPara, mensajeDeMejoras, revisarTienda } from '../weekly-reports/mejoras-de-la-tienda';
 import { SELECT_DIRECCION_DE_LA_TIENDA, linkDelPanel, linksDeLaTienda } from '../common/utils/links-de-la-tienda';
 import { rutaDelPanel } from '../orbi/navegacion/ruta';
@@ -301,6 +306,10 @@ export class WhatsappAsistenteDelDuenoService {
       return;
     }
 
+    // 4b. Contesta lo que le preguntó Orbi, o pide ayuda o una persona: se anota, se avisa por correo y la charla sigue. Antes que el
+    // plan: vale para todos.
+    if (!ultimo.opcionId && (await this.loQueNosCuenta(c, entrantes))) return;
+
     // 5. Tener a Orbi de asistente por WhatsApp es del plan Avanzado, por los dos números (los días de prueba lo incluyen).
     if (!(await this.bot.tienePack(businessId))) {
       await this.atenderSinAvanzado(c, entrantes, porOrbita, esTurnos);
@@ -396,15 +405,9 @@ export class WhatsappAsistenteDelDuenoService {
       return;
     }
 
-    // 8. Pedido explícito de consulta humana (por el WhatsApp de Órbita): pausa Orbi y avisa por mail al equipo.
     const textoJunto = entrantes.filter((e) => !e.opcionId && e.texto.trim()).map((e) => e.texto).join('\n');
-    if (porOrbita && !ultimo.opcionId && esPedidoDeHumano(textoJunto)) {
-      await this.ruteo?.derivarDuenoAHumano(c.canalId, c.businessId, c.numero.waId, c.numero.nombre, textoJunto);
-      await respuesta(MENSAJE_DERIVADO_A_HUMANO);
-      return;
-    }
 
-    // 8b. Lo que contesta a los primeros pasos: el código del email, su alias, "seguir". Va antes que la lectura de productos,
+    // 8. Lo que contesta a los primeros pasos: el código del email, su alias, "seguir". Va antes que la lectura de productos,
     // que tomaría esos números como precios.
     if (this.pasos && !ultimo.opcionId && entrantes.every((e) => e.tipo === 'text')) {
       const guia = this.enLaGuia(c);
@@ -478,6 +481,11 @@ export class WhatsappAsistenteDelDuenoService {
     // "Pasame el link del catálogo / de mi tienda": la dirección real, sin IA (y sin tocar un producto a medio armar).
     if (!conFotos && !ultimo.opcionId && esPedidoDelLink(textoJunto)) {
       await this.enviarLink(c);
+      return;
+    }
+    // "Analizá mi página": lo que está bien, qué le mejoraría y cómo llegar a más gente (sin IA).
+    if (!conFotos && !ultimo.opcionId && pideAnalisisDeLaPagina(textoJunto)) {
+      await this.contestar(c, await analizarPagina(this.prisma, c.businessId));
       return;
     }
     // "¿Cómo mejoro mi tienda?": la revisión de la tienda con reglas fijas, la misma del reporte de los lunes (sin IA).
@@ -586,7 +594,7 @@ export class WhatsappAsistenteDelDuenoService {
 
   // ── Un negocio de Turnos ───────────────────────────────────────────────────
 
-  /** El dueño de una barbería, una estética…: pedir una persona, confirmar con un «sí», y lo demás con Orbi. */
+  /** El dueño de una barbería, una estética…: confirmar con un «sí», y lo demás con Orbi. */
   private async atenderTurnos(c: Charla, entrantes: Entrante[]): Promise<void> {
     const ultimo = entrantes[entrantes.length - 1];
     if (this.pasos && ultimo.opcionId?.startsWith(ID_PASO)) {
@@ -598,11 +606,6 @@ export class WhatsappAsistenteDelDuenoService {
       await this.contestar(c, entrantes.some((e) => e.tipo === 'image' || e.tipo === 'document')
         ? 'Las fotos y los archivos de tu negocio se cargan en el panel. Por acá escribime lo que necesitás: tu agenda, un precio, un día que no trabajás…'
         : 'Por ahora entiendo solo texto. Escribime lo que necesitás 🙏');
-      return;
-    }
-    if (!ultimo.opcionId && esPedidoDeHumano(texto)) {
-      await this.ruteo?.derivarDuenoAHumano(c.canalId, c.businessId, c.numero.waId, c.numero.nombre, texto);
-      await this.contestar(c, MENSAJE_DERIVADO_A_HUMANO);
       return;
     }
     // Lo que contesta a los primeros pasos: el código del email, «están bien», «listo».
@@ -679,7 +682,7 @@ export class WhatsappAsistenteDelDuenoService {
 
   /**
    * La tienda tiene el plan normal (o se le terminó la prueba). Orbi no maneja la tienda, pero sigue resolviendo lo que no es ser su
-   * asistente: hablar con una persona, pagar el plan, entrar al panel y avisar de un error.
+   * asistente: pagar el plan, entrar al panel y avisar de un error.
    */
   private async atenderSinAvanzado(c: Charla, entrantes: Entrante[], porOrbita: boolean, esTurnos = false): Promise<void> {
     const ultimo = entrantes[entrantes.length - 1];
@@ -687,11 +690,6 @@ export class WhatsappAsistenteDelDuenoService {
     const yaAvisado = !!c.numero.lastReplyAt && Date.now() - c.numero.lastReplyAt.getTime() <= AVISO_SIN_PACK_CADA_MS;
     if (!porOrbita && yaAvisado) return;
     if (porOrbita) {
-      if (!ultimo.opcionId && esPedidoDeHumano(texto)) {
-        await this.ruteo?.derivarDuenoAHumano(c.canalId, c.businessId, c.numero.waId, c.numero.nombre, texto);
-        await this.contestar(c, MENSAJE_DERIVADO_A_HUMANO);
-        return;
-      }
       if (!ultimo.opcionId && (await this.atenderAtajo(c, ultimo, texto))) return;
       const reporte = tipoDeFeedback(texto);
       if (reporte && (await this.anotarFeedback(c, texto, reporte))) return;
@@ -703,15 +701,77 @@ export class WhatsappAsistenteDelDuenoService {
     await this.contestar(c, mensajeSinAvanzado({ tienda: negocio?.name ?? (esTurnos ? 'tu negocio' : 'tu tienda'), pruebaVencida: !!sub?.esPrueba && sub.origin === 'COMP', yaAvisado, esTurnos, esTraslados: negocio?.industry === 'turismo' }));
   }
 
+  /**
+   * Lo que el dueño nos quiere contar (lo-que-nos-cuenta.ts): «necesito ayuda», «quiero hablar con una persona» o la respuesta a lo
+   * que Orbi le preguntó. Queda en Soporte, sale el correo al equipo y Orbi sigue en la charla. Devuelve si ya se lo atendió.
+   */
+  private async loQueNosCuenta(c: Charla, entrantes: Entrante[]): Promise<boolean> {
+    const fotos = entrantes.flatMap((e) => fotosDe(e.adjuntos));
+    const texto = entrantes.filter((e) => !e.opcionId && e.texto.trim() && !e.texto.startsWith('[Foto que no') && !e.texto.startsWith('[Archivo ')).map((e) => e.texto.trim()).join('\n');
+    const preguntar = (m: Motivo) => this.contestar(c, PREGUNTA[m], idDeLaPregunta(m));
+    if (esPedidoDeHumano(texto)) {
+      const numero = await this.anotar(c, texto, 'persona');
+      if (numero === null) await this.contestar(c, NO_QUEDO_ANOTADO);
+      else if (yaContoParaQue(texto)) await this.contestar(c, quedoAnotado('persona', numero));
+      else await preguntar('persona');
+      return true;
+    }
+    if (pideAyuda(texto)) {
+      await preguntar('ayuda');
+      return true;
+    }
+    const motivo = await this.preguntaPendiente(c);
+    if (!motivo) return false;
+    if (!texto && fotos.length === 0) {
+      await this.contestar(c, ESCRIBIMELO, idDeLaPregunta(motivo));
+      return true;
+    }
+    if (fotos.length === 0 && noConto(texto)) {
+      await preguntar(motivo === 'persona' ? 'ayuda' : motivo);
+      return true;
+    }
+    if (fotos.length === 0 && eraNada(texto)) {
+      await this.contestar(c, NO_ERA_NADA);
+      return true;
+    }
+    // «Quiero pagar» o «quiero entrar al panel» no es la respuesta: le va el link. Salvo que cuente que no pudo.
+    if (fotos.length === 0 && texto.length <= 40 && tipoDeFeedback(texto) !== 'error' && (await this.atenderAtajo(c, entrantes[entrantes.length - 1], texto))) return true;
+    const numero = await this.anotar(c, [texto, ...fotos.map((f) => `Mandó una foto: ${f}`)].filter(Boolean).join('\n'), motivo);
+    if (numero === null) {
+      await this.contestar(c, NO_QUEDO_ANOTADO, idDeLaPregunta(motivo));
+      return true;
+    }
+    // Una duda («¿cómo pongo el precio?») a lo mejor la resuelve Orbi en el momento, si lo tiene en su plan.
+    const sigueOrbi = (motivo === 'ayuda' || motivo === 'persona') && fotos.length === 0 && !!this.orbi && (await this.bot.tienePack(c.businessId));
+    await this.contestar(c, quedoAnotado(motivo, numero, sigueOrbi));
+    if (sigueOrbi) await this.gestionar(c, entrantes, texto, true);
+    return true;
+  }
+
+  /** ¿Lo último que dijo Orbi fue preguntarle algo de esto? */
+  private async preguntaPendiente(c: Charla): Promise<Motivo | null> {
+    const ultimo = await this.prisma.whatsappOwnerMessage.findFirst({
+      where: { businessId: c.businessId, ownerNumberId: c.numero.id, direction: 'OUT' }, orderBy: { createdAt: 'desc' }, select: { opcionId: true, createdAt: true },
+    });
+    return ultimo && Date.now() - ultimo.createdAt.getTime() <= VIGENCIA_DE_LA_PREGUNTA_MS ? motivoDeLaPregunta(ultimo.opcionId) : null;
+  }
+
   /** Un error o una idea sobre Órbita: queda en Soporte del superadmin y se avisa por mail. Devuelve si quedó anotado. */
   private async anotarFeedback(c: Charla, texto: string, tipo: 'error' | 'sugerencia'): Promise<boolean> {
-    const numero = await this.soporte?.desdeWhatsapp(c.businessId, c.numero.waId, texto, tipo).catch((e) => {
-      this.logger.warn(`No se pudo anotar el reporte de ${c.businessId}: ${e instanceof Error ? e.message : e}`);
-      return null;
-    });
-    if (!numero) return false;
+    const numero = await this.anotar(c, texto, tipo);
+    if (numero === null) return false;
     await this.contestar(c, gracias(tipo, numero));
     return true;
+  }
+
+  /** El número de consulta que le quedó en Soporte, o null si no se pudo. */
+  private async anotar(c: Charla, texto: string, tipo: TipoPorWhatsapp): Promise<number | null> {
+    try {
+      return (await this.soporte?.desdeWhatsapp(c.businessId, c.numero.waId, texto, tipo)) ?? null;
+    } catch (e) {
+      this.logger.warn(`No se pudo anotar el reporte de ${c.businessId}: ${describeError(e)}`);
+      return null;
+    }
   }
 
   // ── Varios productos de una, por foto (whatsapp-dueno-tanda.ts) ───────────
@@ -1127,7 +1187,7 @@ export class WhatsappAsistenteDelDuenoService {
 
   // ── Manejar la tienda: Orbi del panel ──────────────────────────────────────
 
-  private async gestionar(c: Charla, entrantes: Entrante[], texto: string): Promise<void> {
+  private async gestionar(c: Charla, entrantes: Entrante[], texto: string, yaAnotado = false): Promise<void> {
     if (!this.orbi) return;
     const ultimo = entrantes[entrantes.length - 1];
     if (!texto.trim()) {
@@ -1138,7 +1198,7 @@ export class WhatsappAsistenteDelDuenoService {
     if (await this.atenderAtajo(c, ultimo, texto)) return;
     // Un error o una idea sobre Órbita: queda en Soporte del superadmin y se avisa por mail. Una sugerencia termina acá;
     // un error sigue a Orbi, que a lo mejor lo resuelve en el momento ("no me deja cargar" puede ser un dato que falta).
-    const feedback = tipoDeFeedback(texto);
+    const feedback = yaAnotado ? null : tipoDeFeedback(texto);
     if (feedback && (await this.anotarFeedback(c, texto, feedback)) && feedback === 'sugerencia') return;
     if (ultimo.externalId) await this.whatsapp.mostrarEscribiendo(c.canalId, ultimo.externalId);
     const historial = await this.historial(c.businessId, c.numero.id);

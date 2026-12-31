@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { PrimerosPasos } from './whatsapp-dueno-pasos';
 import { CuotaService } from '../common/cuota/cuota.service';
 import { CHARLA_NUEVA_MS, MODULOS_SIN_ORBI_DEL_DUENO, negociosNombrados, rubroDelNegocio, type NegocioParaElegir } from './whatsapp-dueno-negocios';
+import { pideAyuda } from './lo-que-nos-cuenta';
 import { esPedidoDeHumano } from './whatsapp-dueno-feedback';
 
 // Los números del dueño: los OTROS números de WhatsApp (su celular personal, el de un socio o un empleado) desde los que le escribe
@@ -307,7 +308,7 @@ export class WhatsappDuenosService {
     if (m.esBoton) return { negocio: ultimo, preguntar: false };
     const nombrados = negociosNombrados(m.texto, negocios, nueva);
     if (nombrados.length === 1) return elegir(nombrados[0]);
-    if (!nueva || esPedidoDeHumano(m.texto)) return elegir(ultimo);
+    if (!nueva || esPedidoDeHumano(m.texto) || pideAyuda(m.texto)) return elegir(ultimo);
     return { negocio: ultimo, preguntar: true };
   }
 
@@ -331,6 +332,14 @@ export class WhatsappDuenosService {
 
   async registrarEntrada(businessId: string, id: string): Promise<void> {
     await this.prisma.whatsappOwnerNumber.updateMany({ where: { id, businessId }, data: { lastInboundAt: new Date() } });
+  }
+
+  /** Lo que Orbi le preguntó desde un seguimiento: el asistente lo encuentra como su último mensaje (lo-que-nos-cuenta.ts). */
+  async guardarPregunta(n: { id: string; businessId: string }, canalId: string, texto: string, externalId: string | null, opcionId: string): Promise<void> {
+    await this.prisma.whatsappOwnerMessage.create({
+      data: { businessId: n.businessId, canalId, ownerNumberId: n.id, externalId, direction: 'OUT', tipo: 'text', texto, opcionId, procesadoAt: new Date() },
+    });
+    await this.registrarRespuesta(n.businessId, n.id);
   }
 
   async registrarRespuesta(businessId: string, id: string): Promise<void> {

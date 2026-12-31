@@ -1,6 +1,9 @@
 import { pausarSiAtendiaOrbi, type MensajeEntrante } from '../orbi/atencion/estado';
 import { ID_PEDIDO, leerBotonDelPedido } from './whatsapp-dueno-pedidos';
-import { ACCION_LOG_SEGUIMIENTO, esParaUnaPersona, leerBotonDelSeguimiento, respuestaDelSeguimiento, type AccionSeguimiento } from './plantillas-seguimiento';
+import { analizarPagina, pideAnalisisDeLaPagina } from '../weekly-reports/analisis-de-la-pagina';
+import { SupportService, type TipoPorWhatsapp } from '../support/support.service';
+import { NO_QUEDO_ANOTADO, idDeLaPregunta, quedoAnotado } from './lo-que-nos-cuenta';
+import { ACCION_LOG_SEGUIMIENTO, preguntaDe, leerBotonDelSeguimiento, respuestaDelSeguimiento, type AccionSeguimiento } from './plantillas-seguimiento';
 import { codigoDeVinculo, pareceIntentoDeVinculo, WhatsappDuenosService, type MensajeDelDueno } from './whatsapp-duenos';
 import {
   BadGatewayException,
@@ -215,6 +218,8 @@ export class WhatsappService {
     @Optional() private readonly duenos?: WhatsappDuenosService,
     // Opcional: el teléfono del equipo de Órbita, si Meta rechaza una plantilla de la cuenta de la empresa.
     @Optional() private readonly equipo?: NotificacionesEquipoService,
+    // Opcional: lo que un dueño contesta a un seguimiento queda en Soporte y se avisa por correo.
+    @Optional() private readonly soporte?: SupportService,
   ) {}
 
   private get graph(): string {
@@ -394,7 +399,7 @@ export class WhatsappService {
     const delPedido = leerBotonDelPedido(m.button?.payload ?? m.interactive?.button_reply?.id);
     if (!delPedido && (await this.ruteo?.estaEnManosDelEquipo(canalId, m.from))) return false;
     // Un botón de un seguimiento (superadmin → Seguimiento). Antes que nada: puede ser de un negocio dado de baja.
-    const delSeguimiento = leerBotonDelSeguimiento(m.button?.payload);
+    const delSeguimiento = leerBotonDelSeguimiento(m.button?.payload, m.button?.text);
     if (delSeguimiento && (await this.botonDelSeguimiento(canalId, m, nombrePerfil, delSeguimiento, contestar))) return true;
     let tiendas = await this.duenos.enTiendas(m.from);
     // Ya maneja un negocio y creó otro después (una tienda y ahora una barbería): al empezar una charla se mira si hay
@@ -434,6 +439,11 @@ export class WhatsappService {
       ? { negocio: delBoton, preguntar: false }
       : await this.duenos.elegirNegocio(tiendas, { texto: mensaje.texto, opcionId: mensaje.opcionId, esBoton: m.type === 'button' });
     if (!preguntar) await this.duenos.registrarEntrada(negocio.businessId, negocio.id);
+    // «Analizá mi página», escrito: se lo ofrecemos en los seguimientos, así que contesta con cualquier plan.
+    if (!preguntar && pideAnalisisDeLaPagina(texto)) {
+      await contestar(await this.analisisDeLaPagina(negocio.businessId));
+      return true;
+    }
     const { businessId, tienda: _nombre, rubro: _rubro, esTurnos, ...numero } = negocio;
     delDueno.push({
       ...mensaje, businessId, canalId, numero: { ...numero, lastInboundAt: new Date() },
@@ -444,20 +454,15 @@ export class WhatsappService {
   }
 
   /**
-   * Contesta el botón de un seguimiento: con un texto fijo, o pasándole la charla a una persona del equipo. false: no se la pudo
-   * pasar, y sigue como cualquier mensaje suyo (nunca se le dice que alguien le va a contestar si nadie se enteró).
+   * Contesta el botón de un seguimiento. Ninguno le pasa la charla a una persona ni frena a Orbi: si hay algo que contar, se le
+   * pregunta y lo próximo que escriba lo anota su asistente (lo-que-nos-cuenta.ts).
    */
   private async botonDelSeguimiento(
     canalId: string, m: WaMessage, nombrePerfil: string | undefined, b: { accion: AccionSeguimiento; businessId: string }, contestar: (t: string) => Promise<unknown>,
   ): Promise<boolean> {
     await this.anotarRespuestaAlSeguimiento(b.businessId, m);
     const negocio = await this.prisma.business.findUnique({ where: { id: b.businessId }, select: { subdomain: true, industry: true } });
-    if (esParaUnaPersona(b.accion) || !negocio) {
-      const avisado = await this.ruteo?.derivarDuenoAHumano(canalId, b.businessId, m.from, nombrePerfil ?? null, `${m.button?.text ?? 'Respondió'} (respuesta al seguimiento)`);
-      if (!avisado) return false;
-      await contestar(respuestaDelSeguimiento(negocio ? b.accion : 'persona', ''));
-      return true;
-    }
+    if (!negocio) return false;
     // Lo que mande después (la foto del producto) lo atiende el asistente de SU negocio: se lo reconoce ahora, así no le llega
     // en el medio la bienvenida de la primera vez.
     let suyas = await this.duenos!.enTiendas(m.from);
@@ -467,8 +472,44 @@ export class WhatsappService {
     }
     const suya = suyas.find((t) => t.businessId === b.businessId);
     if (suya) await this.duenos!.registrarEntrada(suya.businessId, suya.id);
-    await contestar(respuestaDelSeguimiento(b.accion, negocio.subdomain, negocio.industry === RUBRO_TRASLADOS));
+    if (b.accion === 'analizar') {
+      await contestar(await this.analisisDeLaPagina(b.businessId));
+      return true;
+    }
+    const texto = respuestaDelSeguimiento(b.accion, negocio.subdomain, negocio.industry === RUBRO_TRASLADOS);
+    const pregunta = preguntaDe(b.accion);
+    if (pregunta && suya) {
+      const externalId = await contestar(texto);
+      await this.duenos!.guardarPregunta(suya, canalId, texto, typeof externalId === 'string' ? externalId : null, idDeLaPregunta(pregunta));
+      return true;
+    }
+    if (pregunta || b.accion === 'motivo') {
+      // «Por el precio» ya lo dice todo. Y de quien no maneja su negocio por acá (Alquileres, Gimnasio) no se va a poder leer la
+      // respuesta: se avisa ahora que tocó el botón.
+      const numero = await this.anotarParaElEquipo(b.businessId, m.from, `Tocó «${m.button?.text ?? ''}» en el seguimiento.`, pregunta ?? 'salida');
+      await contestar(numero === null ? NO_QUEDO_ANOTADO : pregunta ? quedoAnotado(pregunta, numero) : texto);
+      return true;
+    }
+    await contestar(texto);
     return true;
+  }
+
+  /** Queda en Soporte del superadmin y sale el correo. null: no se pudo, y entonces no se le dice que quedó anotado. */
+  private async anotarParaElEquipo(businessId: string, waId: string, texto: string, tipo: TipoPorWhatsapp): Promise<number | null> {
+    try {
+      return (await this.soporte?.desdeWhatsapp(businessId, waId, texto, tipo)) ?? null;
+    } catch (e) {
+      this.logger.warn(`No se pudo anotar lo que contó el dueño de ${businessId}: ${describeError(e)}`);
+      return null;
+    }
+  }
+
+  /** Qué le mejoraría Orbi a su página. Si no se pudo mirar, se lo dice: no lo deja sin respuesta. */
+  private analisisDeLaPagina(businessId: string): Promise<string> {
+    return analizarPagina(this.prisma, businessId).catch((e) => {
+      this.logger.warn(`No se pudo analizar la página de ${businessId}: ${describeError(e)}`);
+      return respuestaDelSeguimiento('analizar', '');
+    });
   }
 
   /** Qué botón tocó, en el registro de ese envío: se lee en Superadmin → Seguimiento. Que falle no le corta la respuesta. */

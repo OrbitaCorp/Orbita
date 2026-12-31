@@ -215,10 +215,17 @@ número de Órbita al celular del dueño** (antes eran correos). Se manda **a ma
   `apps/api/src/whatsapp/plantillas-seguimiento.ts`. El texto no se edita en el panel: lo aprueba Meta. Para cambiarlo, va con otro nombre.
 - **Se piden solas a Meta** en el cron de 5 minutos. Hasta que las aprueba, el panel muestra el mensaje pero no deja mandarlo.
 - **Botones:** «Pagar ahora» abre el link de pago sin iniciar sesión; «Quiero empezar», «¿Cómo la publico?», «Quiero las ideas»,
-  «Quiero volver a abrir» y «Va bien, voy a seguir» los contesta Orbi con un texto fijo; «Necesito ayuda», «Tengo una idea», «Ya no lo uso» y los de la baja le pasan la
-  charla al equipo (Orbi se calla ahí). En Turnos, Alquileres y Gimnasio los que hablan del panel de una tienda también van al equipo.
+  «Quiero volver a abrir» y «Va bien, voy a seguir» los contesta Orbi con un texto fijo. En Turnos, Alquileres y Gimnasio, los que hablan del
+  panel de una tienda mandan el link de su panel.
+- **Ninguno le pasa la charla a una persona** (31/12/2026). «Necesito ayuda», «Sugerir una mejora», «Todavía no sé si seguir», «Ya no lo uso» y
+  los parecidos: Orbi pregunta, lo que el dueño escriba queda en **Soporte** y llega por correo a `contacto@orbita-corp.com`, y Orbi sigue
+  en la charla. Es igual cuando un dueño escribe «necesito ayuda» o «quiero hablar con una persona»: ustedes lo contactan cuando
+  pueden (`apps/api/src/whatsapp/lo-que-nos-cuenta.ts`). A quien todavía no es cliente se lo sigue pasando al equipo, como antes.
 - **«Probando»** (31/12/2026) es para saber qué le parece y si va a seguir: página publicada, una semana o más de uso y ningún pago hecho,
   esté en los 25 días o en un primer período sin cobro. Los que tienen débito automático o una cortesía larga no entran.
+- **«Analizá mi página»** (31/12/2026) lo contesta Orbi solo, sin avisarle al equipo: qué está bien, qué le mejoraría (portada, fotos,
+  descripciones, categorías, pagos) y cómo llegar a más gente, con publicidad en Instagram. Son reglas fijas, sin IA
+  (`apps/api/src/weekly-reports/analisis-de-la-pagina.ts`), y también sale si el dueño lo escribe, con cualquier plan.
 - **Qué contestó:** el botón que tocó el dueño aparece en «Último seguimiento». Lo que escriba después está en la charla de WhatsApp.
 - **No deja mandar:** a quien no tiene un WhatsApp cargado, dos veces el mismo mensaje en 24 horas, ni uno de pago a quien está al día,
   tiene débito automático o fue suspendido desde el superadmin con el plan pago.

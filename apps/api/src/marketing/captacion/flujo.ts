@@ -1,3 +1,4 @@
+import { mensajeDelAnalisis } from '../../weekly-reports/analisis-de-la-pagina';
 import {
   BOTON_PAGAR_AHORA, NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PAGAR_PLAN, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_PRUEBA_VENCIDA_TRASLADOS, NOMBRE_REPORTE_SEMANAL, NOMBRE_REPORTE_SEMANAL_TRASLADOS, NOMBRE_VOLVER, NOMBRE_VOLVER_ANTERIOR,
   mensajeAvisoTiendaPorWhatsapp, nombreRecordatorio, nombreRecordatorioConBotones, plantillaAvisoTiendaPorWhatsapp, plantillaPagarPlan, plantillaPedidoConBotones, plantillaPedidoNuevo, plantillaPruebaVencida,
@@ -363,17 +364,25 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
   };
 
   // Superadmin → Seguimiento. Lo que contesta cada botón sale de las mismas respuestas que se mandan.
-  const alTocar = (['cargar', 'publicar', 'ideas', 'reactivar', 'bien', 'sigue', 'persona', 'contame', 'motivo'] as const satisfies readonly AccionSeguimiento[]);
+  const alTocar = (['cargar', 'publicar', 'ideas', 'analizar', 'reactivar', 'bien', 'sigue', 'ayuda', 'mejora', 'decidir', 'salida', 'motivo'] as const satisfies readonly AccionSeguimiento[]);
+  const EJEMPLO_DEL_ANALISIS = mensajeDelAnalisis({
+    productos: Array.from({ length: 12 }, (_, i) => ({ nombre: ['Remera lisa', 'Buzo canguro'][i] ?? `Producto ${i}`, fotos: i < 1 ? 0 : 3, descripcion: 'De algodón, del S al XL.', categoriaId: 'a' })),
+    tieneLogo: true, bannerConFoto: true, categorias: 3, promosActivas: 0, tieneInstagram: true, esTurismo: false,
+    carteles: [{ titulo: 'Nueva temporada', conFoto: true }, { titulo: 'Recién llegados', conFoto: false }], enOferta: 0, nombresDeCategorias: [], sinPagoOnline: true,
+  });
   const RESPUESTA: Record<(typeof alTocar)[number], [titulo: string, detalle?: string]> = {
-    cargar: ['Le dice cómo cargar el primero', 'Con el Avanzado o en prueba, por el chat. Si no, le pasa el link del panel. A un negocio de Turnos o Alquileres lo atiende una persona.'],
+    cargar: ['Le dice cómo cargar el primero', 'Con el Avanzado o en prueba, por el chat. Si no, le pasa el link del panel. A un negocio de Turnos o Alquileres, el link de su panel.'],
     publicar: ['Le explica cómo publicar'],
-    ideas: ['Le manda tres ideas'],
+    ideas: ['Le manda ideas', 'Lo contesta Orbi solo.'],
+    analizar: ['Mira la página y le da consejos', 'Lo contesta Orbi solo. Depende de cada página; este es un ejemplo.'],
     reactivar: ['Le explica cómo volver a abrir'],
     bien: ['Le agradece'],
     sigue: ['Le agradece y le dice cómo pagar', 'Si escribe «quiero pagar», le llega el link.'],
-    persona: ['Se los pasa a ustedes', 'Les llega el aviso y Orbi no contesta más en ese chat.'],
-    contame: ['Le pide que cuente', 'Se los pasa a ustedes, igual que cuando pide ayuda.'],
-    motivo: ['Le agradece y se los pasa', 'El motivo queda escrito en la charla.'],
+    ayuda: ['Le pregunta en qué ayudarlo', 'Lo que cuente queda en Soporte y les llega por correo. Orbi sigue contestando.'],
+    mejora: ['Le pregunta qué mejoraría', 'Lo que cuente queda en Soporte y les llega por correo.'],
+    decidir: ['Le pregunta qué le falta', 'Lo que cuente queda en Soporte y les llega por correo.'],
+    salida: ['Le pregunta qué pasó', 'Lo que cuente queda en Soporte y les llega por correo.'],
+    motivo: ['Le agradece', 'Queda en Soporte y les llega por correo.'],
   };
   const seguimiento: Flujo = {
     id: 'seguimiento',
@@ -385,7 +394,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
         return conPlantillas(e, 0, ETAPAS_EN_EL_PANEL[e].nombre, [deMeta(MENSAJES_SEGUIMIENTO[e].plantilla, ETAPAS_EN_EL_PANEL[e].nombre, p.texto)], p.botones, ETAPAS_EN_EL_PANEL[e].cuando);
       }),
       fin('link-pago', 1, 'Abre su link de pago', 'Elige el plan y paga con Mercado Pago, sin iniciar sesión.'),
-      ...alTocar.map((a) => mensaje(`al-${a}`, 1, RESPUESTA[a][0], { detalle: RESPUESTA[a][1], texto: respuestaDelSeguimiento(a, 'tutienda') })),
+      ...alTocar.map((a) => mensaje(`al-${a}`, 1, RESPUESTA[a][0], { detalle: RESPUESTA[a][1], texto: a === 'analizar' ? EJEMPLO_DEL_ANALISIS : respuestaDelSeguimiento(a, 'tutienda') })),
     ],
     hilos: ETAPAS.flatMap((e) => [
       ...(MENSAJES_SEGUIMIENTO[e].pagar ? [{ de: e, opcion: BOTON_PAGAR_AHORA, a: 'link-pago' }] : []),
