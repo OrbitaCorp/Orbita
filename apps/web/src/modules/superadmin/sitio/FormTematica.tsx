@@ -120,6 +120,7 @@ export function FormTematica({
                     t.efecto === 'ninguno' ? 'Sin efecto' : `${NOMBRE_DE_EFECTO[t.efecto]} (${NOMBRE_DE_INTENSIDAD[t.intensidad].toLowerCase()})`,
                     NOMBRE_DE_ADORNO[t.adorno],
                     ...(t.panel ? ['con detalle en el panel'] : []),
+                    ...(t.tiendas ? ['en las tiendas'] : []),
                 ].join(' · ')}
             >
                 <Segmentado
@@ -155,6 +156,13 @@ export function FormTematica({
                     activo={t.panel}
                     onChange={panel => cambiar({ panel })}
                     deshabilitado={soloLectura}
+                />
+                <Interruptor
+                    etiqueta="Efecto en las tiendas de los negocios"
+                    ayuda="El efecto de fondo, suave y con el color de cada tienda, unos segundos al entrar a su portada. No sale en los productos, el carrito ni el pago. Es el sitio de ellos: conviene avisarles antes de prenderlo."
+                    activo={t.tiendas}
+                    onChange={tiendas => cambiar({ tiendas })}
+                    deshabilitado={soloLectura || t.efecto === 'ninguno'}
                 />
             </Plegable>
 

@@ -36,6 +36,7 @@ export const TEMATICA_ORIGINAL: Tematica = {
     intensidad: 'media',
     adorno: 'ninguno',
     panel: false,
+    tiendas: false,
     anuncio: SIN_ANUNCIO,
     cuenta: SIN_CUENTA,
     hero: SIN_HERO,
@@ -84,6 +85,13 @@ export const TEMATICAS_DE_FABRICA: TematicaDeFabrica[] = [
         }),
     },
 ]
+
+/**
+ * Si van los detalles de Año Nuevo de la portada (los globos con el año, el contador
+ * y el brindis: landing/components/v2/tematica/DetallesAnioNuevo.tsx). Mismo criterio
+ * que los de Navidad, acá abajo.
+ */
+export const conDetallesDeAnioNuevo = (t: Pick<Tematica, 'base' | 'adorno'>): boolean => t.base === 'anio-nuevo' && t.adorno !== 'ninguno'
 
 /**
  * Si van los detalles de Navidad de la portada (el trineo, los gorros del título y

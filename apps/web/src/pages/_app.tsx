@@ -48,6 +48,8 @@ const PAGINAS_PUBLICAS_ORBITA = new Set(['/', '/nosotros', '/planes', '/traslado
 // dinámico y sin SSR: ni las tiendas ni los paneles cargan ese código, y no hay HTML servido con el
 // que tenga que coincidir. Ver modules/landing/components/v2/tematica/EfectoEnOtrasPantallas.tsx.
 const EfectoEnOtrasPantallas = dynamic(() => import('@/modules/landing/components/v2/tematica/EfectoEnOtrasPantallas'), { ssr: false })
+// Y en la portada de las tiendas, si el equipo lo prende: unos segundos al entrar (EfectoEnTiendas.tsx).
+const EfectoEnTiendas = dynamic(() => import('@/modules/landing/components/v2/tematica/EfectoEnTiendas'), { ssr: false })
 const RUTAS_CON_EFECTO_DEL_SITIO = new Set(['/login', '/forgot-password', '/restablecer-contrasena', '/aceptar-invitacion', '/activar/[token]', '/demo'])
 const llevaElEfectoDelSitio = (ruta: string) => RUTAS_CON_EFECTO_DEL_SITIO.has(ruta) || ruta.startsWith('/onboarding/')
 
@@ -445,6 +447,7 @@ export default function App({ Component, pageProps }: AppProps) {
               </MovilSSR.Provider>
               {avisoCookies && <BannerCookies variante={avisoCookies.variante} hrefPolitica={avisoCookies.href} reservas={['alquileres', 'turismo'].includes((pageProps as { __industry?: string | null }).__industry ?? '')} idioma={(pageProps as { __idioma?: 'es' | 'en' | 'pt' }).__idioma} />}
               {!isStorefront && llevaElEfectoDelSitio(router.pathname) && <EfectoEnOtrasPantallas />}
+              {isStorefront && router.pathname === '/tienda/[slug]' && <EfectoEnTiendas />}
               {/* Dentro de la app de celular (la del equipo de Órbita): le dice que
                   hay una sesión del equipo, para que pida la huella o el patrón del
                   teléfono, y cierra la sesión cuando la app lo pide (lib/app/cuenta.ts). */}

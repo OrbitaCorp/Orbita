@@ -28,7 +28,18 @@ código; quedaron en la rama local `respaldo/trabajo-local-21-12` por si alguna 
 | `/planes`, `/nosotros`, `/tiendas`, las legales (las arma `PaginaV2`) | Anuncio y efecto. Sin adorno: cuelga hasta 134 px y ahí pisaba el título (`PaginaV2` lo dibuja solo con `adorno`, que pasa la portada). |
 | La entrada, el alta y sus pasos, recuperar la contraseña, aceptar una invitación y `/demo` | Solo el efecto de fondo. Lo monta `_app.tsx` (`RUTAS_CON_EFECTO_DEL_SITIO`) con un import dinámico. |
 | El panel de los negocios (Tienda y los de reservas) | Solo una tirita de esferas y estrellas en el borde de arriba del encabezado, quieta, si la temática trae `panel: true` (el interruptor «Detalle en el panel de los negocios» del editor). Ni efecto ni anuncio: es donde la gente trabaja. |
-| Las tiendas de los negocios y sus dominios, el superadmin, `/app` | Nada. |
+| La portada de las tiendas de los negocios | Nada, salvo que la temática traiga `tiendas: true` (el interruptor «Efecto en las tiendas de los negocios», **apagado de fábrica**): el efecto con el color de la tienda, unos 14 segundos al entrar, una vez por visita, y se apaga si la persona baja (`EfectoEnTiendas.tsx`). Nunca en un producto, el carrito, el pago ni la cuenta. |
+| El superadmin, `/app` | Nada. |
+
+La portada suma además los **detalles** de cada fiesta, si la temática sale de ella y tiene un adorno puesto:
+Navidad, el trineo, el gorro y los regalos (`DetallesNavidad.tsx`); Año Nuevo, el año en globos con el contador y el
+brindis en el horizonte (`DetallesAnioNuevo.tsx`). El contador ocupa el lugar de la insignia hasta la medianoche de
+Argentina; ahí el globo viejo se va, entra el nuevo y aparece la insignia. El año sale de la fecha
+(`lib/sitio/anioNuevo.ts`): no hay que tocar nada el año que viene.
+
+Para verlo en local sin publicar ni tocar la base (solo con `next dev`, `lib/sitio/local.ts`):
+`localhost:3001/?tematica=anio-nuevo&hora=2026-12-31T23:59:45`, o `NEXT_PUBLIC_TEMATICA_LOCAL=anio-nuevo` en
+`apps/web/.env.local` para todas las páginas.
 
 Adentro de la app del celular el efecto no se dibuja nunca (ahí nada decorativo se anima sin parar) y el detalle
 del panel no se mueve. Una pantalla pública nueva de Órbita que no use `PaginaV2` se suma a
