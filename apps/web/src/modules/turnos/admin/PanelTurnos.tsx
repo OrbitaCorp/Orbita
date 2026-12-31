@@ -78,6 +78,7 @@ import { Dominio, Suscripcion } from './configuracion/Cuenta'
 import AvanzadoTurnos from './avanzado/AvanzadoTurnos'
 import AvisoPlan from './AvisoPlan'
 import NovedadesTurnos from './NovedadesTurnos'
+import ComentariosPiloto from './ComentariosPiloto'
 import MasTurnos from './MasTurnos'
 import { altasDe, conBarra, pestanaActiva, pestanasDe, SECCION_DE_ALTA, volverA, type Alta, type PantallaApp } from './appMovil'
 import { usePrimerosPasosTurnos } from './PrimerosPasosTurnos'
@@ -388,6 +389,9 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const enMas = pedida === 'mas'
   const pantallaApp: PantallaApp = enMas ? 'mas' : vista
   const tab: TabConfig = SUBS_CONFIG.some(s => s.id === tabQuery) ? (tabQuery as TabConfig) : 'negocio'
+  // Cómo se llama lo que está mirando, para las notas de un negocio piloto.
+  const subPantalla = vista === 'configuracion' ? SUBS_CONFIG.find(s => s.id === tab)?.label : undefined
+  const nombrePantalla = enMas ? 'Más' : subPantalla ? `Configuración: ${subPantalla}` : ITEM[vista].label
 
   // Cambia la URL (y nada más). La sub-sección de Configuración y la función abierta de Avanzado son
   // de esa sección: al cambiar de sección se van. Si no, "Avanzado" en el menú no volvía al hub desde
@@ -1422,6 +1426,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       {mensaje && <MensajeWhatsApp key={mensaje.texto} mensaje={mensaje} real={!enDemo} onCerrar={() => setMensaje(null)} avisar={avisar} />}
       {guia.encima}
       {tutorial.encima}
+      {real?.cuenta && <ComentariosPiloto cuentaId={real.cuenta.memberId} pantalla={nombrePantalla} />}
       {aviso}
     </LayoutPanel>
   )

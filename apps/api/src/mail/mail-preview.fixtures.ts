@@ -550,6 +550,23 @@ export const MAIL_PREVIEW_FIXTURES: MailPreviewFixture[] = [
     },
   },
   {
+    id: 'pilot-comments',
+    label: 'Comentarios de un negocio piloto (al equipo)',
+    group: 'Plataforma',
+    template: 'pilot-comments',
+    isPlatform: true,
+    subject: '[Piloto] Lucía: 2 comentarios sobre Barbería López (ficticio)',
+    data: {
+      businessName: 'Barbería López (ficticio)',
+      businessSlug: 'barberialopez',
+      quien: 'Lucía',
+      notas: [
+        { pantalla: 'Agenda', texto: 'En la vista de semana cuesta ver quién atiende cada turno.' },
+        { pantalla: 'Configuración: Horarios', texto: 'Muy claro. Sumaría un botón para copiar el horario a todos los días.' },
+      ],
+    },
+  },
+  {
     id: 'support-reply',
     label: 'Respuesta de soporte (al negocio)',
     group: 'Plataforma',

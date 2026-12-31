@@ -110,6 +110,11 @@ export const panelTurnos = {
   cambiarMembresia: (id: string, accion: 'pausar' | 'retomar' | 'baja') => delPanel<MembresiaDeCliente | null>(`/membresias/${id}/${accion}`, json({})),
   deshacerPago: (id: string, pagoId: string) => delPanel<MembresiaDeCliente | null>(`/membresias/${id}/pagos/${pagoId}/deshacer`, json({})),
 
+  /** ¿Es un piloto donde se juntan comentarios? */
+  comentariosActivos: () => delPanel<{ activo: boolean }>('/comentarios'),
+  /** Todas las notas juntas, en un solo correo al equipo de Órbita. */
+  enviarComentarios: (datos: { quien?: string; notas: { pantalla: string; texto: string }[] }) => delPanel<{ ok: true }>('/comentarios', json(datos)),
+
   pedidos: () => delPanel<PedidoMostrador[]>('/mostrador/pedidos'),
   responderPedido: (id: string, que: 'aceptar' | 'rechazar') => delPanel<{ ok: true }>(`/mostrador/pedidos/${id}/${que}`, json({})),
   /** Vino sin turno y ya se lo atendió: queda anotado como un turno atendido. */

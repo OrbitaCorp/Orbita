@@ -239,6 +239,8 @@ export class MailService {
     // negocio (nadie del negocio lo va a leer, lo lee el equipo de Órbita).
     'support-request',
     'public-support-request',
+    // Comentarios de un negocio piloto: los lee el equipo de Órbita.
+    'pilot-comments',
     // La respuesta va al revés (Órbita → negocio), pero la firma Órbita como
     // plataforma, no la tienda: el que la recibe es el dueño de esa tienda.
     'support-reply',
@@ -391,6 +393,10 @@ export class MailService {
     ),
     'support-request': this.svgIcon(
       '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 14.83 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/><path d="m4.93 19.07 4.24-4.24"/>',
+    ),
+    // MessageCircle — comentarios de un negocio piloto.
+    'pilot-comments': this.svgIcon(
+      '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
     ),
     // MessageCircle — Órbita respondió una consulta de soporte.
     'support-reply': this.svgIcon(
@@ -1164,6 +1170,18 @@ export class MailService {
   ): Promise<boolean> {
     const asunto = `[Contacto landing] #${data.number} ${data.category} — ${data.name}: ${data.subject}`;
     return this.sendOrLog(to, asunto, 'public-support-request', data, undefined, data.email);
+  }
+
+  // Lo que anotó quien prueba un negocio piloto de Turnos (reservas/turnos-comentarios.controller.ts). Reply-To a la
+  // cuenta con la que entró.
+  async sendPilotComments(
+    to: string,
+    data: { businessName: string; businessSlug: string; quien: string; email?: string; notas: { pantalla: string; texto: string }[] },
+    meta?: MailMeta,
+  ): Promise<boolean> {
+    const n = data.notas.length;
+    const asunto = `[Piloto] ${data.quien}: ${n} ${n === 1 ? 'comentario' : 'comentarios'} sobre ${data.businessName}`;
+    return this.sendOrLog(to, asunto, 'pilot-comments', data, meta, data.email);
   }
 
   // Órbita le respondió al negocio desde el superadmin (SupportService#reply).

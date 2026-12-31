@@ -20,6 +20,7 @@ import { ReservasMembresiasService } from './reservas-membresias.service';
 import { TurnosMostradorService } from './turnos-mostrador.service';
 import { TurnosMostradorPublicoController } from './turnos-mostrador-publico.controller';
 import { TurnosPanelController } from './turnos-panel.controller';
+import { TurnosComentariosController } from './turnos-comentarios.controller';
 import { ReservasFaltasService } from './reservas-faltas.service';
 import { ReservasMovimientosService } from './reservas-movimientos.service';
 import { TurnosAvisosService } from './turnos-avisos.service';
@@ -36,7 +37,7 @@ import { RetencionesPorIp } from './retenciones-por-ip';
 @Module({
   // NotificationsModule: el aviso al negocio de lo que se reserva desde el sitio (ReservasAvisosService.alNegocio).
   imports: [StorefrontModule, MercadopagoModule, NotificationsModule],
-  controllers: [ReservasPanelController, ReservasPublicoController, TurnosPanelController, TurnosMostradorPublicoController],
+  controllers: [ReservasPanelController, ReservasPublicoController, TurnosPanelController, TurnosComentariosController, TurnosMostradorPublicoController],
   providers: [ReservasTurnosPanelService, ReservasMembresiasService, TurnosMostradorService, ReservasFaltasService, TurnosAvisosService, TurnosPendientesService, ReservasMovimientosService, ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasAvanzadoService, ReservasPuntosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService, ReservasSenaService, ReservasAlcanceService, RetencionesPorIp],
   // El mantenimiento y los calendarios los usa el job de cada 5 minutos (internal-cron).
   exports: [ReservasMembresiasService, TurnosMostradorService, TurnosAvisosService, TurnosPendientesService, ReservasMovimientosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasAvisosService, ReservasAvanzadoService, ReservasPuntosService, ReservasCalendariosService, ReservasService, ReservasCatalogoService, DisponibilidadService,

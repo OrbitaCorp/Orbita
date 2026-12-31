@@ -130,3 +130,6 @@ ALTA_WHATSAPP_TOPE_DIARIO: "30"
 # Facturas (ARCA, src/arca/): con "produccion" los comprobantes son reales. ARCA_CUIT_REPRESENTANTE, ARCA_CERT y
 # ARCA_KEY son secretos (ver SECRETS en deploy.sh). Sin ellos el modulo no aparece.
 ARCA_ENTORNO: "produccion"
+# Negocios piloto de Turnos donde aparece el cuadro para dejar comentarios (reservas/turnos-comentarios.controller.ts):
+# subdominios separados por coma. Sin la variable no aparece en ninguno.
+TURNOS_COMENTARIOS_NEGOCIOS: "barberia-piloto"
