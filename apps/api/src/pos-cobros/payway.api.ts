@@ -1,6 +1,6 @@
 // Las llamadas a Payway para cobrar en sus terminales: "Pos Integrado ECR" (API Paystore Terminals), por internet y sin cables.
-// Documentación: docs.payway.com.ar/docs/terminal-integrada-api (portal nuevo, 31/12/2026). Nunca se probó contra Payway de verdad: lo que ahí no
-// está claro va marcado con OJO, para revisarlo cuando haya claves.
+// Documentación: docs.payway.com.ar/docs/terminal-integrada-api (portal nuevo, 31/12/2026). Certificada en homologación, donde el posnet lo simula Payway;
+// lo que falta ver con una terminal de verdad va marcado con OJO.
 import { createHash } from 'crypto';
 import { formatearCuit } from '../common/utils/cuit';
 
@@ -43,7 +43,9 @@ async function pedir(url: string, o: RequestInit): Promise<{ status: number; jso
   } catch { throw new PaywayError(0, 'sin_respuesta', 'Payway no contestó'); }
 }
 function fallar(status: number, json: unknown): never {
-  const e = (json as { errors?: Record<string, unknown>[] } | null)?.errors?.[0] ?? {};
+  // Vienen de tres formas: `errors`, `error` o sueltos.
+  const r = json as { errors?: Record<string, unknown>[]; error?: Record<string, unknown>[] } | null;
+  const e = r?.errors?.[0] ?? (Array.isArray(r?.error) ? r.error[0] : (r as Record<string, unknown> | null)) ?? {};
   throw new PaywayError(status, String(e.code ?? '').trim(), `${String(e.title ?? e.Title ?? '').trim()} ${String(e.message ?? '').trim()}`.trim());
 }
 

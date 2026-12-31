@@ -133,7 +133,7 @@ export class PaywayProcesador implements Procesador {
       // Pudo haber llegado y perderse la respuesta: mandarlo de nuevo lo cobraría dos veces.
       const ya = otraVez ? await this.elMio(k, c) : null;
       if (ya) return { ordenId: ya.payment_id, qr: null };
-      const p = await payway.crear(k, { id: c.id, terminal: c.posnet!, centavos: this.centavos(c), texto: this.texto(c), cuotas: (c.medio === 'CREDIT_CARD' && c.cuotas) || 1, qr: c.medio === 'QR' });
+      const p = await payway.crear(k, { id: c.id, terminal: c.posnet!, centavos: this.centavos(c), texto: this.texto(c), cuotas: (c.medio !== 'DEBIT_CARD' && c.cuotas) || 1, qr: c.medio === 'QR' });
       return { ordenId: p.payment_id, qr: null };
     });
   }
@@ -159,7 +159,8 @@ export class PaywayProcesador implements Procesador {
 
   devolver(c: PosCobro): Promise<Novedad> {
     return this.hacer(c, async (k) => {
-      const previa = await payway.verAnulacion(k, c.ordenId!);
+      // A un pago sin devoluciones Payway le contesta 400. Pedirla igual es seguro: solo devuelve pagos aprobados, una vez.
+      const previa = await payway.verAnulacion(k, c.ordenId!).catch((e: unknown) => { if (e instanceof PaywayError && e.status === 400) return null; throw e; });
       if (previa && !FALLO_AL_DEVOLVER.has(previa.reversal_status)) return this.devolucion(k, c, previa);
       await payway.anular(k, { pago: c.ordenId!, id: c.id, terminal: c.posnet!, texto: `Devolver ${this.texto(c)}` });
       return { estado: 'PAGADO', enPosnet: false };

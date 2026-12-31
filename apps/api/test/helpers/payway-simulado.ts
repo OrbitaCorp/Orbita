@@ -145,7 +145,7 @@ export class PaywaySimulado {
     const m = /^(.*)\/([\w-]{36})(\/\w+)?$/.exec(ruta);
     const p = m && this.vigente(m[2]);
     if (!m || !p) return error(404, 'Not found');
-    if (m[1] === ANULACIONES && metodo === 'GET') return p.anulaciones.length ? [200, { content_response: p.anulaciones.map((a) => ({ reversal_data: { ...a } })) }] : error(404, 'Not found');
+    if (m[1] === ANULACIONES && metodo === 'GET') return p.anulaciones.length ? [200, { content_response: p.anulaciones.map((a) => ({ reversal_data: { ...a } })) }] : [400, { error: [{ status: '400', code: 'PAY-MT-400', title: 'Bad Request' }] }]; // Así contesta Payway (31/12/2026).
     if (m[1] !== PAGOS) return error(404, 'Not found');
     if (metodo === 'GET' && !m[3]) {
       const visto = this.comoPago(p);

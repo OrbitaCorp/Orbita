@@ -207,8 +207,8 @@ describe('Punto de venta: cobrar con la terminal de Payway (e2e)', () => {
     const b = await cobrar(900, { medio: 'CREDIT_CARD' });
     const c = await cobrar(900, { cuotas: 3 });
     expect([b, c].map((x) => pedido(x.pago).installments_number)).toEqual([1, 1]);
-    const d = await cobrar(900, { medio: 'QR' });
-    expect(pedido(d.pago)).toMatchObject({ installments_number: 1, terminal_operation_method: 'QR_CODE' });
+    const d = await cobrar(900, { medio: 'QR', cuotas: 6 });
+    expect(pedido(d.pago)).toMatchObject({ installments_number: 6, terminal_operation_method: 'QR_CODE' });
     pw.aprobar(d.pago, 'qr');
     expect((await pedir('post', '/cobros', cobro(100, { cuotas: 0 }))).status).toBe(400);
     for (const x of [a, b, c]) pw.deshacer(x.pago);

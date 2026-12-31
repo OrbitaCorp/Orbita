@@ -59,7 +59,7 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
   // Lo que en esta caja se cobra solo; lo demás se anota a mano.
   const solo: { medio: MedioCobro; proveedor: Proveedor } | null = quien && !aMano ? { medio: medio as MedioCobro, proveedor: quien } : null
   const enPantalla = solo?.medio === 'QR' && solo.proveedor === 'MERCADOPAGO'
-  const pideCuotas = solo?.medio === 'CREDIT_CARD' && solo.proveedor === 'PAYWAY'
+  const pideCuotas = solo?.proveedor === 'PAYWAY' && solo.medio !== 'DEBIT_CARD'
 
   const elegir = (m: MedioDeCobro) => { setMedio(m); setAMano(false); setCuotas(1); setTexto(''); setError(''); campo.current?.focus() }
 

@@ -1,7 +1,7 @@
 // Los 8 casos que Payway pide para certificar "Terminal integrada vía API", con el mismo código que usa la caja (src/pos-cobros/payway.api.ts).
 // Se corren contra homologación, donde el posnet lo simula Payway: no mueve plata. El portal los marca solo, a medida que llegan.
 //   pnpm exec ts-node --transpile-only scripts/payway-certificar.ts 1        → un caso, o varios: 1 2 3
-//   … --monto=87000 --cuit=20-16689006-4 --terminal=38010897                → los datos que muestra el portal en ese caso
+//   … --monto=87000 --cuotas=1 --cuit=20-16689006-4 --terminal=38010897                → los datos que muestra el portal en ese caso
 // Las claves de prueba salen de PAYWAY_PRUEBA_PUBLICA y PAYWAY_PRUEBA_SECRETA (.env, sin commitear). Nunca se imprimen.
 import 'dotenv/config';
 import { randomUUID } from 'crypto';
@@ -18,6 +18,7 @@ const casos = args.filter((a) => /^\d$/.test(a)).map(Number);
 const terminal = opcion('terminal') ?? '38010897';
 const { PAYWAY_PRUEBA_PUBLICA: publica = '', PAYWAY_PRUEBA_SECRETA: secreta = '' } = process.env;
 const claves: ClavesPayway = { cuit: limpiarCuit(opcion('cuit') ?? '20-16689006-4'), publica, secreta };
+const cuotas = Number(opcion('cuotas') ?? 1);
 const centavos = Math.round(Number(opcion('monto') ?? '87000') * 100);
 
 // Las devoluciones necesitan el pago de un caso anterior: se acuerda entre una corrida y la otra.
@@ -39,7 +40,7 @@ async function seguir(ver: () => Promise<string>, finales: string[]) {
   return `${antes} (sin terminar después de 2 minutos)`;
 }
 async function pagar(caso: number, qr: boolean) {
-  const p = await payway.crear(claves, { id: randomUUID(), terminal, centavos, texto: 'Orbita prueba', cuotas: 1, qr });
+  const p = await payway.crear(claves, { id: randomUUID(), terminal, centavos, texto: 'Orbita prueba', cuotas, qr });
   guardar(caso, p.payment_id);
   console.log(`   pago ${p.payment_id}: ${p.payment_status}`);
   return p.payment_id;
@@ -48,6 +49,8 @@ const hastaElFinal = (pago: string) => seguir(async () => (await payway.ver(clav
 async function anular(caso: number) {
   const pago = pagos[caso];
   if (!pago) throw new Error(`Primero hay que correr el caso ${caso}.`);
+  // Solo se devuelve un pago aprobado, y el simulador de Payway lo va cambiando con cada consulta.
+  await hastaElFinal(pago);
   await payway.anular(claves, { pago, id: randomUUID(), terminal, texto: 'Devolver prueba' });
   await seguir(async () => (await payway.verAnulacion(claves, pago))?.reversal_status ?? 'todavía no figura', ['REVERSED', 'REVERSAL_DECLINED', 'REVERSAL_ERROR', 'REVERSAL_UNDONE']);
 }
