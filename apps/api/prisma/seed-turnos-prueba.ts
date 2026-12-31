@@ -1,4 +1,4 @@
-// ─── Negocios de prueba de Turnos, solo en la base de DEV ───────────────────
+// ─── Negocios de prueba de Turnos, en la base de DEV ────────────────────────
 //
 // Un negocio por cada rubro de Turnos (23), para ver cómo queda cada uno y
 // probar los módulos contra la API de reservas: servicios y precios del rubro,
@@ -36,7 +36,17 @@
 // otro negocio, no se toca ninguno. Los demás espacios de la cuenta del .env no se tocan.
 //
 // Solo corre contra la base de dev (lo chequea antes de tocar nada, sin
-// imprimir la URL). Nunca contra producción.
+// imprimir la URL). La única excepción es el piloto: con TURNOS_PILOTO=1 corre
+// SOLO contra producción y arma un único negocio, la barbería de
+// barberia-piloto.orbita.site, para que el equipo la pruebe. Se corre con
+// deploy/seed-piloto-turnos-prod.sh, que explica qué necesita. En el piloto:
+//   - si el negocio ya existe no toca nada, salvo con --rehacer (borra lo que
+//     se haya cargado y lo arma de nuevo);
+//   - el dueño es TURNOS_PRUEBA_DUENO_EMAIL. Si ya tiene una cuenta de dueño,
+//     entra con su contraseña de siempre; si no, nace con una al azar que nadie
+//     conoce y la elige con «¿Olvidaste tu contraseña?»;
+//   - el equipo no tiene cuentas y los clientes no tienen email: no sale ningún
+//     mail a una dirección inventada.
 //
 // Uso (desde apps/api, con el .env de dev):
 //   pnpm seed:turnos-prueba                 todos los rubros
@@ -59,15 +69,16 @@ import { NEGOCIOS, type Horario, type HorarioPropio, type NegocioDePrueba, type 
 
 const DEV_REF = 'hhaqlzrcskmwnvhgydon';
 const PROD_REF = 'dgergykdihtvsglfumsb';
+const PILOTO = process.env.TURNOS_PILOTO === '1';
 const url = process.env.DATABASE_URL ?? '';
-if (!url.includes(DEV_REF) || url.includes(PROD_REF)) {
-  throw new Error('Este seed solo corre contra la base de dev (el .env de apps/api). No se tocó nada.');
+if (PILOTO ? !url.includes(PROD_REF) || url.includes(DEV_REF) : !url.includes(DEV_REF) || url.includes(PROD_REF)) {
+  throw new Error(PILOTO ? 'El piloto solo corre contra producción, con deploy/seed-piloto-turnos-prod.sh. No se tocó nada.' : 'Este seed solo corre contra la base de dev (el .env de apps/api). No se tocó nada.');
 }
 
 const prisma = new PrismaClient();
 
 const MODULO = 'TURNOS' as const;
-const MOTIVO = 'Negocio de prueba de Turnos (dev)';
+const MOTIVO = PILOTO ? 'Barbería de prueba del equipo' : 'Negocio de prueba de Turnos (dev)';
 // Dominio .invalid (RFC 2606): ningún mail sale. El del dueño puede ser uno real, si el .env lo dice.
 const DUENO_DE_FABRICA = 'dueno@turnos-prueba.invalid';
 const EMAIL = {
@@ -75,7 +86,12 @@ const EMAIL = {
   profesional: 'profesional@turnos-prueba.invalid',
   recepcion: 'recepcion@turnos-prueba.invalid',
 };
-const slugDe = (rubro: string) => (rubro === 'barberia' ? 'turnos-prueba' : `turnos-${rubro}`);
+const slugDe = (rubro: string) => (PILOTO ? 'barberia-piloto' : rubro === 'barberia' ? 'turnos-prueba' : `turnos-${rubro}`);
+
+/** Los negocios de esta corrida. El del piloto es la barbería, sin cuentas para el equipo. */
+const LISTA: readonly NegocioDePrueba[] = PILOTO
+  ? NEGOCIOS.filter((n) => n.rubro === 'barberia').map((n) => ({ ...n, nombre: 'Barbería Piloto', personas: n.personas.map((p) => ({ ...p, cuenta: undefined })) }))
+  : NEGOCIOS;
 
 const DIAS_ATRAS = 35;
 const DIAS_ADELANTE = 14;
@@ -139,7 +155,7 @@ async function clientes(businessId: string, cuantos: number, corrimiento: number
     const apellido = APELLIDO[k % APELLIDO.length];
     return {
       firstName: pila, lastName: apellido, phone: `11 0000-${String(100 + i).padStart(4, '0')}`,
-      email: i % 3 === 0 ? `${sinTildes(pila)}.${sinTildes(apellido)}.${100 + i}@ejemplo.invalid` : null,
+      email: !PILOTO && i % 3 === 0 ? `${sinTildes(pila)}.${sinTildes(apellido)}.${100 + i}@ejemplo.invalid` : null,
     };
   });
   const hay = new Map((await prisma.customer.findMany({
@@ -176,6 +192,18 @@ async function negocioPropio(slug: string) {
  * hash (src/auth/espacios.ts). Se reusa el que ya hay si sirve con la contraseña; si no, uno nuevo, que se pone en todos.
  */
 async function hashes(propios: string[]): Promise<Record<keyof typeof EMAIL, string>> {
+  if (PILOTO) {
+    // La misma regla que el alta desde Superadmin (platform/alta-directa.ts): solo se suma a una cuenta de dueño confirmada.
+    const suyas = await prisma.member.findMany({
+      where: { email: { equals: EMAIL.dueno, mode: 'insensitive' } }, orderBy: { createdAt: 'asc' },
+      select: { passwordHash: true, emailVerified: true, hasTempPassword: true, status: true, readOnly: true, role: { select: { name: true } }, business: { select: { deletedAt: true } } },
+    });
+    const cuenta = suyas.find((m) => m.passwordHash && m.emailVerified && !m.hasTempPassword && m.status === 'ACTIVE' && !m.readOnly && m.role.name === 'owner' && !m.business.deletedAt);
+    if (suyas.length && !cuenta) throw new Error('Ese email ya está en un negocio, pero no como dueño confirmado: no se le puede sumar otro. No se tocó nada.');
+    console.log(cuenta ? 'La cuenta del dueño ya existía: entra con su contraseña de siempre.' : 'La cuenta del dueño es nueva: elige su contraseña con «¿Olvidaste tu contraseña?».');
+    const dueno = cuenta?.passwordHash ?? (await argon2.hash(randomBytes(32).toString('base64url'), { type: argon2.argon2id }));
+    return { dueno, profesional: '', recepcion: '' };
+  }
   const deTodos = process.env.TURNOS_PRUEBA_PASSWORD || undefined;
   const delDueno = process.env.TURNOS_PRUEBA_DUENO_PASSWORD || undefined;
   if (deTodos !== undefined && deTodos.length < 10) throw new Error('TURNOS_PRUEBA_PASSWORD: 10 caracteres o más.');
@@ -208,7 +236,7 @@ async function negocio(n: NegocioDePrueba, slug: string, hash: Record<keyof type
   if (!b) {
     b = await prisma.$transaction(async (tx) => {
       const nuevo = await tx.business.create({
-        data: { name: n.nombre, industry: 'turnos', subrubros: [n.rubro], subdomain: slug, mode: 'FULL', isActive: true, operatesOnline: true, isTest: true },
+        data: { name: n.nombre, industry: 'turnos', subrubros: [n.rubro], subdomain: slug, mode: 'FULL', isActive: true, operatesOnline: true, isTest: true, ...(PILOTO ? { hiddenFromSearch: true, hiddenFromSearchReason: MOTIVO } : {}) },
       });
       await tx.branch.create({ data: { businessId: nuevo.id, name: 'Principal', isDefault: true } });
       const owner = await tx.role.create({ data: { businessId: nuevo.id, name: 'owner', color: '#3B82F6', isDefault: true } });
@@ -243,7 +271,7 @@ async function plan(businessId: string, n: NegocioDePrueba) {
   const datos = {
     origin: cortesia ? 'COMP' as const : 'PAID' as const, status: 'ACTIVE' as const, planActive: true, plan: cortesia ? 'standard' : 'mensual', nextPlan: null,
     amount: cortesia ? 0 : montoDeTurnos(precios[grupoDeRubro(n.rubro)], preciosDelAvanzado(precios), elegido, n.avanzado === true),
-    currentPeriodStart: ahora, currentPeriodEnd: n.plan === 'cortesia' ? new Date(ahora.getFullYear() + 20, 0, 1) : enDias(n.plan === 'prueba' ? 25 : 30),
+    currentPeriodStart: ahora, currentPeriodEnd: n.plan === 'cortesia' ? new Date(ahora.getFullYear() + (PILOTO ? 1 : 20), PILOTO ? ahora.getMonth() : 0, PILOTO ? ahora.getDate() : 1) : enDias(n.plan === 'prueba' ? 25 : 30),
     turnosPlan: elegido, turnosAvanzado: n.avanzado === true, esPrueba: n.plan === 'prueba', grantReason: MOTIVO, cancelledAt: null,
   };
   await prisma.subscription.upsert({ where: { businessId }, update: datos, create: { businessId, ...datos } });
@@ -568,7 +596,9 @@ async function resumen(businessId: string, slug: string, n: NegocioDePrueba) {
 }
 
 async function main() {
-  const pedidos = process.argv.slice(2).filter((a) => a !== '--');
+  const rehacer = process.argv.includes('--rehacer');
+  const pedidos = process.argv.slice(2).filter((a) => a !== '--' && a !== '--rehacer');
+  if (PILOTO && (pedidos.length || EMAIL.dueno === DUENO_DE_FABRICA)) throw new Error('El piloto es un solo negocio: va sin rubros y con TURNOS_PRUEBA_DUENO_EMAIL. No se tocó nada.');
   const desconocidos = pedidos.filter((p) => !NEGOCIOS.some((n) => n.rubro === p));
   if (desconocidos.length) throw new Error(`No conozco: ${desconocidos.join(', ')}. Los rubros son: ${NEGOCIOS.map((n) => n.rubro).join(', ')}.`);
   const faltan = RUBROS_TURNOS.filter((r) => !NEGOCIOS.some((n) => n.rubro === r.key));
@@ -576,12 +606,13 @@ async function main() {
 
   // Primero se miran todas las direcciones: si alguna es de otro negocio, se corta sin haber tocado nada.
   const propios: string[] = [];
-  for (const n of NEGOCIOS) { const b = await negocioPropio(slugDe(n.rubro)); if (b) propios.push(b.id); }
+  for (const n of LISTA) { const b = await negocioPropio(slugDe(n.rubro)); if (b) propios.push(b.id); }
+  if (PILOTO && propios.length && !rehacer) throw new Error('La barbería piloto ya existe. Con --rehacer se borra lo cargado y se arma de nuevo. No se tocó nada.');
   const hash = await hashes(propios);
   const permisos = new Map((await prisma.permission.findMany({ select: { id: true, code: true } })).map((p) => [p.code, p.id]));
 
   const filas = [];
-  for (const [i, n] of NEGOCIOS.entries()) {
+  for (const [i, n] of LISTA.entries()) {
     if (pedidos.length && !pedidos.includes(n.rubro)) continue;
     const rubro = RUBROS_TURNOS.find((r) => r.key === n.rubro)!;
     const slug = slugDe(n.rubro);
@@ -589,10 +620,10 @@ async function main() {
     const equipo = await cuentas(b.id, n, rubro, hash, permisos);
     await turnos(b.id, b.duenoId, n, rubro, i, equipo);
     filas.push(await resumen(b.id, slug, n));
-    console.log(`${n.nombre}: listo (http://${slug}.orbita.local:3001/panel/turnos)`);
+    console.log(`${n.nombre}: listo (${PILOTO ? `https://${slug}.orbita.site/panel` : `http://${slug}.orbita.local:3001/panel/turnos`})`);
   }
   console.table(filas);
-  console.log(`Entrás con ${EMAIL.dueno}, ${EMAIL.profesional} o ${EMAIL.recepcion} y su contraseña del .env (TURNOS_PRUEBA_DUENO_PASSWORD la del dueño, si está; TURNOS_PRUEBA_PASSWORD las otras).`);
+  if (!PILOTO) console.log(`Entrás con ${EMAIL.dueno}, ${EMAIL.profesional} o ${EMAIL.recepcion} y su contraseña del .env (TURNOS_PRUEBA_DUENO_PASSWORD la del dueño, si está; TURNOS_PRUEBA_PASSWORD las otras).`);
 }
 
 main()
