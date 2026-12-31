@@ -12,6 +12,7 @@ import { useOrbiStore } from '@/components/orbi/useOrbiStore'
 import AyudaHost from '@/modules/ventas/panel/ayuda/AyudaHost'
 import AyudaEnPagina from '@/modules/ventas/panel/ayuda/AyudaEnPagina'
 import { SidebarModeProvider } from './SidebarModeContext'
+import ComentariosTraslados from './components/ComentariosTraslados'
 import { EscenaEspacial } from '@/modules/landing/components/v2/EscenaEspacial'
 
 // El Orbi del panel (modules/orbi). Se carga aparte y solo en el navegador:
@@ -143,6 +144,9 @@ function AdminShell({ children }: { children: ReactNode }) {
 
             {/* En el celular el panel es una app: barra de abajo con Crear en el medio. */}
             <BarraInferior />
+
+            {/* Solo en el negocio piloto de Traslados: el equipo anota acá lo que ve en cada pantalla. */}
+            <ComentariosTraslados />
 
         </div>
     )

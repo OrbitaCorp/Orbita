@@ -841,6 +841,9 @@ en el entorno hace que esa marca no se ofrezca: no rompe nada.
 **Kiosco piloto:** `POS_PILOTO_EMAIL=… ./deploy/seed-piloto-pos-prod.sh` crea `kiosco-piloto.orbita.site`, un negocio de
 prueba del equipo con datos de ejemplo, sin abrir el alta.
 
+**Traslados piloto:** `TRASLADOS_PILOTO_EMAIL=… ./deploy/seed-piloto-traslados-prod.sh` crea `traslados-piloto.orbita.site`, otro
+negocio de prueba del equipo. Su panel muestra el cuadro de comentarios (`TURNOS_COMENTARIOS_NEGOCIOS`).
+
 El alta del módulo se abre desde Superadmin → Wizard. Mientras está cerrada, su tarjeta no aparece en el alta.
 
 ## Ver logs
