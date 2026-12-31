@@ -207,17 +207,23 @@ describe('se venció una suscripción', () => {
   });
 
   it.each([1, 5])('con el envío entero (%i): si Expo falla sale en la corrida siguiente, y en el historial queda uno', async (cuantas) => {
-    const t = armar({ desde: hace(5000) });
-    const { equipo, expo, historial } = envioAlEquipo(t.prisma);
-    expo.enviar.mockResolvedValueOnce([null]);
-    t.prisma.subscription.findMany.mockResolvedValue(Array.from({ length: cuantas }, (_, i) => vencida(i + 1)));
-    const svc = t.nuevo(equipo);
-    for (const minutos of [0, 5, 10]) await svc.revisar([], en(minutos));
-    expect(expo.enviar).toHaveBeenCalledTimes(2);
-    const [titulo, ir] = cuantas === 1 ? ['Suscripción vencida: Tienda 1', '/superadmin/negocios/b1'] : ['5 suscripciones vencidas', '/superadmin?seccion=negocios'];
-    expect(expo.enviar.mock.calls[1][0]).toEqual([expect.objectContaining({ title: titulo, threadId: 'pagos', sound: 'default', data: { evento: 'suscripcion_vencida', ir } })]);
-    expect(historial).toEqual([expect.objectContaining({ evento: 'suscripcion_vencida', titulo, ir })]);
-    expect(svc.warn).not.toHaveBeenCalled();
+    // El sonido sale de la hora de verdad (de 22 a 8 los avisos van en silencio): se fija el mediodía, o de noche falla.
+    jest.useFakeTimers({ now: AHORA, advanceTimers: true });
+    try {
+      const t = armar({ desde: hace(5000) });
+      const { equipo, expo, historial } = envioAlEquipo(t.prisma);
+      expo.enviar.mockResolvedValueOnce([null]);
+      t.prisma.subscription.findMany.mockResolvedValue(Array.from({ length: cuantas }, (_, i) => vencida(i + 1)));
+      const svc = t.nuevo(equipo);
+      for (const minutos of [0, 5, 10]) await svc.revisar([], en(minutos));
+      expect(expo.enviar).toHaveBeenCalledTimes(2);
+      const [titulo, ir] = cuantas === 1 ? ['Suscripción vencida: Tienda 1', '/superadmin/negocios/b1'] : ['5 suscripciones vencidas', '/superadmin?seccion=negocios'];
+      expect(expo.enviar.mock.calls[1][0]).toEqual([expect.objectContaining({ title: titulo, threadId: 'pagos', sound: 'default', data: { evento: 'suscripcion_vencida', ir } })]);
+      expect(historial).toEqual([expect.objectContaining({ evento: 'suscripcion_vencida', titulo, ir })]);
+      expect(svc.warn).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('llega antes que el resumen, que dice cuántas son', async () => {
