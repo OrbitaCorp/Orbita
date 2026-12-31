@@ -1,5 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
+import { linkDelPanel } from '../common/utils/links-de-la-tienda';
 import { moduloDe } from '../platform/modulos-negocio';
+import { vigenteDeTurnos } from '../subscriptions/limites-turnos';
 import { mejorasPara, revisarTienda, type DatosDeLaTienda } from './mejoras-de-la-tienda';
 
 // «Analizá mi página» (pedido de Mateo, 31/12/2026): el dueño toca el botón del seguimiento, o lo escribe, y Orbi le dice qué está
@@ -16,6 +18,8 @@ export interface DatosDelAnalisis extends DatosDeLaTienda {
   nombresDeCategorias: { id: string; nombre: string }[];
   /** Tiene carrito pero no se le puede pagar con tarjeta ni con Mercado Pago. */
   sinPagoOnline: boolean;
+  /** Con el Avanzado (o en prueba), Orbi hace los cambios por el chat. Si no, el link de su panel. */
+  panel: string | null;
 }
 
 const MAX_MEJORAS = 5;
@@ -81,7 +85,11 @@ const MAS_GENTE = [
   '• Hacé publicidad en Instagram: elegí la publicación que más gustó, tocá *Promocionar* y que lleve a tu página. Con poca plata y 4 o 5 días ya ves si entra más gente. Necesitás la cuenta profesional, que es gratis.',
 ].join('\n');
 
-function armar(bien: string[], mejoras: string[]): string {
+// El cierre no invita a que conteste el equipo (Mateo, 31/12/2026): lo que quiera cambiar lo resuelve Orbi o su panel.
+const cierre = (panel: string | null): string =>
+  `${panel ? `Todo esto se cambia desde tu panel:\n${panel}\n\n` : 'Si querés cambiar algo, escribilo por acá y te ayudo en el momento. '}Cuando termines, escribime *analizá mi página* y la miro de nuevo.`;
+
+function armar(bien: string[], mejoras: string[], panel: string | null): string {
   return [
     '¡Listo, ya miré tu página! 👀',
     ...(bien.length ? [`*Lo que está bien:* ${enumerar(bien)}.`] : []),
@@ -89,24 +97,24 @@ function armar(bien: string[], mejoras: string[]): string {
       ? [`*Lo que le mejoraría:*\n\n${mejoras.map((m, i) => `${i + 1}. ${m}`).join('\n\n')}`]
       : ['No le cambiaría nada importante: está muy completa. Lo que más suma ahora es que la vea más gente.']),
     `*Para que te conozca más gente:*\n${MAS_GENTE}`,
-    'Cuando cambies algo, escribime *analizá mi página* y la miro de nuevo.',
+    cierre(panel),
   ].join('\n\n');
 }
 
 export function mensajeDelAnalisis(d: DatosDelAnalisis): string {
   // Sin nada cargado, lo demás no importa todavía.
-  if (d.productos.length === 0) return armar([], mejorasPara(d));
+  if (d.productos.length === 0) return armar([], mejorasPara(d), d.panel);
   const mejoras = [
     ...deLaPortada(d),
     ...mejorasPara(d, 3),
     ...malUbicados(d).slice(0, 1).map((m) => `${comillas(m.producto)} está en ${comillas(m.esta)}. Quizás conviene pasarlo a ${comillas(m.iria)}, así lo encuentran más rápido.`),
     ...(d.sinPagoOnline ? ['Hoy no te pueden pagar con tarjeta. Si conectás Mercado Pago (en Configuración → Pagos), pagan en el momento y no tenés que esperar el comprobante.'] : []),
   ];
-  return armar(loQueEstaBien(d), mejoras.slice(0, MAX_MEJORAS));
+  return armar(loQueEstaBien(d), mejoras.slice(0, MAX_MEJORAS), d.panel);
 }
 
 /** Turnos, Alquileres y Gimnasio no tienen productos: se mira lo que sí hay. */
-export function mensajeDelAnalisisDeReservas(d: { cargados: number; esTurnos: boolean; tieneLogo: boolean; tieneInstagram: boolean }): string {
+export function mensajeDelAnalisisDeReservas(d: { cargados: number; esTurnos: boolean; tieneLogo: boolean; tieneInstagram: boolean; panel: string | null }): string {
   const que = d.esTurnos ? (d.cargados === 1 ? 'agenda' : 'agendas') : d.cargados === 1 ? 'espacio' : 'espacios';
   const bien = [d.cargados > 0 && `ya tenés ${d.cargados} ${que} para reservar`, d.tieneLogo && 'pusiste tu logo', d.tieneInstagram && 'sumaste tu Instagram'].filter((x): x is string => !!x);
   const mejoras = [
@@ -116,7 +124,7 @@ export function mensajeDelAnalisisDeReservas(d: { cargados: number; esTurnos: bo
     'Fijate que cada opción tenga su precio y qué incluye: es lo primero que te preguntan por mensaje.',
     ...(d.tieneInstagram ? [] : ['Sumá tu Instagram: da confianza ver que hay alguien detrás.']),
   ];
-  return armar(bien, mejoras);
+  return armar(bien, mejoras, d.panel);
 }
 
 const PIDE_ANALISIS = /\b(anali[zc](?:a|á|as|ás|ar|en|ame|áme|ala|enla|arla|e|é)|revis(?:a|á|ar|en|ame|áme)|mir(?:a|á|en|ame|áme))(?:\s+(?:mi|la|esta|nuestra))?\s+(?:p[aá]gina|web|tienda)(?=[\s.!?,]|$)/i;
@@ -127,19 +135,25 @@ export const pideAnalisisDeLaPagina = (t: string | undefined): boolean => {
   return texto.length > 0 && texto.length <= 80 && PIDE_ANALISIS.test(texto);
 };
 
-type ConPrisma = Pick<PrismaClient, 'product' | 'storefrontConfig' | 'category' | 'discount' | 'businessConfig' | 'business'>;
+type ConPrisma = Pick<PrismaClient, 'product' | 'storefrontConfig' | 'category' | 'discount' | 'businessConfig' | 'business' | 'businessAddon' | 'subscription'>;
 
 /** Mira la página de ese negocio y arma lo que Orbi le contesta. */
 export async function analizarPagina(prisma: ConPrisma, businessId: string): Promise<string> {
   const [negocio, apariencia, config] = await Promise.all([
-    prisma.business.findFirst({ where: { id: businessId }, select: { mode: true, reservasConfig: { select: { modulo: true } }, _count: { select: { reservasRecursos: { where: { eliminadoEn: null } } } } } }),
+    prisma.business.findFirst({ where: { id: businessId }, select: { mode: true, subdomain: true, reservasConfig: { select: { modulo: true } }, _count: { select: { reservasRecursos: { where: { eliminadoEn: null } } } } } }),
     prisma.storefrontConfig.findFirst({ where: { businessId }, select: { logoUrl: true, heroSlides: true } }),
     prisma.businessConfig.findFirst({ where: { businessId }, select: { instagram: true, acceptsMercadopago: true, acceptsCard: true } }),
   ]);
   const modulo = moduloDe(negocio?.reservasConfig ?? []);
+  const conOrbi = modulo === 'TURNOS'
+    ? !!(await vigenteDeTurnos(prisma, businessId))?.avanzado
+    : modulo === 'TIENDA' && !!(await prisma.businessAddon.findFirst({
+        where: { businessId, type: 'ADVANCED', isActive: true, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, select: { id: true },
+      }));
+  const panel = conOrbi || !negocio ? null : linkDelPanel(negocio.subdomain, '/panel');
   if (modulo !== 'TIENDA' && modulo !== 'POS') {
     return mensajeDelAnalisisDeReservas({
-      cargados: negocio?._count.reservasRecursos ?? 0, esTurnos: modulo === 'TURNOS', tieneLogo: !!apariencia?.logoUrl?.trim(), tieneInstagram: !!config?.instagram?.trim(),
+      cargados: negocio?._count.reservasRecursos ?? 0, esTurnos: modulo === 'TURNOS', tieneLogo: !!apariencia?.logoUrl?.trim(), tieneInstagram: !!config?.instagram?.trim(), panel,
     });
   }
   const [datos, categorias, enOferta] = await Promise.all([
@@ -156,5 +170,6 @@ export async function analizarPagina(prisma: ConPrisma, businessId: string): Pro
     enOferta,
     nombresDeCategorias: categorias.map((c) => ({ id: c.id, nombre: c.name })),
     sinPagoOnline: !datos.esTurismo && negocio?.mode === 'FULL' && !!config && !config.acceptsMercadopago && !config.acceptsCard,
+    panel,
   });
 }

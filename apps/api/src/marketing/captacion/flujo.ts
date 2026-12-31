@@ -368,7 +368,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
   const EJEMPLO_DEL_ANALISIS = mensajeDelAnalisis({
     productos: Array.from({ length: 12 }, (_, i) => ({ nombre: ['Remera lisa', 'Buzo canguro'][i] ?? `Producto ${i}`, fotos: i < 1 ? 0 : 3, descripcion: 'De algodón, del S al XL.', categoriaId: 'a' })),
     tieneLogo: true, bannerConFoto: true, categorias: 3, promosActivas: 0, tieneInstagram: true, esTurismo: false,
-    carteles: [{ titulo: 'Nueva temporada', conFoto: true }, { titulo: 'Recién llegados', conFoto: false }], enOferta: 0, nombresDeCategorias: [], sinPagoOnline: true,
+    carteles: [{ titulo: 'Nueva temporada', conFoto: true }, { titulo: 'Recién llegados', conFoto: false }], enOferta: 0, nombresDeCategorias: [], sinPagoOnline: true, panel: null,
   });
   const RESPUESTA: Record<(typeof alTocar)[number], [titulo: string, detalle?: string]> = {
     cargar: ['Le dice cómo cargar el primero', 'Con el Avanzado o en prueba, por el chat. Si no, le pasa el link del panel. A un negocio de Turnos o Alquileres, el link de su panel.'],

@@ -5,7 +5,7 @@ const producto = (nombre: string, categoriaId = 'c3', extra = {}) => ({ nombre, 
 const datos = (extra: Partial<DatosDelAnalisis> = {}): DatosDelAnalisis => ({
   productos: Array.from({ length: 10 }, (_, i) => producto(`Cuadro ${i + 1}`)),
   tieneLogo: true, bannerConFoto: true, categorias: 3, promosActivas: 1, tieneInstagram: true, esTurismo: false,
-  carteles: [{ titulo: 'Taller', conFoto: true }], enOferta: 0, nombresDeCategorias: CATEGORIAS, sinPagoOnline: false,
+  carteles: [{ titulo: 'Taller', conFoto: true }], enOferta: 0, nombresDeCategorias: CATEGORIAS, sinPagoOnline: false, panel: null,
   ...extra,
 });
 
@@ -16,7 +16,12 @@ describe('análisis de la página', () => {
     expect(t).toContain('1. Hoy no te pueden pagar con tarjeta');
     expect(t).toMatch(/publicidad en Instagram/);
     expect(t).toContain('*analizá mi página*');
-    expect(t).not.toMatch(/persona del equipo|hablar con una persona/);
+    // El cierre no invita a que conteste el equipo: lo que quiera cambiar lo resuelve Orbi, o su panel si no lo tiene.
+    expect(t).toContain('escribilo por acá y te ayudo en el momento');
+    expect(t).not.toMatch(/persona del equipo|hablar con una persona|te ayudemos/);
+    const sinOrbi = mensajeDelAnalisis(datos({ panel: 'https://sol.orbita.site/panel' }));
+    expect(sinOrbi).toContain('desde tu panel:\nhttps://sol.orbita.site/panel');
+    expect(sinOrbi).not.toContain('te ayudo en el momento');
     expect(t.length).toBeLessThan(4096);
   });
 
@@ -46,7 +51,7 @@ describe('análisis de la página', () => {
     const t = mensajeDelAnalisis(datos({ esTurismo: true, promosActivas: 0, categorias: 0, nombresDeCategorias: [] }));
     expect(t).toContain('10 destinos publicados');
     expect(t).not.toMatch(/tienda|producto|vend|stock/i);
-    const r = mensajeDelAnalisisDeReservas({ cargados: 0, esTurnos: true, tieneLogo: false, tieneInstagram: false });
+    const r = mensajeDelAnalisisDeReservas({ cargados: 0, esTurnos: true, tieneLogo: false, tieneInstagram: false, panel: null });
     expect(r).toContain('ninguna agenda');
     expect(r).not.toMatch(/producto|tienda/i);
   });
@@ -58,18 +63,27 @@ describe('análisis de la página', () => {
 
   it('lee solo lo de ese negocio', async () => {
     const prisma = {
-      business: { findFirst: jest.fn().mockResolvedValue({ mode: 'FULL', industry: 'Artesanías', reservasConfig: [], _count: { reservasRecursos: 0 } }) },
+      business: { findFirst: jest.fn().mockResolvedValue({ mode: 'FULL', subdomain: 'sol', industry: 'Artesanías', reservasConfig: [], _count: { reservasRecursos: 0 } }), findUnique: jest.fn().mockResolvedValue({ industry: 'turnos' }) },
+      subscription: { findUnique: jest.fn().mockResolvedValue({ origin: 'CHECKOUT', turnosPlan: 'independiente', turnosAvanzado: true }) },
       storefrontConfig: { findFirst: jest.fn().mockResolvedValue({ logoUrl: 'x', heroSlides: [{ titulo: 'A', img: 'x' }, { titulo: 'Recién llegados,\nlistos' }] }) },
       businessConfig: { findFirst: jest.fn().mockResolvedValue({ instagram: 'x', acceptsMercadopago: false, acceptsCard: false }) },
       product: { findMany: jest.fn().mockResolvedValue([{ name: 'Relojes personalizados', description: 'x', categoryId: 'c2', _count: { images: 1 } }]), count: jest.fn().mockResolvedValue(0) },
       category: { count: jest.fn().mockResolvedValue(2), findMany: jest.fn().mockResolvedValue(CATEGORIAS.map((c) => ({ id: c.id, name: c.nombre }))) },
       discount: { count: jest.fn().mockResolvedValue(0) },
+      businessAddon: { findFirst: jest.fn().mockResolvedValue({ id: 'a1' }) },
     };
     const t = await analizarPagina(prisma as never, 'b1');
     expect(t).toContain('«Recién llegados, listos»');
     expect(t).toContain('pasarlo a «Relojes»');
+    expect(t).toContain('te ayudo en el momento');
+    prisma.businessAddon.findFirst.mockResolvedValue(null);
+    expect(await analizarPagina(prisma as never, 'b1')).toContain('https://sol.orbita.site/panel');
     for (const m of [prisma.product.findMany, prisma.product.count, prisma.category.findMany, prisma.storefrontConfig.findFirst]) expect(m.mock.calls[0][0].where.businessId).toBe('b1');
-    prisma.business.findFirst.mockResolvedValue({ mode: 'FULL', reservasConfig: [{ modulo: 'TURNOS' }], _count: { reservasRecursos: 2 } });
-    expect(await analizarPagina(prisma as never, 'b1')).toContain('2 agendas para reservar');
+    prisma.business.findFirst.mockResolvedValue({ mode: 'FULL', subdomain: 'sol', reservasConfig: [{ modulo: 'TURNOS' }], _count: { reservasRecursos: 2 } });
+    const conAvanzado = await analizarPagina(prisma as never, 'b1');
+    expect(conAvanzado).toContain('2 agendas para reservar');
+    expect(conAvanzado).toContain('te ayudo en el momento');
+    prisma.subscription.findUnique.mockResolvedValue({ origin: 'CHECKOUT', turnosPlan: 'independiente', turnosAvanzado: false });
+    expect(await analizarPagina(prisma as never, 'b1')).toContain('desde tu panel');
   });
 });
