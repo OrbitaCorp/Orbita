@@ -52,7 +52,7 @@ export const MANUAL_POS: ManualDeModulo = {
       id: 'vender', titulo: 'Vender', resumen: 'Cobrar una venta, dejarla en espera, descuentos y ticket.',
       temas: [
         {
-          id: 'cobrar-una-venta', titulo: 'Cobrar una venta', pista: 'cómo vendo, pagar con dos medios, dar vuelto',
+          id: 'cobrar-una-venta', titulo: 'Cobrar una venta', pista: 'cómo vendo, pagar con dos medios, dar vuelto, no tengo lector, leer el código con la cámara del celular',
           bloques: [
             { tipo: 'pasos', items: [
               { titulo: 'Cargá lo que lleva', texto: 'Leé el código con el lector, o escribí parte del nombre y tocá el producto. Para llevar varios, escribí la cantidad antes: 3*gaseosa.' },
@@ -60,6 +60,7 @@ export const MANUAL_POS: ManualDeModulo = {
               { titulo: 'Elegí cómo paga', texto: 'En efectivo, poné con cuánto paga y te dice el vuelto. Si paga con dos medios, tocá [[Pagar una parte con otro medio]].' },
             ] },
             { tipo: 'parrafo', texto: 'Lo que no está cargado se cobra con [[Otro importe]]. Si se lee un código que no está, se carga ahí mismo con el nombre y el precio, y entra en la venta. Al terminar, se puede [[Imprimir ticket]] o mandarlo por WhatsApp.' },
+            { tipo: 'parrafo', texto: 'En el celular o la tablet no hace falta un lector: tocá [[Leer con la cámara]], el botón que está en el buscador, y apuntá al código. Cada producto que muestra entra en la venta, uno tras otro; para sumar otro igual, se aleja y se vuelve a mostrar. Al terminar, [[Ver la venta]].' },
             { tipo: 'parrafo', texto: 'Con [[En espera]] se guarda la venta a medio armar para atender a otra persona y retomarla después.' },
             { tipo: 'nota', variante: 'dato', texto: 'Sin internet se vende igual: las ventas quedan guardadas en ese dispositivo y se mandan solas cuando vuelve.' },
           ],
@@ -269,9 +270,9 @@ export const MANUAL_POS: ManualDeModulo = {
       id: 'productos', titulo: 'Productos', resumen: 'Cargar, cambiar precios y llevar el stock.',
       temas: [
         {
-          id: 'cargar-producto', titulo: 'Cargar un producto', pista: 'agregar mercadería, cambiar el precio, sin costo',
+          id: 'cargar-producto', titulo: 'Cargar un producto', pista: 'agregar mercadería, cambiar el precio, sin costo, escanear el código con el celular',
           bloques: [
-            { tipo: 'parrafo', texto: 'En Productos, tocá [[Producto nuevo]]. Con el nombre y el precio alcanza; el código se lee con el lector y la categoría se elige o se escribe una nueva. Para cambiar un precio, tocá el producto. Ahí mismo se le pone la foto, que se ve al vender.' },
+            { tipo: 'parrafo', texto: 'En Productos, tocá [[Producto nuevo]]. Con el nombre y el precio alcanza; el código se lee con el lector o, en el celular, con [[Leer con la cámara]], y la categoría se elige o se escribe una nueva. Para cambiar un precio, tocá el producto. Ahí mismo se le pone la foto, que se ve al vender.' },
             { tipo: 'parrafo', texto: 'Para cargar muchos seguidos, [[Carga rápida]]: un renglón por producto, y al terminar uno se abre el siguiente.' },
             { tipo: 'parrafo', texto: 'En los rubros que pesan o miden, **Se vende** dice si va por unidad, por kilo o por metro: el precio y el stock pasan a ser de eso.' },
             { tipo: 'parrafo', texto: 'El stock es opcional: se prende con **Llevar el stock** y baja solo con cada venta. Cuando llega mercadería se usa [[Sumar]]; para corregirlo, [[Contar de nuevo]].' },

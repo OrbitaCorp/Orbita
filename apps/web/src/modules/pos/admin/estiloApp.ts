@@ -244,6 +244,17 @@ export const ESTILO_APP = `
   .pos-planilla td { width: 150px; padding: 7px 10px; }
   .pos-planilla td .rv-input { min-height: 40px; }
   .pos-planilla [data-der] { width: 90px; text-align: right; color: var(--color-muted); }
+  .pos-con-camara { position: relative; display: block; min-width: 0; }
+  .pos-con-camara .rv-input { width: 100%; padding-right: 50px; }
+  .pos-boton-camara { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--color-primary); cursor: pointer; }
+  .pos-boton-camara:active { background: var(--color-surface-alt); }
+  .pos-camara { position: relative; aspect-ratio: 4 / 3; max-height: 46dvh; width: 100%; overflow: hidden; border-radius: 10px; background: #0b101d; color: #fff; display: grid; place-items: center; }
+  .pos-camara video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .pos-camara > span { position: relative; font-size: 14px; }
+  /* La franja donde busca. Lo de afuera se ve más oscuro. */
+  .pos-camara[data-mirando]::after { content: ''; position: absolute; left: 7%; right: 7%; top: 27%; bottom: 27%; border: 2px solid rgba(255, 255, 255, 0.92); border-radius: 10px; box-shadow: 0 0 0 400px rgba(0, 0, 0, 0.34); }
+  .pos-camara-van { display: grid; gap: 6px; }
+  .pos-camara-van :is(b, strong) { color: var(--color-text); }
   .pos-rapida { display: grid; gap: 8px; }
   .pos-rapida > div { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)) minmax(0, 0.7fr); gap: 8px; }
   .pos-rapida > div > span { font-size: 13px; color: var(--color-muted); }
@@ -281,7 +292,7 @@ export const ESTILO_APP = `
     .pos-ticket-prueba { grid-template-columns: minmax(0, 1fr); gap: 24px; }
     .pos-rapida > div[aria-hidden] { display: none; }
     .pos-rapida > div { grid-template-columns: repeat(6, minmax(0, 1fr)); padding-bottom: 14px; border-bottom: 1px solid var(--color-border); }
-    .pos-rapida .rv-input:is([data-casilla='nombre'], [data-casilla='codigo']) { grid-column: 1 / -1; }
+    .pos-rapida .pos-con-camara, .pos-rapida .rv-input:is([data-casilla='nombre'], [data-casilla='codigo']) { grid-column: 1 / -1; }
     .pos-rapida .rv-input { grid-column: span 2; }
     .pos-rapida .rv-input::placeholder { color: var(--color-muted); }
     .pos-cab-acciones > * { flex: 1 1 auto; }

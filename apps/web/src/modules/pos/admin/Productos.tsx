@@ -16,6 +16,7 @@ import { CambiarPrecios } from './PrecioRapido'
 import { AbrirBolsa, SumarTalles, combinar, listaDe } from './ProductoExtras'
 import { EnCadaSucursal } from './Sucursales'
 import { Barra, Buscador, Filtro, LISTA_Y_TARJETAS, Tabla, type Columna } from './Tabla'
+import { CampoCodigo } from './Camara'
 import { usePos } from './usePos'
 import { Encabezado, Miniatura, useForma } from './Cabeza'
 
@@ -241,7 +242,9 @@ export function FormProducto({ producto, codigo = '', onCerrar, onGuardado }: { 
             <Segmentado label="Se vende" valor={unidad ?? 'U'} onChange={u => { setUnidad(u === 'U' ? null : u); setError({}) }} lleno opciones={[{ id: 'U', label: 'Por unidad' }, ...unidades.map(u => ({ id: u, label: u === 'KG' ? 'Por kilo' : 'Por metro' }))]} /></div>}
           <Importe grande={false} label={unidad ? `Precio del ${UNIDADES[unidad].nombre}` : 'Precio'} value={precio} onChange={setPrecio} error={error.precio} />
           <Importe grande={false} label="Costo (opcional)" value={costo} onChange={setCosto} error={error.costo} ayuda={p && c && p > 0 ? `Ganás ${pesos(p - c)} por ${unidad ? UNIDADES[unidad].nombre : 'unidad'}` : 'Solo lo ve quien administra'} />
-          {!conTalles && <Campo label={unidad === 'KG' && tiene('balanza') ? 'Número en la balanza' : 'Código de barras'} value={cod} onChange={setCod} ayuda={unidad === 'KG' && tiene('balanza') ? 'El que se marca para pesarlo. Si no se pesa ahí, su código.' : 'Tocá acá y leelo con el lector.'} maxLength={64} autoComplete="off" />}
+          {!conTalles && (unidad === 'KG' && tiene('balanza')
+            ? <Campo label="Número en la balanza" value={cod} onChange={setCod} ayuda="El que se marca para pesarlo. Si no se pesa ahí, su código." maxLength={64} autoComplete="off" />
+            : <CampoCodigo value={cod} onChange={setCod} salvo={producto?.id} />)}
           <div className="rv-campo"><label htmlFor="pos-cat">Categoría</label><input id="pos-cat" className="rv-input" list="pos-categorias" value={categoria} onChange={e => setCategoria(e.target.value)} placeholder={sugeridas[0]} maxLength={60} autoComplete="off" /><datalist id="pos-categorias">{[...new Set([...base.categorias.map(x => x.nombre), ...sugeridas])].map(x => <option key={x} value={x} />)}</datalist></div>
           <div className="rv-campo"><label htmlFor="pos-marca">Marca (opcional)</label><input id="pos-marca" className="rv-input" list="pos-marcas" value={marca} onChange={e => setMarca(e.target.value)} maxLength={60} autoComplete="off" /><datalist id="pos-marcas">{marcasDe(base.productos).map(x => <option key={x} value={x} />)}</datalist></div>
           {hermanos > 1 && <div className="pos-entero"><FilaSwitch titulo="Cambiar el precio en todos los talles" ayuda={todos ? `Va a los ${hermanos}.` : 'Solo cambia este.'} on={todos} onChange={setTodos} /></div>}

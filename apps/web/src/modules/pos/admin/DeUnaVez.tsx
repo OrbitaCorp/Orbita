@@ -9,6 +9,7 @@ import { TANDA, hojaDeProductos, revisar } from '../datos/planilla'
 import { nombreCompleto } from '../datos/producto'
 import { diaDeHoy } from '../datos/promos'
 import type { Producto } from '../datos/tipos'
+import { BotonCamara, CamaraDeUno, useTactil } from './Camara'
 import { usePos } from './usePos'
 
 /** Escribir arriba del número y seguir con Tab: cada uno se guarda al salir de su casilla. */
@@ -88,6 +89,9 @@ export function CargaRapida({ onCerrar }: { onCerrar: () => void }) {
   const [mal, setMal] = useState<Record<number, string>>({})
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
+  const tactil = useTactil()
+  /** El renglón que está leyendo su código con la cámara. */
+  const [leyendo, setLeyendo] = useState<number | null>(null)
   const caja = useRef<HTMLDivElement>(null)
   const llenas = filas.map((f, i) => ({ f, i })).filter(({ f }) => Object.values(f).some(v => v.trim()))
   const poner = (i: number, k: keyof Fila, v: string) => {
@@ -136,22 +140,24 @@ export function CargaRapida({ onCerrar }: { onCerrar: () => void }) {
     setGuardando(false)
   }
   return (
-    <Modal titulo="Carga rápida" bajada="Un renglón por producto. Pasá el lector en Código, o dejalo vacío." onCerrar={onCerrar} ancho={960} pie={<button type="button" className="rv-btn rv-btn--primario" disabled={guardando} onClick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar los productos'}</button>}>
+    <Modal titulo="Carga rápida" bajada={`Un renglón por producto. ${tactil ? 'El código se lee con la cámara' : 'Pasá el lector en Código'}, o dejalo vacío.`} onCerrar={onCerrar} ancho={960} pie={<button type="button" className="rv-btn rv-btn--primario" disabled={guardando} onClick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar los productos'}</button>}>
       <div className="pos-pila">
         <div ref={caja} className="pos-rapida">
           <div aria-hidden>{CASILLAS.map(([k, t]) => <span key={k}>{t}</span>)}</div>
           {filas.map((f, i) => (
             <div key={i} role="group" aria-label={`Producto ${i + 1}`}>
-              {CASILLAS.map(([k, t]) => (
-                <input key={k} className="rv-input" data-casilla={k} aria-label={t} placeholder={t} value={f[k]} autoComplete="off" maxLength={k === 'nombre' ? 120 : k === 'codigo' ? 60 : 12} inputMode={k === 'nombre' || k === 'codigo' ? undefined : k === 'stock' ? 'numeric' : 'decimal'}
+              {CASILLAS.map(([k, t]) => {
+                const casilla = <input key={k} className="rv-input" data-casilla={k} aria-label={t} placeholder={t} value={f[k]} autoComplete="off" maxLength={k === 'nombre' ? 120 : k === 'codigo' ? 60 : 12} inputMode={k === 'nombre' || k === 'codigo' ? undefined : k === 'stock' ? 'numeric' : 'decimal'}
                   aria-invalid={mal[i] ? true : undefined} onChange={e => poner(i, k, k === 'stock' ? e.target.value.replace(/\D/g, '') : e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); seguir(e.currentTarget) } }} />
-              ))}
+                return k === 'codigo' && tactil ? <span key={k} className="pos-con-camara">{casilla}<BotonCamara onClick={() => setLeyendo(i)} /></span> : casilla
+              })}
               {mal[i] && <small className="rv-error">{mal[i]}</small>}
             </div>
           ))}
         </div>
         {error && <p className="rv-error" role="alert">{error}</p>}
       </div>
+      {leyendo !== null && <CamaraDeUno onCodigo={c => poner(leyendo, 'codigo', c)} onCerrar={() => setLeyendo(null)} />}
     </Modal>
   )
 }

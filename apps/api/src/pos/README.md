@@ -84,6 +84,14 @@ comparte Tienda**, así que no se tocaron:
 
 **Ojo al juntar Tienda y POS en un negocio:** las pantallas de stock de Tienda no miran `unidad_medida` y mostrarían gramos.
 
+### Leer códigos con la cámara
+
+En el celular o la tablet, el buscador de Vender, el código del producto y la carga rápida tienen un botón que abre la cámara
+(`admin/Camara.tsx` y `datos/camara.ts` en la web). Se decodifica en el dispositivo con `zxing-wasm`: la imagen no se manda a
+ningún lado, y se comporta igual en iPhone, que no tiene lector propio en el navegador. El decodificador (un mega) baja la
+primera vez que se abre y queda guardado por `pos-sw.js`, así que después anda sin internet. Lo leído sigue el mismo camino que
+el lector. La cámara necesita `https` o `localhost`: por la dirección de red de la computadora no prende.
+
 ### Etiquetas de balanza
 
 La balanza está sola en el mostrador: lo que la une con la caja es la etiqueta. Es un EAN-13 que empieza con 2, y cuántas cifras

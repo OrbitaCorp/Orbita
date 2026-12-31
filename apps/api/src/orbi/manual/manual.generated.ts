@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "67abbd2304ac4b51",
+  "version": "84b12c8a2e67b863",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1713,8 +1713,8 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "id": "pos.cobrar-una-venta",
           "capitulo": "Vender",
           "titulo": "Cobrar una venta",
-          "pista": "cómo vendo, pagar con dos medios, dar vuelto",
-          "texto": "1. Cargá lo que lleva: Leé el código con el lector, o escribí parte del nombre y tocá el producto. Para llevar varios, escribí la cantidad antes: 3*gaseosa.\n2. Cobrá: Tocá \"Cobrar\", o la tecla F4. Con F2 se vuelve al buscador.\n3. Elegí cómo paga: En efectivo, poné con cuánto paga y te dice el vuelto. Si paga con dos medios, tocá \"Pagar una parte con otro medio\".\n\nLo que no está cargado se cobra con \"Otro importe\". Si se lee un código que no está, se carga ahí mismo con el nombre y el precio, y entra en la venta. Al terminar, se puede \"Imprimir ticket\" o mandarlo por WhatsApp.\n\nCon \"En espera\" se guarda la venta a medio armar para atender a otra persona y retomarla después.\n\nDato: Sin internet se vende igual: las ventas quedan guardadas en ese dispositivo y se mandan solas cuando vuelve."
+          "pista": "cómo vendo, pagar con dos medios, dar vuelto, no tengo lector, leer el código con la cámara del celular",
+          "texto": "1. Cargá lo que lleva: Leé el código con el lector, o escribí parte del nombre y tocá el producto. Para llevar varios, escribí la cantidad antes: 3*gaseosa.\n2. Cobrá: Tocá \"Cobrar\", o la tecla F4. Con F2 se vuelve al buscador.\n3. Elegí cómo paga: En efectivo, poné con cuánto paga y te dice el vuelto. Si paga con dos medios, tocá \"Pagar una parte con otro medio\".\n\nLo que no está cargado se cobra con \"Otro importe\". Si se lee un código que no está, se carga ahí mismo con el nombre y el precio, y entra en la venta. Al terminar, se puede \"Imprimir ticket\" o mandarlo por WhatsApp.\n\nEn el celular o la tablet no hace falta un lector: tocá \"Leer con la cámara\", el botón que está en el buscador, y apuntá al código. Cada producto que muestra entra en la venta, uno tras otro; para sumar otro igual, se aleja y se vuelve a mostrar. Al terminar, \"Ver la venta\".\n\nCon \"En espera\" se guarda la venta a medio armar para atender a otra persona y retomarla después.\n\nDato: Sin internet se vende igual: las ventas quedan guardadas en ese dispositivo y se mandan solas cuando vuelve."
         },
         {
           "id": "pos.cobrar-con-qr",
@@ -1860,8 +1860,8 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "id": "pos.cargar-producto",
           "capitulo": "Productos",
           "titulo": "Cargar un producto",
-          "pista": "agregar mercadería, cambiar el precio, sin costo",
-          "texto": "En Productos, tocá \"Producto nuevo\". Con el nombre y el precio alcanza; el código se lee con el lector y la categoría se elige o se escribe una nueva. Para cambiar un precio, tocá el producto. Ahí mismo se le pone la foto, que se ve al vender.\n\nPara cargar muchos seguidos, \"Carga rápida\": un renglón por producto, y al terminar uno se abre el siguiente.\n\nEn los rubros que pesan o miden, Se vende dice si va por unidad, por kilo o por metro: el precio y el stock pasan a ser de eso.\n\nEl stock es opcional: se prende con Llevar el stock y baja solo con cada venta. Cuando llega mercadería se usa \"Sumar\"; para corregirlo, \"Contar de nuevo\"."
+          "pista": "agregar mercadería, cambiar el precio, sin costo, escanear el código con el celular",
+          "texto": "En Productos, tocá \"Producto nuevo\". Con el nombre y el precio alcanza; el código se lee con el lector o, en el celular, con \"Leer con la cámara\", y la categoría se elige o se escribe una nueva. Para cambiar un precio, tocá el producto. Ahí mismo se le pone la foto, que se ve al vender.\n\nPara cargar muchos seguidos, \"Carga rápida\": un renglón por producto, y al terminar uno se abre el siguiente.\n\nEn los rubros que pesan o miden, Se vende dice si va por unidad, por kilo o por metro: el precio y el stock pasan a ser de eso.\n\nEl stock es opcional: se prende con Llevar el stock y baja solo con cada venta. Cuando llega mercadería se usa \"Sumar\"; para corregirlo, \"Contar de nuevo\"."
         },
         {
           "id": "pos.importar-excel",

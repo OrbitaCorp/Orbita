@@ -164,6 +164,7 @@ export interface OpcionesCsp {
 //             Mercado Pago no se embebe.
 // Sin nonce, sin 'unsafe-inline' ni 'unsafe-eval' en script-src: eso es lo
 // que la política va a medir durante la semana de reportes.
+// 'wasm-unsafe-eval' deja compilar WebAssembly y nada más (no habilita eval): lo usa la cámara de la caja para leer códigos.
 // Google Ads (la conversión de los sitios de Traslados, lib/analytics/googleAds.ts). La lista es la de
 // developers.google.com/tag-platform/security/guides/csp; el dominio de cada país va uno por uno, y acá solo hace falta Argentina.
 const GOOGLE_ADS_SCRIPT = 'https://www.googletagmanager.com https://www.googleadservices.com https://www.google.com'
@@ -177,7 +178,7 @@ export function armarCspReportOnly({ hashTema, apiOrigin }: OpcionesCsp): string
     .filter((o): o is string => Boolean(o))
   const directivas = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-${hashTema}' https://connect.facebook.net ${GOOGLE_ADS_SCRIPT}`,
+    `script-src 'self' 'wasm-unsafe-eval' 'sha256-${hashTema}' https://connect.facebook.net ${GOOGLE_ADS_SCRIPT}`,
     `connect-src ${connect.join(' ')}`,
     "img-src 'self' data: blob: https:",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",

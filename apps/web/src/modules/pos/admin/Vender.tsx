@@ -12,6 +12,7 @@ import { diaDeHoy } from '../datos/promos'
 import { VACIO, agregar, agregarLibre, agregarMedida, agregarSerie, buscar, buscarCodigo, cambiarCantidad, cambiarLista, indexar, leerEntrada, pareceCodigo, ponerEnvase, quitar, totalRenglon, type Renglon } from '../datos/ticket'
 import type { ClaseDocumento, Documento, OpVenta, Producto } from '../datos/tipos'
 import { Miniatura, VerComo, useForma } from './Cabeza'
+import { BotonCamara, LeerConCamara, useTactil } from './Camara'
 import { AbrirCaja } from './Caja'
 import { ElegirCliente } from './Clientes'
 import { Cobrar, VentaHecha } from './Cobrar'
@@ -44,6 +45,9 @@ export default function Vender() {
   const [cursor, setCursor] = useState(0)
   const [ventana, setVentana] = useState<Ventana | null>(null)
   const [ver, setVer] = useState(false)
+  /** La cámara, si está abierta, con el último código que leyó. Mientras hay otra ventana se apaga, y después vuelve sola. */
+  const [camara, setCamara] = useState<{ leido: string | null } | null>(null)
+  const tactil = useTactil()
   const [ultimo, setUltimo] = useState<{ clave: string; vez: number } | null>(null)
   const campo = useRef<HTMLInputElement>(null)
   const listaRenglones = useRef<HTMLUListElement>(null)
@@ -70,6 +74,7 @@ export default function Vender() {
   const lleva = new Map<string, number>()
   for (const r of ticket.renglones) if (r.varianteId) lleva.set(r.varianteId, (lleva.get(r.varianteId) ?? 0) + (r.medida ? 1 : r.cantidad))
   const vacio = !ticket.renglones.length && !devueltos.length
+  const recien = ultimo && ticket.renglones.find(r => r.clave === ultimo.clave)
   const cliente = base.clientes.find(c => c.id === ticket.clienteId) ?? null
 
   const volver = () => { if (conTeclado()) campo.current?.focus() }
@@ -101,12 +106,12 @@ export default function Vender() {
     sumar(f.producto, cantidad)
   }
   /** Si lo leído es una etiqueta de la balanza, la resuelve (o dice qué le falta) y devuelve true. */
-  const deBalanza = (codigo: string): boolean => {
+  const deBalanza = (codigo: string, cantidad: number): boolean => {
     if (!tiene('balanza') || !pareceEtiqueta(codigo)) return false
     const e = leerEtiqueta(codigo, base.config.balanza ?? [])
     const falla = (titulo: string, detalle: string) => { avisar(titulo, detalle, 'error'); limpiar(); return true }
     if (!e) return falla('Falta enseñarle esa etiqueta', gestiona ? 'Se hace una sola vez, en Configuración, en «Balanza e impresora».' : 'Lo hace quien administra, en Configuración.')
-    if (entrada.cantidad > 1) return falla('Las etiquetas se leen de a una', 'Leé la de cada paquete.')
+    if (cantidad > 1) return falla('Las etiquetas se leen de a una', 'Leé la de cada paquete.')
     const hallado = buscarCodigo(indice, e.numero)
     const p = hallado && comoSale(hallado)
     if (!p) return falla(`El producto ${e.numero} de la balanza no está cargado`, carga ? 'Cargalo en Productos con ese número como código.' : 'Avisale a quien administra. Mientras, cobralo con «Otro importe».')
@@ -116,13 +121,24 @@ export default function Vender() {
     ponerMedida(p, nuevoId(), m.medida, m.importe)
     return true
   }
+  /** Un código leído, del modo que sea. false: no parece un código. */
+  const porCodigo = (codigo: string, cantidad: number): boolean => {
+    const exacto = buscarCodigo(indice, codigo)
+    if (exacto) { sumar(exacto, cantidad); return true }
+    if (deBalanza(codigo, cantidad)) return true
+    if (!pareceCodigo(codigo)) return false
+    setVentana({ es: 'desconocido', codigo: codigo.replace(/\s+/g, ''), cantidad })
+    setTexto('')
+    return true
+  }
+  const conLaCamara = (codigo: string) => {
+    setCamara({ leido: codigo })
+    if (!porCodigo(codigo, 1)) setVentana({ es: 'desconocido', codigo, cantidad: 1 })
+  }
   // Lo que se escribe o llega del lector (que es un teclado que termina con Enter).
   const alEnter = () => {
     if (!entrada.texto) return
-    const exacto = buscarCodigo(indice, entrada.texto)
-    if (exacto) { sumar(exacto, entrada.cantidad); return }
-    if (deBalanza(entrada.texto)) return
-    if (pareceCodigo(entrada.texto)) { setVentana({ es: 'desconocido', codigo: entrada.texto.replace(/\s+/g, ''), cantidad: entrada.cantidad }); setTexto(''); return }
+    if (porCodigo(entrada.texto, entrada.cantidad)) return
     const elegido = visibles[cursor]
     if (elegido) tocar(elegido, entrada.cantidad)
     else if (carga) document.querySelector<HTMLInputElement>('.pos-al-paso .rv-con-prefijo input')?.focus()
@@ -173,7 +189,7 @@ export default function Vender() {
       <div className="pos-cuerpo" data-ver={ver}>
         <section className="pos-izq" aria-label="Productos">
           <div className="pos-buscar">
-            <div>
+            <div className={tactil ? 'pos-con-camara' : undefined}>
               <Search size={19} aria-hidden />
               <input ref={campo} className="rv-input" value={texto} aria-label="Leer un código o buscar un producto" placeholder="Buscá por nombre o pasá el lector" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" maxLength={80}
                 onChange={e => { setTexto(e.target.value); setCursor(0) }}
@@ -183,6 +199,7 @@ export default function Vender() {
                   else if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(c => Math.min(c + 1, visibles.length - 1)) }
                   else if (e.key === 'ArrowUp') { e.preventDefault(); setCursor(c => Math.max(c - 1, 0)) }
                 }} />
+              {tactil && <BotonCamara onClick={() => setCamara({ leido: null })} />}
             </div>
             <VerComo opciones={FORMAS} porDefecto={porDefecto} />
           </div>
@@ -279,6 +296,15 @@ export default function Vender() {
         </section>
       </div>
 
+      {camara && !ventana && (
+        <LeerConCamara yaLeido={camara.leido} bajada="Apuntá al código, a un palmo de distancia. Para sumar otro igual, alejalo y mostralo de nuevo." onCodigo={conLaCamara} onCerrar={() => setCamara(null)}
+          pie={vacio ? undefined : <button type="button" className="rv-btn rv-btn--primario" onClick={() => { setCamara(null); setVer(true) }}>Ver la venta</button>}>
+          {!vacio && <div className="pos-camara-van" role="status">
+            {recien && <div className="pos-linea"><b>{recien.nombre}{recien.medida ? `, ${enTexto(recien.medida)}` : recien.cantidad > 1 ? ` x ${recien.cantidad}` : ''}</b><span className="pos-n">{pesos(totalRenglon(recien))}</span></div>}
+            <div className="pos-linea"><span>Total · {unidades} {unidades === 1 ? 'producto' : 'productos'}</span><strong className="pos-n">{pesos(aCobrar)}</strong></div>
+          </div>}
+        </LeerConCamara>
+      )}
       {ventana?.es === 'cobrar' && <Cobrar onCerrar={cerrar} onListo={(venta, favor) => { setVer(false); setVentana({ es: 'hecha', venta, aFavor: favor }) }} />}
       {ventana?.es === 'hecha' && <VentaHecha venta={ventana.venta} aFavor={ventana.aFavor} onCerrar={cerrar} />}
       {ventana?.es === 'abrir' && <AbrirCaja onCerrar={cerrar} onAbierta={() => (ventana.luego ? setVentana(ventana.luego) : cerrar())} />}
