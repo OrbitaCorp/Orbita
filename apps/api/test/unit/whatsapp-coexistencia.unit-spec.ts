@@ -158,7 +158,7 @@ describe('mensajes que el dueño escribe desde el celular (smb_message_echoes)',
 
 describe('los botones de un seguimiento', () => {
   const tocar = (payload: string, text: string) =>
-    cambio('messages', { messages: [{ id: 'wamid.S1', from: '5493757367481', timestamp: '1790000100', type: 'button', button: { text, payload } }] });
+    cambio('messages', { messages: [{ id: 'wamid.S1', from: '5493757367481', timestamp: '1790000100', type: 'button', button: { text, payload }, context: { id: 'wamid.T1' } }] });
   function conSeguimiento(o: { derivado?: boolean; suyas?: unknown[] } = {}) {
     const suya = { id: 'n-1', businessId: 'tienda-1', waId: '5493757367481', nombre: 'Ana', tienda: 'Sol', lastInboundAt: null, lastReplyAt: null };
     const ruteo = {
@@ -166,13 +166,29 @@ describe('los botones de un seguimiento', () => {
       esSocioDeLaEmpresa: jest.fn().mockResolvedValue(false), derivarDuenoAHumano: jest.fn().mockResolvedValue(o.derivado ?? true),
     };
     const duenos = { enTiendas: jest.fn().mockResolvedValueOnce(o.suyas ?? [suya]).mockResolvedValue([suya]), vincularPorCelular: jest.fn().mockResolvedValue([]), registrarEntrada: jest.fn(), elegirNegocio: jest.fn().mockResolvedValue({ negocio: suya, preguntar: false }) };
-    const { prisma } = armar({ business: { findUnique: jest.fn().mockResolvedValue({ subdomain: 'sol' }) } });
+    const platformAdminLog = {
+      findMany: jest.fn().mockResolvedValue([{ id: 'l2', details: { etapa: 'vendiendo', externalId: 'wamid.T2' } }, { id: 'l1', details: { etapa: 'probando', externalId: 'wamid.T1' } }]),
+      update: jest.fn().mockResolvedValue({}),
+    };
+    const { prisma } = armar({ business: { findUnique: jest.fn().mockResolvedValue({ subdomain: 'sol' }) }, platformAdminLog });
     prisma.$transaction.mockResolvedValue([{ id: 'msg-1' }]);
     const config: any = { get: (k: string) => ({ WHATSAPP_APP_ID: 'app-1', WHATSAPP_APP_SECRET: 'secreto', WHATSAPP_TOKEN_KEY: 'clave' } as Record<string, string>)[k] };
     const svc = new WhatsappService(prisma, config, undefined, ruteo as any, duenos as any);
     const contesta = jest.spyOn(svc, 'responderAlNumero').mockResolvedValue(undefined as never);
-    return { svc, ruteo, duenos, contesta };
+    return { svc, ruteo, duenos, contesta, platformAdminLog };
   }
+
+  it('anota qué contestó en el envío que llevaba ese botón, y si no puede igual le contesta', async () => {
+    const { svc, contesta, platformAdminLog } = conSeguimiento();
+    await svc.procesarWebhook(tocar('seguimiento:sigue:tienda-1', 'Va bien, voy a seguir'), []);
+    expect(platformAdminLog.findMany.mock.calls[0][0].where).toMatchObject({ action: 'enviar_seguimiento', targetId: 'tienda-1' });
+    expect(platformAdminLog.update).toHaveBeenCalledWith({ where: { id: 'l1' }, data: { details: { etapa: 'probando', externalId: 'wamid.T1', respuesta: 'Va bien, voy a seguir' } } });
+    expect(contesta.mock.calls[0][2]).toContain('quiero pagar');
+    const otro = conSeguimiento();
+    otro.platformAdminLog.findMany.mockRejectedValue(new Error('sin base'));
+    await otro.svc.procesarWebhook(tocar('seguimiento:sigue:tienda-1', 'Va bien, voy a seguir'), []);
+    expect(otro.contesta).toHaveBeenCalledTimes(1);
+  });
 
   it('«Necesito ayuda» le pasa la charla al equipo y se lo dice', async () => {
     const { svc, ruteo, duenos, contesta } = conSeguimiento();

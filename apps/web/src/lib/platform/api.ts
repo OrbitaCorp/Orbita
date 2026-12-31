@@ -104,7 +104,7 @@ export type CasillaCorreoInput = Omit<CasillaCorreo, 'id' | 'verified'>
 // Seguimiento a clientes (ver apps/api/src/platform/seguimiento/).
 export type EtapaSeguimiento =
   | 'baja' | 'pago_pendiente' | 'pausada' | 'por_vencer' | 'bienvenida'
-  | 'sin_productos' | 'sin_publicar' | 'se_enfrio' | 'sin_ventas' | 'vendiendo'
+  | 'sin_productos' | 'sin_publicar' | 'se_enfrio' | 'probando' | 'sin_ventas' | 'vendiendo'
 export type InfoDeEtapa = { etapa: EtapaSeguimiento; nombre: string; cuando: string }
 export type FilaSeguimiento = {
   id: string
@@ -124,7 +124,8 @@ export type FilaSeguimiento = {
   whatsapp: string | null
   owner: { name: string; email: string; lastAccessAt: string | null } | null
   // `estado`, solo si salió por WhatsApp: sent, delivered, read o failed. Los de antes del 30/12/2026 eran correos.
-  ultimoSeguimiento: { etapa: EtapaSeguimiento | null; canal: 'whatsapp' | 'correo'; estado: string | null; fecha: string; cantidad: number } | null
+  // `respuesta`: el botón que tocó el dueño.
+  ultimoSeguimiento: { etapa: EtapaSeguimiento | null; canal: 'whatsapp' | 'correo'; estado: string | null; respuesta: string | null; fecha: string; cantidad: number } | null
 }
 export type MensajeSeguimiento = {
   numero: string | null

@@ -1,6 +1,6 @@
 import { pausarSiAtendiaOrbi, type MensajeEntrante } from '../orbi/atencion/estado';
 import { ID_PEDIDO, leerBotonDelPedido } from './whatsapp-dueno-pedidos';
-import { esParaUnaPersona, leerBotonDelSeguimiento, respuestaDelSeguimiento, type AccionSeguimiento } from './plantillas-seguimiento';
+import { ACCION_LOG_SEGUIMIENTO, esParaUnaPersona, leerBotonDelSeguimiento, respuestaDelSeguimiento, type AccionSeguimiento } from './plantillas-seguimiento';
 import { codigoDeVinculo, pareceIntentoDeVinculo, WhatsappDuenosService, type MensajeDelDueno } from './whatsapp-duenos';
 import {
   BadGatewayException,
@@ -77,6 +77,8 @@ export interface WaMessage {
   text?: { body?: string };
   /** Un botón de respuesta rápida de una plantilla: el texto y el payload que le pusimos al mandarla. */
   button?: { text?: string; payload?: string };
+  /** A qué mensaje le contesta (al tocar un botón: la plantilla que lo llevaba). */
+  context?: { id?: string };
   interactive?: {
     type?: string;
     button_reply?: { id?: string; title?: string };
@@ -448,6 +450,7 @@ export class WhatsappService {
   private async botonDelSeguimiento(
     canalId: string, m: WaMessage, nombrePerfil: string | undefined, b: { accion: AccionSeguimiento; businessId: string }, contestar: (t: string) => Promise<unknown>,
   ): Promise<boolean> {
+    await this.anotarRespuestaAlSeguimiento(b.businessId, m);
     const negocio = await this.prisma.business.findUnique({ where: { id: b.businessId }, select: { subdomain: true, industry: true } });
     if (esParaUnaPersona(b.accion) || !negocio) {
       const avisado = await this.ruteo?.derivarDuenoAHumano(canalId, b.businessId, m.from, nombrePerfil ?? null, `${m.button?.text ?? 'Respondió'} (respuesta al seguimiento)`);
@@ -466,6 +469,21 @@ export class WhatsappService {
     if (suya) await this.duenos!.registrarEntrada(suya.businessId, suya.id);
     await contestar(respuestaDelSeguimiento(b.accion, negocio.subdomain, negocio.industry === RUBRO_TRASLADOS));
     return true;
+  }
+
+  /** Qué botón tocó, en el registro de ese envío: se lee en Superadmin → Seguimiento. Que falle no le corta la respuesta. */
+  private async anotarRespuestaAlSeguimiento(businessId: string, m: WaMessage): Promise<void> {
+    if (!m.button?.text) return;
+    try {
+      const envios = await this.prisma.platformAdminLog.findMany({
+        where: { action: ACCION_LOG_SEGUIMIENTO, targetType: 'business', targetId: businessId }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, details: true },
+      });
+      const detalle = (e: { details: unknown }) => (e.details ?? {}) as Record<string, string>;
+      const envio = envios.find((e) => m.context?.id && detalle(e).externalId === m.context.id) ?? envios[0];
+      if (envio) await this.prisma.platformAdminLog.update({ where: { id: envio.id }, data: { details: { ...detalle(envio), respuesta: m.button.text } } });
+    } catch (e) {
+      this.logger.warn(`No se pudo anotar la respuesta al seguimiento de ${businessId}: ${describeError(e)}`);
+    }
   }
 
   /** Lo que dijo el dueño: el texto, el pie de la foto o del archivo, o el título del botón que tocó; y la foto o el archivo. */

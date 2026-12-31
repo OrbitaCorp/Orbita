@@ -11,6 +11,7 @@ export const ETAPAS = [
   'sin_productos',
   'sin_publicar',
   'se_enfrio',
+  'probando',
   'sin_ventas',
   'vendiendo',
 ] as const;
@@ -25,6 +26,10 @@ export const DIAS_BIENVENIDA = 3;
 export const DIAS_SIN_ENTRAR = 14;
 // Aviso de vencimiento, solo para lo que no se renueva solo.
 export const DIAS_POR_VENCER = 5;
+// Probando: ya la usó una semana y todavía no pagó nunca. Es cuando sirve preguntar qué le parece y si va a seguir.
+export const DIAS_PROBANDO = 7;
+// Una cortesía que termina más lejos que esto no es una prueba: ese negocio no está decidiendo nada.
+export const DIAS_DE_CORTESIA_LARGA = 60;
 
 export type DatosSeguimiento = {
   creadoEl: Date;
@@ -40,6 +45,8 @@ export type DatosSeguimiento = {
     // Débito automático de Mercado Pago: el período se renueva sin que el
     // dueño haga nada, así que no hay vencimiento que avisar.
     renuevaSolo: boolean;
+    // Todavía no hizo ningún pago: está en la prueba, en una cortesía o en un primer período sin cobro.
+    nuncaPago?: boolean;
   } | null;
 };
 
@@ -60,6 +67,11 @@ export function etapaDe(d: DatosSeguimiento, ahora = new Date()): Etapa {
   if (!d.publicada) return 'sin_publicar';
   const ultimoAcceso = d.ultimoAccesoDueno ?? d.creadoEl;
   if (ahora.getTime() - ultimoAcceso.getTime() > DIAS_SIN_ENTRAR * DIA_MS) return 'se_enfrio';
+  if (s?.status === 'ACTIVE' && s.nuncaPago && !s.renuevaSolo) {
+    const usandola = ahora.getTime() - d.creadoEl.getTime();
+    const faltan = s.currentPeriodEnd.getTime() - ahora.getTime();
+    if (usandola >= DIAS_PROBANDO * DIA_MS && faltan <= DIAS_DE_CORTESIA_LARGA * DIA_MS) return 'probando';
+  }
   if (d.pedidos === 0) return 'sin_ventas';
   return 'vendiendo';
 }

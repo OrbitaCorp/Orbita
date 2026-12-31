@@ -363,13 +363,14 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
   };
 
   // Superadmin → Seguimiento. Lo que contesta cada botón sale de las mismas respuestas que se mandan.
-  const alTocar = (['cargar', 'publicar', 'ideas', 'reactivar', 'bien', 'persona', 'contame', 'motivo'] as const satisfies readonly AccionSeguimiento[]);
+  const alTocar = (['cargar', 'publicar', 'ideas', 'reactivar', 'bien', 'sigue', 'persona', 'contame', 'motivo'] as const satisfies readonly AccionSeguimiento[]);
   const RESPUESTA: Record<(typeof alTocar)[number], [titulo: string, detalle?: string]> = {
     cargar: ['Le dice cómo cargar el primero', 'Con el Avanzado o en prueba, por el chat. Si no, le pasa el link del panel. A un negocio de Turnos o Alquileres lo atiende una persona.'],
     publicar: ['Le explica cómo publicar'],
     ideas: ['Le manda tres ideas'],
     reactivar: ['Le explica cómo volver a abrir'],
     bien: ['Le agradece'],
+    sigue: ['Le agradece y le dice cómo pagar', 'Si escribe «quiero pagar», le llega el link.'],
     persona: ['Se los pasa a ustedes', 'Les llega el aviso y Orbi no contesta más en ese chat.'],
     contame: ['Le pide que cuente', 'Se los pasa a ustedes, igual que cuando pide ayuda.'],
     motivo: ['Le agradece y se los pasa', 'El motivo queda escrito en la charla.'],

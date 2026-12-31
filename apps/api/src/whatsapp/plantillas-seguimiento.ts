@@ -15,9 +15,9 @@ import { BOTON_PAGAR_AHORA, IDIOMA, limpiarParametro } from './plantillas';
 /**
  * Lo que hace cada botón cuando el dueño lo toca:
  *   - persona, contame, motivo: la charla pasa a una persona (Orbi se calla ahí y se avisa al equipo);
- *   - cargar, panel, publicar, ideas, reactivar, bien: Orbi contesta con un texto fijo.
+ *   - cargar, panel, publicar, ideas, reactivar, bien, sigue: Orbi contesta con un texto fijo.
  */
-export const ACCIONES_SEGUIMIENTO = ['persona', 'contame', 'motivo', 'cargar', 'panel', 'publicar', 'ideas', 'reactivar', 'bien'] as const;
+export const ACCIONES_SEGUIMIENTO = ['persona', 'contame', 'motivo', 'cargar', 'panel', 'publicar', 'ideas', 'reactivar', 'bien', 'sigue'] as const;
 export type AccionSeguimiento = (typeof ACCIONES_SEGUIMIENTO)[number];
 const PARA_UNA_PERSONA: readonly AccionSeguimiento[] = ['persona', 'contame', 'motivo'];
 export const esParaUnaPersona = (a: AccionSeguimiento): boolean => PARA_UNA_PERSONA.includes(a);
@@ -34,6 +34,7 @@ export const QUE_HACE: Record<AccionSeguimiento | 'pagar', string> = {
   ideas: 'Orbi le manda tres ideas para que lleguen clientes',
   reactivar: 'Orbi le explica cómo volver a abrir',
   bien: 'Orbi le agradece',
+  sigue: 'Orbi le agradece y le dice cómo pagar cuando quiera',
 };
 
 interface MensajeDeEtapa {
@@ -83,6 +84,15 @@ export const MENSAJES_SEGUIMIENTO: Record<Etapa, MensajeDeEtapa> = {
       'Los primeros clientes suelen llegar cuando el link empieza a circular. Tenemos algunas ideas simples para eso. Y si querés, miramos tu página y te decimos qué le mejoraríamos.',
     tercero: 'direccion',
     botones: [['Quiero las ideas', 'ideas'], ['Miren mi página', 'persona']],
+  },
+  probando: {
+    plantilla: 'orbita_seguimiento_que_te_parece',
+    category: 'MARKETING',
+    cuerpo:
+      '¡Hola {{1}}! ¿Qué tal? Te escribimos de Órbita 😊 Vimos que ya estás usando {{2}} y queríamos saber cómo te está yendo.\n\n' +
+      '¿Qué te está pareciendo? ¿Hay algo que te gustaría mejorar o arreglar? Contanos con confianza: así vemos en qué te podemos ayudar.\n\n' +
+      'Y si ya pensaste si vas a seguir con Órbita, también nos sirve mucho saberlo.',
+    botones: [['Va bien, voy a seguir', 'sigue'], ['Quiero mejorar algo', 'contame'], ['Todavía no sé', 'contame']],
   },
   vendiendo: {
     plantilla: 'orbita_seguimiento_en_marcha',
@@ -206,6 +216,9 @@ export function mensajeSeguimiento(etapa: Etapa, d: DatosDelSeguimiento) {
 
 // ── Cuando el dueño toca un botón ────────────────────────────────────────────
 
+/** Cada envío queda en platform_admin_logs con esta acción; ahí mismo se anota qué botón tocó (`details.respuesta`). */
+export const ACCION_LOG_SEGUIMIENTO = 'enviar_seguimiento';
+
 const ID_SEGUIMIENTO = 'seguimiento:';
 export const idDelSeguimiento = (accion: AccionSeguimiento, businessId: string): string => `${ID_SEGUIMIENTO}${accion}:${businessId}`;
 
@@ -239,5 +252,7 @@ export function respuestaDelSeguimiento(accion: AccionSeguimiento, subdominio: s
       return `¡Qué bueno! Entrá a Configuración → Zona peligrosa en tu panel y tocá *Reactivar*:\n${panel('configuracion', 'peligro')}\n\nSi no te aparece, escribinos *hablar con una persona* y lo resolvemos.`;
     case 'bien':
       return '¡Qué alegría! Gracias por contarnos 💙\n\nCualquier cosa que necesites, escribinos por acá.';
+    case 'sigue':
+      return '¡Qué alegría leerte! Gracias por contarnos 💙\n\nCuando quieras dejar tu plan pago, escribinos *quiero pagar* y te pasamos el link. No hace falta iniciar sesión.\n\nY cualquier cosa que necesites, estamos por acá.';
   }
 }
