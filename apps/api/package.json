@@ -21,6 +21,7 @@
     "reporte:semanal": "ts-node prisma/reporte-semanal.ts",
     "seed:turnos-prueba": "ts-node prisma/seed-turnos-prueba.ts",
     "seed:pos-prueba": "ts-node prisma/seed-pos-prueba.ts",
+    "seed:traslados-prueba": "ts-node prisma/seed-traslados-prueba.ts",
     "seed:alquileres-prueba": "ts-node prisma/seed-alquileres-prueba.ts",
     "test": "tsc --noEmit && jest --config ./test/jest-unit.json && jest --config ./test/jest-src.json",
     "test:unit": "jest --config ./test/jest-unit.json",

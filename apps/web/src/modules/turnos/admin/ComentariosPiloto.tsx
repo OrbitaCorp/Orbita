@@ -1,9 +1,11 @@
 // El cuadro para dejar comentarios en un negocio piloto: flota sobre el panel y, minimizado, queda como una pestaña en
 // el costado. Se anota lo que se ve en cada pantalla y se manda todo junto: llega en un solo correo al equipo.
 //
-// Aparece solo en los negocios que dice la API (TURNOS_COMENTARIOS_NEGOCIOS). Si no contesta, no aparece.
+// Aparece solo en los negocios que dice la API (TURNOS_COMENTARIOS_NEGOCIOS). Si no contesta, no aparece. Lo usan el panel
+// de Turnos y el de Traslados (layouts/components/ComentariosTraslados.tsx).
 import { useEffect, useState } from 'react'
 import { MessageSquareText, Minus, X } from 'lucide-react'
+import { EstiloReservas } from '@/design-system/reservas/estilo'
 import { panelTurnos } from '@/lib/reservasApi/turnos'
 import { TOPE_NOTAS, TOPE_TEXTO, anotar, guardarBorrador, leerBorrador, paraEnviar, quitar, type Borrador } from './notasPiloto'
 
@@ -35,6 +37,8 @@ const CSS = `
     .tu-com-pestana > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .tu-com .rv-input, .tu-com .rv-textarea { font-size: 16px; }
   }
+  /* El aviso «¿Querés ver cómo funciona?» del tutorial va en la misma esquina y tapaba Enviar: mientras está, el cuadro sube. */
+  @media (min-width: 640px) { body:has(.ayu-sug) .tu-com { bottom: 116px; max-height: min(560px, calc(100dvh - var(--rv-tope, 0px) - 196px)); } }
   @media (prefers-reduced-motion: reduce) { .tu-com { animation: none; } .tu-com-pestana { transition: none; } }
 `
 
@@ -45,14 +49,17 @@ interface Props {
   pantalla: string
 }
 
-export default function ComentariosPiloto({ cuentaId, pantalla }: Props) {
+/** `conEstilo`: para un panel que no tiene puesto el kit de reservas (rv-), del que salen los campos y los botones. */
+export default function ComentariosPiloto({ cuentaId, pantalla, conEstilo }: Props & { conEstilo?: boolean }) {
   const [activoEn, setActivoEn] = useState<string | null>(null)
   useEffect(() => {
     let vigente = true
     panelTurnos.comentariosActivos().then(r => { if (vigente && r.activo) setActivoEn(cuentaId) }, () => { /* sin respuesta, no aparece */ })
     return () => { vigente = false }
   }, [cuentaId])
-  return activoEn === cuentaId ? <Cuadro key={cuentaId} cuentaId={cuentaId} pantalla={pantalla} /> : null
+  if (activoEn !== cuentaId) return null
+  const cuadro = <Cuadro key={cuentaId} cuentaId={cuentaId} pantalla={pantalla} />
+  return conEstilo ? <div className="rv"><EstiloReservas />{cuadro}</div> : cuadro
 }
 
 function Cuadro({ cuentaId, pantalla }: Props) {

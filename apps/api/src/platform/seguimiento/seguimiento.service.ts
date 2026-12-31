@@ -7,7 +7,7 @@ import { elegirNumeroDelDueno } from '../../marketing/whatsapp-ventas/numero-del
 import { WhatsappVentasService } from '../../marketing/whatsapp-ventas/whatsapp-ventas.service';
 import { RUBRO_TRASLADOS } from '../../onboarding/modulos-alta';
 import { SubscriptionsService } from '../../subscriptions/subscriptions.service';
-import { MENSAJES_SEGUIMIENTO, mensajeSeguimiento, plantillaSeguimiento } from '../../whatsapp/plantillas-seguimiento';
+import { ACCION_LOG_SEGUIMIENTO as ACCION_LOG, MENSAJES_SEGUIMIENTO, mensajeSeguimiento, plantillaSeguimiento } from '../../whatsapp/plantillas-seguimiento';
 import { WhatsappService } from '../../whatsapp/whatsapp.service';
 import { vendeProductos } from '../cartera';
 import { moduloDe } from '../modulos-negocio';
@@ -19,11 +19,10 @@ const DIA_MS = 24 * 60 * 60 * 1000;
 // Un seguimiento por la misma etapa en este tiempo deja a la tienda "al día":
 // no vuelve a aparecer como pendiente hasta que cambie de etapa o pase el plazo.
 const DIAS_AL_DIA = 30;
-const ACCION_LOG = 'enviar_seguimiento';
 
 type NegocioConDatos = Awaited<ReturnType<SeguimientoService['negocios']>>[number];
 /** Un seguimiento que ya salió: los de WhatsApp y los correos de antes del 30/12/2026, que siguen contando. */
-type Enviado = { businessId: string; etapa: string | null; canal: 'whatsapp' | 'correo'; estado: string | null; fecha: Date };
+type Enviado = { businessId: string; etapa: string | null; canal: 'whatsapp' | 'correo'; estado: string | null; respuesta: string | null; fecha: Date };
 
 const fechaLarga = (d: Date) => d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' });
 
@@ -101,7 +100,7 @@ export class SeguimientoService {
         whatsapp,
         owner: dueno ? { name: dueno.name, email: dueno.email, lastAccessAt: dueno.lastAccessAt?.toISOString() ?? null } : null,
         ultimoSeguimiento: ultimo
-          ? { etapa: ultimo.etapa, canal: ultimo.canal, estado: ultimo.estado, fecha: ultimo.fecha.toISOString(), cantidad: suyos.length }
+          ? { etapa: ultimo.etapa, canal: ultimo.canal, estado: ultimo.estado, respuesta: ultimo.respuesta, fecha: ultimo.fecha.toISOString(), cantidad: suyos.length }
           : null,
       };
     });
@@ -198,17 +197,17 @@ export class SeguimientoService {
         select: { businessId: true, followUpStage: true, createdAt: true },
       }),
     ]);
-    const detalle = (d: unknown) => (d ?? {}) as { etapa?: string; externalId?: string };
+    const detalle = (d: unknown) => (d ?? {}) as { etapa?: string; externalId?: string; respuesta?: string };
     const externos = porWhatsapp.map((l) => detalle(l.details).externalId).filter((x): x is string => !!x);
     const estados = new Map(
       (externos.length ? await this.prisma.whatsappPlantillaEnviada.findMany({ where: { externalId: { in: externos } }, select: { externalId: true, estado: true } }) : []).map((p) => [p.externalId, p.estado]),
     );
     return [
       ...porWhatsapp.map((l): Enviado => {
-        const { etapa, externalId } = detalle(l.details);
-        return { businessId: l.targetId, etapa: etapa ?? null, canal: 'whatsapp', estado: estados.get(externalId ?? '') ?? null, fecha: l.createdAt };
+        const { etapa, externalId, respuesta } = detalle(l.details);
+        return { businessId: l.targetId, etapa: etapa ?? null, canal: 'whatsapp', estado: estados.get(externalId ?? '') ?? null, respuesta: respuesta ?? null, fecha: l.createdAt };
       }),
-      ...correos.map((c): Enviado => ({ businessId: c.businessId!, etapa: c.followUpStage, canal: 'correo', estado: null, fecha: c.createdAt })),
+      ...correos.map((c): Enviado => ({ businessId: c.businessId!, etapa: c.followUpStage, canal: 'correo', estado: null, respuesta: null, fecha: c.createdAt })),
     ].sort((a, b) => b.fecha.getTime() - a.fecha.getTime());
   }
 
@@ -245,7 +244,7 @@ export class SeguimientoService {
       select: {
         id: true, name: true, industry: true, createdAt: true, isActive: true, isPaused: true, cancelledAt: true,
         ...SELECT_DIRECCION_DE_LA_TIENDA,
-        subscription: { select: { status: true, currentPeriodEnd: true, mpPreapprovalId: true } },
+        subscription: { select: { status: true, currentPeriodEnd: true, mpPreapprovalId: true, _count: { select: { payments: { where: { status: 'APPROVED' } } } } } },
         members: { where: { role: { name: 'owner' } }, select: { name: true, email: true, lastAccessAt: true }, orderBy: { createdAt: 'asc' }, take: 1 },
         businessConfig: { select: { whatsapp: true } },
         reservasConfig: { select: { modulo: true } },
@@ -279,7 +278,7 @@ export class SeguimientoService {
         pedidos,
         ultimoAccesoDueno: n.members[0]?.lastAccessAt ?? null,
         suscripcion: n.subscription
-          ? { status: n.subscription.status, currentPeriodEnd: n.subscription.currentPeriodEnd, renuevaSolo: !!n.subscription.mpPreapprovalId }
+          ? { status: n.subscription.status, currentPeriodEnd: n.subscription.currentPeriodEnd, renuevaSolo: !!n.subscription.mpPreapprovalId, nuncaPago: n.subscription._count.payments === 0 }
           : null,
       },
       ahora,
