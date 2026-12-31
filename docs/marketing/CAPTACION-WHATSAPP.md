@@ -223,9 +223,10 @@ número de Órbita al celular del dueño** (antes eran correos). Se manda **a ma
   pueden (`apps/api/src/whatsapp/lo-que-nos-cuenta.ts`). A quien todavía no es cliente se lo sigue pasando al equipo, como antes.
 - **«Probando»** (31/12/2026) es para saber qué le parece y si va a seguir: página publicada, una semana o más de uso y ningún pago hecho,
   esté en los 25 días o en un primer período sin cobro. Los que tienen débito automático o una cortesía larga no entran.
-- **«Analizá mi página»** (31/12/2026) lo contesta Orbi solo, sin avisarle al equipo: qué está bien, qué le mejoraría (portada, fotos,
-  descripciones, categorías, pagos) y cómo llegar a más gente, con publicidad en Instagram. Son reglas fijas, sin IA
-  (`apps/api/src/weekly-reports/analisis-de-la-pagina.ts`), y también sale si el dueño lo escribe, con cualquier plan.
+- **«Analizá mi página»** (31/12/2026) lo contesta Orbi solo, sin avisarle al equipo, con un mensaje corto y un link
+  (`orbita.site/analisis/<token>`). Ahí ve qué está bien, qué le mejoraría (portada, fotos, descripciones, categorías, pagos), con el
+  link del panel para cambiar cada cosa, y cómo llegar a más gente. Se arma cada vez que lo abre: lo que ya cambió no aparece más. Son
+  reglas fijas, sin IA (`apps/api/src/weekly-reports/analisis-de-la-pagina.ts`), y también sale si el dueño lo escribe, con cualquier plan.
 - **Qué contestó:** el botón que tocó el dueño aparece en «Último seguimiento». Lo que escriba después está en la charla de WhatsApp.
 - **No deja mandar:** a quien no tiene un WhatsApp cargado, dos veces el mismo mensaje en 24 horas, ni uno de pago a quien está al día,
   tiene débito automático o fue suspendido desde el superadmin con el plan pago.

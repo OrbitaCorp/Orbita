@@ -365,16 +365,12 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
 
   // Superadmin → Seguimiento. Lo que contesta cada botón sale de las mismas respuestas que se mandan.
   const alTocar = (['cargar', 'publicar', 'ideas', 'analizar', 'reactivar', 'bien', 'sigue', 'ayuda', 'mejora', 'decidir', 'salida', 'motivo'] as const satisfies readonly AccionSeguimiento[]);
-  const EJEMPLO_DEL_ANALISIS = mensajeDelAnalisis({
-    productos: Array.from({ length: 12 }, (_, i) => ({ nombre: ['Remera lisa', 'Buzo canguro'][i] ?? `Producto ${i}`, fotos: i < 1 ? 0 : 3, descripcion: 'De algodón, del S al XL.', categoriaId: 'a' })),
-    tieneLogo: true, bannerConFoto: true, categorias: 3, promosActivas: 0, tieneInstagram: true, esTurismo: false,
-    carteles: [{ titulo: 'Nueva temporada', conFoto: true }, { titulo: 'Recién llegados', conFoto: false }], enOferta: 0, nombresDeCategorias: [], sinPagoOnline: true, panel: null,
-  });
+  const EJEMPLO_DEL_ANALISIS = mensajeDelAnalisis({ mejoras: 4, conOrbi: true, link: `${WEB}/analisis/…` });
   const RESPUESTA: Record<(typeof alTocar)[number], [titulo: string, detalle?: string]> = {
     cargar: ['Le dice cómo cargar el primero', 'Con el Avanzado o en prueba, por el chat. Si no, le pasa el link del panel. A un negocio de Turnos o Alquileres, el link de su panel.'],
     publicar: ['Le explica cómo publicar'],
     ideas: ['Le manda ideas', 'Lo contesta Orbi solo.'],
-    analizar: ['Mira la página y le da consejos', 'Lo contesta Orbi solo. Depende de cada página; este es un ejemplo.'],
+    analizar: ['Le manda el link con el análisis', 'Lo contesta Orbi solo: qué está bien, qué mejorar, con el link para cambiar cada cosa, y cómo llegar a más gente.'],
     reactivar: ['Le explica cómo volver a abrir'],
     bien: ['Le agradece'],
     sigue: ['Le agradece y le dice cómo pagar', 'Si escribe «quiero pagar», le llega el link.'],

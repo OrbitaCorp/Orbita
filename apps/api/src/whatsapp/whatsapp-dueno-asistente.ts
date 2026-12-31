@@ -71,7 +71,7 @@ import {
   SUGERIR_CADA_MS, aplicarLoDicho, conSusFotos, diceVarios, esCancelarTanda, esTandaPendiente, estaCompleta, invitacionATanda, listaDeLaTanda, nombreDicho, pedirPrecios,
   sonVariosPorLoEscrito, sugerenciaDeTanda, type ProductoDeLaTanda, type TandaPendiente,
 } from './whatsapp-dueno-tanda';
-import { analizarPagina, pideAnalisisDeLaPagina } from '../weekly-reports/analisis-de-la-pagina';
+import { contestarElAnalisis, pideAnalisisDeLaPagina } from '../weekly-reports/analisis-de-la-pagina';
 import { esPedidoDeConsejos, mejorasPara, mensajeDeMejoras, revisarTienda } from '../weekly-reports/mejoras-de-la-tienda';
 import { SELECT_DIRECCION_DE_LA_TIENDA, linkDelPanel, linksDeLaTienda } from '../common/utils/links-de-la-tienda';
 import { rutaDelPanel } from '../orbi/navegacion/ruta';
@@ -494,7 +494,7 @@ export class WhatsappAsistenteDelDuenoService {
     }
     // "Analizá mi página": lo que está bien, qué le mejoraría y cómo llegar a más gente (sin IA).
     if (!conFotos && !ultimo.opcionId && pideAnalisisDeLaPagina(textoJunto)) {
-      await this.contestar(c, await analizarPagina(this.prisma, c.businessId));
+      await this.contestar(c, await contestarElAnalisis(this.prisma, this.config, c.businessId));
       return;
     }
     // "¿Cómo mejoro mi tienda?": la revisión de la tienda con reglas fijas, la misma del reporte de los lunes (sin IA).
