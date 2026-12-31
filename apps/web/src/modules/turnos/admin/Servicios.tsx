@@ -1,5 +1,6 @@
 // Servicios del negocio: nombre, duración, precio, seña y si se reserva online.
-// Una tabla, como el catálogo de Tienda (en celular, una tarjeta por servicio),
+// Una tabla, como el catálogo de Tienda (en celular, una tarjeta por servicio), o
+// un tablero con una tarjeta por servicio: lo elige cada persona (VerComo.tsx);
 // con buscador y un filtro por estado que dice cuántos están publicados.
 //
 // Crear es lo primero que se ve (el botón del encabezado y el del estado vacío).
@@ -8,33 +9,46 @@
 // cuando se quiera; eliminar lo borra de verdad, con confirmación. La lista
 // vive en PanelTurnos, así un servicio nuevo aparece también al agendar.
 import { useId, useState } from 'react'
-import { Plus, Globe, Pencil, Check, Pause, Play } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
-import { pesos, duracionTxt, pideSena, senaDe, senaRotulo, senaTxt, type RubroTurnos } from '@/modules/turnos/datos'
+import { VerTutorial } from './TutorialTurnos'
+import { pesos, duracionTxt, pideSena, senaDe, senaRotulo, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
+import CambiarPrecios from './CambiarPrecios'
 import { Campo, Selector, Segmentado } from './configuracion/ui'
 import { ErrorCampo, Borrar, Buscador, Llave } from './piezasPanel'
 import { sinAcentos, type ServicioPanel } from '../datos/agenda'
+import { useForma } from './VerComo'
 
 const DURACIONES = [10, 15, 20, 25, 30, 40, 45, 50, 60, 75, 90, 120, 150, 180, 240]
+/** Hasta cuántos servicios se ven sin buscador. */
+const POCOS = 6
 type Filtro = 'todos' | 'publicados' | 'pausados'
 
 const CSS = `
   .tu-sv-filtros { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
   .tu-sv-filtros > .tu-buscar { flex: 1 1 240px; }
   .tu-sv-nombre { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .tu-sv-ico { width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0; display: grid; place-items: center; color: var(--color-primary); background: var(--color-primary-bg); }
   .tu-sv-nombre > div { min-width: 0; }
   .tu-sv-nombre b { display: block; font-size: 14px; font-weight: 600; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tu-sv-nombre small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--color-muted); }
-  .rv-tabla tr[data-pausado='true'] .tu-sv-ico { color: var(--color-muted); background: var(--color-surface-alt); }
   .rv-tabla tr[data-pausado='true'] td { color: var(--color-muted); }
+  .tu-sv-carta { display: flex; flex-direction: column; gap: 4px; }
+  .tu-sv-carta > b { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--color-text); overflow-wrap: anywhere; }
+  .tu-sv-carta > span { font-size: 13.5px; color: var(--color-muted); }
+  .tu-sv-carta > strong { margin: 8px 0 10px; font-size: 24px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; color: var(--color-text); }
+  .tu-sv-carta[data-pausado='true'] > :is(b, strong) { color: var(--color-muted); }
+  .tu-sv-online { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; font-size: 13.5px; color: var(--color-body); }
+  .tu-sv-carta > .tu-sv-acciones { margin-top: 12px; }
+  .tu-sv-carta > .tu-sv-acciones > .rv-btn { flex: 1; }
   .tu-sv-acciones { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-  .tu-sv-estado { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-surface); margin-bottom: 12px; }
-  .tu-sv-estado > svg { flex-shrink: 0; }
+  .tu-sv-quien { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .tu-sv-quien > .rv-chip > i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .tu-sv-estado { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 12px 0; border-top: 1px solid var(--color-border); }
   .tu-sv-estado > div { flex: 1; min-width: 0; }
   .tu-sv-estado b { display: block; font-size: 13.5px; font-weight: 600; color: var(--color-text); }
   .tu-sv-estado small { display: block; font-size: 12.5px; color: var(--color-muted); margin-top: 2px; line-height: 1.45; }
   @media (max-width: 768px) {
+    .tu-sv-quien > .rv-chip { min-height: 44px; }
     .tu-sv-filtros > .rv-seg { width: 100%; display: flex; }
     .tu-sv-filtros > .rv-seg > button { flex: 1; }
     .tu-sv-acciones { width: 100%; }
@@ -45,42 +59,66 @@ const CSS = `
 interface Props {
   rubro: RubroTurnos
   servicios: ServicioPanel[]
+  /** Las agendas del negocio: qué servicio hace cada una. */
+  recursos: Recurso[]
+  /** Cambia varios precios juntos. */
+  onPrecios: (precios: { id: string; precio: number }[]) => Promise<void>
   /** `silencio`: guarda sin mostrar el aviso (la llave ya se ve cambiar). */
   onGuardar: (s: ServicioPanel, silencio?: boolean) => void
   onBorrar: (id: string) => void
   /** Pausar (true) saca el servicio del sitio y de Nuevo turno; reanudar (false) lo devuelve. */
   onPausar: (id: string, pausado: boolean) => void
+  /** Se llegó desde el "+" del celular: entra con el formulario abierto. */
+  alta?: boolean
 }
 
-export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPausar }: Props) {
+const servicioNuevo = (nombre = ''): ServicioPanel => ({ id: '', nombre, duracion: 30, precio: 0, online: true, estado: 'activo' })
+
+export default function Servicios({ rubro, servicios, recursos, onPrecios, onGuardar, onBorrar, onPausar, alta = false }: Props) {
+  const { forma, verComo } = useForma('servicios')
   const [q, setQ] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todos')
-  const [editando, setEditando] = useState<ServicioPanel | null>(null)
+  const [editando, setEditando] = useState<ServicioPanel | null>(alta ? servicioNuevo() : null)
+  const [precios, setPrecios] = useState(false)
   const texto = sinAcentos(q.trim())
-  const publicados = servicios.filter(s => s.estado === 'activo')
   const pausados = servicios.filter(s => s.estado === 'pausado')
   const lista = servicios
     .filter(s => filtro === 'todos' || (filtro === 'publicados' ? s.estado === 'activo' : s.estado === 'pausado'))
     .filter(s => !texto || sinAcentos(s.nombre).includes(texto))
   const conSena = pideSena(rubro)
-  const nuevo = (nombre = '') => setEditando({ id: '', nombre, duracion: 30, precio: 0, online: true, estado: 'activo' })
+  const nuevo = (nombre = '') => setEditando(servicioNuevo(nombre))
+  // Pausado no se reserva de ninguna forma: la llave queda apagada y trabada.
+  const interruptor = (s: ServicioPanel) => <Llave on={s.online && s.estado !== 'pausado'} disabled={s.estado === 'pausado'} onChange={v => onGuardar({ ...s, online: v }, true)} label={`Reserva online de ${s.nombre}`} />
+  const acciones = (s: ServicioPanel) => {
+    const pausado = s.estado === 'pausado'
+    return (
+      <div className="tu-sv-acciones">
+        <button type="button" className="rv-btn rv-btn--sm" onClick={() => onPausar(s.id, !pausado)} aria-label={`${pausado ? 'Reanudar' : 'Pausar'} ${s.nombre}`}>{pausado ? 'Reanudar' : 'Pausar'}</button>
+        <button type="button" className="rv-btn rv-btn--sm" onClick={() => setEditando(s)} aria-label={`Editar ${s.nombre}`}>Editar</button>
+      </div>
+    )
+  }
 
   return (
     <div className="rv-pagina">
       <style>{CSS}</style>
       <Encabezado
-        rotulo={`${publicados.length} publicado${publicados.length === 1 ? '' : 's'}${pausados.length ? ` · ${pausados.length} pausado${pausados.length === 1 ? '' : 's'}` : ''}`}
         titulo="Servicios"
-        bajada="Lo que ofrecés, cuánto dura y cuánto sale. Lo publicado aparece en tu página de reservas; lo pausado queda guardado hasta que lo reanudes."
-        acciones={<button type="button" onClick={() => nuevo()} className="rv-btn rv-btn--primario"><Plus size={16} /> Nuevo servicio</button>}
+        acciones={<>
+          {servicios.filter(s => s.precio > 0).length > 1 && <button type="button" onClick={() => setPrecios(true)} className="rv-btn">Cambiar precios</button>}
+          <button type="button" onClick={() => nuevo()} className="rv-btn rv-btn--primario"><Plus size={16} /> Nuevo servicio</button>
+        </>}
       />
 
-      <div className="tu-sv-filtros">
+      {servicios.length > 0 && verComo}
+
+      {/* Con pocos servicios se ven todos juntos: el buscador y el filtro aparecen cuando hacen falta. */}
+      {(servicios.length > POCOS || pausados.length > 0) && <div className="tu-sv-filtros">
         <Buscador value={q} onChange={setQ} placeholder="Buscar servicios" />
         <Segmentado label="Mostrar" valor={filtro} onChange={setFiltro} opciones={[
-          { id: 'todos', label: `Todos (${servicios.length})` }, { id: 'publicados', label: `Publicados (${publicados.length})` }, { id: 'pausados', label: `Pausados (${pausados.length})` },
+          { id: 'todos', label: 'Todos' }, { id: 'publicados', label: 'Publicados' }, { id: 'pausados', label: 'Pausados' },
         ]} />
-      </div>
+      </div>}
 
       {lista.length === 0 ? (
         <Vacio
@@ -88,6 +126,22 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
           texto={servicios.length === 0 ? 'Sin eso, tus clientes no tienen qué reservar. Empezá por el que más vendés.' : texto ? 'Probá con otra palabra o creá el servicio.' : filtro === 'pausados' ? 'Pausar un servicio lo saca de tu página sin borrarlo: lo hacés desde su fila.' : 'Reanudá alguno de los pausados o creá uno nuevo.'}
           accion={<button type="button" onClick={() => nuevo(texto ? q.trim() : '')} className="rv-btn rv-btn--primario"><Plus size={16} /> {texto ? `Crear “${q.trim()}”` : 'Nuevo servicio'}</button>}
         />
+      ) : forma === 'tablero' ? (
+        <div className="tuf-grilla">
+          {lista.map(s => {
+            const pausado = s.estado === 'pausado'
+            const sena = conSena && s.precio ? senaDe(s.precio, rubro) : 0
+            return (
+              <article key={s.id} className="tuf-pieza tu-sv-carta" data-pausado={pausado}>
+                <b>{s.nombre}</b>
+                <span className="rv-num">{duracionTxt(s.duracion)}{pausado ? ' · pausado' : sena ? ` · ${senaRotulo(rubro).toLowerCase()} ${pesos(sena)}` : ''}</span>
+                <strong className="rv-num">{pesos(s.precio)}</strong>
+                <div className="tu-sv-online">Reserva online{interruptor(s)}</div>
+                {acciones(s)}
+              </article>
+            )
+          })}
+        </div>
       ) : (
         <div className="rv-card" style={{ overflow: 'hidden', padding: '0 14px' }}>
           <table className="rv-tabla">
@@ -109,10 +163,9 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
                   <tr key={s.id} data-pausado={pausado}>
                     <td>
                       <div className="tu-sv-nombre">
-                        <span className="tu-sv-ico" aria-hidden><rubro.Icon size={16} strokeWidth={1.7} /></span>
                         <div>
                           <b>{s.nombre}</b>
-                          <small>{pausado ? 'Pausado: no se ofrece' : s.online ? 'Publicado' : 'Publicado · solo lo agendás vos'}</small>
+                          {pausado && <small>Pausado</small>}
                         </div>
                       </div>
                     </td>
@@ -120,14 +173,10 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
                     <td data-label="Precio"><span className="rv-num">{pesos(s.precio)}</span></td>
                     {conSena && <td data-label={senaRotulo(rubro)}><span className="rv-num">{sena ? pesos(sena) : '—'}</span></td>}
                     <td data-label="Reserva online">
-                      {/* Pausado no se reserva de ninguna forma: la llave queda apagada y trabada. */}
-                      <Llave on={s.online && !pausado} disabled={pausado} onChange={v => onGuardar({ ...s, online: v }, true)} label={`Reserva online de ${s.nombre}`} />
+                      {interruptor(s)}
                     </td>
                     <td>
-                      <div className="tu-sv-acciones">
-                        <button type="button" className="rv-btn rv-btn--sm" onClick={() => onPausar(s.id, !pausado)} aria-label={`${pausado ? 'Reanudar' : 'Pausar'} ${s.nombre}`}>{pausado ? <><Play size={14} /> Reanudar</> : <><Pause size={14} /> Pausar</>}</button>
-                        <button type="button" className="rv-btn rv-btn--sm" onClick={() => setEditando(s)} aria-label={`Editar ${s.nombre}`}><Pencil size={14} /> Editar</button>
-                      </div>
+                      {acciones(s)}
                     </td>
                   </tr>
                 )
@@ -137,11 +186,13 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
         </div>
       )}
 
+      {precios && <CambiarPrecios servicios={servicios} onCerrar={() => setPrecios(false)} onGuardar={onPrecios} />}
       {editando && (
         <FormServicio
           key={editando.id || 'nuevo'}
           inicial={editando}
           rubro={rubro}
+          recursos={recursos}
           onCerrar={() => setEditando(null)}
           onGuardar={s => { onGuardar(s); setEditando(null) }}
           onPausar={pausado => { onPausar(editando.id, pausado); setEditando(null) }}
@@ -153,13 +204,21 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
 }
 
 /** Alta y edición de un servicio. Sin `id` es uno nuevo. */
-function FormServicio({ inicial, rubro, onCerrar, onGuardar, onPausar, onBorrar }: {
-  inicial: ServicioPanel; rubro: RubroTurnos; onCerrar: () => void; onGuardar: (s: ServicioPanel) => void; onPausar: (pausado: boolean) => void; onBorrar: (id: string) => void
+function FormServicio({ inicial, rubro, recursos, onCerrar, onGuardar, onPausar, onBorrar }: {
+  inicial: ServicioPanel; rubro: RubroTurnos; recursos: Recurso[]; onCerrar: () => void; onGuardar: (s: ServicioPanel) => void; onPausar: (pausado: boolean) => void; onBorrar: (id: string) => void
 }) {
   const [nombre, setNombre] = useState(inicial.nombre)
   const [duracion, setDuracion] = useState(inicial.duracion)
   const [precio, setPrecio] = useState(inicial.precio ? String(inicial.precio) : '')
   const [online, setOnline] = useState(inicial.online)
+  // Quién lo hace: vacío es todos. Una agenda que ya no está no cuenta.
+  const [quienes, setQuienes] = useState<string[]>((inicial.recursoIds ?? []).filter(id => recursos.some(r => r.id === id)))
+  const elegirQuien = (id: string) => {
+    const antes = quienes.length ? quienes : recursos.map(r => r.id)
+    const sigue = antes.includes(id) ? antes.filter(x => x !== id) : [...antes, id]
+    // Alguien lo tiene que hacer; y con todos marcados se guarda «todos», así entra también quien se sume después.
+    if (sigue.length) setQuienes(sigue.length === recursos.length ? [] : sigue)
+  }
   const [error, setError] = useState('')
   const idOnline = useId()
   const esNuevo = !inicial.id
@@ -171,19 +230,18 @@ function FormServicio({ inicial, rubro, onCerrar, onGuardar, onPausar, onBorrar 
 
   const guardar = () => {
     if (!nombre.trim()) { setError('Ponele un nombre al servicio.'); return }
-    onGuardar({ id: inicial.id || `s${Date.now()}`, nombre: nombre.trim(), duracion, precio: monto, online, estado: inicial.estado })
+    onGuardar({ id: inicial.id || `s${Date.now()}`, nombre: nombre.trim(), duracion, precio: monto, online, estado: inicial.estado, recursoIds: quienes })
   }
 
   return (
     <Modal
-      rotulo="Servicios"
       titulo={esNuevo ? 'Nuevo servicio' : inicial.nombre}
-      bajada={esNuevo ? 'Así lo van a ver tus clientes al reservar.' : undefined}
+      accion={<VerTutorial clave="servicios/form" />}
       onCerrar={onCerrar}
       onEnviar={guardar}
       pie={<>
         <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>
-        <button type="submit" className="rv-btn rv-btn--primario"><Check size={16} /> {esNuevo ? 'Crear servicio' : 'Guardar cambios'}</button>
+        <button type="submit" className="rv-btn rv-btn--primario">{esNuevo ? 'Crear servicio' : 'Guardar cambios'}</button>
       </>}
     >
       <Campo label="Nombre" value={nombre} onChange={v => { setNombre(v); setError('') }} placeholder="Ej.: Corte y lavado" maxLength={50} />
@@ -191,23 +249,29 @@ function FormServicio({ inicial, rubro, onCerrar, onGuardar, onPausar, onBorrar 
       <Selector label="Duración" valor={duracion} onChange={setDuracion} opciones={duraciones} />
       <Campo
         label="Precio" type="number" mono prefijo="$" value={precio} onChange={setPrecio} placeholder="0"
-        ayuda={sena > 0 ? `Al reservar se pide una seña ${senaTxt(rubro)}: ${pesos(sena)}.` : 'Dejalo en 0 si está incluido en el abono o no se cobra.'}
+        ayuda={sena > 0 ? `La seña es de ${pesos(sena)}.` : undefined}
       />
-      <div className="tu-sv-estado">
-        <Globe size={16} aria-hidden color={online ? 'var(--color-primary)' : 'var(--color-subtle)'} />
+      {recursos.length > 1 && (
+        <>
+          <div className="tuc-rotulo" style={{ marginBottom: 8 }}>{rubro.modo === 'profesional' ? 'Quién lo hace' : 'Dónde se hace'}</div>
+          <div className="tu-sv-quien" role="group" aria-label={rubro.modo === 'profesional' ? 'Quién lo hace' : 'Dónde se hace'}>
+            {recursos.map(r => <button key={r.id} type="button" className="rv-chip rv-chip--borde" aria-pressed={!quienes.length || quienes.includes(r.id)} onClick={() => elegirQuien(r.id)}><i aria-hidden style={{ background: r.color }} />{r.nombre}</button>)}
+          </div>
+        </>
+      )}
+      <div className="tu-sv-estado" data-ayuda="turnos-servicio-online">
         <div>
-          <b id={idOnline}>{online ? 'Se reserva online' : 'Solo lo agendás vos'}</b>
-          <small>{online ? 'Aparece en tu página de reservas.' : 'No se muestra en tu página de reservas.'}</small>
+          <b id={idOnline}>Se reserva online</b>
+          {!online && <small>Solo lo agendás vos.</small>}
         </div>
         <button type="button" role="switch" aria-checked={online} aria-labelledby={idOnline} className="rv-switch" onClick={() => setOnline(!online)} />
       </div>
 
       {!esNuevo && (
         <div className="tu-sv-estado">
-          {pausado ? <Pause size={16} aria-hidden color="var(--chip-warning-fg)" /> : <Play size={16} aria-hidden color="var(--color-success)" />}
           <div>
             <b>{pausado ? 'Pausado' : 'Publicado'}</b>
-            <small>{pausado ? 'No se ofrece en tu sitio ni al dar un turno. Los turnos ya dados no se tocan.' : 'Pausarlo lo saca de tu sitio y de Nuevo turno sin borrarlo: lo reanudás cuando quieras.'}</small>
+            <small>{pausado ? 'No se ofrece hasta que lo reanudes.' : 'Pausarlo no lo borra.'}</small>
           </div>
           <button type="button" className="rv-btn rv-btn--sm" onClick={() => onPausar(!pausado)}>{pausado ? 'Reanudar' : 'Pausar'}</button>
         </div>

@@ -77,7 +77,7 @@ export const CSS_ONBOARDING = `
   /* Mientras baja un paso de Alquileres o Gimnasio (CargandoPaso, en Alta.tsx): guarda el lugar para que no salte nada. */
   .tuob-cargando { min-height: 240px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: var(--color-muted); }
 
-  /* ── Paso "Módulo": cuatro tarjetas ──
+  /* ── Paso "Módulo": cinco tarjetas ──
      Solo texto, sin dibujos: vidrio sobre el cielo, dos columnas desde tablet y
      una en celular. Lo elegido se marca con el acento, plano: borde, un velo
      del mismo azul y el ícono lleno, sin degradados ni brillos. */
@@ -159,6 +159,36 @@ export const CSS_ONBOARDING = `
   .tuob-agregar { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; margin-top: 10px; border-radius: 16px; border: 1.5px dashed var(--color-border-strong); background: transparent; color: var(--color-body); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: border-color 180ms ease, color 180ms ease, background 180ms ease; }
   .tuob-agregar:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
   .tuob-agregar svg { transition: transform 260ms var(--tuo-ease); }
+  /* Traslados: destinos y vehículos. Son las filas de los servicios, con una foto adelante. */
+  .tuob-ancho--destinos { max-width: 860px; }
+  .tuob-foto { position: relative; display: grid; place-items: center; align-content: center; gap: 2px; width: 64px; height: 48px; padding: 0; overflow: hidden; border-radius: 12px; border: 1px dashed var(--color-border-strong); background: var(--tuob-hueco); color: var(--color-muted); font-family: inherit; font-size: 11px; cursor: pointer; transition: border-color 160ms ease, color 160ms ease; }
+  .tuob-foto:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .tuob-foto-caja { position: relative; width: 64px; }
+  .tuob-foto-sacar { position: absolute; top: -8px; right: -8px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-body); cursor: pointer; transition: color 160ms ease, border-color 160ms ease; }
+  .tuob-foto-sacar:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .tuob-foto > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .tuob-foto > svg { position: relative; }
+  .tuob-foto > svg + span { line-height: 1; }
+  .tuob-serv--destino, .tuob-serv-cab.tuob-serv-cab--destino { grid-template-columns: 64px minmax(0, 1fr) 172px 44px; }
+  .tuob-serv--vehiculo { grid-template-columns: 148px minmax(0, 1fr) 44px; gap: 14px; }
+  .tuob-serv--vehiculo > .tuob-foto { width: 100%; height: auto; aspect-ratio: 4 / 3; margin-top: 26px; font-size: 13px; gap: 6px; }
+  .tuob-vehiculo { display: grid; gap: 12px; min-width: 0; }
+  .tuob-vehiculo-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 10px; align-items: end; }
+  .tuob-aire { display: inline-flex; align-items: center; gap: 9px; min-height: 48px; padding: 0 6px; font-size: 14px; color: var(--color-body); white-space: nowrap; cursor: pointer; }
+  .tuob-aire > input { width: 20px; height: 20px; margin: 0; accent-color: var(--color-primary); cursor: pointer; }
+  .tuob-sugeridos { margin-bottom: 20px; }
+  .tuob-sugeridos > p { margin: 0 0 10px; font-size: 14px; color: var(--color-body); }
+  .tuob-lugares { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tuob-lugares button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--color-border-strong); background: transparent; color: var(--color-text); font-family: inherit; font-size: 14px; cursor: pointer; transition: border-color 160ms ease, background 160ms ease; }
+  .tuob-sugeridos button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .tuob-ver-mas { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 4px; padding: 0 4px; border: 0; border-radius: 8px; background: none; color: var(--color-primary); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .tuob-ver-mas svg { transition: transform 180ms ease; }
+  .tuob-ver-mas[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .tuob-zona { margin-top: 10px; }
+  .tuob-zona > p { margin: 0 0 8px; font-size: 13px; color: var(--color-body); }
+  .tuob-disenos { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 14px 12px; margin-top: 6px; }
+  .tuob-diseno { display: grid; gap: 7px; align-content: start; min-width: 0; cursor: pointer; }
+  .tuob-diseno-nombre { font-size: 13px; line-height: 1.35; color: var(--color-body); }
   .tuob-caja { border-radius: 16px; border: 1px solid rgba(255,255,255,0.10); background: var(--tuob-panel); padding: 16px; transition: border-color 180ms ease; }
   .tuob-caja strong { display: block; margin-top: 8px; font-family: var(--tuo-fh); font-size: 15px; font-weight: 600; color: var(--color-text); }
   .tuob-caja p { margin: 5px 0 0; font-size: 13px; line-height: 1.55; color: var(--color-muted); }
@@ -440,6 +470,14 @@ export const CSS_ONBOARDING = `
   .tuob-ms-serv b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--ms-text); }
   .tuob-ms-serv span { grid-column: 1; font-size: 9px; color: var(--ms-muted); }
   .tuob-ms-serv i { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-style: normal; font-family: "Geist Mono", ui-monospace, monospace; font-size: 10px; font-weight: 600; color: var(--ms-text); }
+  .tuob-ms-fila { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px; border-radius: var(--ms-r); border: 1px solid var(--ms-border); background: var(--ms-surface); }
+  .tuob-ms-fila > img { width: 46px; height: 34px; flex-shrink: 0; border-radius: calc(var(--ms-r) - 3px); object-fit: cover; }
+  .tuob-ms-fila > span { display: grid; gap: 1px; min-width: 0; padding: 0 3px; }
+  .tuob-ms-fila b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--ms-text); }
+  .tuob-ms-fila small { font-size: 9px; color: var(--ms-muted); }
+  .tuob-ms-cta--doble { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tuob-ms-cta--doble > .tuob-ms-btn { display: flex; align-items: center; justify-content: center; gap: 5px; }
+  .tuob-ms-cta--doble > [data-wa] { background: #15803D; color: #fff; }
   .tuob-ms-equipo { display: flex; gap: 7px; }
   .tuob-ms-equipo img { width: 54px; height: 62px; border-radius: var(--ms-r); object-fit: cover; }
   .tuob-ms-mapa { display: grid; place-items: center; height: 54px; border-radius: var(--ms-r); border: 1px solid var(--ms-border); color: var(--ms-primary); background: repeating-linear-gradient(45deg, var(--ms-alt) 0 8px, var(--ms-surface) 8px 16px); }
@@ -529,6 +567,7 @@ export const CSS_ONBOARDING = `
     .tuob-rubro[aria-pressed='true']:hover { box-shadow: 0 0 0 3px rgba(96,165,250,0.3), 0 20px 46px rgba(37,99,235,0.4); }
     .tuob-rubro:hover .tuob-rubro-icono { transform: scale(1.08) rotate(-5deg); box-shadow: 0 0 22px rgba(96,165,250,0.45); }
     .tuob-serv:hover { border-color: var(--color-border-strong); }
+    .tuob-foto:hover, .tuob-foto-sacar:hover, .tuob-lugares button:hover { border-color: var(--color-primary); color: var(--color-text); }
     .tuob-quitar:hover { color: var(--color-error); background: rgba(248,113,113,0.12); border-color: rgba(248,113,113,0.3); }
     .tuob-agregar:hover { border-color: var(--color-primary); color: var(--color-text); background: rgba(96,165,250,0.08); }
     .tuob-agregar:hover svg { transform: rotate(90deg); }
@@ -588,6 +627,15 @@ export const CSS_ONBOARDING = `
     .tuob-rubro { min-height: 136px; padding: 12px; }
     /* La duración lleva más lugar que el precio: "1 h 30 min" tiene que entrar entero. */
     .tuob-serv { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 44px; gap: 10px 8px; }
+    .tuob-serv--destino { grid-template-columns: 64px minmax(0, 1fr) 44px; }
+    .tuob-serv--destino > .tuob-foto-caja { margin-top: 26px; }
+    .tuob-serv--destino > .tuob-campo ~ .tuob-campo { grid-column: 1 / 3; grid-row: 2; }
+    .tuob-serv--destino > .tuob-quitar { grid-column: 3; grid-row: 1; }
+    .tuob-serv--vehiculo { grid-template-columns: minmax(0, 1fr) 44px; }
+    .tuob-serv--vehiculo > .tuob-foto { grid-column: 1; margin-top: 0; aspect-ratio: 16 / 9; }
+    .tuob-serv--vehiculo > .tuob-vehiculo { grid-column: 1 / -1; grid-row: 2; }
+    .tuob-serv--vehiculo > .tuob-quitar { grid-column: 2; grid-row: 1; margin-top: 0; }
+    .tuob-vehiculo-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tuob-serv select.tuob-input { padding-left: 12px; padding-right: 28px; background-position: right 9px center; }
     .tuob-serv > .tuob-campo:first-child { grid-column: 1 / -1; }
     .tuob-fila2, .tuob-opciones, .tuob-opciones[data-n='3'] { grid-template-columns: minmax(0, 1fr); }
@@ -633,18 +681,13 @@ export const CSS_ONBOARDING = `
     .tuob-serv-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     .tuob-serv { padding-top: 10px; padding-bottom: 10px; }
     .tuob-serv .tuob-quitar { margin-top: 1px; }
+    .tuob-serv--vehiculo .tuob-quitar { margin-top: 26px; }
   }
   @media (min-width: 1101px) {
-    /* Los cinco módulos en una fila: angostos, así que el ícono va arriba del título y la tilde, en la esquina. */
-    .tuob-modulos { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-    .tuob-modulo-cuerpo { padding: 20px 18px; }
-    .tuob-modulo-cab { flex-direction: column; gap: 14px; }
-    .tuob-modulo-cab > .tuob-marca-opcion { position: absolute; top: 20px; right: 18px; }
-    .tuob-modulo-pie { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; }
-  }
-  @media (min-width: 721px) and (max-width: 1100px) {
-    /* De a dos: el quinto ocupa la fila entera en vez de dejar un hueco. */
-    .tuob-modulo:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    /* Tres arriba y dos abajo, centradas: cinco en una fila quedaban demasiado angostas. */
+    .tuob-modulos { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .tuob-modulo { grid-column: span 2; }
+    .tuob-modulo:nth-child(4):nth-last-child(2) { grid-column: 2 / span 2; }
   }
   /* Encabezado, lista y pie alineados entre tarjetas: cada tarjeta ocupa tres
      filas de la grilla de afuera (subgrid), así la línea de la lista y la del

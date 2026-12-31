@@ -7,9 +7,9 @@ import { PantallaDeAviso } from './src/pantallas/PantallaDeAviso'
 import { limpiarDescargas } from './src/puente/acciones'
 import { COLORES } from './src/tema'
 
-// La imagen de arranque se queda hasta que la app dibuja su propia pantalla de
-// carga (Armazon.tsx la saca). Va acá, fuera de todo componente, para que
-// corra antes del primer dibujo.
+// La imagen de arranque se queda hasta que la app dibuja lo suyo, que empieza
+// igual: el arranque animado (Armazon.tsx la saca). Va acá, fuera de todo
+// componente, para que corra antes del primer dibujo.
 SplashScreen.preventAutoHideAsync().catch(() => {})
 SplashScreen.setOptions({ duration: 200, fade: true })
 // El fondo de la ventana, para que no se vea blanco en ningún cambio de tamaño.

@@ -13,7 +13,8 @@ import { diaDeSemana, fechaYMinutos, hhmm, sumarDias } from './dominio/tiempo';
 
 // Los correos de Turnos para la gente del negocio: el dueño (y los administradores) y cada persona del equipo.
 //
-//   dueño    cada turno que entra, se cancela o cambia desde afuera; la seña que se pagó; los turnos de hoy; la semana.
+//   dueño    cada turno que entra, se cancela o cambia desde afuera; los que siguen sin confirmar; la seña que se pagó;
+//            los turnos de hoy; la semana.
 //   equipo   lo mismo pero de SU agenda, y también lo que carga otra persona del negocio; cuando le registran un pago o
 //            un adelanto; sus turnos de hoy; su semana.
 //
@@ -27,6 +28,7 @@ import { diaDeSemana, fechaYMinutos, hhmm, sumarDias } from './dominio/tiempo';
 
 /** `recursoId`: su agenda, si su rol se la deja ver. */
 interface Persona { email: string; memberId: string; recursoId: string | null; personaId: string; veGanancias: boolean }
+export type TurnoConAgenda = Reserva & { recurso: { nombre: string } };
 interface Equipo {
   nombre: string;
   panel: string;
@@ -96,7 +98,20 @@ export class TurnosAvisosService {
   }
 
   private boton = (url: string, texto: string) => `<p><a href="${escaparHtml(url)}">${escaparHtml(texto)}</a></p>`;
+  private fila = (cuando: string, partes: string[]) =>
+    `<tr><td style="padding:6px 14px 6px 0; vertical-align:top; white-space:nowrap;"><strong>${cuando}</strong></td><td style="padding:6px 0;">${escaparHtml(partes.filter(Boolean).join(' · '))}</td></tr>`;
+  private tabla = (filas: string) => `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${filas}</table>`;
+  /** Quién viene y a qué, o nada donde no se dice. */
+  private quienYQue = (e: Equipo, t: Reserva): string[] => (e.reservado ? [] : [t.clienteNombre.replace(/\s+/g, ' ').trim(), servicioDe(t)]);
   private pie = '<p style="font-size:12px;">Podés elegir qué correos llegan en el panel, en Recordatorios y mensajes.</p>';
+
+  /** Algo que pasó con el negocio y no es un turno (alguien quiere una membresía): al dueño y los administradores. */
+  async alDueno(businessId: string, titulo: string, cuerpo: string): Promise<void> {
+    const e = await this.equipo(businessId);
+    if (!e?.avisos.duenoTurnos) return;
+    const html = `<p>${escaparHtml(cuerpo)}</p>${this.boton(`${e.panel}?vista=inicio`, 'Verlo en el panel')}${this.pie}`;
+    await Promise.all([...new Set(e.duenos.map((d) => d.email))].map((email) => this.mandar(businessId, email, titulo.replace(/\s+/g, ' '), html)));
+  }
 
   // ─── Un turno ──────────────────────────────────────────────────────────────
 
@@ -126,7 +141,9 @@ export class TurnosAvisosService {
       const aviso = avisoAlNegocio({ evento, reserva: r, recursoNombre, subrubros: e.reservado ? ['psico'] : [], antes: o.antes, titulo: o.titulo });
       const html = `<p>${escaparHtml(aviso.body)}</p>${this.boton(`${e.panel}?vista=agenda`, 'Ver la agenda')}${this.pie}`;
       const para = new Set<string>();
-      if (!o.hizo && e.avisos.duenoTurnos) for (const d of e.duenos) para.add(d.email);
+      // Uno que entra ya confirmado no pide nada: tiene su propio interruptor.
+      const alDueno = evento === 'reserva_nueva' && r.estado !== 'PENDIENTE' ? e.avisos.duenoConfirmados : e.avisos.duenoTurnos;
+      if (!o.hizo && alDueno) for (const d of e.duenos) para.add(d.email);
       if (e.avisos.equipoTurnos) {
         const duenos = new Set(e.duenos.map((d) => d.memberId));
         for (const p of e.personas) {
@@ -142,11 +159,38 @@ export class TurnosAvisosService {
     }
   }
 
+  /** Turnos del sitio que siguen esperando que alguien los confirme: un correo con todos, a cada uno los que puede ver. */
+  async sinConfirmar(businessId: string, turnos: TurnoConAgenda[]): Promise<void> {
+    try {
+      const e = await this.equipo(businessId);
+      if (!e) return;
+      const enviar = async (email: string, lista: TurnoConAgenda[], conAgenda: boolean) => {
+        if (!lista.length) return;
+        const filas = lista.slice(0, MAX_FILAS).map((t) => {
+          const { fecha, minutos } = fechaYMinutos(t.inicio);
+          return this.fila(`${fechaCorta(fecha)} ${hhmm(minutos)}`, [...this.quienYQue(e, t), conAgenda ? t.recurso.nombre : '']);
+        }).join('');
+        const html = `<p>${lista.length === 1 ? 'Quien lo sacó está esperando' : 'Quienes los sacaron están esperando'} tu respuesta.</p>${this.tabla(filas)}` +
+          (lista.length > MAX_FILAS ? `<p>Y ${lista.length - MAX_FILAS} más en la agenda.</p>` : '') +
+          this.boton(`${e.panel}?vista=agenda`, lista.length === 1 ? 'Confirmarlo en la agenda' : 'Confirmarlos en la agenda') + this.pie;
+        await this.mandar(businessId, email, lista.length === 1 ? 'Un turno sigue sin confirmar' : `${lista.length} turnos siguen sin confirmar`, html);
+      };
+      const duenos = new Set(e.duenos.map((d) => d.memberId));
+      const varias = new Set(turnos.map((t) => t.recursoId)).size > 1;
+      await Promise.all([
+        ...(e.avisos.duenoTurnos ? e.duenos.map((d) => enviar(d.email, turnos, varias)) : []),
+        ...(e.avisos.equipoTurnos ? e.personas.filter((p) => !duenos.has(p.memberId) && p.recursoId).map((p) => enviar(p.email, turnos.filter((t) => t.recursoId === p.recursoId), false)) : []),
+      ]);
+    } catch (e) {
+      this.logger.warn(`No se pudo avisar que hay turnos sin confirmar (negocio ${businessId}): ${describeError(e)}`);
+    }
+  }
+
   /** Alguien pagó la seña con Mercado Pago. */
   async senaPagada(r: Reserva, monto: number): Promise<void> {
     try {
       const e = await this.equipo(r.businessId);
-      if (!e?.avisos.duenoTurnos) return;
+      if (!e || !(r.estado === 'PENDIENTE' ? e.avisos.duenoTurnos : e.avisos.duenoConfirmados)) return;
       const quien = e.reservado ? '' : ` de ${r.clienteNombre.replace(/\s+/g, ' ').trim()}`;
       const { fecha, minutos } = fechaYMinutos(r.inicio);
       const html = `<p>Entró la seña${escaparHtml(quien)}: <strong>${fmtPesos(monto)}</strong>, con Mercado Pago. Es para el turno del ${fechaCorta(fecha)} a las ${hhmm(minutos)}.</p>` +
@@ -223,13 +267,10 @@ export class TurnosAvisosService {
         const enviar = async (email: string, lista: typeof turnos, conAgenda: boolean) => {
           if (!lista.length) return;
           const pendientes = lista.filter((t) => t.estado === 'PENDIENTE').length;
-          const filas = lista.slice(0, MAX_FILAS).map((t) => {
-            const que = e.reservado ? '' : [t.clienteNombre.replace(/\s+/g, ' ').trim(), servicioDe(t)].filter(Boolean).join(' · ');
-            const partes = [que, conAgenda ? t.recurso.nombre : '', t.estado === 'PENDIENTE' ? 'por confirmar' : ''].filter(Boolean).join(' · ');
-            return `<tr><td style="padding:6px 14px 6px 0; vertical-align:top; white-space:nowrap;"><strong>${hhmm(fechaYMinutos(t.inicio).minutos)}</strong></td><td style="padding:6px 0;">${escaparHtml(partes)}</td></tr>`;
-          }).join('');
+          const filas = lista.slice(0, MAX_FILAS).map((t) =>
+            this.fila(hhmm(fechaYMinutos(t.inicio).minutos), [...this.quienYQue(e, t), conAgenda ? t.recurso.nombre : '', t.estado === 'PENDIENTE' ? 'por confirmar' : ''])).join('');
           const html = (pendientes ? `<p>${cuantos(pendientes, 'todavía está', 'todavía están')} por confirmar.</p>` : '') +
-            `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${filas}</table>` +
+            this.tabla(filas) +
             (lista.length > MAX_FILAS ? `<p>Y ${lista.length - MAX_FILAS} más en la agenda.</p>` : '') +
             this.boton(`${e.panel}?vista=agenda`, 'Ver la agenda') + this.pie;
           await this.mandar(businessId, email, `Hoy: ${cuantos(lista.length, 'turno', 'turnos')} en ${e.nombre}`, html);

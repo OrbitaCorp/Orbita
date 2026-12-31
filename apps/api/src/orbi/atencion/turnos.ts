@@ -1,3 +1,4 @@
+import { NOTA_A_DOMICILIO, soloADomicilio } from '../../reservas/dominio/donde-turnos';
 import { HttpException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { Prisma, type Reserva } from '@prisma/client';
@@ -104,6 +105,7 @@ export const HERRAMIENTAS_PARA_AGENDAR: LlmToolDefinition[] = [
         hora: { type: 'string', description: 'La hora de inicio, como HH:MM (24 h), una de las que devolvió horarios_libres.' },
         profesional_id: { type: 'string', description: 'Opcional si hay una sola persona o espacio que hace el servicio: el id que devuelve servicios.' },
         nombre: { type: 'string', description: 'Nombre y apellido de quien va al turno.' },
+        direccion: { type: 'string', description: 'Solo si el turno es a domicilio: calle, número y barrio de la persona. Hace falta si el negocio atiende solo a domicilio.' },
       },
       required: ['servicio_id', 'fecha', 'hora', 'nombre'],
     },
@@ -274,7 +276,7 @@ export function productosALaVista(datos: unknown, rubro: string | null | undefin
   });
 }
 
-type PrismaDeTurnos = Pick<PrismaService, 'reservaServicio' | 'reservaRecurso' | 'reservaConfig'> & Partial<Pick<PrismaService, 'reserva' | 'conversation'>>;
+type PrismaDeTurnos = Pick<PrismaService, 'reservaServicio' | 'reservaRecurso' | 'reservaConfig' | 'business'> & Partial<Pick<PrismaService, 'reserva' | 'conversation'>>;
 
 export class HerramientasDeTurnos {
   constructor(
@@ -403,6 +405,9 @@ export class HerramientasDeTurnos {
     if (minutos === null) return { ok: false, error: 'La hora tiene que ser como HH:MM, una de las de horarios_libres.' };
     const nombre = typeof args.nombre === 'string' ? args.nombre.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
     if (nombre.length < 2) return { ok: false, error: 'Falta el nombre y apellido de quien va al turno: preguntáselo.' };
+    const negocio = await this.prisma.business.findUnique({ where: { id: ctx.businessId }, select: { operatesPhysical: true, operatesOnline: true } });
+    const direccion = negocio?.operatesOnline && typeof args.direccion === 'string' ? args.direccion.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+    if (soloADomicilio(negocio) && direccion.length < 5) return { ok: false, error: 'Atiende solo a domicilio: preguntale la dirección (calle, número y barrio) y pasala en direccion.' };
     const servicio = await this.prisma.reservaServicio.findFirst({
       where: { id: typeof args.servicio_id === 'string' ? args.servicio_id : '', businessId: ctx.businessId, modulo: 'TURNOS', activo: true, reservableOnline: true, eliminadoEn: null },
       select: { id: true, nombre: true, precio: true, recursoIds: true },
@@ -445,7 +450,7 @@ export class HerramientasDeTurnos {
       { modulo: 'TURNOS', recursoId: agenda.id, servicioId: servicio.id, fecha, inicioMinutos: minutos, datos: { canal: 'whatsapp', waId } },
       claveDeIdempotencia(ctx.businessId, conf.propuesta),
       { nombre, telefono: `+${waId}` },
-      undefined,
+      direccion ? `${NOTA_A_DOMICILIO}${direccion}` : undefined,
       ctx.customerId,
       ahora,
     );

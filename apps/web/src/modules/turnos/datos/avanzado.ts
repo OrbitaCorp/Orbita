@@ -1,13 +1,17 @@
-// Las tres funciones del Avanzado de Turnos que funcionan de verdad (las aplica
+// Las funciones del Avanzado de Turnos que aplica la API con su configuración (las aplica
 // la API: apps/api/src/reservas/dominio/avanzado-turnos.ts, que es la fuente):
 //
 //   fidelidad      tarjeta de sellos virtual ("tu 7.º turno es gratis") o puntos para canjear por premios (datos/puntos.ts)
 //   ausencias      la regla para quien falta sin avisar
 //   mantenimiento  "te toca volver": cada servicio con su "volver cada N días"
+//   membresias     los planes que se pagan por mes (datos/membresias.ts)
+//   mostrador      el QR del mostrador (datos/mostrador.ts)
 //
 // Se guardan en `ReservaConfig.datos.turnos.avanzado` (datosConfig.ts →
 // conCambios). Lo que se lee se valida campo por campo igual que en la API:
 // lo que no tiene forma vale lo de fábrica.
+import { MEMBRESIAS_DE_FABRICA, leerMembresias, type ConfigMembresias } from './membresias'
+import { MOSTRADOR_DE_FABRICA, leerMostrador, type ConfigMostrador } from './mostrador'
 import { PUNTOS_DE_FABRICA, leerPuntos, type ConfigPuntos } from './puntos'
 
 /**
@@ -48,12 +52,16 @@ export interface AvanzadoGuardado {
   fidelidad: Fidelidad
   ausencias: Ausencias
   mantenimiento: Mantenimiento
+  membresias: ConfigMembresias
+  mostrador: ConfigMostrador
 }
 
 export const AVANZADO_DE_FABRICA: AvanzadoGuardado = {
   fidelidad: { activa: false, modo: 'sellos', cada: 7, premio: 100, servicios: null, puntos: PUNTOS_DE_FABRICA },
   ausencias: { activa: false, senaPct: 50, bloquearTras: 3 },
   mantenimiento: { activa: false, dias: {} },
+  membresias: MEMBRESIAS_DE_FABRICA,
+  mostrador: MOSTRADOR_DE_FABRICA,
 }
 
 /** Los mismos límites que acepta la API. */
@@ -91,6 +99,8 @@ export function leerAvanzado(guardado: unknown): AvanzadoGuardado {
       bloquearTras: entero(s.bloquearTras, LIMITES.bloquearTras, d.ausencias.bloquearTras),
     },
     mantenimiento: { activa: m.activa === true, dias },
+    membresias: leerMembresias(a.membresias),
+    mostrador: leerMostrador(a.mostrador),
   }
 }
 

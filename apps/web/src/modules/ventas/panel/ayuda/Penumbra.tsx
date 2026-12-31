@@ -1,16 +1,13 @@
-// ─── Penumbra: atenúa y difumina todo menos lo señalado ──────────────────────
+// ─── Penumbra: oscurece todo menos lo señalado ───────────────────────────────
 //
-// Es el "foco" de la ayuda: la pantalla se oscurece y se desenfoca con un
-// degradado que se abre alrededor del elemento, y el elemento queda nítido con
-// un aro. Estática (solo un fundido de entrada) y sin capturar clics: la
+// Es el "foco" de la ayuda: la pantalla se oscurece pareja y queda iluminado, con
+// su forma y un borde, solo el elemento. Estática (solo un fundido de entrada) y sin capturar clics: la
 // persona puede tocar lo que quiera mientras la ayuda está abierta.
 
 import { useEffect, useRef, useState } from 'react'
 import { traerAVista, type Donde, ubicar } from './ubicar'
 
 export interface Caja { top: number; left: number; width: number; height: number }
-
-const AIRE = 8
 
 /**
  * Sigue a un elemento de la pantalla: lo busca (la pantalla puede tardar en
@@ -71,41 +68,28 @@ export function useCaja(donde: Donde | null | undefined, clave: string, movil: b
 }
 
 export function Penumbra({ caja }: { caja: Caja }) {
-    // Solo cuenta la parte que se ve: con algo más alto que la pantalla (una
-    // tarjeta larga en el celular), el centro de la caja entera cae afuera y
-    // quedaba oscuro justo lo señalado.
-    const arriba = Math.max(caja.top, 0)
-    const alto = Math.max(Math.min(caja.top + caja.height, window.innerHeight) - arriba, 0)
-    const cx = caja.left + caja.width / 2
-    const cy = arriba + alto / 2
-    // El círculo nítido cubre lo señalado con un poco de aire; de ahí hacia afuera
-    // se va oscureciendo y desenfocando de a poco.
-    const radio = Math.min(Math.hypot(caja.width, alto) / 2 + AIRE, 420)
-    const mascara = `radial-gradient(circle at ${cx}px ${cy}px, transparent ${radio}px, #000 ${radio + 140}px)`
+    // El borde siempre entra en la pantalla: algo de lado a lado en el celular, o más alto que ella, no lo pierde.
+    const left = Math.max(caja.left - 6, 4)
+    const top = Math.max(caja.top - 6, 4)
+    const width = Math.max(Math.min(caja.left + caja.width + 6, window.innerWidth - 4) - left, 0)
+    const height = Math.max(Math.min(caja.top + caja.height + 6, window.innerHeight - 4) - top, 0)
     return (
-        <div aria-hidden="true" data-ayuda-ui className="ayu-penumbra" style={{ position: 'fixed', inset: 0, zIndex: 220, pointerEvents: 'none' }}>
+        <div aria-hidden="true" data-ayuda-ui className="ayu-penumbra">
             <style>{CSS_PENUMBRA}</style>
-            <div style={{
-                position: 'absolute', inset: 0,
-                background: `radial-gradient(circle at ${cx}px ${cy}px, rgba(15,23,42,0) ${radio}px, rgba(15,23,42,0.58) ${radio + 220}px)`,
-                backdropFilter: 'blur(3px)',
-                WebkitBackdropFilter: 'blur(3px)',
-                maskImage: mascara,
-                WebkitMaskImage: mascara,
-            }} />
-            <div style={{
-                position: 'absolute',
-                top: caja.top - 4, left: caja.left - 4, width: caja.width + 8, height: caja.height + 8,
-                borderRadius: 12, transition: 'top 160ms ease, left 160ms ease, width 160ms ease, height 160ms ease',
-                boxShadow: '0 0 0 2px var(--color-primary), 0 0 26px 4px color-mix(in srgb, var(--color-primary) 45%, transparent)',
-            }} />
+            <div className="ayu-recorte" style={{ top, left, width, height }} />
         </div>
     )
 }
 
 // Aparece con un fundido corto (no se mueve): el foco entra suave y se queda quieto.
 const CSS_PENUMBRA = `
-.ayu-penumbra { animation: ayuFoco 280ms ease-out; }
+.ayu-penumbra { position: fixed; inset: 0; z-index: 220; pointer-events: none; overflow: hidden; animation: ayuFoco 280ms ease-out; }
 @keyframes ayuFoco { from { opacity: 0 } to { opacity: 1 } }
-@media (prefers-reduced-motion: reduce) { .ayu-penumbra { animation: none; } }
+.ayu-recorte {
+    position: absolute; border-radius: 14px;
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--color-primary) 55%, transparent), 0 0 0 200vmax rgba(15, 23, 42, 0.5);
+    transition: top 200ms ease, left 200ms ease, width 200ms ease, height 200ms ease;
+}
+.dark .ayu-recorte { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--color-primary) 45%, transparent), 0 0 0 200vmax rgba(2, 6, 23, 0.55); }
+@media (prefers-reduced-motion: reduce) { .ayu-penumbra { animation: none; } .ayu-recorte { transition: none; } }
 `

@@ -224,7 +224,7 @@ export const todoListo = (a: AvanceDeLaTienda): string =>
     'Compartí el link en tu Instagram y en tu estado de WhatsApp.',
     '',
     a.turismo
-      ? 'Cuando quieras sumar destinos, cambiar una tarifa o contar quién sos en *Sobre nosotros*, escribime por acá.'
+      ? 'Cuando quieras sumar destinos o vehículos, cambiar una tarifa, publicar un testimonio o contar quién sos en *Sobre nosotros*, escribime por acá.'
       : 'Cuando quieras cargar más productos, cambiar un precio o ver tus pedidos, escribime por acá.',
   ].join('\n');
 

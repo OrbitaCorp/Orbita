@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeft, Lock, Sparkles } from 'lucide-react'
 import { ApiError, updateWhatsappBot, type BotModalidad, type BotModo, type MenuEstilo, type WhatsappBotEstado } from '@/lib/api'
+import { useEsTraslados } from '@/modules/turismo/useEsTraslados'
 import { MenuEditor, CSS_MENU } from './MenuEditor'
 import { CargaPorWhatsapp } from './CargaPorWhatsapp'
 import { errorDelMenu, menuCambio, opcionesParaGuardar } from './menuBot'
@@ -24,6 +25,8 @@ const MODALIDADES: { id: BotModalidad; titulo: string; texto: string }[] = [
 ]
 
 export function OrbiWhatsapp({ bot, onCambio, onVolver, onToast }: Props) {
+  // Traslados: Orbi conversa y le pasa el viaje a la persona. No hay menú de tienda, pedidos ni carga de productos.
+  const traslados = useEsTraslados()
   const [guardando, setGuardando] = useState(false)
   const [form, setForm] = useState<FormularioDeOrbi>(() => formularioDe(bot))
   const campo = (k: keyof FormularioDeOrbi) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
@@ -50,7 +53,7 @@ export function OrbiWhatsapp({ bot, onCambio, onVolver, onToast }: Props) {
   }
 
   const { topeValido, topesValidos, hayCambios: cambioComun, cambios } = revisarFormulario(form, bot)
-  const conMenu = bot.modalidad !== 'CONVERSACIONAL'
+  const conMenu = !traslados && bot.modalidad !== 'CONVERSACIONAL'
   const errorMenu = conMenu ? errorDelMenu(opciones, estilo) : null
   const cambioMenu = estilo !== bot.menuEstilo || (bienvenida.trim() || null) !== (bot.bienvenida ?? null) || menuCambio(opciones, bot.menuOpciones)
   const hayCambios = cambioComun || cambioMenu
@@ -81,7 +84,9 @@ export function OrbiWhatsapp({ bot, onCambio, onVolver, onToast }: Props) {
 
       <div className="orb-cuerpo">
         <p className="orb-texto">
-          Conectá a Orbi a tu WhatsApp y atiende a tus clientes por vos: les cuenta qué productos tenés, precios, stock, promos, formas de pago, envíos y en qué estado está su pedido, siempre con los datos reales de tu tienda. Ante la duda no inventa: te pasa el chat.
+          {traslados
+            ? 'Mientras manejás, Orbi le contesta a tus pasajeros con lo que cargaste en tu página: a dónde van, desde cuánto sale, qué incluye y cuántos entran en cada vehículo. También en inglés y portugués. Junta los datos del viaje y te pasa el chat: el precio y el viaje los confirmás vos.'
+            : 'Conectá a Orbi a tu WhatsApp y atiende a tus clientes por vos: les cuenta qué productos tenés, precios, stock, promos, formas de pago, envíos y en qué estado está su pedido, siempre con los datos reales de tu tienda. Ante la duda no inventa: te pasa el chat.'}
         </p>
 
         {!bot.disponible && (
@@ -109,7 +114,7 @@ export function OrbiWhatsapp({ bot, onCambio, onVolver, onToast }: Props) {
           </div>
         </section>
 
-        <section className="orb-bloque" aria-disabled={!bot.enabled}>
+        {!traslados && <section className="orb-bloque" aria-disabled={!bot.enabled}>
           <p className="orb-titulo">Cómo atiende Orbi</p>
           {MODALIDADES.map((m) => (
             <label key={m.id} className={`orb-opcion${bot.modalidad === m.id ? ' orb-opcion-sel' : ''}`}>
@@ -117,7 +122,7 @@ export function OrbiWhatsapp({ bot, onCambio, onVolver, onToast }: Props) {
               <span><strong>{m.titulo}</strong><small>{m.texto}</small></span>
             </label>
           ))}
-        </section>
+        </section>}
 
         {conMenu && (
           <section className="orb-bloque">
@@ -140,7 +145,7 @@ export function OrbiWhatsapp({ bot, onCambio, onVolver, onToast }: Props) {
           </section>
         )}
 
-        {bot.modalidad !== 'SOLO_MENU' && (
+        {!traslados && bot.modalidad !== 'SOLO_MENU' && (
           <section className="orb-bloque">
             <div className="orb-fila">
               <div>
@@ -172,7 +177,7 @@ export function OrbiWhatsapp({ bot, onCambio, onVolver, onToast }: Props) {
             {(bot.tomaPedidos || bot.pedidos.disponible) && <p className="orb-ayuda">Si alguien pide más que esto, Orbi no arma el pedido y te pasa el chat. Cuando Orbi deja un pedido pendiente, te llega un correo y queda en <strong>Ventas</strong> como cualquier otro.</p>}
           </section>
         )}
-        {bot.modalidad === 'SOLO_MENU' && (
+        {!traslados && bot.modalidad === 'SOLO_MENU' && (
           <section className="orb-bloque">
             <p className="orb-titulo">Pedidos por chat</p>
             <p className="orb-ayuda">Para que Orbi tome pedidos, elegí “Conversación” o “Menú y conversación”: en “Solo menú” no usa inteligencia artificial y no puede armar pedidos.</p>
@@ -197,11 +202,11 @@ export function OrbiWhatsapp({ bot, onCambio, onVolver, onToast }: Props) {
         {bot.modalidad !== 'SOLO_MENU' && (
           <section className="orb-bloque">
             <label className="orb-titulo" htmlFor="orbi-indicaciones">Qué querés que sepa Orbi</label>
-            <p className="orb-ayuda">Opcional: tono, promociones del mes, políticas propias. Orbi lo tiene en cuenta en cada respuesta con IA.</p>
+            <p className="orb-ayuda">{traslados ? 'Opcional: formas de pago, si llevás sillita para chicos, si cruzás la frontera, desde qué hora trabajás.' : 'Opcional: tono, promociones del mes, políticas propias. Orbi lo tiene en cuenta en cada respuesta con IA.'}</p>
             <textarea
               id="orbi-indicaciones" className="orb-campo" rows={4} maxLength={MAX_INSTRUCCIONES} value={form.instrucciones}
               onChange={(e) => campo('instrucciones')(e.target.value)} disabled={bloqueado}
-              placeholder="Ej.: Hablá de vos. Este mes hay 10% de descuento pagando en efectivo."
+              placeholder={traslados ? 'Ej.: Se paga en efectivo o por transferencia. No hago viajes después de las 22.' : 'Ej.: Hablá de vos. Este mes hay 10% de descuento pagando en efectivo.'}
             />
             <p className="orb-contador">{form.instrucciones.length}/{MAX_INSTRUCCIONES}</p>
           </section>
@@ -213,7 +218,7 @@ export function OrbiWhatsapp({ bot, onCambio, onVolver, onToast }: Props) {
             <i style={{ width: `${cupo.porcentaje}%` }} className={cupo.porcentaje >= 90 ? 'orb-barra-alta' : ''} />
           </div>
           <p className="orb-ayuda">
-            {textoDelCupo(cupo, 'Instagram')} Se renueva el 1° de cada mes. Si se agota, Orbi deja de contestar con IA y te avisa en los chats; el menú sigue funcionando.
+            {textoDelCupo(cupo, 'Instagram')} Se renueva el 1° de cada mes. Si se agota, Orbi deja de contestar{traslados ? ' y te avisa en los chats.' : ' con IA y te avisa en los chats; el menú sigue funcionando.'}
           </p>
           <label className="orb-titulo orb-chico" htmlFor="orbi-tope">Tope propio (opcional)</label>
           <input
@@ -227,7 +232,7 @@ export function OrbiWhatsapp({ bot, onCambio, onVolver, onToast }: Props) {
           {guardando ? 'Guardando…' : 'Guardar cambios'}
         </button>
 
-        <CargaPorWhatsapp habilitado={!bloqueado} onToast={onToast} />
+        {!traslados && <CargaPorWhatsapp habilitado={!bloqueado} onToast={onToast} />}
       </div>
     </div>
   )

@@ -34,6 +34,10 @@ export const NOTIFICATION_EVENTS = [
   'reserva_nueva',
   'reserva_cancelada',
   'reserva_reprogramada',
+  // Traslados: un pasajero dejó su testimonio desde el sitio y espera que el dueño lo publique (TestimonialsService).
+  'testimonio_nuevo',
+  // Traslados: Órbita pausó un anuncio de Google porque el destino o la página ya no se ven (AnunciosGoogleAdsService).
+  'anuncio_pausado',
 ] as const;
 
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
@@ -42,11 +46,11 @@ export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 export const EVENTOS_DE_RESERVAS: readonly NotificationEvent[] = ['reserva_nueva', 'reserva_cancelada', 'reserva_reprogramada'];
 
 // Los que le llegan al EQUIPO del negocio y se reparten por rol en Equipo → Roles
-// de Tienda: todos menos el de la invitación al cliente invitado y los de las
-// reservas, que esa pantalla no muestra. Un rol con la lista guardada no recibe
+// de Tienda: todos menos el de la invitación al cliente invitado, los de las
+// reservas y los de Traslados, que esa pantalla no muestra. Un rol con la lista guardada no recibe
 // los de reservas; uno sin lista (todos) y el propietario, sí.
 export const EVENTOS_AL_EQUIPO: readonly NotificationEvent[] = NOTIFICATION_EVENTS.filter(
-  (e) => e !== 'invitacion_cuenta_invitado' && !EVENTOS_DE_RESERVAS.includes(e),
+  (e) => e !== 'invitacion_cuenta_invitado' && e !== 'testimonio_nuevo' && e !== 'anuncio_pausado' && !EVENTOS_DE_RESERVAS.includes(e),
 );
 
 // Nombres de rol que reciben todo, siempre (mismo criterio que RolesGuard y

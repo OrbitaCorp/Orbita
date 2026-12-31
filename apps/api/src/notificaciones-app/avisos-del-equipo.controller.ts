@@ -27,7 +27,7 @@ export class AvisosDelEquipoController {
 
   @Get('recibidos')
   recibidos(@Req() req: RequestWithAdmin) {
-    return this.servicio.recibidos(req.user.adminId);
+    return this.servicio.recibidos(req.user.adminId, req.user.adminRole);
   }
 
   @Put()

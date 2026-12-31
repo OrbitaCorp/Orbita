@@ -236,6 +236,9 @@ export const ESTILO_COSTOS = `
 .co-modulos > label { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 3px 12px; padding: 14px 0; border-bottom: 1px solid var(--color-border); cursor: pointer; }
 .co-modulos > label[data-trabado] { cursor: default; }
 .co-modulos > label:last-of-type { border-bottom: 0; }
+/* Para quien solo mira: el mismo renglón, sin la llave. */
+.co-modulos > .co-quieto { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 12px; padding: 14px 0; border-bottom: 1px solid var(--color-border); }
+.co-modulos > .co-quieto:last-of-type { border-bottom: 0; }
 .co-modulos b { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.4; color: var(--color-text); }
 .co-modulos em { font-style: normal; font-size: 14px; font-weight: 600; color: var(--color-text); }
 .co-modulos em[data-cerrado] { font-weight: 400; color: var(--color-muted); }

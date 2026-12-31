@@ -12,7 +12,10 @@ import { cantidad, plata, plural, rangoDeSemana, variacion } from './formato'
 export function ReporteSemanal({ data }: { data: ReporteSemanalData }) {
   const { negocio, ventas } = data
   const cambioVentas = variacion(ventas.total, ventas.anterior.total)
-  const textoCompartir = `Pasá por mi tienda online: ${negocio.urlTienda}`
+  // Traslados no vende online: el número grande son los contactos, y no hay pedidos, stock ni clientes que mostrar.
+  const traslados = data.traslados
+  const sitio = traslados ? 'página' : 'tienda'
+  const textoCompartir = traslados ? `Mirá mis traslados y destinos: ${negocio.urlTienda}` : `Pasá por mi tienda online: ${negocio.urlTienda}`
 
   return (
     <div className="min-h-screen bg-white text-slate-900">
@@ -31,6 +34,14 @@ export function ReporteSemanal({ data }: { data: ReporteSemanalData }) {
           </div>
         </header>
 
+        {traslados ? (
+          <section className="mt-10" aria-labelledby="titulo-contactos">
+            <h1 id="titulo-contactos" className="text-base text-slate-600">Tocaron Llamar o WhatsApp</h1>
+            <p className="mt-1 text-5xl font-bold tracking-tight tabular-nums">{cantidad(traslados.contactos)}</p>
+            <p className="mt-3 text-base text-slate-600">{plural(traslados.contactos, 'vez', 'veces')} esta semana, desde tu página</p>
+            <Variacion valor={variacion(traslados.contactos, traslados.anterior)} className="mt-1 text-base" />
+          </section>
+        ) : (
         <section className="mt-10" aria-labelledby="titulo-ventas">
           <h1 id="titulo-ventas" className="text-base text-slate-600">Vendiste esta semana</h1>
           <p className="mt-1 text-5xl font-bold tracking-tight tabular-nums">{plata(ventas.total)}</p>
@@ -45,13 +56,14 @@ export function ReporteSemanal({ data }: { data: ReporteSemanalData }) {
             </p>
           )}
         </section>
+        )}
 
-        <dl className="mt-8 grid grid-cols-3 divide-x divide-slate-200 border-y border-slate-200">
+        <dl className={`mt-8 grid ${traslados ? 'grid-cols-2' : 'grid-cols-3'} divide-x divide-slate-200 border-y border-slate-200`}>
           <Dato titulo="Visitas" valor={data.visitas.total} anterior={data.visitas.anterior} />
-          <Dato titulo="Productos vistos" valor={data.vistasProductos.total} anterior={data.vistasProductos.anterior} />
-          <Dato titulo="Clientes nuevos" valor={data.clientesNuevos} />
+          <Dato titulo={traslados ? 'Destinos vistos' : 'Productos vistos'} valor={data.vistasProductos.total} anterior={data.vistasProductos.anterior} />
+          {!traslados && <Dato titulo="Clientes nuevos" valor={data.clientesNuevos} />}
         </dl>
-        {data.conversion !== null && (
+        {!traslados && data.conversion !== null && (
           <p className="mt-3 text-sm text-slate-600">
             De cada 100 personas que entraron a tu tienda, {cantidad(data.conversion)} {data.conversion === 1 ? 'compró' : 'compraron'}.
           </p>
@@ -60,12 +72,12 @@ export function ReporteSemanal({ data }: { data: ReporteSemanalData }) {
         {data.masVistos.length > 0 && (
           <Seccion titulo="Lo que más miraron">
             {data.masVistos.map((p) => (
-              <FilaProducto key={p.id} producto={p} detalle={`${plural(p.vistas, 'visita', 'visitas')} · ${plural(p.vendidos, 'vendido', 'vendidos')}`} />
+              <FilaProducto key={p.id} producto={p} detalle={`${plural(p.vistas, 'visita', 'visitas')}${traslados ? '' : ` · ${plural(p.vendidos, 'vendido', 'vendidos')}`}`} />
             ))}
           </Seccion>
         )}
 
-        {data.masVendidos.length > 0 && (
+        {!traslados && data.masVendidos.length > 0 && (
           <Seccion titulo="Lo que más se vendió">
             {data.masVendidos.map((p) => (
               <FilaProducto key={p.id} producto={p} detalle={`${plural(p.unidades, 'unidad', 'unidades')} · ${plata(p.importe)}`} />
@@ -103,7 +115,7 @@ export function ReporteSemanal({ data }: { data: ReporteSemanalData }) {
 
         {data.mejoras && data.mejoras.length > 0 && (
           <section className="mt-12" aria-labelledby="titulo-mejoras">
-            <h2 id="titulo-mejoras" className="text-xl font-semibold">Para mejorar tu tienda</h2>
+            <h2 id="titulo-mejoras" className="text-xl font-semibold">Para mejorar tu {sitio}</h2>
             <ol className="mt-4 space-y-4">
               {data.mejoras.map((m, i) => (
                 <li key={i} className="flex gap-3 text-base leading-relaxed">
@@ -122,7 +134,7 @@ export function ReporteSemanal({ data }: { data: ReporteSemanalData }) {
             rel="noopener noreferrer"
             className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-blue-600 px-5 text-base font-semibold text-white transition-colors duration-200 hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:w-auto"
           >
-            Compartir mi tienda por WhatsApp
+            Compartir mi {sitio} por WhatsApp
           </a>
           <a
             href={negocio.urlTienda}
@@ -130,7 +142,7 @@ export function ReporteSemanal({ data }: { data: ReporteSemanalData }) {
             rel="noopener noreferrer"
             className="text-base font-medium text-blue-600 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
           >
-            Abrir mi tienda
+            Abrir mi {sitio}
           </a>
         </div>
 

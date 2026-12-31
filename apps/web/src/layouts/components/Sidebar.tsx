@@ -18,9 +18,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
-import { LayoutDashboard, ShoppingBag, Users, Package, MessageSquare, Megaphone, Tag, Settings, BookOpen, Receipt, Sparkles, Maximize2, Minimize2, MousePointer, ChevronDown, Compass, Star, Palette } from 'lucide-react'
+import { LayoutDashboard, ShoppingBag, Users, Package, MessageSquare, Megaphone, Tag, Settings, BookOpen, Receipt, Sparkles, Maximize2, Minimize2, MousePointer, ChevronDown, Compass, Star, Palette, Car, Newspaper } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { esRubroTurismo } from '@/modules/turismo/tipos'
+import { GOOGLE_ADS_ABIERTO } from '@/modules/turismo/googleAds'
 
 import { getUnreadConversationsCount, getInstagramNoLeidos, arcaPedidos, ApiError } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
@@ -128,9 +129,9 @@ const MODULOS: Modulo[] = [
     },
 ]
 
-// Menú exclusivo para el rubro Turismo (Traslados / Excursiones / Agencia):
-// oculta por completo Pedidos, Descuentos, Cupones, Difusión, Mensajes,
-// Avanzado de tienda, Envíos y Pagos de e-commerce.
+// Menú exclusivo para el rubro Traslados (`turismo` en la base):
+// oculta por completo Pedidos, Descuentos, Cupones, Difusión, Avanzado de
+// tienda, Envíos y Pagos de e-commerce. Mensajes es solo la bandeja de WhatsApp.
 const MODULOS_TURISMO: Modulo[] = [
     { id: 'dashboard', label: 'Inicio', Icon: LayoutDashboard, seccion: 'dashboard' },
     {
@@ -140,7 +141,11 @@ const MODULOS_TURISMO: Modulo[] = [
             { label: 'Zonas / Categorías', seccion: 'categorias' },
         ],
     },
+    { id: 'vehiculos', label: 'Vehículos', Icon: Car, seccion: 'vehiculos' },
+    { id: 'mensajes', label: 'Mensajes', Icon: MessageSquare, seccion: 'mensajes' },
     { id: 'testimonios', label: 'Testimonios', Icon: Star, seccion: 'testimonios' },
+    { id: 'blog', label: 'Blog', Icon: Newspaper, seccion: 'blog' },
+    ...(GOOGLE_ADS_ABIERTO ? [{ id: 'google-ads', label: 'Google Ads', Icon: Megaphone, seccion: 'google-ads' }] : []),
     { id: 'mi-pagina', label: 'Mi Página', Icon: Palette, seccion: 'configuracion', vista: 'apariencia' },
     {
         id: 'config', label: 'Configuración', Icon: Settings, seccion: 'configuracion',
@@ -265,7 +270,7 @@ export default function Sidebar({ isOpen, onClose }: Props) {
     // Badge de "Mensajes": conteo real de conversaciones sin leer.
     const [mensajesNoLeidos, setMensajesNoLeidos] = useState(0)
     useEffect(() => {
-        if (user?.type !== 'member' || esTurismo) return
+        if (user?.type !== 'member') return
         let cancelado = false
         const cargar = () => getUnreadConversationsCount()
             .then(r => { if (!cancelado) setMensajesNoLeidos(r.count) })

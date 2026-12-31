@@ -9,6 +9,7 @@
 // Lo de acá es puro: la configuración y las cuentas. Un renglón de `ReservaPuntos` por movimiento y el saldo sale de
 // sumarlos (no hay un número guardado que se pueda desfasar). La base la toca reservas-puntos.service.ts.
 import type { ReservaPuntosTipo } from '@prisma/client';
+import { partesDe } from './servicios-juntos';
 import { fechaYMinutos, instante, MINUTOS_DIA } from './tiempo';
 
 export interface Premio {
@@ -62,6 +63,10 @@ export function leerPuntos(guardado: unknown): ConfigPuntos {
 
 /** Lo que suma un turno de ese servicio. */
 export const puntosDelServicio = (c: ConfigPuntos, servicioId: string | null): number => (servicioId !== null ? c.servicios[servicioId] : undefined) ?? c.porTurno;
+
+/** Lo que suma un turno: lo de su servicio o, si se hicieron varios seguidos, lo de cada uno. */
+export const puntosDelTurno = (c: ConfigPuntos, r: { servicioId: string | null; servicio?: unknown }): number =>
+  partesDe(r.servicio)?.reduce((n, p) => n + puntosDelServicio(c, p.id), 0) ?? puntosDelServicio(c, r.servicioId);
 
 /** Hasta cuándo valen los puntos que se suman ahora: el final del mismo día, tantos meses después. null = no vencen. */
 export function venceEl(ahora: Date, meses: ConfigPuntos['venceMeses']): Date | null {

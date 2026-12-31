@@ -198,6 +198,38 @@ export function cerradosPorDia(bloqueos: Bloqueo[], hoy: ISO): (recursoId: strin
   }
 }
 
+/** Un rato (o unos días) que alguien no atiende, cargado a mano. Sin `recursoId`, es de todos. */
+export interface Cierre { id: string; recursoId: string | null; dia: number; inicio: number; diaFin: number; fin: number; motivo: string }
+/** Lo que se carga: de un día a otro, enteros o el mismo rato en cada uno. */
+export interface CierreNuevo { recursoId: string | null; dia: number; diaFin: number; rato: Tramo | null; motivo: string }
+
+/** Los cierres que todavía no terminaron, del más cercano al más lejano. */
+export function cierresDeBloqueos(bloqueos: Bloqueo[], hoy: ISO, minutos: number): Cierre[] {
+  return bloqueos
+    .filter(b => b.origen !== 'ICAL')
+    .map(b => {
+      const a = enArgentina(b.inicio)
+      const z = enArgentina(b.fin)
+      // Uno que termina a las 00:00 termina el día anterior, a las 24.
+      const alFinal = z.minuto === 0 && z.fecha > a.fecha
+      return {
+        id: b.id, recursoId: b.recursoId, dia: diaDe(a.fecha, hoy), inicio: a.minuto,
+        diaFin: diaDe(alFinal ? sumarDias(z.fecha, -1) : z.fecha, hoy), fin: alFinal ? FIN_DEL_DIA : z.minuto,
+        motivo: b.motivo?.startsWith(MARCA_VACACIONES) ? 'Vacaciones' : b.motivo ?? '',
+      }
+    })
+    .filter(c => c.diaFin > 0 || (c.diaFin === 0 && c.fin > minutos))
+    .sort((x, y) => x.dia - y.dia || x.inicio - y.inicio)
+}
+
+/** Los bloqueos de un cierre: días enteros van en uno solo; un rato, uno por día. */
+export function bloqueosDeCierre(c: CierreNuevo, hoy: ISO): CrearBloqueo[] {
+  const base = { modulo: 'TURNOS' as const, ...(c.recursoId ? { recursoId: c.recursoId } : {}), ...(c.motivo.trim() ? { motivo: c.motivo.trim() } : {}) }
+  const rato = c.rato
+  if (!rato) return [{ ...base, fechaDesde: fechaDe(c.dia, hoy), ...(c.diaFin > c.dia ? { fechaHasta: fechaDe(c.diaFin, hoy) } : {}) }]
+  return Array.from({ length: c.diaFin - c.dia + 1 }, (_, i) => ({ ...base, fechaDesde: fechaDe(c.dia + i, hoy), minutoDesde: rato[0], minutoHasta: rato[1] }))
+}
+
 /** Los bloqueos que forman un día especial. */
 export function bloqueosDeDia(e: DiaEspecial): CrearBloqueo[] {
   const base = { modulo: 'TURNOS' as const, fechaDesde: e.fecha, ...(e.motivo.trim() ? { motivo: e.motivo.trim() } : {}) }
@@ -355,12 +387,12 @@ export const rolIdDeApi = (r: RecursoApi): string | null => (typeof r.datos?.rol
 
 /** Un servicio de la API como lo maneja el panel. Uno inactivo es uno pausado. */
 export const servicioDeApi = (s: ServicioApi): ServicioBase => ({
-  id: s.id, nombre: s.nombre, duracion: s.duracionMinutos, precio: s.precio, online: s.reservableOnline, ...(s.activo ? {} : { pausado: true }),
+  id: s.id, nombre: s.nombre, duracion: s.duracionMinutos, precio: s.precio, online: s.reservableOnline, ...(s.recursoIds?.length ? { recursoIds: s.recursoIds } : {}), ...(s.activo ? {} : { pausado: true }),
 })
 
 /** Lo que se manda al crear o editar un servicio: todos los campos que maneja el panel, así editar no deja nada viejo. */
 export const servicioParaApi = (s: ServicioBase): GuardarServicio => ({
-  modulo: 'TURNOS', nombre: s.nombre, duracionMinutos: s.duracion, precio: s.precio, reservableOnline: s.online, activo: !s.pausado,
+  modulo: 'TURNOS', nombre: s.nombre, duracionMinutos: s.duracion, precio: s.precio, reservableOnline: s.online, recursoIds: s.recursoIds ?? [], activo: !s.pausado,
 })
 
 // ─── Agenda ──────────────────────────────────────────────────────────────────
@@ -400,6 +432,13 @@ export function estadoDeApi(r: Pick<Reserva, 'estado' | 'fecha' | 'inicioMinutos
   }
 }
 
+/** La marca que deja la API cuando un turno sale de una membresía (Marca, en dominio/membresias-turnos.ts). */
+function deMembresia(datos: Reserva['datos']): Pick<TurnoAgenda, 'membresia' | 'baseComision'> {
+  const m = datos?.membresia as { renglon?: unknown; comision?: unknown } | null | undefined
+  if (!m || typeof m !== 'object') return {}
+  return typeof m.renglon === 'string' ? { membresia: 'incluido', ...(typeof m.comision === 'number' ? { baseComision: m.comision } : {}) } : { membresia: 'descuento' }
+}
+
 /** Una reserva de la API como turno de la agenda del panel, o null si no se muestra. */
 export function turnoDeApi(r: Reserva, hoy: ISO, minutos: number): TurnoAgenda | null {
   const estado = estadoDeApi(r, hoy, minutos)
@@ -417,7 +456,11 @@ export function turnoDeApi(r: Reserva, hoy: ISO, minutos: number): TurnoAgenda |
     estado,
     senaPagada: r.sena <= 0 || r.pagado >= r.sena,
     sena: r.sena,
+    pagado: r.pagado,
+    ...(r.servicioId ? { servicioId: r.servicioId } : {}),
     ...(nota ? { nota } : {}),
+    ...(r.notaInterna ? { notaInterna: r.notaInterna } : {}),
+    ...deMembresia(r.datos),
     dia: diaDe(r.fecha, hoy),
     conEmail: !!r.clienteEmail,
   }
@@ -457,6 +500,7 @@ export function clientesDeReservas(reservas: Reserva[], unidos: Unidos = {}): Cl
       id,
       nombre: nueva.clienteNombre || 'Sin nombre',
       telefono: nueva.clienteTelefono || 'Sin teléfono',
+      ...(nueva.clienteEmail ? { email: nueva.clienteEmail } : {}),
       visitas: atendidas.length,
       ultima: ultima ? fechaNumerica(ultima) : '—',
       gastado: atendidas.reduce((s, r) => s + r.pagado, 0),
@@ -517,6 +561,7 @@ export function clientesDeApi(api: ClienteReservas[], deVentana: Cliente[], hoy:
     id: c.clave,
     nombre: c.nombre || 'Sin nombre',
     telefono: c.telefono || 'Sin teléfono',
+    ...(c.email ? { email: c.email } : {}),
     visitas: c.visitas,
     ultima: c.ultimaVisita ? ultima(c.ultimaVisita) : '—',
     gastado: c.gastado,
@@ -544,13 +589,40 @@ const ESTADO_TXT: Record<string, string> = {
 }
 const QUIEN_TXT: Record<string, string> = { CLIENTE: 'el cliente', NEGOCIO: 'el negocio', SISTEMA: 'automático' }
 
-/** El historial de la API, del más nuevo al más viejo. Un cambio sin cambio de estado es un turno movido. */
+const deDatos = (p: Historial): Record<string, unknown> => (p.datos && typeof p.datos === 'object' ? (p.datos as Record<string, unknown>) : {})
+/** Lo que pasó sin cambiar de estado: se cobró, se corrigió algo o se movió. */
+function sinCambioDeEstado(p: Historial): string {
+  const d = deDatos(p)
+  if (d.anula) return 'Cobro anulado'
+  if (typeof d.metodo === 'string' && typeof d.monto === 'number') return 'Cobro'
+  if (p.motivo?.startsWith('Cambio de servicio')) return 'Otro servicio'
+  if (p.motivo?.startsWith('Cambio de precio')) return 'Otro precio'
+  return 'Movido'
+}
+
+const METODO_TXT: Record<string, string> = { EFECTIVO: 'Efectivo', TRANSFERENCIA: 'Transferencia', TARJETA: 'Tarjeta', MERCADOPAGO: 'Mercado Pago', OTRO: 'Otro medio' }
+
+/** Un cobro de un turno. `deshacer`: lo cargó el negocio, así que se puede sacar si estuvo mal. */
+export interface CobroTurno { id: string; monto: number; metodo: string; cuando: string; deshacer: boolean }
+
+/** Los cobros que siguen en pie, del más nuevo al más viejo: salen del historial, sin los anulados. */
+export function cobrosDeHistorial(h: Historial[]): CobroTurno[] {
+  const anulados = new Set(h.map(p => deDatos(p).anula).filter(Boolean))
+  return [...h].sort((x, y) => y.createdAt.localeCompare(x.createdAt)).flatMap(p => {
+    const { monto, metodo, anula } = deDatos(p)
+    if (anula || anulados.has(p.id) || typeof monto !== 'number' || typeof metodo !== 'string') return []
+    const { fecha } = enArgentina(p.createdAt)
+    return [{ id: p.id, monto, metodo: METODO_TXT[metodo] ?? metodo, cuando: `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}`, deshacer: p.quien === 'NEGOCIO' }]
+  })
+}
+
+/** El historial de la API, del más nuevo al más viejo. */
 export function pasosDeHistorial(h: Historial[]): PasoTurno[] {
   return [...h].sort((x, y) => y.createdAt.localeCompare(x.createdAt)).map(p => {
     const { fecha, minuto } = enArgentina(p.createdAt)
     return {
       cuando: `${fecha.slice(8, 10)}/${fecha.slice(5, 7)} ${hhmm(minuto)}`,
-      titulo: !p.de ? `Dado · ${ESTADO_TXT[p.a] ?? p.a}` : p.de === p.a ? 'Movido' : ESTADO_TXT[p.a] ?? p.a,
+      titulo: !p.de ? `Dado · ${ESTADO_TXT[p.a] ?? p.a}` : p.de === p.a ? sinCambioDeEstado(p) : p.motivo === 'Se deshizo.' ? 'Deshecho' : ESTADO_TXT[p.a] ?? p.a,
       quien: QUIEN_TXT[p.quien] ?? p.quien.toLowerCase(),
       ...(p.motivo ? { motivo: p.motivo } : {}),
     }

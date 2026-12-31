@@ -15,16 +15,18 @@ export interface ResultadosAvanzado {
   premios: number;
   /** Premios que se llevaron con puntos (la otra forma de la tarjeta). */
   canjes: number;
+  /** Pagos de membresías que se anotaron. */
+  membresias: number;
 }
 
 export async function resultadosDelAvanzado(
-  prisma: Pick<PrismaService, 'message' | 'reserva' | 'reservaPuntos'>,
+  prisma: Pick<PrismaService, 'message' | 'reserva' | 'reservaPuntos' | 'turnosMembresiaPago'>,
   businessId: string,
   desde: Date,
 ): Promise<ResultadosAvanzado> {
   const turno = { businessId, modulo: 'TURNOS' as const };
   const enPie = { notIn: ['CANCELADA' as const, 'VENCIDA' as const] };
-  const [mensajes, turnos, avisos, premios, canjes] = await Promise.all([
+  const [mensajes, turnos, avisos, premios, canjes, membresias] = await Promise.all([
     prisma.message.count({ where: { viaOrbi: true, createdAt: { gte: desde }, conversation: { businessId } } }),
     // Los que saca Orbi llevan el canal en `datos` (orbi/atencion/turnos.ts).
     prisma.reserva.count({ where: { ...turno, estado: enPie, createdAt: { gte: desde }, datos: { path: ['canal'], equals: 'whatsapp' } } }),
@@ -34,6 +36,7 @@ export async function resultadosDelAvanzado(
     }),
     prisma.reserva.count({ where: { ...turno, estado: enPie, createdAt: { gte: desde }, datos: { path: ['fidelidad', 'canje'], equals: true } } }),
     prisma.reservaPuntos.count({ where: { businessId, tipo: 'CANJE', createdAt: { gte: desde } } }),
+    prisma.turnosMembresiaPago.count({ where: { businessId, createdAt: { gte: desde } } }),
   ]);
-  return { mensajes, turnos, avisos, premios, canjes };
+  return { mensajes, turnos, avisos, premios, canjes, membresias };
 }

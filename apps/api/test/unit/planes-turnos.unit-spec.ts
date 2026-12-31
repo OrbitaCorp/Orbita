@@ -61,16 +61,17 @@ describe('módulos abiertos en el alta', () => {
   const prismaCon = (filas: { modulo: string; activo: boolean }[]) => ({ altaModulo: { findMany: jest.fn().mockResolvedValue(filas) } }) as any;
 
   it('sin filas: solo Tienda', async () => {
-    await expect(leerModulosAlta(prismaCon([]))).resolves.toEqual({ tienda: true, turnos: false, alquileres: false, gimnasio: false, pos: false });
+    await expect(leerModulosAlta(prismaCon([]))).resolves.toEqual({ tienda: true, turnos: false, alquileres: false, gimnasio: false, traslados: true, pos: false });
   });
 
   it('lo prendido en el superadmin manda, salvo un módulo sin alta real', async () => {
-    const r = await leerModulosAlta(prismaCon([{ modulo: 'turnos', activo: true }, { modulo: 'tienda', activo: false }, { modulo: 'gimnasio', activo: true }]));
-    expect(r).toEqual({ tienda: false, turnos: true, alquileres: false, gimnasio: false, pos: false });
+    const r = await leerModulosAlta(prismaCon([{ modulo: 'turnos', activo: true }, { modulo: 'tienda', activo: false }, { modulo: 'gimnasio', activo: true }, { modulo: 'traslados', activo: true }]));
+    expect(r).toEqual({ tienda: false, turnos: true, alquileres: false, gimnasio: false, traslados: true, pos: false });
   });
 
-  it('el alta de Turnos crea Turnos y la del punto de venta, un punto de venta; cualquier otra, una tienda', () => {
+  it('el alta de Turnos crea Turnos, la de Traslados (turismo) Traslados y la del punto de venta, un punto de venta; cualquier otra, una tienda', () => {
     expect(moduloDelRubro('turnos')).toBe('turnos');
+    expect(moduloDelRubro('turismo')).toBe('traslados');
     expect(moduloDelRubro('tienda')).toBe('tienda');
     expect(moduloDelRubro('pos')).toBe('pos');
     expect(moduloDelRubro(undefined)).toBe('tienda');

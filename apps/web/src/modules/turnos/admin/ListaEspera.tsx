@@ -4,12 +4,11 @@
 // sacarlo de la lista. Solo aparece en un negocio real (la API) y solo si hay
 // alguien esperando: vive arriba de la Agenda, que es donde se decide.
 import { useState } from 'react'
-import { Hourglass } from 'lucide-react'
 import { cuandoTxt } from '../datos/agenda'
 import { horaTxt, type Recurso } from '@/modules/turnos/datos'
 import type { EnEspera } from '../datos/origen/mapear'
 
-const CSS = `
+export const CSS_ESPERA = `
   .tu-esp { padding: 14px 16px; margin-bottom: 16px; }
   .tu-esp-cab { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
   .tu-esp-cab h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-text); }
@@ -45,11 +44,10 @@ export default function ListaEspera({ esperas, recursos, puedeEditar, verContact
 
   return (
     <section className="rv-card tu-esp" aria-labelledby="tu-esp-titulo">
-      <style>{CSS}</style>
+      <style>{CSS_ESPERA}</style>
       <div className="tu-esp-cab">
-        <Hourglass size={15} aria-hidden style={{ color: 'var(--color-muted)' }} />
         <h2 id="tu-esp-titulo">Lista de espera</h2>
-        <span className="rv-chip rv-num">{esperas.length}</span>
+        <span className="rv-num" style={{ fontSize: 13, color: 'var(--color-muted)' }}>{esperas.length}</span>
       </div>
       <ul className="tu-esp-lista">
         {ordenadas.map(e => {

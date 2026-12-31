@@ -6,37 +6,37 @@
 // "Ver su panel" se entra a mirar el panel tal como lo ve alguien con ese rol.
 // Vive en la pestaña "Roles y permisos" de Equipo.
 import { useState } from 'react'
-import { Check, Crown, Eye, Lock, Minus, Pencil, Plus, RotateCcw, ShieldCheck, UserCog, Users } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import type { RubroTurnos } from '@/modules/turnos/datos'
 import { Campo, Selector } from './configuracion/ui'
 import { Borrar, ErrorCampo, Llave } from './piezasPanel'
 import { Modal } from '@/design-system/reservas/piezas'
+import { VerTutorial } from './TutorialTurnos'
+import type { FormaDe } from './formas'
 import { sinAcentos } from '../datos/agenda'
-import {
-  PERMISOS_MINIMOS, normalizar, permisosDe, resumenRol, rolCambiado, rolDeFabrica, trabaDe,
-  type Alcance, type Permiso, type Persona, type Rol, type VerComo,
-} from '../datos/equipo'
+import { PERMISOS_MINIMOS, normalizar, permisosDe, rolCambiado, rolDeFabrica, trabaDe, type Alcance, type Permiso, type Persona, type Rol, type VerComo } from '../datos/equipo'
 
 const CSS = `
   .tu-rol-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
-  .tu-rol { display: flex; flex-direction: column; gap: 12px; }
-  .tu-rol-cab { display: flex; align-items: flex-start; gap: 12px; }
-  .tu-rol-ico { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; display: grid; place-items: center; color: var(--color-primary); background: var(--color-primary-bg); }
-  .tu-rol-cab > div { flex: 1; min-width: 0; }
-  .tu-rol-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .tu-rol { display: flex; flex-direction: column; gap: 6px; }
   .tu-rol-desc { font-size: 13px; line-height: 1.5; color: var(--color-muted); margin: 0; }
-  .tu-rol-puede { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--color-body); }
-  .tu-rol-puede > li { display: flex; align-items: flex-start; gap: 8px; line-height: 1.4; }
-  .tu-rol-puede > li > svg { flex-shrink: 0; margin-top: 2px; color: var(--color-success); }
-  .tu-rol-puede > li[data-no='true'] { color: var(--color-muted); }
-  .tu-rol-puede > li[data-no='true'] > svg { color: var(--color-subtle); }
-  .tu-rol-pie { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--color-border); }
-  .tu-rol-gente { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--color-muted); margin-right: auto; }
-  .tu-rol-nuevo { min-height: 190px; border-radius: var(--rv-r); border: 1px dashed var(--color-border-strong); background: transparent; color: var(--color-muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 18px; font: inherit; font-size: 13.5px; font-weight: 600; text-align: center; cursor: pointer; }
-  .tu-rol-nuevo > small { font-size: 12.5px; font-weight: 400; line-height: 1.45; max-width: 220px; }
-  @media (hover: hover) { .tu-rol-nuevo:hover { border-color: var(--color-primary); color: var(--color-primary); } }
-  .tu-rol-nuevo:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .tu-rol-pie { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 10px; }
 
+  .tu-rol-grid[data-forma='tablero'] > .tu-rol { padding: 20px 22px; border: none; border-radius: 18px; background: var(--tuf-pieza); }
+  /* En renglones, en la compu: qué es, qué puede y quién lo tiene. Con poco ancho, quién lo tiene va debajo. */
+  @media (min-width: 769px) {
+    .tu-rol-grid[data-forma='renglones'] { gap: 0; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
+    [data-forma='renglones'] > .tu-rol { display: grid; grid-template: 'rol puede pie' 'rol gente pie' / minmax(0, 1fr) minmax(0, 1.6fr) auto; gap: 2px 20px; align-items: center; min-height: 76px; padding: 14px 20px; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; background: none; }
+    [data-forma='renglones'] > .tu-rol:first-child { border-top-color: transparent; }
+    [data-forma='renglones'] > .tu-rol > h3 { grid-area: rol; }
+    [data-forma='renglones'] > .tu-rol > .tu-rol-desc { grid-area: puede; }
+    [data-forma='renglones'] > .tu-rol > .tu-rol-gente { grid-area: gente; color: var(--color-body); }
+    [data-forma='renglones'] .tu-rol-pie { grid-area: pie; flex-direction: column; align-items: stretch; margin: 0; padding: 0; }
+  }
+  @media (min-width: 1100px) {
+    [data-forma='renglones'] > .tu-rol { grid-template: 'rol puede gente pie' / minmax(180px, 1fr) minmax(0, 2fr) minmax(0, 1fr) 230px; gap: 28px; }
+    [data-forma='renglones'] .tu-rol-pie { flex-direction: row; align-items: center; justify-content: flex-end; }
+  }
   /* Editor: un renglón por permiso, con su alcance a la derecha. */
   .tu-rol-grupo { margin-top: 18px; }
   .tu-rol-grupo > .rv-rotulo { display: block; margin-bottom: 4px; }
@@ -47,7 +47,7 @@ const CSS = `
   .tu-rol-permiso small[data-traba] { color: var(--chip-warning-fg); }
   .tu-rol-alcance { flex-shrink: 0; }
   .tu-rol-alcance > button:disabled { opacity: 0.4; cursor: not-allowed; }
-  .tu-rol-atiende { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-surface); }
+  .tu-rol-atiende { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 12px 0; border-top: 1px solid var(--color-border); }
   .tu-rol-atiende > div { flex: 1; min-width: 0; }
   @media (max-width: 640px) {
     .tu-rol-grid { grid-template-columns: minmax(0, 1fr); }
@@ -59,6 +59,7 @@ const CSS = `
 `
 
 interface Props {
+  forma?: FormaDe<'equipo'>
   rubro: RubroTurnos
   roles: Rol[]
   personas: Persona[]
@@ -70,55 +71,33 @@ interface Props {
 
 const NUEVO: Rol = { id: '', nombre: '', descripcion: '', deFabrica: false, atiende: false, permisos: PERMISOS_MINIMOS }
 
-export default function RolesPermisos({ rubro, roles, personas, onGuardar, onBorrar, onVerComo }: Props) {
+export default function RolesPermisos({ forma = 'renglones', rubro, roles, personas, onGuardar, onBorrar, onVerComo }: Props) {
   const [editando, setEditando] = useState<Rol | null>(null)
   const conRol = (id: string) => personas.filter(p => p.rolId === id)
 
   return (
     <>
       <style>{CSS}</style>
-      <div className="tu-rol-grid">
+      <div className="tu-rol-grid" data-forma={forma}>
         {roles.map(rol => {
           const gente = conRol(rol.id)
-          const Icono = rol.fijo ? Crown : rol.deFabrica ? ShieldCheck : UserCog
-          const ajustado = rol.deFabrica && !rol.fijo && rolCambiado(rol, rubro)
           return (
             <article key={rol.id} className="rv-card rv-card--pad tu-rol">
-              <div className="tu-rol-cab">
-                <span className="tu-rol-ico" aria-hidden><Icono size={16} strokeWidth={1.7} /></span>
-                <div>
-                  <h3 className="rv-h3">{rol.nombre}</h3>
-                  <div className="tu-rol-chips">
-                    {rol.fijo ? <span className="rv-chip rv-chip--primario" style={{ height: 22, fontSize: 11 }}><Lock size={11} /> Puede todo</span>
-                      : rol.deFabrica ? <span className="rv-chip" style={{ height: 22, fontSize: 11 }}>{ajustado ? 'Ajustado por vos' : `De ${rubro.label.toLowerCase()}`}</span>
-                        : <span className="rv-chip rv-chip--ok" style={{ height: 22, fontSize: 11 }}>Creado por vos</span>}
-                    {rol.atiende && <span className="rv-chip rv-chip--borde" style={{ height: 22, fontSize: 11 }}>Atiende turnos</span>}
-                  </div>
-                </div>
-              </div>
-              <p className="tu-rol-desc">{rol.descripcion || 'Sin descripción.'}</p>
-              <ul className="tu-rol-puede">
-                {resumenRol(rol, rubro).map(t => (t.startsWith('No ')
-                  ? <li key={t} data-no="true"><Minus size={14} strokeWidth={2.4} aria-hidden />{t}</li>
-                  : <li key={t}><Check size={14} strokeWidth={2.4} aria-hidden />{t}</li>))}
-              </ul>
+              <h3 className="rv-h3">{rol.nombre}</h3>
+              <p className="tu-rol-desc">{rol.descripcion || (rol.fijo ? 'Puede todo.' : 'Sin descripción.')}</p>
+              <p className="tu-rol-desc tu-rol-gente">{gente.length === 0 ? 'Nadie lo tiene' : gente.length <= 3 ? gente.map(p => p.nombre.split(' ')[0]).join(', ') : `${gente.length} personas`}</p>
               <div className="tu-rol-pie">
-                <span className="tu-rol-gente"><Users size={14} aria-hidden /> {gente.length === 0 ? 'Nadie todavía' : gente.length === 1 ? gente[0].nombre.split(' ')[0] : `${gente.length} personas`}</span>
                 {!rol.fijo && onVerComo && (
-                  <button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerComo({ rolId: rol.id, personaId: gente[0]?.id })} aria-label={`Ver el panel como ${rol.nombre}`}><Eye size={14} /> Ver su panel</button>
+                  <button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerComo({ rolId: rol.id, personaId: gente[0]?.id })} aria-label={`Ver el panel como ${rol.nombre}`}>Ver su panel</button>
                 )}
-                {!rol.fijo && <button type="button" className="rv-btn rv-btn--sm" onClick={() => setEditando(rol)} aria-label={`Editar el rol ${rol.nombre}`}><Pencil size={14} /> Editar</button>}
+                {!rol.fijo && <button type="button" className="rv-btn rv-btn--sm" onClick={() => setEditando(rol)} aria-label={`Editar el rol ${rol.nombre}`}>Editar</button>}
               </div>
             </article>
           )
         })}
 
-        <button type="button" className="tu-rol-nuevo" onClick={() => setEditando(NUEVO)}>
-          <Plus size={22} strokeWidth={1.6} aria-hidden />
-          Crear un rol
-          <small>Para alguien que no entra en ninguno de estos: elegís vos qué ve y qué puede hacer.</small>
-        </button>
       </div>
+      <button type="button" className="rv-btn" style={{ marginTop: 14 }} onClick={() => setEditando(NUEVO)}><Plus size={16} aria-hidden /> Crear un rol</button>
 
       {editando && (
         <EditorRol
@@ -166,34 +145,31 @@ function EditorRol({ inicial, rubro, roles, cuantos, onCerrar, onGuardar, onBorr
   return (
     <Modal
       ancho={680}
-      rotulo="Roles y permisos"
       titulo={esNuevo ? 'Crear un rol' : inicial.nombre}
-      bajada={esNuevo ? 'Quien tenga este rol entra al panel y ve solo lo que le prendas acá.' : `${cuantos === 0 ? 'Nadie tiene este rol todavía' : cuantos === 1 ? 'Lo tiene 1 persona' : `Lo tienen ${cuantos} personas`}. Los cambios valen para todos los que lo tengan.`}
+      bajada={esNuevo ? undefined : cuantos > 1 ? `Los cambios valen para las ${cuantos} personas que lo tienen.` : undefined}
+      accion={<VerTutorial clave="equipo/rol" />}
       onCerrar={onCerrar}
       onEnviar={guardar}
       pie={<>
         {fabrica && rolCambiado(rol, rubro) && (
-          <button type="button" className="rv-btn rv-btn--fantasma rv-modal-izq" onClick={() => { setRol(fabrica); setError('') }}><RotateCcw size={15} /> Volver a como venía</button>
+          <button type="button" className="rv-btn rv-btn--fantasma rv-modal-izq" onClick={() => { setRol(fabrica); setError('') }}>Volver a como venía</button>
         )}
         <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>
-        <button type="submit" className="rv-btn rv-btn--primario"><Check size={16} /> {esNuevo ? 'Crear rol' : 'Guardar cambios'}</button>
+        <button type="submit" className="rv-btn rv-btn--primario">{esNuevo ? 'Crear rol' : 'Guardar cambios'}</button>
       </>}
     >
       <Campo label="Nombre del rol" value={rol.nombre} onChange={v => { setRol(r => ({ ...r, nombre: v })); setError('') }} placeholder="Ej.: Encargada de sucursal" maxLength={30} />
       {error && <ErrorCampo>{error}</ErrorCampo>}
-      <Campo label="Para qué es" ayuda="Opcional. Te sirve para acordarte a quién dárselo." value={rol.descripcion} onChange={v => setRol(r => ({ ...r, descripcion: v }))} area maxLength={140} placeholder="Ej.: Abre el local los sábados y cierra la caja." />
+      <Campo label="Para qué es" value={rol.descripcion} onChange={v => setRol(r => ({ ...r, descripcion: v }))} area maxLength={140} placeholder="Opcional" />
       {esNuevo && copiables.length > 0 && (
-        <Selector label="Empezar desde" ayuda="Copia los permisos de un rol que ya tenés; después cambiás lo que quieras." valor={desde} onChange={copiarDe}
+        <Selector label="Empezar desde" valor={desde} onChange={copiarDe}
           opciones={[{ id: '', label: 'De cero: solo ve su agenda' }, ...copiables.map(r => ({ id: r.id, label: `Igual que ${r.nombre}` }))]} />
       )}
 
-      <div className="tu-rol-atiende">
+      <div className="tu-rol-atiende" data-ayuda="turnos-rol-atiende">
         <div>
           <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>Atiende turnos</div>
-          <div className="tuc-ayuda">
-            {!esNuevo && cuantos > 0 ? `Para cambiarlo, primero pasá a ${cuantos === 1 ? 'la persona que lo tiene' : `las ${cuantos} personas que lo tienen`} a otro rol.`
-              : rubro.modo === 'profesional' ? 'Tiene su columna en la agenda y se le pueden dar turnos.' : 'Atiende en una de las cabinas.'}
-          </div>
+          {!esNuevo && cuantos > 0 && <div className="tuc-ayuda">Para cambiarlo, primero pasá a {cuantos === 1 ? 'la persona que lo tiene' : `las ${cuantos} personas que lo tienen`} a otro rol.</div>}
         </div>
         <Llave on={rol.atiende} onChange={atiende => setRol(r => ({ ...r, atiende }))} label="Atiende turnos" disabled={!esNuevo && cuantos > 0} />
       </div>
@@ -208,8 +184,7 @@ function EditorRol({ inicial, rubro, roles, cuantos, onCerrar, onGuardar, onBorr
             return (
               <div key={p.id} className="tu-rol-permiso">
                 <div>
-                  <b>{p.label}</b>
-                  <small>{p.ayuda}</small>
+                  <b title={p.ayuda}>{p.label}</b>
                   {traba && <small data-traba>{traba.motivo}</small>}
                 </div>
                 <div role="radiogroup" aria-label={p.label} className="rv-seg tu-rol-alcance">

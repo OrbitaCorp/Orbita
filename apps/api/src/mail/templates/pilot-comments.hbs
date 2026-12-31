@@ -1,0 +1,11 @@
+{{!-- Comentarios de un negocio piloto de Turnos: los anota el equipo en el panel y llegan juntos. Ver
+      reservas/turnos-comentarios.controller.ts. --}}
+<h2 style="margin:0; font-size:20px; font-weight:700; color:#1a1f36; line-height:1.35; letter-spacing:-0.01em;">Comentarios de {{quien}}</h2>
+<p style="margin:12px 0 0; color:#4f566b; font-size:13.5px; line-height:1.7;">Sobre el panel de <strong style="color:#1a1f36;">{{businessName}}</strong> ({{businessSlug}}).</p>
+
+{{#each notas}}
+<div style="margin-top:14px; padding:14px 16px; background:#f6f9fc; border-radius:8px; border:1px solid #e3e8ee;">
+  <div style="font-size:12px; font-weight:600; color:#4f566b; margin-bottom:6px;">{{pantalla}}</div>
+  <div style="font-size:13.5px; color:#1a1f36; line-height:1.7; white-space:pre-wrap;">{{texto}}</div>
+</div>
+{{/each}}

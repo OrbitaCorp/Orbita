@@ -11,24 +11,22 @@
 // seña paga se suma sola al turno (apps/api/src/reservas/reservas-sena.service.ts).
 // Los medios de pago del local y los datos para transferir siguen siendo de la
 // demo (no llegan al sitio), así que no se muestran.
-import { Wallet, Store, Banknote, ArrowLeftRight, CreditCard, QrCode, Landmark, CircleCheck, Unplug, PlugZap, Copy, Check, Coins, CalendarCog } from 'lucide-react'
+import { Copy, Check } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { panelDisconnectMercadopago, panelGetMercadopagoConnectUrl, panelGetMercadopagoStatus } from '@/lib/api'
 import { panel } from '@/lib/reservasApi/cliente'
 import { temaDe } from '@/modules/turnos/storefront/tema'
-import { horaTxt, pesos, pideSena, senaDe as senaDePrecio, senaTxt } from '@/modules/turnos/datos'
-import { Encabezado, SecCard, FilaSwitch, Campo, Dos, Selector, Chip, BotonBorde, Boton, type PropsTab } from './ui'
+import { horaTxt, pesos, pideSena, senaDe as senaDePrecio } from '@/modules/turnos/datos'
+import { Encabezado, SecCard, FilaSwitch, Campo, Dos, Selector, BotonBorde, Boton, type PropsTab } from './ui'
 import { BarraGuardar, useBorrador } from '@/design-system/reservas/piezas'
 import { subdominioDe, vozDe } from './datos'
 import { cuandoTxt, type TurnoAgenda } from '../../datos/agenda'
 
 const CSS = `
-  .tuc-mp { display: flex; align-items: center; gap: 12px; padding: 14px; flex-wrap: wrap; margin-bottom: 16px; }
-  .tuc-mp-ico { width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0; color: var(--color-primary); background: var(--color-primary-bg); }
+  .tuc-mp { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
   .tuc-mp > div { flex: 1 1 180px; min-width: 0; }
   .tuc-mp b { display: block; font-size: 14px; font-weight: 600; color: var(--color-text); }
   .tuc-mp small { display: block; font-size: 12.5px; color: var(--color-muted); line-height: 1.45; overflow: hidden; text-overflow: ellipsis; }
-  .tuc-mp--conectar { border-style: dashed; border-color: var(--color-border-strong); background: var(--color-surface); }
   /* Las señas: una tabla del kit (tarjetas en celular); la fecha abre el turno y "Registrar" la cobra. */
   .tuc-senas { margin: 0 -4px; }
   .tuc-senas td:first-child > .tuc-link { padding: 0; }
@@ -64,17 +62,13 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
   return (
     <div className="rv-pagina rv-pagina--form">
       <style>{CSS}</style>
-      <Encabezado
-        rotulo="Reservas" titulo="Pagos" bajada={real ? `Las señas que te faltan cobrar de tus ${voz.clientes}.` : `Lo que falta cobrar y cómo te pagan tus ${voz.clientes}: online al reservar y en el local.`}
-        acciones={pideSena(rubro) ? <span className="rv-chip rv-chip--aviso" role="status"><Coins size={13} aria-hidden /> <b className="rv-num">{senas.length}</b> seña{senas.length === 1 ? '' : 's'} por cobrar</span> : undefined}
-      />
-      <div className="rv-pila">
+      <Encabezado titulo="Pagos" />
+      <div className="tuc-cols">
 
         {pideSena(rubro) ? (
-          <SecCard titulo="Señas por cobrar" Icon={Coins} badge={totalSenas > 0 ? <Chip tono="aviso"><span className="rv-num">{pesos(totalSenas)}</span></Chip> : <Chip tono="ok"><CircleCheck size={12} aria-hidden />Al día</Chip>}
-            bajada={`Los ${voz.turnos} de las próximas dos semanas que todavía no pagaron la seña ${senaTxt(rubro)}. Cuando te la pagan en el local o por transferencia, la registrás acá.`}>
+          <SecCard titulo="Señas por cobrar" bajada={senas.length > 0 ? <><span className="rv-num">{pesos(totalSenas)}</span> en las próximas dos semanas. Registralas cuando te las paguen.</> : undefined}>
             {senas.length === 0 ? (
-              <p className="rv-ayuda" style={{ margin: 0 }}>Todas las señas de los próximos {voz.turnos} están pagas.</p>
+              <p className="rv-ayuda" style={{ margin: 0 }}>No te deben ninguna.</p>
             ) : (
               <div className="tuc-senas">
                 <table className="rv-tabla">
@@ -93,7 +87,7 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
                         <td data-label=""><button type="button" className="tuc-link rv-num" onClick={() => onAbrir(x)} aria-label={`Ver el turno de ${nombreDe(x.clienteId)}, ${cuandoTxt(x.dia ?? 0).toLowerCase()} a las ${horaTxt(x.inicio)}`}>{cuandoTxt(x.dia ?? 0)} · {horaTxt(x.inicio)}</button></td>
                         <td data-label={rubro.cliente}><span style={{ minWidth: 0 }}><span className="tuc-senas-cliente">{nombreDe(x.clienteId)}</span><span className="tuc-senas-serv">{x.servicio}</span></span></td>
                         <td data-label="Seña"><span className="rv-num" style={{ color: 'var(--color-text)', fontWeight: 600 }}>{pesos(senaDe(x))}</span></td>
-                        <td><button type="button" className="rv-btn rv-btn--sm" onClick={() => onRegistrar(x)}><Check size={14} aria-hidden /> Registrar</button></td>
+                        <td><button type="button" className="rv-btn rv-btn--sm" onClick={() => onRegistrar(x)}>Registrar</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -102,51 +96,48 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
             )}
           </SecCard>
         ) : (
-          <SecCard titulo="Señas" Icon={Coins} badge={<Chip>No pedís seña</Chip>} bajada={`Hoy tus ${voz.clientes} reservan sin pagar nada por adelantado. Con seña, las ausencias bajan mucho.`}>
-            <BotonBorde Icon={CalendarCog} onClick={() => onIr('reglas')}>Pedir seña desde Reglas de reserva</BotonBorde>
+          <SecCard titulo="Señas" bajada="Hoy se reserva sin pagar nada por adelantado.">
+            <BotonBorde onClick={() => onIr('reglas')}>Pedir seña desde Reglas de reserva</BotonBorde>
           </SecCard>
         )}
 
-        {real ? <CobroOnline cliente={voz.cliente} turno={voz.turno} pideSena={pideSena(rubro)} avisar={avisar} onIr={onIr} /> : (<>
-        <SecCard titulo="Mercado Pago" Icon={Wallet} badge={v.conectado ? <Chip tono="ok"><CircleCheck size={12} aria-hidden />Conectado</Chip> : <Chip tono="aviso">Sin conectar</Chip>}
-          bajada="Lo necesitás para cobrar señas o el turno completo al reservar. La plata va directo a tu cuenta.">
+        {real ? <CobroOnline cliente={voz.cliente} turno={voz.turno} pideSena={pideSena(rubro)} avisar={avisar} onIr={onIr} /> : (<div className="tuc-hoja">
+        <SecCard titulo="Mercado Pago" bajada="Para cobrar online. La plata va directo a tu cuenta.">
           {v.conectado ? (
             <>
-              <div className="tuc-renglon tuc-mp">
-                <span aria-hidden className="tuc-mp-ico"><Wallet size={18} /></span>
+              <div className="tuc-mp">
                 <div>
                   <b>{t.nombre}</b>
                   <small className="rv-num">hola@{subdominioDe(t.nombre)}.com.ar · conectada el 02/09/2026</small>
                 </div>
-                <BotonBorde Icon={Unplug} onClick={() => { b.set('conectado', false); avisar('Mercado Pago desconectado', 'Mientras tanto no se cobran señas online.') }}>Desconectar</BotonBorde>
+                <BotonBorde onClick={() => { b.set('conectado', false); avisar('Mercado Pago desconectado', 'Mientras tanto no se cobran señas online.') }}>Desconectar</BotonBorde>
               </div>
               <Dos>
                 <Selector label="Qué se cobra online" valor={v.cobroOnline} onChange={x => b.set('cobroOnline', x)} opciones={[{ id: 'sena', label: 'Solo la seña' }, { id: 'total', label: `El ${voz.turno} completo` }, { id: 'elige', label: `Lo elige el ${voz.cliente}` }]} />
-                <Selector label="Cuándo te acredita Mercado Pago" ayuda="Según tu plan en Mercado Pago." valor={v.plazo} onChange={x => b.set('plazo', x)} opciones={[{ id: 'inmediato', label: 'Al instante' }, { id: '10d', label: 'A 10 días' }, { id: '18d', label: 'A 18 días' }]} />
+                <Selector label="Cuándo te acredita Mercado Pago" valor={v.plazo} onChange={x => b.set('plazo', x)} opciones={[{ id: 'inmediato', label: 'Al instante' }, { id: '10d', label: 'A 10 días' }, { id: '18d', label: 'A 18 días' }]} />
               </Dos>
             </>
           ) : (
-            <div className="tuc-renglon tuc-mp tuc-mp--conectar" style={{ marginBottom: 0 }}>
-              <span aria-hidden className="tuc-mp-ico"><PlugZap size={20} /></span>
+            <div className="tuc-mp" style={{ marginBottom: 0 }}>
               <div>
                 <b>Conectá tu cuenta en 1 minuto</b>
-                <small>Te lleva a Mercado Pago, aceptás y volvés. Sin seña, las ausencias no tienen costo para nadie.</small>
+                <small>Te lleva a Mercado Pago, aceptás y volvés.</small>
               </div>
-              <Boton variant="primary" icon={<PlugZap size={15} aria-hidden />} onClick={() => { b.set('conectado', true); avisar('Mercado Pago conectado', 'Demo: no se conectó ninguna cuenta real.') }}>Conectar Mercado Pago</Boton>
+              <Boton variant="primary" onClick={() => { b.set('conectado', true); avisar('Mercado Pago conectado', 'Demo: no se conectó ninguna cuenta real.') }}>Conectar Mercado Pago</Boton>
             </div>
           )}
         </SecCard>
 
-        <SecCard titulo="Medios de pago en el local" Icon={Store} bajada="Se muestran en tu sitio y en la confirmación, para que lleguen sabiendo cómo pagar.">
-          <FilaSwitch Icon={Banknote} titulo="Efectivo" on={v.efectivo} onChange={x => b.set('efectivo', x)} />
-          <FilaSwitch Icon={ArrowLeftRight} titulo="Transferencia" on={v.transferencia} onChange={x => b.set('transferencia', x)} />
-          <FilaSwitch Icon={CreditCard} titulo="Tarjeta de débito" on={v.debito} onChange={x => b.set('debito', x)} />
-          <FilaSwitch Icon={CreditCard} titulo="Tarjeta de crédito" on={v.credito} onChange={x => b.set('credito', x)} />
-          <FilaSwitch Icon={QrCode} titulo="QR de Mercado Pago" on={v.qr} onChange={x => b.set('qr', x)} />
+        <SecCard titulo="Medios de pago en el local" bajada="Se ven en tu sitio y en la confirmación.">
+          <FilaSwitch titulo="Efectivo" on={v.efectivo} onChange={x => b.set('efectivo', x)} />
+          <FilaSwitch titulo="Transferencia" on={v.transferencia} onChange={x => b.set('transferencia', x)} />
+          <FilaSwitch titulo="Tarjeta de débito" on={v.debito} onChange={x => b.set('debito', x)} />
+          <FilaSwitch titulo="Tarjeta de crédito" on={v.credito} onChange={x => b.set('credito', x)} />
+          <FilaSwitch titulo="QR de Mercado Pago" on={v.qr} onChange={x => b.set('qr', x)} />
         </SecCard>
 
         {v.transferencia && (
-          <SecCard titulo="Datos para transferir" Icon={Landmark} bajada="Lo que se le muestra a quien elige pagar por transferencia.">
+          <SecCard titulo="Datos para transferir">
             <Dos>
               <Campo label="Alias" value={v.alias} onChange={x => b.set('alias', x)} mono sufijo={
                 <button type="button" aria-label="Copiar alias" onClick={() => { void navigator.clipboard?.writeText(v.alias).catch(() => undefined); setCopiado(true); setTimeout(() => setCopiado(false), 1600) }}
@@ -157,10 +148,10 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
               <Campo label="Titular" value={v.titular} onChange={x => b.set('titular', x)} />
             </Dos>
             <Campo label="CBU o CVU" value={v.cbu} onChange={x => b.set('cbu', x.replace(/\D/g, '').slice(0, 22))} mono ayuda={v.cbu.length === 22 ? undefined : `Tiene que tener 22 números (van ${v.cbu.length}).`} />
-            <FilaSwitch titulo="Mandar estos datos en la confirmación" ayuda={`Así el ${voz.cliente} puede transferir la seña o el total antes de venir.`} on={v.mostrarDatos} onChange={x => b.set('mostrarDatos', x)} />
+            <FilaSwitch titulo="Mandar estos datos en la confirmación" on={v.mostrarDatos} onChange={x => b.set('mostrarDatos', x)} />
           </SecCard>
         )}
-        </>)}
+        </div>)}
       </div>
 
       {!real && <BarraGuardar cambiado={b.cambiado} onDescartar={b.descartar} onGuardar={() => { b.guardar(); avisar('Pagos guardados', 'Es una demo: no se guardó nada de verdad.') }} />}
@@ -232,11 +223,9 @@ function CobroOnline({ cliente, turno, pideSena: conSena, avisar, onIr }: { clie
     }
   }
 
-  const activo = !!mp?.conectado && online
   return (
-    <SecCard titulo="Cobro online" Icon={Wallet}
-      badge={mp ? (activo ? <Chip tono="ok"><CircleCheck size={12} aria-hidden />Activo</Chip> : mp.conectado ? <Chip>Apagado</Chip> : <Chip tono="aviso">Sin conectar</Chip>) : undefined}
-      bajada={`La seña se paga con Mercado Pago al reservar y la plata va directo a tu cuenta. Cuando se paga, el ${turno} queda con la seña registrada.`}>
+    <SecCard titulo="Cobro online"
+      bajada="La seña se paga con Mercado Pago al reservar y la plata va directo a tu cuenta.">
       {error ? (
         <div className="rv-pila" style={{ gap: 8 }}>
           <p role="alert" className="rv-ayuda" style={{ margin: 0 }}>{error}</p>
@@ -246,29 +235,27 @@ function CobroOnline({ cliente, turno, pideSena: conSena, avisar, onIr }: { clie
         <p aria-busy="true" className="rv-ayuda" style={{ margin: 0 }}>Viendo tu cuenta de Mercado Pago…</p>
       ) : mp.conectado ? (
         <>
-          <div className="tuc-renglon tuc-mp">
-            <span aria-hidden className="tuc-mp-ico"><Wallet size={18} /></span>
+          <div className="tuc-mp">
             <div>
               <b>Mercado Pago conectado</b>
               <small>{mp.cuenta ?? 'Tu cuenta'}</small>
             </div>
-            <BotonBorde Icon={Unplug} onClick={() => { if (ocupado === null) void desconectar() }}>{ocupado === 'desconectar' ? 'Desconectando…' : 'Desconectar'}</BotonBorde>
+            <BotonBorde onClick={() => { if (ocupado === null) void desconectar() }}>{ocupado === 'desconectar' ? 'Desconectando…' : 'Desconectar'}</BotonBorde>
           </div>
           {conSena ? (
-            <FilaSwitch titulo="Cobrar la seña online" ayuda={`Tu sitio ofrece pagarla al reservar. Si no la pagan, el ${turno} queda igual y lo cancelás vos si querés.`}
+            <FilaSwitch titulo="Cobrar la seña online" ayuda={`Si no la pagan, el ${turno} queda igual y lo cancelás vos si querés.`}
               on={online} onChange={x => { if (ocupado === null) void cambiarOnline(x) }} />
           ) : (
             <p className="rv-ayuda" style={{ margin: 0 }}>Para cobrar online primero pedí seña. <button type="button" className="tuc-link" onClick={() => onIr('reglas')}>Ir a Reglas de reserva</button></p>
           )}
         </>
       ) : (
-        <div className="tuc-renglon tuc-mp tuc-mp--conectar" style={{ marginBottom: 0 }}>
-          <span aria-hidden className="tuc-mp-ico"><PlugZap size={20} /></span>
+        <div className="tuc-mp" style={{ marginBottom: 0 }}>
           <div>
             <b>Conectá tu cuenta en 1 minuto</b>
             <small>Te lleva a Mercado Pago, aceptás y volvés. Es la misma cuenta para todo Órbita.</small>
           </div>
-          <Boton variant="primary" icon={<PlugZap size={15} aria-hidden />} disabled={ocupado !== null} onClick={() => void conectar()}>{ocupado === 'conectar' ? 'Abriendo…' : 'Conectar Mercado Pago'}</Boton>
+          <Boton variant="primary" disabled={ocupado !== null} onClick={() => void conectar()}>{ocupado === 'conectar' ? 'Abriendo…' : 'Conectar Mercado Pago'}</Boton>
         </div>
       )}
     </SecCard>

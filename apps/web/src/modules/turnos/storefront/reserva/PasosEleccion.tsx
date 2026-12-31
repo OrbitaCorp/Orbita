@@ -47,10 +47,12 @@ export function PasoServicio({ rubro, t, elegido, onElegir }: { rubro: RubroTurn
 
 const cuandoCorto = (f: Fecha, m: number) => `${esHoy(f) ? 'Hoy' : `${nombreDiaCorto(f)} ${f.dia}`} ${horaTxt(m)}`
 
-export function PasoRecurso({ rubro, t, recursos, duracion, elegido, onElegir, sinProximos }: {
+export function PasoRecurso({ rubro, t, recursos, duracion, elegido, onElegir, sinProximos, sinCualquiera }: {
   rubro: RubroTurnos; t: TemaNegocio; recursos: Recurso[]; duracion: number; elegido: string | null; onElegir: (id: string) => void
   /** Con la API: los próximos libres de cada uno no se inventan (se ven al elegir el día). */
   sinProximos?: boolean
+  /** El negocio pide elegir a alguien: no se ofrece "Cualquiera". */
+  sinCualquiera?: boolean
 }) {
   const persona = rubro.modo === 'profesional'
   // Los próximos horarios libres de la agenda de ejemplo. Cada quien tiene los suyos: salen de los
@@ -67,7 +69,7 @@ export function PasoRecurso({ rubro, t, recursos, duracion, elegido, onElegir, s
   return (
     <div role="radiogroup" aria-label={persona ? `Elegí ${rubro.profesional.toLowerCase()}` : 'Elegí el espacio'} onKeyDown={teclasRadio}>
       {/* "Cualquiera" va primero: es la opción con más horarios, y a quien le da lo mismo le ahorra elegir. */}
-      <button type="button" role="radio" aria-checked={elegido === 'cualquiera'} tabIndex={elegido === 'cualquiera' || elegido === null ? 0 : -1}
+      {!sinCualquiera && <button type="button" role="radio" aria-checked={elegido === 'cualquiera'} tabIndex={elegido === 'cualquiera' || elegido === null ? 0 : -1}
         className="tur-op tur-cualquiera tur-entra" onClick={() => onElegir('cualquiera')}>
         <Tilde />
         <span className="tur-cualquiera-caras" aria-hidden>
@@ -86,14 +88,14 @@ export function PasoRecurso({ rubro, t, recursos, duracion, elegido, onElegir, s
             </span>
           )}
         </span>
-      </button>
+      </button>}
       <div className="tur-recursos">
         {recursos.map((r, i) => {
           const sel = elegido === r.id
           const px = proximo(r, i)
           const atiende = persona ? cuandoAtiende(r) : ''
           return (
-            <button key={r.id} type="button" role="radio" aria-checked={sel} tabIndex={sel ? 0 : -1}
+            <button key={r.id} type="button" role="radio" aria-checked={sel} tabIndex={sel || (sinCualquiera && !recursos.some(x => x.id === elegido) && i === 0) ? 0 : -1}
               className="tur-op tur-rec tur-entra" style={escalon(i + 1)} onClick={() => onElegir(r.id)}>
               <Tilde />
               <span className="tur-foto" style={{ aspectRatio: persona ? '1 / 1' : '16 / 10' }}>

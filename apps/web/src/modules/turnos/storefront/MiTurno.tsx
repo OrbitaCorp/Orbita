@@ -5,9 +5,10 @@
 //
 // Arriba, en qué está el turno; después cuándo, con quién y cuánto sale; al
 // final lo que se puede hacer según la política del negocio: cambiar el
-// horario (otro día y otra hora con la misma persona y el mismo servicio) o
-// cancelar, con confirmación porque no se deshace. Si la política no lo deja,
-// se dice por qué con el texto de la API.
+// horario o el servicio (MiTurnoCambios.tsx) o cancelar, con confirmación porque
+// no se deshace. Con el plazo vencido se puede avisar igual que no va. Si la
+// política no deja, se dice por qué con el texto de la API; y siempre se le
+// puede escribir al negocio, si cargó su WhatsApp.
 //
 // Si el negocio cobra la seña online, acá se paga (Mercado Pago) y acá se
 // vuelve: la URL trae ?sena=mp&payment_id=…, que se acredita al abrir.
@@ -15,21 +16,27 @@
 // Va con un marco propio y simple (el kit de reservas): no depende de la
 // portada de Turnos, que todavía no tiene sus rutas de producción.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { BookmarkPlus, CalendarClock, Gift, Repeat, Stamp, X } from 'lucide-react'
+import { BookmarkPlus, CalendarPlus, Gift, MessageCircle, Navigation, Repeat, RotateCcw, Scissors, Stamp, Star, X } from 'lucide-react'
 import { ReservasApiError, sitio } from '@/lib/reservasApi/cliente'
 import type { Estado, MiReserva, PuntosDeReserva, SenaAlCancelar, TarjetaDeReserva } from '@/lib/reservasApi/tipos'
-import { fechaLarga, hhmm, sumarDias, type ISO } from '@/lib/reservas/fechas'
+import { fechaLarga, hhmm } from '@/lib/reservas/fechas'
+import { getStorefrontConfig } from '@/lib/storefront/api'
 import { Chip, Modal } from '@/design-system/reservas/piezas'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
 import { Loader } from '@/design-system/components/Loader'
 import { puntosTxt, venceTxt } from '@/modules/turnos/datos/puntos'
+import { numeroWhatsApp } from '@/modules/turnos/datos/mensajes'
+import { leerDatos } from '@/modules/turnos/datos/origen/datosConfig'
 import { ahoraArgentina } from '@/modules/turnos/datos/origen/mapear'
-import { recordarPorGuardar, rutaIngresar, useCuenta } from './cuenta'
+import { anotarTurno, olvidarTurno, recordarPorGuardar, rutaIngresar, turnosDelEquipo, useCuenta } from './cuenta'
+import { CambiarHorario, CambiarServicio, otrosServicios, type Ofrece } from './MiTurnoCambios'
+import { MAX_DIAS } from './origenSitio'
+import { conMembresiaTxt } from './MembresiasSitio'
 import { rutaDelNegocio } from './piezas'
-import { teclasRadio } from './reserva/acciones'
+import { descargarICS, linkMapa } from './reserva/acciones'
+import { fechaDeIso } from './reserva/calendario'
 import { CSS_AGENDA } from './reserva/estilo'
 import { PagarSena } from '@/design-system/reservas/PagarSena'
-import { SemanaDias } from './reserva/SemanaDias'
 
 const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-AR')}`
 
@@ -50,8 +57,6 @@ export function senaAlCancelarTxt(s: SenaAlCancelar, sena: number, pagado: numbe
   return s === 'DEVUELTA' ? `Si cancelás ahora, te devolvemos la seña de ${pesos(Math.min(sena, pagado))}.` : `Si cancelás ahora, la seña de ${pesos(Math.min(sena, pagado))} no se devuelve.`
 }
 
-const DIAS_PARA_ELEGIR = 21
-
 export default function MiTurno({ slug, token }: { slug: string; token: string }) {
   const api = sitio(slug)
   const [estado, setEstado] = useState<{ datos: MiReserva | null; error: string | null }>({ datos: null, error: null })
@@ -60,6 +65,9 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
   const [cancelando, setCancelando] = useState(false)
   const [moviendo, setMoviendo] = useState(false)
   const [confirmarCancelar, setCancelandoConfirmar] = useState(false)
+  const [otroServicio, setOtroServicio] = useState(false)
+  const [ofrece, setOfrece] = useState<Ofrece | null>(null)
+  const [whatsapp, setWhatsapp] = useState<string | null>(null)
   const recargar = useCallback(() => setVuelta(n => n + 1), [])
 
   // De vuelta de Mercado Pago: se acredita el pago (MP decide si está aprobado) y se limpia la URL.
@@ -92,6 +100,27 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
     return () => { vivo = false }
   }, [slug, token, vuelta])
 
+  // Lo que hace falta para cambiar el turno y para escribirle al negocio. Es apoyo: si falla, el turno se ve igual.
+  useEffect(() => {
+    let vivo = true
+    const s = sitio(slug)
+    Promise.all([s.config('TURNOS'), s.servicios('TURNOS'), s.recursos('TURNOS')]).then(([c, servicios, recursos]) => {
+      if (vivo) setOfrece({ servicios, recursos, eligeRecurso: leerDatos({ publico: c.publico }).publico.elegirRecurso ?? true, maxDias: Math.min(MAX_DIAS, Math.max(1, c.anticipacionMaximaDias + 1)) })
+    }, () => undefined)
+    getStorefrontConfig(slug).then(t => { if (vivo) setWhatsapp(numeroWhatsApp(t.contact?.whatsapp ?? '')) }, () => undefined)
+    return () => { vivo = false }
+  }, [slug])
+
+  // Si lo reservó desde este equipo, el acceso de la portada queda con el día y la hora de ahora (o se va, si lo canceló).
+  const enPantalla = estado.datos?.reserva
+  useEffect(() => {
+    if (!enPantalla) return
+    const { hoy } = ahoraArgentina()
+    if (!turnosDelEquipo(slug, hoy).some(x => x.token === token)) return
+    if (enPantalla.estado === 'CONFIRMADA' || enPantalla.estado === 'PENDIENTE') anotarTurno(slug, { token, fecha: enPantalla.fecha, inicio: enPantalla.inicioMinutos, servicio: enPantalla.servicio?.nombre ?? 'Turno' }, hoy)
+    else olvidarTurno(slug, token, hoy)
+  }, [slug, token, enPantalla])
+
   if (estado.error) return <Marco negocio={null}><p role="alert" className="rv-h3" style={{ margin: 0 }}>{estado.error}</p></Marco>
   if (!estado.datos) return <Marco negocio={null}><div role="status" aria-label="Abriendo tu turno"><Loader /></div></Marco>
 
@@ -101,12 +130,20 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
   const sena = senaAlCancelarTxt(p.senaSiCancela, r.sena, r.pagado)
   const faltaSena = Math.max(0, r.sena - r.pagado)
   const pagaOnline = activo && faltaSena > 0 && !!estado.datos.senaOnline
+  const conMembresia = conMembresiaTxt(estado.datos.conMembresia, estado.datos.membresia)
+
+  // Todavía no empezó, pero el plazo para cancelar ya pasó: puede avisar igual.
+  const tarde = activo && !p.puedeCancelar && !!p.cancelarHasta
+  const servicioIds = r.servicio?.partes?.map(x => x.id) ?? (r.servicioId ? [r.servicioId] : [])
+  const paraCambiar = otrosServicios(ofrece, servicioIds.length > 1 ? null : r.servicioId, r.recursoId)
+  const reservar = rutaDelNegocio(slug)('reserva', '', servicioIds.length ? { repetir: servicioIds.join(','), con: r.recursoId } : {})
+  const mensaje = `Hola ${negocio.nombre}, te escribo por mi turno de ${r.servicio?.nombre ?? 'reserva'} del ${fechaLarga(r.fecha).toLowerCase()} a las ${hhmm(r.inicioMinutos)} (código ${r.codigo}).`
 
   const cancelar = async () => {
     setCancelando(true)
     try {
-      await api.cancelar(token)
-      setAviso('Listo: cancelaste el turno. El horario quedó libre para otra persona.')
+      await (tarde ? api.noVoy(token) : api.cancelar(token))
+      setAviso(tarde ? 'Listo: le avisamos al negocio que no vas.' : 'Listo: cancelaste el turno. El horario quedó libre para otra persona.')
       recargar()
     } catch (err) {
       setAviso(err instanceof Error && err.message ? err.message : 'No pudimos cancelarlo. Probá de nuevo.')
@@ -126,15 +163,34 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
         {fechaLarga(r.fecha)} · <span className="rv-num">{hhmm(r.inicioMinutos)}</span>
         {recurso ? <> · con {recurso.nombre}</> : null}
       </p>
+      {estado.datos.direccion && <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--color-muted)', overflowWrap: 'anywhere' }}>{estado.datos.direccion}</p>}
+      {activo && (estado.datos.direccion || r.estado === 'CONFIRMADA') && (
+        <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {estado.datos.direccion && <a className="rv-btn" style={{ minHeight: 44 }} href={linkMapa(estado.datos.direccion, '')} target="_blank" rel="noopener noreferrer"><Navigation size={16} aria-hidden /> Cómo llegar</a>}
+          {r.estado === 'CONFIRMADA' && (
+            <button type="button" className="rv-btn" style={{ minHeight: 44 }} onClick={() => descargarICS({
+              titulo: `${r.servicio?.nombre ?? 'Turno'} en ${negocio.nombre}`, fecha: fechaDeIso(r.fecha), inicio: r.inicioMinutos, duracion: r.finMinutos - r.inicioMinutos,
+              lugar: estado.datos?.direccion ?? negocio.nombre, codigo: r.codigo,
+            })}><CalendarPlus size={16} aria-hidden /> Agregar al calendario</button>
+          )}
+        </div>
+      )}
 
       <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 16px', margin: '20px 0 0', fontSize: 14 }}>
-        <dt style={{ color: 'var(--color-muted)' }}>Precio</dt><dd className="rv-num" style={{ margin: 0 }}>{r.precio > 0 ? pesos(r.precio) : 'Sin cargo'}</dd>
+        <dt style={{ color: 'var(--color-muted)' }}>Precio</dt><dd className="rv-num" style={{ margin: 0 }}>{r.precio > 0 ? pesos(r.precio) : 'Sin cargo'}{conMembresia && <span style={{ display: 'block', fontSize: 13, color: 'var(--color-muted)' }}>{conMembresia}</span>}</dd>
         {r.sena > 0 && <><dt style={{ color: 'var(--color-muted)' }}>Seña</dt><dd className="rv-num" style={{ margin: 0 }}>{pesos(r.sena)} · {faltaSena <= 0 ? 'pagada' : pagaOnline ? (r.pagado > 0 ? `faltan ${pesos(faltaSena)}` : 'sin pagar') : 'a coordinar con el negocio'}</dd></>}
         {r.reprogramaciones > 0 && <><dt style={{ color: 'var(--color-muted)' }}>Cambios</dt><dd style={{ margin: 0 }}>Lo cambiaste {r.reprogramaciones === 1 ? '1 vez' : `${r.reprogramaciones} veces`}</dd></>}
       </dl>
 
       {estado.datos.fidelidad && r.estado !== 'RETENIDA' && r.estado !== 'VENCIDA' && <TarjetaFidelidad t={estado.datos.fidelidad} />}
       {estado.datos.puntos && r.estado !== 'RETENIDA' && r.estado !== 'VENCIDA' && <TarjetaPuntos p={estado.datos.puntos} sigueEnPie={activo} />}
+
+      {/* A todos los que se atendieron, sin preguntar antes si les gustó: es lo que pide Google. */}
+      {estado.datos.resena && (
+        <div style={{ marginTop: 20 }}>
+          <a href={estado.datos.resena} target="_blank" rel="noopener noreferrer" className="rv-btn" style={{ minHeight: 48, width: '100%', justifyContent: 'center' }}><Star size={16} aria-hidden /> Dejar una reseña en Google</a>
+        </div>
+      )}
 
       {aviso && <p role="status" style={{ margin: '20px 0 0', fontSize: 14, color: 'var(--color-text)' }}>{aviso}</p>}
 
@@ -147,13 +203,27 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
               <Repeat size={16} aria-hidden /> Cambiar el horario
             </button>
           ) : null}
-          {p.puedeCancelar ? (
+          {p.puedeReprogramar && paraCambiar.length > 0 && (
+            <button type="button" className="rv-btn" onClick={() => setOtroServicio(true)} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Scissors size={16} aria-hidden /> Cambiar el servicio
+            </button>
+          )}
+          {p.puedeCancelar || tarde ? (
             <button type="button" className="rv-btn" onClick={() => setCancelandoConfirmar(true)} style={{ minHeight: 44, justifyContent: 'center' }}>
-              <X size={16} aria-hidden /> Cancelar el turno
+              <X size={16} aria-hidden /> {tarde ? 'Avisar que no voy' : 'Cancelar el turno'}
             </button>
           ) : null}
           {(!p.puedeCancelar || !p.puedeReprogramar) && p.motivo && <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-muted)' }}>{p.motivo}</p>}
         </div>
+      )}
+
+      {!activo && r.estado !== 'RETENIDA' && (
+        <a href={reservar} className="rv-btn rv-btn--primario" style={{ minHeight: 48, marginTop: 20, width: '100%', justifyContent: 'center' }}><RotateCcw size={16} aria-hidden /> Sacar otro turno</a>
+      )}
+      {whatsapp && (
+        <a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(mensaje)}`} target="_blank" rel="noopener noreferrer" className="rv-btn" style={{ minHeight: 44, marginTop: 12, width: '100%', justifyContent: 'center' }}>
+          <MessageCircle size={16} aria-hidden /> Escribirle al negocio
+        </a>
       )}
 
       {r.estado !== 'RETENIDA' && r.estado !== 'VENCIDA' && estado.datos.guardada !== undefined && (
@@ -161,20 +231,24 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
       )}
 
       {confirmarCancelar && (
-        <Modal titulo="¿Cancelás el turno?" bajada={`${fechaLarga(r.fecha)} a las ${hhmm(r.inicioMinutos)}. No se puede deshacer.`} onCerrar={() => setCancelandoConfirmar(false)}
+        <Modal titulo={tarde ? '¿Avisamos que no vas?' : '¿Cancelás el turno?'} bajada={`${fechaLarga(r.fecha)} a las ${hhmm(r.inicioMinutos)}. No se puede deshacer.`} onCerrar={() => setCancelandoConfirmar(false)}
           pie={<>
             <button type="button" className="rv-btn" onClick={() => setCancelandoConfirmar(false)}>Volver</button>
-            <button type="button" className="rv-btn rv-btn--primario" disabled={cancelando} onClick={() => { setCancelandoConfirmar(false); void cancelar() }}>Sí, cancelar</button>
+            <button type="button" className="rv-btn rv-btn--primario" disabled={cancelando} onClick={() => { setCancelandoConfirmar(false); void cancelar() }}>{tarde ? 'Sí, avisar' : 'Sí, cancelar'}</button>
           </>}>
           {sena ? <p style={{ margin: 0 }}>{sena}</p> : <p style={{ margin: 0 }}>El horario queda libre para otra persona.</p>}
         </Modal>
       )}
 
       {moviendo && r.servicioId && (
-        <CambiarHorario slug={slug} token={token} recursoId={r.recursoId} servicioId={r.servicioId} actual={{ fecha: r.fecha, inicio: r.inicioMinutos }}
+        <CambiarHorario slug={slug} token={token} recurso={{ id: r.recursoId, nombre: recurso?.nombre ?? 'La misma persona' }} servicioId={r.servicioId} servicio={r.servicio} ofrece={ofrece} actual={{ fecha: r.fecha, inicio: r.inicioMinutos }}
           restantes={p.reprogramacionesRestantes}
           onCerrar={() => setMoviendo(false)}
           onListo={(f, m) => { setMoviendo(false); setAviso(`Listo: tu turno pasó al ${fechaLarga(f).toLowerCase()} a las ${hhmm(m)}.`); recargar() }} />
+      )}
+      {otroServicio && (
+        <CambiarServicio slug={slug} token={token} opciones={paraCambiar} version={r.version} restantes={p.reprogramacionesRestantes}
+          onCerrar={() => setOtroServicio(false)} onListo={n => { setOtroServicio(false); setAviso(`Listo: tu turno ahora es de ${n}.`); recargar() }} />
       )}
     </Marco>
   )
@@ -285,87 +359,6 @@ function EnMiCuenta({ slug, token, guardada, onGuardado }: { slug: string; token
       )}
       {error && <p role="alert" style={{ margin: '10px 0 0', fontSize: 13.5, color: 'var(--color-error)' }}>{error}</p>}
     </div>
-  )
-}
-
-/** Elegir otro día y otra hora: los libres de la misma agenda y el mismo servicio. */
-function CambiarHorario({ slug, token, recursoId, servicioId, actual, restantes, onCerrar, onListo }: {
-  slug: string; token: string; recursoId: string; servicioId: string; actual: { fecha: ISO; inicio: number }; restantes: number
-  onCerrar: () => void; onListo: (fecha: ISO, inicio: number) => void
-}) {
-  const api = sitio(slug)
-  const [dias, setDias] = useState<{ fecha: ISO; libres: number; cerrado: boolean }[] | null>(null)
-  const [fecha, setFecha] = useState<ISO | null>(null)
-  const [horas, setHoras] = useState<Record<ISO, number[]>>({})
-  const [hora, setHora] = useState<number | null>(null)
-  const [guardando, setGuardando] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let vivo = true
-    const { hoy } = ahoraArgentina()
-    sitio(slug).disponibilidadRango({ modulo: 'TURNOS', recursoId, servicioId, desde: hoy, hasta: sumarDias(hoy, DIAS_PARA_ELEGIR - 1) }).then(
-      r => { if (!vivo) return; setDias(r.dias); setFecha(f => f ?? r.dias.find(d => d.libres > 0)?.fecha ?? null) },
-      (e: unknown) => { if (vivo) setError(e instanceof Error && e.message ? e.message : 'No pudimos traer los días.') },
-    )
-    return () => { vivo = false }
-  }, [slug, recursoId, servicioId])
-
-  useEffect(() => {
-    if (!fecha || horas[fecha]) return
-    let vivo = true
-    sitio(slug).disponibilidad({ modulo: 'TURNOS', recursoId, servicioId, fecha }).then(
-      d => { if (vivo) setHoras(h => ({ ...h, [fecha]: d.franjas.filter(f => f.libres > 0).map(f => f.inicioMinutos) })) },
-      (e: unknown) => { if (vivo) setError(e instanceof Error && e.message ? e.message : 'No pudimos traer los horarios.') },
-    )
-    return () => { vivo = false }
-  }, [slug, recursoId, servicioId, fecha, horas])
-
-  const guardar = async () => {
-    if (!fecha || hora === null) return
-    setGuardando(true); setError(null)
-    try {
-      await api.reprogramar(token, { fecha, inicioMinutos: hora })
-      onListo(fecha, hora)
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'No pudimos cambiarlo. Probá con otro horario.')
-      // Si se ocupó en el medio, se vuelven a traer los horarios de ese día.
-      if (e instanceof ReservasApiError && e.esConflicto) { setHora(null); setHoras(h => { const resto = { ...h }; delete resto[fecha]; return resto }) }
-    } finally {
-      setGuardando(false)
-    }
-  }
-
-  const libresDelDia = fecha ? horas[fecha] : undefined
-  return (
-    <Modal titulo="Cambiar el horario" icono={<CalendarClock size={18} aria-hidden />}
-      bajada={`Ahora: ${fechaLarga(actual.fecha)} a las ${hhmm(actual.inicio)}.${restantes ? ` Te ${restantes === 1 ? 'queda 1 cambio' : `quedan ${restantes} cambios`}.` : ''}`}
-      onCerrar={onCerrar}
-      pie={<>
-        <button type="button" className="rv-btn" onClick={onCerrar}>Volver</button>
-        <button type="button" className="rv-btn rv-btn--primario" disabled={!fecha || hora === null || guardando} onClick={() => void guardar()}>{guardando ? 'Guardando…' : 'Cambiar'}</button>
-      </>}>
-      {!dias && !error && <p aria-busy="true" style={{ margin: 0, color: 'var(--color-muted)' }}>Buscando días con lugar…</p>}
-      {dias && (
-        <SemanaDias dias={dias.map(d => ({ iso: d.fecha, libres: d.cerrado ? 0 : d.libres, cerrado: d.cerrado }))} hoy={dias[0]?.fecha ?? ''} etiqueta="Día"
-          fecha={fecha} onFecha={f => { setFecha(f); setHora(null) }} />
-      )}
-      {dias && !fecha && <p style={{ margin: '12px 0 0', color: 'var(--color-muted)' }}>No quedan días con lugar por ahora. Probá más adelante.</p>}
-      {fecha && (
-        <div style={{ marginTop: 16 }}>
-          {!libresDelDia && <p aria-busy="true" style={{ margin: 0, color: 'var(--color-muted)' }}>Buscando horarios…</p>}
-          {libresDelDia?.length === 0 && <p style={{ margin: 0, color: 'var(--color-muted)' }}>Ese día ya no quedan horarios. Elegí otro.</p>}
-          {!!libresDelDia?.length && (
-            <div className="tur-horas" role="radiogroup" aria-label={`Horarios del ${fechaLarga(fecha).toLowerCase()}`} onKeyDown={teclasRadio}>
-              {libresDelDia.map((m, i) => (
-                <button key={m} type="button" role="radio" aria-checked={hora === m} tabIndex={hora === m || (hora === null && i === 0) ? 0 : -1} className="tur-hora" onClick={() => setHora(m)}>{hhmm(m)}</button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {error && <p role="alert" style={{ margin: '12px 0 0', color: 'var(--color-error)', fontSize: 13.5 }}>{error}</p>}
-    </Modal>
   )
 }
 

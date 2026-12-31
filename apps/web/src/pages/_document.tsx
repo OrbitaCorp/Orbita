@@ -6,10 +6,10 @@ export default function Document(props: DocumentProps) {
   // que _app.tsx inyecta con next/head. Ese <link> queda ANTES de estos en el
   // head, y los navegadores toman el último rel="icon" que les sirve — así
   // que acá, cuando la tienda ya tiene el suyo, no se ponen los de Órbita.
-  const pageProps = props.__NEXT_DATA__?.props?.pageProps as { __storeMeta?: { favicon?: string | null } | null } | undefined
+  const pageProps = props.__NEXT_DATA__?.props?.pageProps as { __storeMeta?: { favicon?: string | null } | null; __idioma?: string } | undefined
   const tiendaConFavicon = Boolean(pageProps?.__storeMeta?.favicon)
   return (
-    <Html lang="es">
+    <Html lang={pageProps?.__idioma ?? 'es'}>
       <Head>
         {/* El <meta name="viewport"> va en _app.tsx, no acá: Next (pages router)
             pisa el de _document con su default `width=device-width`, así que

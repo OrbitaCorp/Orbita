@@ -17,48 +17,39 @@
 // Con el plan Independiente no hay equipo: queda la ficha de quien atiende (sus días y su horario, que no se editan
 // en otro lado) y, donde iría "Invitar miembro", qué plan lo incluye. En la prueba gratis se puede todo.
 import { useState } from 'react'
-import { Check, Eye, Mail, MapPin, Pencil, Plus, UserPlus } from 'lucide-react'
+import { UserPlus } from 'lucide-react'
 import { Encabezado, Modal, Sigla } from '@/design-system/reservas/piezas'
-import { type Recurso, type RubroTurnos, type Turno } from '@/modules/turnos/datos'
+import { VerTutorial } from './TutorialTurnos'
+import { pesos, type Recurso, type RubroTurnos, type Turno } from '@/modules/turnos/datos'
 import type { Semana, Tramo } from '@/modules/turnos/horario'
 import { Campo, Dos, Selector } from './configuracion/ui'
 import type { ResultadoCuenta } from '../datos/origen/cuentasApi'
 import { ErrorCampo, Borrar, CamposAgenda, agendaDeForm, agendaFormDe, errorAgenda } from './piezasPanel'
-import { Ocupacion, ResumenAgenda, ocupacionDe } from './Espacios'
+import { ResumenAgenda } from './Espacios'
 import RolesPermisos from './Roles'
 import { CamposPago } from './PagoPersona'
 import InvitarPersona from './InvitarPersona'
 import AvisoPlan from './AvisoPlan'
-import { CADA_TXT, COLORES_EQUIPO, lugarAlquiler, pagoInicialDe, plata, sinPagoDefinido, type Pago, type Persona, type Rol, type VerComo } from '../datos/equipo'
+import { useForma } from './VerComo'
+import { COLORES_EQUIPO, hoyISO, pagoInicialDe, pagoTxt, sinPagoDefinido, type Persona, type Rol, type VerComo } from '../datos/equipo'
 import { avisoDeEquipo, type PlanDelPanel } from '../datos/planes'
 
 const CSS = `
   .tu-per-tabs { margin-bottom: 16px; }
   .tu-per-nota { font-size: 13px; line-height: 1.5; color: var(--color-muted); margin: 0 0 12px; }
-  .tu-per-pago { display: flex; align-items: center; gap: 12px; width: 100%; margin: 12px 0 14px; padding: 11px 12px; border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-surface); font: inherit; color: inherit; text-align: left; cursor: pointer; }
-  .tu-per-pago[data-fijo='true'] { cursor: default; }
-  .tu-per-pago-txt { flex: 1; min-width: 0; }
-  .tu-per-pago-tipo { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-muted); }
-  .tu-per-pago-det { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--color-body); }
-  .tu-per-pago-valor { flex-shrink: 0; font-family: var(--rv-mono); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; color: var(--color-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .tu-per-pago-definir { flex-shrink: 0; font-size: 13px; font-weight: 600; color: var(--color-primary); }
-  .tu-per-pago:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  @media (min-width: 769px) { [data-forma='renglones'] .tu-per-nota { margin: 0; } }
+  .tu-per-pago { align-self: flex-start; min-height: 32px; padding: 0; border: none; background: none; font: inherit; font-size: 13px; color: var(--color-body); text-align: left; cursor: pointer; }
+  .tu-per-pago[data-definir='true'] { font-weight: 600; color: var(--color-primary); }
+  .tu-per-pago:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
+  @media (hover: hover) { .tu-per-pago:hover { text-decoration: underline; } }
   @media (max-width: 768px) {
+    .tu-per-pago { min-height: 44px; }
     .tu-per-tabs > .rv-seg { display: flex; width: 100%; }
     .tu-per-tabs > .rv-seg > button { flex: 1; }
   }
 `
 
 type Agenda = { atiende: number[]; horario: string; dias: string }
-
-/** Cuánto se le paga a alguien, para la tarjeta: el tipo, el número grande y el detalle. */
-function pagoTarjeta(p: Pago, r: RubroTurnos): { tipo: string; valor: string; detalle: string } {
-  const liquida = `se liquida ${CADA_TXT[p.cada]}`
-  if (p.forma === 'comision') return { tipo: 'Comisión', valor: `${p.comision}%`, detalle: `De cada turno que atiende · ${liquida}` }
-  if (p.forma === 'sueldo') return { tipo: 'Sueldo fijo', valor: plata(p.sueldo), detalle: `Por mes · ${liquida}` }
-  if (p.forma === 'mixto') return { tipo: 'Sueldo + comisión', valor: `${plata(p.sueldo)} + ${p.comision}%`, detalle: `Fijo por mes más su parte de cada turno · ${liquida}` }
-  return { tipo: 'Alquila', valor: plata(p.alquiler), detalle: `Te paga por usar ${lugarAlquiler(r)} · ${CADA_TXT[p.cada]}` }
-}
 
 interface Props {
   rubro: RubroTurnos
@@ -70,12 +61,16 @@ interface Props {
   turnos: Turno[]
   /** En qué tramos atiende cada agenda hoy. */
   jornada: (recursoId: string) => Tramo[]
-  /** De la primera apertura al último cierre del negocio hoy. */
-  rango: Tramo
   /** `agenda` son los días y el horario de quien atiende (rubros por profesional); null = no tiene agenda propia. */
   /** Con la API devuelve la contraseña temporal de la invitación (o el error de la cuenta). */
   onGuardar: (p: Persona, agenda: Agenda | null) => void | Promise<ResultadoCuenta | undefined>
   onBorrar: (id: string) => void
+  /** Cuántos turnos tiene por delante una agenda: con alguno no se puede sacar a esa persona. */
+  porDelante: (recursoId: string) => number
+  /** Le pasa a otra agenda los que tiene por delante, a la misma hora. */
+  onPasarTurnos: (de: string, a: string) => Promise<void>
+  /** Lo que se le debe a alguien, si quien mira lo puede ver. */
+  debeA?: (p: Persona) => number
   onGuardarRol: (r: Rol) => void
   onBorrarRol: (id: string) => void
   onVerComo: (c: VerComo) => void
@@ -86,16 +81,19 @@ interface Props {
   /** El plan de Órbita (un negocio real). Sin él no se frena nada acá: decide la API. */
   plan?: PlanDelPanel | null
   onVerPlanes?: () => void
+  /** Se llegó desde el "+" del celular: entra con el formulario abierto. */
+  alta?: boolean
 }
 
-export default function Equipo({ rubro, semana, personas, roles, recursos, turnos, jornada, rango, onGuardar, onBorrar, onGuardarRol, onBorrarRol, onVerComo, real = false, verPago: conPago = true, plan, onVerPlanes }: Props) {
+export default function Equipo({ rubro, semana, personas, roles, recursos, turnos, jornada, onGuardar, onBorrar, porDelante, onPasarTurnos, debeA, onGuardarRol, onBorrarRol, onVerComo, real = false, verPago: conPago = true, plan, onVerPlanes, alta = false }: Props) {
+  const { forma, verComo } = useForma('equipo')
   const aviso = avisoDeEquipo(plan)
   // Sin equipo no hay a quién invitar, ni roles, ni a quién pagarle.
   const sinEquipo = aviso?.tipo === 'frena'
   const verPago = conPago && !sinEquipo
   const [tab, setTab] = useState<'personas' | 'roles'>('personas')
   const [editando, setEditando] = useState<Persona | null>(null)
-  const [invitando, setInvitando] = useState(false)
+  const [invitando, setInvitando] = useState(alta && !sinEquipo)
   // La última persona invitada: desde la pantalla de éxito se puede seguir a su ficha.
   const [invitadaId, setInvitadaId] = useState('')
   const porPersona = rubro.modo === 'profesional'
@@ -103,7 +101,7 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
   const invitar = async ({ nombre, email, rolId }: { nombre: string; email: string; rolId: string }) => {
     const id = `p${Date.now()}`
     const persona: Persona = {
-      id, nombre, email, telefono: '', rolId, pago: pagoInicialDe(), pendiente: true,
+      id, nombre, email, telefono: '', rolId, pago: pagoInicialDe(), pendiente: true, desde: hoyISO(),
       color: COLORES_EQUIPO.find(c => !personas.some(p => p.color === c)) ?? COLORES_EQUIPO[personas.length % COLORES_EQUIPO.length],
     }
     // Si su rol atiende, entra con la agenda del negocio: todos los días que abre, en su horario.
@@ -116,10 +114,7 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
     <div className="rv-pagina">
       <style>{CSS}</style>
       <Encabezado
-        rotulo={`${personas.length} ${personas.length === 1 ? 'persona' : 'personas'}${sinEquipo ? '' : ` · ${roles.length} roles`}`}
         titulo="Equipo"
-        bajada={sinEquipo ? (porPersona ? 'Tu ficha: los días y el horario en que atendés.' : 'Tu ficha en el negocio.')
-          : 'Quién trabaja en el negocio, con qué rol entra al panel y cómo cobra. Cada uno ve solo lo que su rol le permite.'}
         acciones={sinEquipo ? undefined : <button type="button" onClick={() => setInvitando(true)} data-ayuda="turnos-invitar" className="rv-btn rv-btn--primario"><UserPlus size={16} /> Invitar miembro</button>}
       />
 
@@ -132,73 +127,50 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
         </div>
       </div>}
 
+      {/* En las dos pestañas: si no, al pasar a los roles se perdería. */}
+      {(!sinEquipo || personas.length > 1) && verComo}
+
       {tab === 'roles' && !sinEquipo ? (
-        <RolesPermisos rubro={rubro} roles={roles} personas={personas} onGuardar={onGuardarRol} onBorrar={onBorrarRol} onVerComo={onVerComo} />
+        <RolesPermisos forma={forma} rubro={rubro} roles={roles} personas={personas} onGuardar={onGuardarRol} onBorrar={onBorrarRol} onVerComo={onVerComo} />
       ) : (
-        <div className="tu-eq-grid">
+        <div className="tu-eq-grid" data-forma={forma}>
           {personas.map(p => {
             const rol = rolDe(p.rolId)
             const rec = p.recursoId ? recursos.find(r => r.id === p.recursoId) : undefined
             const tramos = rec ? jornada(rec.id) : []
-            const pct = rec ? ocupacionDe(rec.id, turnos, tramos) : 0
-            const pg = p.pago ? pagoTarjeta(p.pago, rubro) : null
             return (
               <article key={p.id} className="rv-card rv-card--pad tu-eq-card">
                 <div className="tu-eq-cab">
-                  <Sigla nombre={p.nombre} color={p.color} size={44} />
+                  <Sigla nombre={p.nombre} color={p.color} size={36} />
                   <div>
                     <b>{p.nombre}</b>
                     <small>{rol?.nombre ?? 'Sin rol'}{p.pendiente ? ' · invitación pendiente' : ''}</small>
                   </div>
-                  {porPersona && rec && <Ocupacion valor={pct} />}
                 </div>
 
+                <div className="tu-eq-medio">
                 {porPersona && rec
-                  ? <ResumenAgenda recurso={rec} semana={semana} turnos={turnos} tramos={tramos} rango={rango} verbo="atiende" />
+                  ? <ResumenAgenda recurso={rec} semana={semana} turnos={turnos} tramos={tramos} verbo="atiende" />
                   : <p className="tu-per-nota">{rol?.descripcion}</p>}
 
-                <div className="tu-eq-datos" style={{ marginTop: porPersona && rec ? 7 : 0 }}>
-                  {!porPersona && rec && <span><MapPin size={14} /> Atiende en {rec.nombre}</span>}
-                  {p.email && <span><Mail size={14} /> <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.email}</span></span>}
+                {!porPersona && rec && <p className="tu-eq-linea">Atiende en {rec.nombre}</p>}
                 </div>
 
-                {!verPago ? null : pg ? (
-                  <button type="button" className="ds-hover tu-per-pago" onClick={() => setEditando(p)} aria-label={`Cómo cobra ${p.nombre}: ${pg.tipo}, ${pg.valor}. ${pg.detalle}. Cambiar`}>
-                    <span className="tu-per-pago-txt">
-                      <span className="tu-per-pago-tipo">{pg.tipo}</span>
-                      <span className="tu-per-pago-det">{pg.detalle}</span>
-                    </span>
-                    <span className="tu-per-pago-valor">{pg.valor}</span>
-                  </button>
-                ) : sinPagoDefinido(p) ? (
-                  <button type="button" className="ds-hover tu-per-pago" onClick={() => setEditando(p)} aria-label={`Definir cómo cobra ${p.nombre}`}>
-                    <span className="tu-per-pago-txt">
-                      <span className="tu-per-pago-tipo">Cómo cobra: sin definir</span>
-                      <span className="tu-per-pago-det">Mientras tanto no se le liquida nada: lo que factura queda para el negocio.</span>
-                    </span>
-                    <span className="tu-per-pago-definir">Definir</span>
-                  </button>
-                ) : (
-                  <div className="tu-per-pago" data-fijo="true">
-                    <span className="tu-per-pago-txt">
-                      <span className="tu-per-pago-tipo">Dueño</span>
-                      <span className="tu-per-pago-det">No se liquida: lo que factura queda para el negocio.</span>
-                    </span>
-                  </div>
-                )}
+                <div className="tu-eq-cobra">
+                {/* El dueño no se liquida: no lleva renglón. */}
+                {verPago && (p.pago
+                  ? <button type="button" className="tu-per-pago" onClick={() => setEditando(p)} aria-label={`Cómo cobra ${p.nombre}: ${pagoTxt(p.pago, rubro)}. Cambiar`}>{pagoTxt(p.pago, rubro)}</button>
+                  : sinPagoDefinido(p) && <button type="button" className="tu-per-pago" data-definir="true" onClick={() => setEditando(p)} aria-label={`Definir cómo cobra ${p.nombre}`}>Definir cómo cobra</button>)}
+                </div>
 
                 <div className="tu-eq-pie">
-                  {!rol?.fijo && !sinEquipo && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerComo({ rolId: p.rolId, personaId: p.id })} aria-label={`Ver el panel como ${p.nombre}`}><Eye size={14} /> Ver su panel</button>}
-                  <button type="button" className="rv-btn rv-btn--sm" onClick={() => setEditando(p)} aria-label={`Editar a ${p.nombre}`}><Pencil size={14} /> Editar</button>
+                  {!rol?.fijo && !sinEquipo && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerComo({ rolId: p.rolId, personaId: p.id })} aria-label={`Ver el panel como ${p.nombre}`}>Ver su panel</button>}
+                  <button type="button" className="rv-btn rv-btn--sm" onClick={() => setEditando(p)} aria-label={`Editar a ${p.nombre}`}>Editar</button>
                 </div>
               </article>
             )
           })}
 
-          {!sinEquipo && <button type="button" onClick={() => setInvitando(true)} className="tu-eq-nuevo">
-            <Plus size={22} strokeWidth={1.6} />
-            Invitar miembro
-          </button>}
         </div>
       )}
 
@@ -222,7 +194,9 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
           roles={roles}
           recursos={recursos}
           personas={personas}
-          turnosHoy={turnos.filter(t => t.recursoId === editando.recursoId && t.estado !== 'cancelado').length}
+          turnosPorDelante={porPersona && editando.recursoId ? porDelante(editando.recursoId) : 0}
+          onPasarTurnos={a => onPasarTurnos(editando.recursoId ?? '', a)}
+          debe={debeA && editando.id ? debeA(editando) : 0}
           onCerrar={() => setEditando(null)}
           onGuardar={(p, agenda) => { onGuardar(p, agenda); setEditando(null) }}
           onBorrar={id => { onBorrar(id); setEditando(null) }}
@@ -233,8 +207,8 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
 }
 
 /** Alta y edición de una persona: sus datos, el rol, cuándo atiende y cómo cobra. Sin `id` es alguien nuevo. */
-function FormPersona({ inicial, verPago, solo, rubro, semana, roles, recursos, personas, turnosHoy, onCerrar, onGuardar, onBorrar }: {
-  inicial: Persona; verPago: boolean; /** Atiende solo (plan Independiente): sin rol que elegir ni invitación que mandar. */ solo: boolean; rubro: RubroTurnos; semana: Semana; roles: Rol[]; recursos: Recurso[]; personas: Persona[]; turnosHoy: number
+function FormPersona({ inicial, verPago, solo, rubro, semana, roles, recursos, personas, turnosPorDelante, onPasarTurnos, debe, onCerrar, onGuardar, onBorrar }: {
+  inicial: Persona; verPago: boolean; /** Atiende solo (plan Independiente): sin rol que elegir ni invitación que mandar. */ solo: boolean; rubro: RubroTurnos; semana: Semana; roles: Rol[]; recursos: Recurso[]; personas: Persona[]; turnosPorDelante: number; onPasarTurnos: (a: string) => Promise<void>; debe: number
   onCerrar: () => void; onGuardar: (p: Persona, agenda: Agenda | null) => void; onBorrar: (id: string) => void
 }) {
   const esNueva = !inicial.id
@@ -272,6 +246,7 @@ function FormPersona({ inicial, verPago, solo, rubro, semana, roles, recursos, p
       ...(porPersona ? (inicial.recursoId ? { recursoId: inicial.recursoId } : {}) : atiende && cabina ? { recursoId: cabina } : {}),
       ...(esNueva && mail ? { pendiente: true } : inicial.pendiente ? { pendiente: true } : {}),
       ...(inicial.memberId ? { memberId: inicial.memberId } : {}),
+      ...(esNueva ? { desde: hoyISO() } : inicial.desde ? { desde: inicial.desde } : {}),
     }
     onGuardar(persona, porPersona && atiende ? agendaDeForm(agenda) : null)
   }
@@ -279,30 +254,26 @@ function FormPersona({ inicial, verPago, solo, rubro, semana, roles, recursos, p
   return (
     <Modal
       ancho={600}
-      rotulo="Equipo"
       titulo={esNueva ? 'Sumar al equipo' : inicial.nombre}
-      bajada={esNueva ? 'Elegí su rol: de eso depende qué ve cuando entra al panel.' : undefined}
       icono={esNueva ? undefined : <Sigla nombre={inicial.nombre} color={inicial.color} size={40} />}
+      accion={<VerTutorial clave="equipo/persona" />}
       onCerrar={onCerrar}
       onEnviar={guardar}
       pie={<>
         <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>
-        <button type="submit" className="rv-btn rv-btn--primario"><Check size={16} /> {esNueva ? 'Sumar al equipo' : 'Guardar cambios'}</button>
+        <button type="submit" className="rv-btn rv-btn--primario">{esNueva ? 'Sumar al equipo' : 'Guardar cambios'}</button>
       </>}
     >
       <Campo label="Nombre y apellido" value={nombre} onChange={v => { setNombre(v); setError(null) }} placeholder="Ej.: Julián Acosta" maxLength={40} />
       <Dos>
         {/* Cargarle un mail es invitarlo a tener su cuenta: sin equipo, solo se muestra si ya estaba. */}
-        {(!solo || !!inicial.email) && <Campo label="Mail" ayuda={inicial.memberId ? 'Es con el que entra al panel: no se cambia desde acá.' : esNueva ? 'Ahí le llega la invitación para entrar a su panel.' : undefined} readOnly={!!inicial.memberId} type="email" value={email} onChange={v => { setEmail(v); setError(null) }} placeholder="nombre@mail.com" />}
-        <Campo label="Teléfono" ayuda={esNueva ? 'Opcional.' : undefined} type="tel" mono value={telefono} onChange={setTelefono} placeholder="11 5555-0000" />
+        {(!solo || !!inicial.email) && <Campo label="Mail" ayuda={inicial.memberId ? 'Con este mail entra al panel.' : undefined} readOnly={!!inicial.memberId} type="email" value={email} onChange={v => { setEmail(v); setError(null) }} placeholder="nombre@mail.com" />}
+        <Campo label="Teléfono" type="tel" mono value={telefono} onChange={setTelefono} placeholder="Opcional" />
       </Dos>
       {error?.en === 'datos' && <ErrorCampo>{error.texto}</ErrorCampo>}
 
       {esDueno ? (
-        <div className="rv-nota rv-nota--info" style={{ marginBottom: 16 }}>
-          <Check size={15} aria-hidden />
-          <span><b>{rol?.nombre}.</b> Ve y puede todo: su rol no se cambia.</span>
-        </div>
+        <p className="rv-ayuda" style={{ margin: '0 0 16px' }}>{rol?.nombre}: ve y puede todo.</p>
       ) : solo ? null : (
         <Selector label="Rol" ayuda={rol?.descripcion} valor={rolId} onChange={v => { setRolId(v); setError(null) }} opciones={roles.filter(r => !r.fijo).map(r => ({ id: r.id, label: r.nombre }))} />
       )}
@@ -314,7 +285,7 @@ function FormPersona({ inicial, verPago, solo, rubro, semana, roles, recursos, p
         </div>
       )}
       {atiende && rubro.modo === 'recurso' && (
-        <Selector label="Dónde atiende" ayuda="Lo que factura esa agenda cuenta para su comisión." valor={cabina} onChange={setCabina}
+        <Selector label="Dónde atiende" valor={cabina} onChange={setCabina}
           opciones={[...recursos.map(r => ({ id: r.id, label: r.nombre })), { id: '', label: 'Sin un espacio fijo' }]} />
       )}
       {error?.en === 'agenda' && <ErrorCampo>{error.texto}</ErrorCampo>}
@@ -330,15 +301,35 @@ function FormPersona({ inicial, verPago, solo, rubro, semana, roles, recursos, p
         <div style={{ marginTop: 16 }}>
           {esLaUnicaAgenda ? (
             <p className="rv-ayuda" style={{ margin: 0 }}>No se puede sacar del equipo: es la única persona que atiende turnos.</p>
+          ) : turnosPorDelante > 0 ? (
+            <SacarConTurnos nombre={inicial.nombre.split(' ')[0]} cuantos={turnosPorDelante} otros={recursos.filter(r => r.id !== suRecurso?.id)} onPasar={onPasarTurnos} />
           ) : (
             <Borrar
               etiqueta="Sacar del equipo"
-              pregunta={<>¿Sacar a <b>{inicial.nombre}</b> del equipo? Deja de poder entrar al panel. {porPersona && suRecurso ? (turnosHoy > 0 ? `Sus ${turnosHoy} turno${turnosHoy === 1 ? '' : 's'} de hoy dejan de verse: reprogramalos antes.` : 'No tiene turnos para hoy.') : ''}</>}
+              pregunta={<>¿Sacar a <b>{inicial.nombre}</b> del equipo? Deja de poder entrar al panel.{debe > 0 && <> Le debés <span className="rv-num">{pesos(debe)}</span>: registrá el pago en Ganancias antes.</>}</>}
               onBorrar={() => onBorrar(inicial.id)}
             />
           )}
         </div>
       )}
     </Modal>
+  )
+}
+
+/** Con turnos por delante no se puede sacar a alguien: se los pasa a otra persona, de una vez. */
+function SacarConTurnos({ nombre, cuantos, otros, onPasar }: { nombre: string; cuantos: number; otros: Recurso[]; onPasar: (a: string) => Promise<void> }) {
+  const [pasando, setPasando] = useState(false)
+  const pasar = async (id: string) => {
+    setPasando(true)
+    await onPasar(id)
+    setPasando(false)
+  }
+  return (
+    <div role="group" aria-label={`Pasar los turnos de ${nombre}`}>
+      <p className="rv-ayuda" style={{ margin: '0 0 10px' }}>Para sacar a {nombre} del equipo, primero pasá {cuantos === 1 ? 'el turno que tiene' : `los ${cuantos} turnos que tiene`} por delante.</p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {otros.map(r => <button key={r.id} type="button" className="rv-btn" disabled={pasando} onClick={() => void pasar(r.id)}>{pasando ? 'Pasando…' : `Pasar a ${r.nombre.split(' ')[0]}`}</button>)}
+      </div>
+    </div>
   )
 }

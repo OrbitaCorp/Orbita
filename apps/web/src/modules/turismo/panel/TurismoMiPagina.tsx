@@ -3,10 +3,12 @@
 // en vivo), subir fotos de portada y de "Sobre nosotros", editar el cotizador
 // rápido a WhatsApp y los 4 diferenciales del servicio.
 
+import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useState } from 'react'
+import { useRouter } from 'next/router'
 import { Check, Eye, Plus, Save, Trash2, Upload, Users, X } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
-import { currentSlug } from '@/lib/tenant'
+import { currentSlug, tenantUrl } from '@/lib/tenant'
 import {
   panelGetAppearance,
   panelUpdateAppearance,
@@ -33,7 +35,9 @@ import {
   type PlantillaTurismoId,
 } from '../tipos'
 import { TurismoHome } from '../storefront/TurismoHome'
-import { avisarApariencia } from '@/modules/ventas/panel/ayuda/avisosApariencia'
+import { CSS_MINIATURA, MiniaturaDiseno } from '../MiniaturaDiseno'
+import { PaginaEnIdiomas, traducirLoNuevo } from './PaginaEnIdiomas'
+import { avisarApariencia as avisarALaGuia } from '@/modules/ventas/panel/ayuda/avisosApariencia'
 
 export default function TurismoMiPagina() {
   const { user } = useAuth()
@@ -167,7 +171,31 @@ export default function TurismoMiPagina() {
     return () => { cancelado = true }
   }, [slug, business?.id, business?.name])
 
-  useEffect(() => () => avisarApariencia('sin-cambios'), [])
+  const router = useRouter()
+  const [conCambios, setConCambios] = useState(false)
+  const avisarApariencia = (aviso: 'con-cambios' | 'guardada') => {
+    setConCambios(aviso === 'con-cambios')
+    avisarALaGuia(aviso)
+  }
+  useEffect(() => () => avisarALaGuia('sin-cambios'), [])
+
+  // Cerrar la pestaña o tocar otra sección con algo sin guardar también avisa.
+  useEffect(() => {
+    if (!conCambios) return
+    const alCerrar = (e: BeforeUnloadEvent) => e.preventDefault()
+    const alCambiarDePantalla = (destino: string) => {
+      if (destino === router.asPath || window.confirm('¿Salir sin guardar? Se pierden los cambios de tu página.')) return
+      router.events.emit('routeChangeError')
+      // Es la forma de frenar un cambio de pantalla en el router de páginas de Next: no hay otra.
+      throw 'Cambio de pantalla cancelado: hay cambios sin guardar'
+    }
+    window.addEventListener('beforeunload', alCerrar)
+    router.events.on('routeChangeStart', alCambiarDePantalla)
+    return () => {
+      window.removeEventListener('beforeunload', alCerrar)
+      router.events.off('routeChangeStart', alCambiarDePantalla)
+    }
+  }, [conCambios, router])
 
   const actualizarCfg = (next: ConfigTurismo) => {
     setCfg(next)
@@ -183,7 +211,8 @@ export default function TurismoMiPagina() {
       setAppearance(updated)
       setPlantillaActiva(id)
       setMensaje(`Plantilla "${PLANTILLAS_TURISMO.find((p) => p.id === id)?.nombre}" aplicada.`)
-      avisarApariencia('guardada')
+      // Elegir el diseño se guarda solo; los textos que estaba escribiendo, no.
+      avisarALaGuia('guardada')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo cambiar la plantilla')
     } finally {
@@ -245,14 +274,17 @@ export default function TurismoMiPagina() {
     setError(null)
     setMensaje(null)
     try {
-      const secciones = serializarConfigTurismo(appearance?.homeTemplateData?.secciones, cfg)
+      // Sobre lo último guardado: los vehículos se cargan en otra pantalla y no hay que pisarlos.
+      const guardado = (await panelGetAppearance()).homeTemplateData ?? {}
+      const secciones = serializarConfigTurismo(guardado.secciones, cfg)
       const updated = await panelUpdateAppearance({
         homeTemplateData: {
-          ...(appearance?.homeTemplateData ?? {}),
+          ...guardado,
           secciones,
         },
       })
       setAppearance(updated)
+      traducirLoNuevo()
       if (previewData) {
         setPreviewData({
           ...previewData,
@@ -278,15 +310,15 @@ export default function TurismoMiPagina() {
   }
 
   if (cargando) {
-    return <div style={{ padding: 24, color: 'var(--color-muted)' }}>Cargando diseño de tu página...</div>
+    return <Cargando forma="pagina" texto="Buscando tu diseño" />
   }
 
   return (
     <div style={{ maxWidth: 1080, margin: '0 auto', padding: '8px 4px 48px', color: 'var(--color-text)' }}>
       <div style={{ marginBottom: 22 }}>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>Mi Página de Turismo</h1>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>Mi Página</h1>
         <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--color-muted)' }}>
-          Elegí una de las 10 plantillas pensadas para turismo y personalizá tu portada, historia y cotizador.
+          Elegí una de las 10 plantillas y personalizá tu portada, historia y cotizador.
         </p>
       </div>
 
@@ -303,6 +335,7 @@ export default function TurismoMiPagina() {
 
       {/* ─── Selector de las 10 plantillas ─── */}
       <section data-ayuda="turismo-plantillas" style={{ marginBottom: 28 }}>
+        <style>{CSS_MINIATURA}</style>
         <h2 style={{ margin: '0 0 12px', fontSize: 17, fontWeight: 800 }}>1. Elegí tu plantilla (10 diseños incluidos)</h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
           {PLANTILLAS_TURISMO.map((p) => {
@@ -317,23 +350,8 @@ export default function TurismoMiPagina() {
                   borderRadius: 14, overflow: 'hidden', display: 'flex', flexDirection: 'column',
                 }}
               >
-                {/* Mini maqueta visual de la paleta y layout */}
-                <div style={{ background: p.bg, padding: 14, borderBottom: `1px solid ${p.border}` }}>
-                  <div style={{ background: p.heroOverlay, borderRadius: 10, padding: '14px 12px', color: '#fff', marginBottom: 10 }}>
-                    <div style={{ width: '48%', height: 6, borderRadius: 99, background: 'rgba(255,255,255,0.45)', marginBottom: 7 }} />
-                    <div style={{ width: '82%', height: 10, borderRadius: 99, background: '#ffffff', marginBottom: 9 }} />
-                    <div style={{ display: 'inline-block', padding: '4px 10px', borderRadius: 99, background: p.oscuro ? p.accent : '#fff', color: p.oscuro ? '#0B0F17' : p.primary, fontSize: 10, fontWeight: 800 }}>
-                      WhatsApp
-                    </div>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
-                    {[0, 1, 2].map((i) => (
-                      <div key={i} style={{ background: p.surface, border: `1px solid ${p.border}`, borderRadius: 7, padding: 6 }}>
-                        <div style={{ height: 22, borderRadius: 4, background: p.surfaceSoft, marginBottom: 5 }} />
-                        <div style={{ width: '75%', height: 5, borderRadius: 99, background: p.primary, opacity: 0.7 }} />
-                      </div>
-                    ))}
-                  </div>
+                <div style={{ position: 'relative', aspectRatio: '16 / 10', borderBottom: '1px solid var(--color-border)' }}>
+                  <MiniaturaDiseno p={p} />
                 </div>
 
                 <div style={{ padding: 14, display: 'flex', flexDirection: 'column', flex: 1 }}>
@@ -387,6 +405,8 @@ export default function TurismoMiPagina() {
         </div>
       </section>
 
+      <PaginaEnIdiomas pagina={slug ? tenantUrl(slug, '') : ''} />
+
       {/* ─── Editor de contenido de la página ─── */}
       <form onSubmit={guardarContenido} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         {/* Portada */}
@@ -437,7 +457,7 @@ export default function TurismoMiPagina() {
               checked={cfg.mostrarCotizador}
               onChange={(e) => actualizarCfg({ ...cfg, mostrarCotizador: e.target.checked })}
             />
-            Mostrar formulario rápido (Destino + Fecha + Pasajeros → WhatsApp)
+            Mostrar el formulario para pedir precio por WhatsApp
           </label>
           {cfg.mostrarCotizador && (
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600 }}>
@@ -683,7 +703,7 @@ export default function TurismoMiPagina() {
                         <textarea
                           rows={2}
                           value={ch.descripcion}
-                          placeholder="Experiencia, puntualidad, traslados al aeropuerto y frontera..."
+                          placeholder="Ej: Maneja hace 10 años y hace viajes al aeropuerto y a la frontera"
                           maxLength={280}
                           onChange={(e) => {
                             const next = [...cfg.choferes]

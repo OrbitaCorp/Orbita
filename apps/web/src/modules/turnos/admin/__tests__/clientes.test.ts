@@ -2,11 +2,13 @@
 // los dos meses de la agenda.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { rubroPorKey, type Cliente } from '../../datos'
 import { fijarReloj } from '../../horario'
 import type { TurnoAgenda } from '../../datos/agenda'
 import Clientes, { fechaDelHistorial } from '../Clientes'
+
+vi.mock('next/router', () => ({ useRouter: () => ({ query: {} }) }))
 
 const rubro = rubroPorKey('barberia')
 const texto = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
@@ -20,9 +22,9 @@ const turno = (id: string, dia: number, estado: TurnoAgenda['estado']): TurnoAge
 const historial = [turno('t1', -7, 'completado'), turno('t2', -120, 'ausente'), turno('t3', -400, 'completado')]
 
 const ficha = (deSiempre: boolean, verNumeros = true, extra: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(Clientes, {
-  rubro, clientes: [ana], selId: ana.id, onSel: () => {}, proximo: () => null, historial: () => historial,
+  rubro, clientes: [ana], selId: ana.id, onSel: () => {}, proximo: () => null, proximos: new Map(), historial: () => historial,
   deSiempre: () => deSiempre, abrible: (t: TurnoAgenda) => (t.dia ?? 0) >= -62,
-  onAbrirTurno: () => {}, onAgregar: () => {}, onAgendar: () => {}, onWhatsApp: () => {},
+  onAbrirTurno: () => {}, onAgregar: async () => null, onAgendar: () => {}, onWhatsApp: () => {},
   verContacto: true, verNumeros, puedeAgendar: true, soloLosSuyos: false, ...extra,
 }))
 

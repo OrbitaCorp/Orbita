@@ -17,11 +17,16 @@ import { apexUrl } from '@/lib/tenant'
 
 export type FuncionSoloConTienda = 'whatsapp' | 'difusion'
 
-const R2 = 'https://pub-4c590787fd69461f8d464b91d826c1b4.r2.dev/demo/videos'
+/** Las que tienen video. WhatsApp en Turnos se muestra en su tarjeta (WhatsappTurnos.tsx), no en la demo de Tienda. */
+type FuncionConVideo = FuncionSoloConTienda | 'turnos-whatsapp'
 
-const VIDEOS: Record<FuncionSoloConTienda, { src: string; portada: string; duracion: string }> = {
+// NEXT_PUBLIC_VIDEOS_DEMO: para ver en local un video que todavía no se subió a R2 (una carpeta de public/).
+const R2 = process.env.NEXT_PUBLIC_VIDEOS_DEMO || 'https://pub-4c590787fd69461f8d464b91d826c1b4.r2.dev/demo/videos'
+
+const VIDEOS: Record<FuncionConVideo, { src: string; portada: string; duracion: string }> = {
   whatsapp: { src: `${R2}/whatsapp-en-tu-panel.mp4`, portada: `${R2}/whatsapp-en-tu-panel.jpg`, duracion: '1:01' },
   difusion: { src: `${R2}/difusion.mp4`, portada: `${R2}/difusion.jpg`, duracion: '1:08' },
+  'turnos-whatsapp': { src: `${R2}/turnos-whatsapp.mp4`, portada: `${R2}/turnos-whatsapp.jpg`, duracion: '1:05' },
 }
 
 const TEXTOS: Record<FuncionSoloConTienda, { titulo: string; bajada: string; puntos: string[]; porQue: string }> = {
@@ -49,7 +54,7 @@ const TEXTOS: Record<FuncionSoloConTienda, { titulo: string; bajada: string; pun
   },
 }
 
-function VideoDemo({ titulo, video }: { titulo: string; video: (typeof VIDEOS)[FuncionSoloConTienda] }) {
+function VideoDemo({ titulo, video }: { titulo: string; video: (typeof VIDEOS)[FuncionConVideo] }) {
   const [estado, setEstado] = useState<'portada' | 'reproduciendo' | 'error'>('portada')
   if (estado === 'error') return null
   return (
@@ -80,12 +85,18 @@ function VideoDemo({ titulo, video }: { titulo: string; video: (typeof VIDEOS)[F
   )
 }
 
-// El mismo video, suelto: Difusión se lo muestra a quien todavía no conectó su Instagram.
-export function VideoDeFuncion({ funcion }: { funcion: FuncionSoloConTienda }) {
+// El de Mensajes en Traslados: Orbi le contesta a un pasajero, le pasa el viaje al dueño, y cómo se conecta. Se arma en
+// ~/orbita-videos/traslados-mensajes. Está en public/ (no en R2 como los demás).
+const VIDEO_TRASLADOS = { src: '/traslados/orbi-pasajeros.mp4', portada: '/traslados/orbi-pasajeros.jpg', duracion: '1:05' }
+
+// El mismo video, suelto: Difusión y Mensajes se lo muestran a quien todavía no conectó su cuenta.
+export function VideoDeFuncion({ funcion }: { funcion: FuncionConVideo | 'whatsapp-traslados' }) {
   return (
     <>
       <style>{CSS}</style>
-      <VideoDemo titulo={TEXTOS[funcion].titulo} video={VIDEOS[funcion]} />
+      {funcion === 'whatsapp-traslados'
+        ? <VideoDemo titulo="Orbi atiende a tus pasajeros" video={VIDEO_TRASLADOS} />
+        : <VideoDemo titulo={funcion === 'turnos-whatsapp' ? 'WhatsApp en tus turnos' : TEXTOS[funcion].titulo} video={VIDEOS[funcion]} />}
     </>
   )
 }

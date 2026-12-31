@@ -22,7 +22,9 @@ const MODULO: Readonly<Record<ModuloAlta | 'turismo', string>> = {
   alquileres: 'Alquileres',
   gimnasio: 'Gimnasio',
   pos: 'Punto de venta',
-  turismo: 'Turismo',
+  // El alta web dice "traslados" y la de WhatsApp, el rubro guardado ("turismo"): es lo mismo.
+  traslados: 'Traslados',
+  turismo: 'Traslados',
 };
 
 const VINO_POR: Readonly<Record<Origen | 'captacion', string>> = {

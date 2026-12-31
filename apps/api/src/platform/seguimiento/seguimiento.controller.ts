@@ -3,13 +3,13 @@ import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
 import { SoloSuperadmin } from '../../common/decorators/platform-role.decorator';
 import { PlatformAdminContext } from '../../common/types/auth-context.type';
 import { SeguimientoService } from './seguimiento.service';
-import { BorradorSeguimientoDto, EnviarSeguimientoDto, VistaPreviaSeguimientoDto } from './seguimiento.dto';
+import { SeguimientoDto } from './seguimiento.dto';
 
 interface RequestWithAdmin {
   user: PlatformAdminContext;
 }
 
-// Superadmin → Seguimiento. Mirar (lista, plantillas, borrador, vista previa)
+// Superadmin → Seguimiento. Mirar (lista, etapas y cómo le llegaría el mensaje)
 // lo puede el equipo (SUPERADMIN y OPERATOR; marketing no, son datos de los
 // clientes). Escribirle al dueño de una tienda en nombre de Órbita es solo de
 // SUPERADMIN.
@@ -23,24 +23,19 @@ export class SeguimientoController {
     return this.seguimiento.listar();
   }
 
-  @Get('plantillas')
-  plantillas() {
-    return this.seguimiento.plantillas();
+  @Get('etapas')
+  etapas() {
+    return this.seguimiento.etapas();
   }
 
-  @Post('borrador')
-  borrador(@Body() dto: BorradorSeguimientoDto) {
-    return this.seguimiento.borrador(dto);
-  }
-
-  @Post('vista-previa')
-  vistaPrevia(@Body() dto: VistaPreviaSeguimientoDto) {
-    return this.seguimiento.vistaPrevia(dto);
+  @Post('mensaje')
+  mensaje(@Body() dto: SeguimientoDto) {
+    return this.seguimiento.mensaje(dto);
   }
 
   @Post('enviar')
   @SoloSuperadmin()
-  enviar(@Req() req: RequestWithAdmin, @Body() dto: EnviarSeguimientoDto) {
+  enviar(@Req() req: RequestWithAdmin, @Body() dto: SeguimientoDto) {
     return this.seguimiento.enviar(req.user.adminId, dto);
   }
 }

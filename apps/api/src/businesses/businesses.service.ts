@@ -12,7 +12,9 @@ import sharp from 'sharp';
 import { ENTRADA_IMAGEN } from '../common/utils/subida-imagen';
 import { MIME_VIDEO_PERMITIDOS, EXTENSION_POR_MIME_VIDEO } from '../common/utils/subida-video';
 import { Prisma } from '@prisma/client';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
+import { PAGINA_CAIDA, avisarYEsperar } from '../google-ads/eventos';
 import { soloClientesReales } from '../customers/clientes-visibles';
 import { cuitValido, limpiarCuit } from '../common/utils/cuit';
 import { suspendidoPorPlataforma } from './suspension';
@@ -88,6 +90,8 @@ export class BusinessesService {
     // Registro de auditoría de la zona peligrosa (ítem `api.audit`). Opcional
     // solo para los tests que construyen el service a mano.
     private readonly audit?: AuditService,
+    // Traslados: con la página en pausa se pausan sus anuncios de Google (src/google-ads/eventos.ts).
+    private readonly eventos?: EventEmitter2,
   ) {}
 
   // ── Negocio ──────────────────────────────────────────────────────────────
@@ -328,6 +332,7 @@ export class BusinessesService {
       action: paused ? 'DEACTIVATE' : 'ACTIVATE',
       changes: [{ field: 'isPaused', before: !paused, after: paused }],
     });
+    if (paused) await avisarYEsperar(this.eventos, PAGINA_CAIDA, { businessId });
     return { isPaused: business.isPaused };
   }
 
@@ -683,7 +688,7 @@ export class BusinessesService {
     });
     if (!business) throw new NotFoundException('Negocio no encontrado');
     if ((business.industry ?? '').toLowerCase() !== 'turismo') {
-      throw new ForbiddenException('Las plantillas de Turismo solo están disponibles para negocios de rubro Turismo');
+      throw new ForbiddenException('Estas plantillas son solo para negocios del rubro Traslados');
     }
     if (!TURISMO_HOME_TEMPLATES.includes(dto.template)) {
       throw new BadRequestException(`Plantilla de turismo desconocida: ${dto.template}`);
@@ -705,7 +710,7 @@ export class BusinessesService {
     });
     if (!business) throw new NotFoundException('Negocio no encontrado');
     if ((business.industry ?? '').toLowerCase() !== 'turismo') {
-      throw new ForbiddenException('La sección Sobre nosotros de Turismo solo está disponible para negocios de rubro Turismo');
+      throw new ForbiddenException('Esta sección es solo para negocios del rubro Traslados');
     }
     const current = await this.prisma.storefrontConfig.findUnique({
       where: { businessId },
@@ -768,7 +773,7 @@ export class BusinessesService {
     });
     if (!business) throw new NotFoundException('Negocio no encontrado');
     if ((business.industry ?? '').toLowerCase() !== 'turismo') {
-      throw new ForbiddenException('La sección Choferes de Turismo solo está disponible para negocios de rubro Turismo');
+      throw new ForbiddenException('La sección Choferes es solo para negocios del rubro Traslados');
     }
     const current = await this.prisma.storefrontConfig.findUnique({
       where: { businessId },
@@ -889,7 +894,7 @@ export class BusinessesService {
           subtitulo: (
             dto.subtitulo ??
             choferesMeta.subtitulo ??
-            'Conocé a quienes te acompañan en cada traslado, con vehículos cómodos y atención directa.'
+            'Conocé a quienes manejan.'
           ).trim(),
           cantidad: String(lista.length),
         },
@@ -903,6 +908,78 @@ export class BusinessesService {
     });
 
     return { activo, total: lista.length, choferes: lista };
+  }
+
+  /**
+   * La flota de un negocio de Traslados, desde Orbi (el panel guarda directo la apariencia, TurismoVehiculos.tsx). Vive en
+   * `homeTemplateData.secciones` como `turismoVehiculo_0..11`, con los mismos campos que lee la web (tipos.ts).
+   */
+  async gestionarTurismoVehiculos(
+    businessId: string,
+    dto: {
+      accion: 'agregar' | 'actualizar' | 'eliminar';
+      nombre: string;
+      nombreNuevo?: string;
+      pasajeros?: number;
+      valijas?: number;
+      aire?: boolean;
+      detalle?: string;
+      foto?: string;
+      fotoInterior?: string;
+    },
+  ) {
+    const business = await this.prisma.business.findUnique({ where: { id: businessId }, select: { industry: true } });
+    if (!business) throw new NotFoundException('Negocio no encontrado');
+    if ((business.industry ?? '').toLowerCase() !== 'turismo') {
+      throw new ForbiddenException('Los vehículos son solo para negocios del rubro Traslados');
+    }
+    const current = await this.prisma.storefrontConfig.findUnique({ where: { businessId }, select: { homeTemplateData: true } });
+    if (!current) throw new NotFoundException('Configuración de apariencia no encontrada');
+
+    const MAX_VEHICULOS = 12;
+    const esObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+    const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const datos = esObjeto(current.homeTemplateData) ? current.homeTemplateData : {};
+    const secciones = (esObjeto(datos.secciones) ? datos.secciones : {}) as Record<string, Record<string, string>>;
+
+    const resto: Record<string, Record<string, string>> = {};
+    const flota: Record<string, string>[] = [];
+    for (const [k, v] of Object.entries(secciones)) if (!/^turismoVehiculo_\d+$/.test(k)) resto[k] = v;
+    for (let i = 0; i < MAX_VEHICULOS; i++) {
+      const v = secciones[`turismoVehiculo_${i}`];
+      if (esObjeto(v) && (v.nombre || v.foto)) flota.push({ ...v, id: v.id || `vehiculo-${i + 1}` });
+    }
+
+    const buscar = (nombre: string) => flota.findIndex((v) => norm(v.nombre ?? '') === norm(nombre));
+    const cambios: Record<string, string> = {
+      ...(dto.pasajeros !== undefined ? { pasajeros: dto.pasajeros > 0 ? String(dto.pasajeros) : '' } : {}),
+      ...(dto.valijas !== undefined ? { valijas: dto.valijas > 0 ? String(dto.valijas) : '' } : {}),
+      ...(dto.aire !== undefined ? { aire: String(dto.aire) } : {}),
+      ...(dto.detalle !== undefined ? { detalle: dto.detalle.trim().slice(0, 200) } : {}),
+      ...(dto.foto !== undefined ? { foto: dto.foto.trim() } : {}),
+      ...(dto.fotoInterior !== undefined ? { foto2: dto.fotoInterior.trim() } : {}),
+    };
+    const nombre = dto.nombre.trim().slice(0, 80);
+    if (!nombre) throw new BadRequestException('Decime la marca y el modelo del vehículo.');
+    const idx = buscar(nombre);
+
+    if (dto.accion === 'agregar') {
+      // No se pisa el que ya está: pueden tener dos autos iguales.
+      if (idx >= 0) throw new BadRequestException(`Ya tenés un vehículo llamado "${flota[idx].nombre}". Si es otro igual, ponele algo que lo distinga, como el color.`);
+      if (flota.length >= MAX_VEHICULOS) throw new BadRequestException(`Podés mostrar hasta ${MAX_VEHICULOS} vehículos. Para sumar otro, sacá uno.`);
+      flota.push({ id: `vehiculo-${Date.now()}`, foto: '', foto2: '', pasajeros: '', valijas: '', aire: 'false', detalle: '', ...cambios, nombre });
+    } else {
+      if (idx < 0) throw new NotFoundException(`No encontré "${nombre}" entre tus vehículos.`);
+      if (dto.accion === 'eliminar') flota.splice(idx, 1);
+      else flota[idx] = { ...flota[idx], ...cambios, ...(dto.nombreNuevo?.trim() ? { nombre: dto.nombreNuevo.trim().slice(0, 80) } : {}) };
+    }
+
+    flota.forEach((v, i) => { resto[`turismoVehiculo_${i}`] = v; });
+    await this.prisma.storefrontConfig.update({
+      where: { businessId },
+      data: { homeTemplateData: { ...datos, secciones: resto } as Prisma.InputJsonValue },
+    });
+    return { total: flota.length, vehiculos: flota.map((v) => v.nombre) };
   }
 
   // El schema mapea el toggle como `showRating`; la API lo expone como `showReviews`

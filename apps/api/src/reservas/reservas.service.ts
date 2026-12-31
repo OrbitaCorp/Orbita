@@ -7,7 +7,7 @@ import { ReservasCatalogoService, datosAlojamiento } from './reservas-catalogo.s
 import { SIN_LA_SENA, plazoDeLaSena } from './dominio/plazo-sena';
 import { DisponibilidadService, type Modo, type ReglasDelRecurso } from './disponibilidad.service';
 import { ReservasAvisosService } from './reservas-avisos.service';
-import { ReservasAvanzadoService } from './reservas-avanzado.service';
+import { ReservasAvanzadoService, type Ajuste } from './reservas-avanzado.service';
 import { ReservasFaltasService } from './reservas-faltas.service';
 import { ReservasPuntosService } from './reservas-puntos.service';
 import { desdeDonde, ETIQUETA, mensajeTransicion, OCUPAN } from './dominio/estados';
@@ -18,7 +18,9 @@ import { precioConReglas, reglasDePrecio } from './dominio/precio-por-horario';
 import { precioDeEstadia, tarifaDeAlojamiento } from './dominio/estadia';
 import { diasEntre, esFecha, fechaYMinutos, instante, MINUTOS_DIA } from './dominio/tiempo';
 import { generarCodigo, generarToken } from './dominio/codigos';
+import { deMasDe, partesDe, type ParteDeServicio } from './dominio/servicios-juntos';
 import { sinClavesDeModulo } from './dominio/datos-del-modulo';
+import { finalDelTelefono, mismoTelefono, telefonoCanonico } from './dominio/telefono';
 import { esDeUnaSerie, SEGUIDOS_DE_UN_TURNO_FIJO } from './dominio/turnos-fijos';
 import { tomarRecurso as tomarFilaDelRecurso, type FilaRecurso } from './candado';
 import type { PedidoReservaDto } from './dto/reservas.dto';
@@ -33,7 +35,7 @@ type Db = Prisma.TransactionClient | PrismaService;
 interface FilaResumen { recursoId: string; estado: ReservaEstado; cantidad: number; minutos: number; precio: Prisma.Decimal; pagado: Prisma.Decimal }
 
 interface FilaCliente {
-  clave: string; nombre: string; telefono: string | null; visitas: number; ausencias: number; ultimaVisita: string | null; gastado: Prisma.Decimal | null;
+  clave: string; nombre: string; telefono: string | null; email?: string | null; visitas: number; ausencias: number; ultimaVisita: string | null; gastado: Prisma.Decimal | null;
 }
 
 /**
@@ -42,7 +44,7 @@ interface FilaCliente {
  * más, el email en minúsculas o la reserva sola. Si cambia una, cambia la otra (y la tercera:
  * claveDeCliente en dominio/alcance-turnos.ts).
  */
-const CLAVE_CLIENTE = Prisma.sql`COALESCE(
+export const CLAVE_CLIENTE = Prisma.sql`COALESCE(
   "cliente_id",
   CASE WHEN length(regexp_replace(COALESCE("cliente_telefono", ''), '[^0-9]', '', 'g')) >= 6 THEN 'tel:' || regexp_replace("cliente_telefono", '[^0-9]', '', 'g') END,
   CASE WHEN COALESCE("cliente_email", '') <> '' THEN 'mail:' || lower("cliente_email") END,
@@ -76,6 +78,8 @@ export interface OpcionesCrear {
   notaInterna?: string;
   fueraDeHorario?: boolean;
   precioManual?: number;
+  /** Sin el correo de "te esperamos": a quien vino sin turno ya lo atendieron. */
+  sinAviso?: boolean;
   /** Cuántas franjas seguidas entran, en vez de las del recurso. Lo dice solo un turno fijo (dominio/turnos-fijos.ts): no viene en ningún DTO. */
   seguidos?: number;
 }
@@ -91,7 +95,7 @@ interface PedidoResuelto {
   precio: number;
   sena: number;
   extras: ExtraElegido[];
-  servicio: { id: string; nombre: string; duracionMinutos: number; precio: number } | null;
+  servicio: { id: string; nombre: string; duracionMinutos: number; precio: number; partes?: ParteDeServicio[] } | null;
 }
 
 /**
@@ -110,6 +114,8 @@ const MENSAJE_TRABA: Record<Exclude<TrabaDeLugar, 'pausado'>, string> = {
   bloqueado: 'Ese horario está bloqueado por el negocio.',
 };
 
+/** Con qué empieza ese paso en el historial: el panel lo reconoce por esto (datos/origen/mapear.ts). */
+const CAMBIO_DE_SERVICIO = 'Cambio de servicio';
 const INTENTOS_CODIGO = 5;
 /** "Mis turnos": cuántas próximas se muestran como mucho, y cuántas anteriores por página. */
 const PROXIMAS_MAXIMAS = 50;
@@ -168,7 +174,7 @@ export class ReservasService {
     opciones: { fueraDeHorario?: boolean; precioManual?: number; desdeAntes?: Date; seguidos?: number } = {},
   ): Promise<PedidoResuelto> {
     if (!esFecha(pedido.fecha) || (pedido.fechaHasta && !esFecha(pedido.fechaHasta))) throw new BadRequestException('Esa fecha no existe.');
-    const reglas = await this.disponibilidad.reglasDe(businessId, pedido.modulo, pedido.recursoId, pedido.servicioId, pedido.duracionMinutos, opciones.seguidos);
+    const reglas = await this.disponibilidad.reglasDe(businessId, pedido.modulo, pedido.recursoId, pedido.servicioId, pedido.duracionMinutos, opciones.seguidos, pedido.tambien);
     const { config, recurso, servicio } = reglas;
     if (modo === 'publico' && !config.activo) throw new NotFoundException('Las reservas online están pausadas por el momento.');
     if (!recurso.activo) throw new BadRequestException(`${recurso.nombre} no está disponible por el momento.`);
@@ -209,13 +215,14 @@ export class ReservasService {
           const apertura = aperturaDelDia(reglas.horario, pedido.fecha);
           const tramo = apertura.find(([a, b]) => m >= a && m + reglas.duracion <= b);
           if (!tramo) throw new BadRequestException(apertura.length === 0 ? 'Ese día está cerrado.' : 'Ese horario está fuera de la apertura.');
-          if ((m - tramo[0]) % reglas.paso !== 0) throw new BadRequestException(`Los horarios arrancan cada ${reglas.paso} minutos.`);
+          // En Turnos el negocio da el turno a la hora que quiere: la grilla es para el sitio.
+          if (!(modo === 'panel' && pedido.modulo === 'TURNOS') && (m - tramo[0]) % reglas.paso !== 0) throw new BadRequestException(`Los horarios arrancan cada ${reglas.paso} minutos.`);
         }
       }
     }
 
     // Anticipación: en el sitio, ni demasiado pronto ni demasiado lejos. En el
-    // panel se puede registrar algo que ya pasó (hasta un día atrás).
+    // panel se puede registrar algo que ya pasó (hasta un día atrás; en Turnos, una semana: quien vino sin turno).
     if (modo === 'publico') {
       const minimo = ahora.getTime() + config.anticipacionMinimaMinutos * 60_000;
       if (inicio.getTime() < minimo) {
@@ -224,7 +231,7 @@ export class ReservasService {
       if (diasEntre(fechaYMinutos(ahora).fecha, pedido.fecha) > config.anticipacionMaximaDias) {
         throw new BadRequestException(`Se puede reservar hasta ${config.anticipacionMaximaDias} días adelante.`);
       }
-    } else if (inicio.getTime() < ahora.getTime() - 24 * HORA_MS && inicio.getTime() !== opciones.desdeAntes?.getTime()) {
+    } else if (inicio.getTime() < ahora.getTime() - (pedido.modulo === 'TURNOS' ? 7 * 24 : 24) * HORA_MS && inicio.getTime() !== opciones.desdeAntes?.getTime()) {
       throw new BadRequestException('Ese horario ya pasó.');
     }
 
@@ -250,7 +257,7 @@ export class ReservasService {
     return {
       reglas, inicio, fin, fecha: fechaYMinutos(inicio).fecha, cantidad, precio,
       sena: calcularSena(precio, config.senaPorcentaje, config.senaMonto), extras,
-      servicio: servicio ? { id: servicio.id, nombre: servicio.nombre, duracionMinutos: servicio.duracionMinutos, precio: Number(servicio.precio) } : null,
+      servicio: servicio ? { id: servicio.id, nombre: servicio.nombre, duracionMinutos: servicio.duracionMinutos, precio: Number(servicio.precio), ...(reglas.partes ? { partes: reglas.partes } : {}) } : null,
     };
   }
 
@@ -294,8 +301,9 @@ export class ReservasService {
     let datos: Record<string, unknown> | null = datosDelPedido ? { ...(datosDelPedido as Record<string, unknown>) } : null;
     let notaInterna = o.notaInterna ?? null;
     if (this.avanzado && pedido.modulo === 'TURNOS' && clienteId && estado !== 'RETENIDA') {
-      const aj = await this.avanzado.ajustar(businessId, config.datos, {
+      const aj = await this.ajustar(businessId, config.datos, p.reglas.partes ?? null, {
         clienteId, servicioId: p.servicio?.id ?? null, precio, sena, origen: o.origen, precioManual: o.precioManual !== undefined,
+        turno: { fecha: p.fecha, minutos: fechaYMinutos(p.inicio).minutos, recursoId: recurso.id },
       });
       ({ precio, sena } = aj);
       if (aj.pendiente && estado === 'CONFIRMADA') estado = 'PENDIENTE';
@@ -320,7 +328,7 @@ export class ReservasService {
                   : plazoDeLaSena({ modulo: pedido.modulo, origen: o.origen, estado, inicio: p.inicio, sena }, ahora),
                 clienteId, clienteNombre: cliente?.nombre ?? '', clienteTelefono: cliente?.telefono ?? null, clienteEmail: cliente?.email?.toLowerCase() ?? null,
                 notas: o.notas ?? null, notaInterna,
-                servicio: p.servicio ? (p.servicio as Prisma.InputJsonValue) : Prisma.DbNull,
+                servicio: p.servicio ? (p.servicio as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
                 extras: p.extras.length ? (p.extras as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
                 datos: datos ? (datos as Prisma.InputJsonValue) : Prisma.DbNull,
                 precio, sena,
@@ -336,7 +344,9 @@ export class ReservasService {
         if (o.origen === 'PANEL') {
           await this.audit?.registrar({ businessId, memberId: o.memberId, entityType: 'reserva', entityId: creada.id, action: 'CREATE', changes: [{ field: 'estado', before: null, after: creada.estado }, { field: 'inicio', before: null, after: creada.inicio }] });
         }
-        if (creada.estado === 'CONFIRMADA') void this.avisos.confirmada(creada, recurso.nombre);
+        // Anotar en Turnos a alguien que ya vino no le manda un "te esperamos".
+        const yaPaso = creada.modulo === 'TURNOS' && p.inicio <= ahora;
+        if (creada.estado === 'CONFIRMADA' && !o.sinAviso && !yaPaso) void this.avisos.confirmada(creada, recurso.nombre);
         if (creada.estado === 'PENDIENTE') void this.avisos.pendiente(creada, recurso.nombre);
         // Reservó alguien desde el sitio: se le avisa al negocio (al celular). Lo que carga el negocio no se le avisa a él mismo.
         if (o.origen === 'TIENDA' && (creada.estado === 'CONFIRMADA' || creada.estado === 'PENDIENTE')) {
@@ -428,7 +438,7 @@ export class ReservasService {
     if (r.modulo === 'ALQUILERES') await this.faltas?.exigirQuePueda(businessId, config.datos, { clienteId, telefono: cliente.telefono, email: cliente.email }, ahora);
     // Recién acá se sabe quién es: el canje de la tarjeta y la regla de faltas de Turnos (como en crear).
     const aj = this.avanzado && r.modulo === 'TURNOS' && clienteId
-      ? await this.avanzado.ajustar(businessId, config.datos, { clienteId, servicioId: r.servicioId, precio: Number(r.precio), sena: Number(r.sena), origen: 'TIENDA', salvo: r.id })
+      ? await this.ajustar(businessId, config.datos, partesDe(r.servicio), { clienteId, servicioId: r.servicioId, precio: Number(r.precio), sena: Number(r.sena), origen: 'TIENDA', salvo: r.id, turno: { fecha: r.fecha, minutos: fechaYMinutos(r.inicio).minutos, recursoId: r.recursoId } })
       : null;
     const estado: ReservaEstado = config.confirmacion === 'MANUAL' || aj?.pendiente ? 'PENDIENTE' : 'CONFIRMADA';
     const conAjuste = aj && (aj.datos || aj.nota || aj.precio !== Number(r.precio) || aj.sena !== Number(r.sena))
@@ -474,7 +484,7 @@ export class ReservasService {
   async cancelar(
     businessId: string,
     quien: { id: string } | { token: string },
-    o: { actor: ReservaActor; memberId?: string; motivo?: string; mantenerSena?: boolean; version?: number; /** Solo si sigue pendiente, sin ningún pago y con el plazo de la seña vencido. */ siVencioLaSena?: boolean; /** Solo si no tiene ningún pago (un turno fijo que termina): si justo entró uno, 409 y no se toca. */ soloSinPagos?: boolean },
+    o: { actor: ReservaActor; memberId?: string; motivo?: string; mantenerSena?: boolean; version?: number; /** Turnos: avisa que no va aunque ya pasó el plazo. El horario queda libre y la seña se pierde. */ aunqueTarde?: boolean; /** Solo si sigue pendiente, sin ningún pago y con el plazo de la seña vencido. */ siVencioLaSena?: boolean; /** Solo si no tiene ningún pago (un turno fijo que termina): si justo entró uno, 409 y no se toca. */ soloSinPagos?: boolean },
     ahora = new Date(),
   ): Promise<{ reserva: Reserva; sena: SenaAlCancelar; promovida: Reserva | null }> {
     const r = 'id' in quien ? await this.porIdOFalla(businessId, quien.id) : await this.porTokenOFalla(businessId, quien.token);
@@ -490,7 +500,7 @@ export class ReservasService {
     if (o.actor === 'CLIENTE' && r.estado !== 'RETENIDA') {
       if (r.inicio <= ahora) throw new BadRequestException('La reserva ya empezó: no se puede cancelar desde acá.');
       const politica = this.politica(r, config, ahora);
-      if (!politica.puedeCancelar) throw new BadRequestException(politica.motivo ?? 'Ya no se puede cancelar: comunicate con el negocio.');
+      if (!politica.puedeCancelar && !(o.aunqueTarde && r.modulo === 'TURNOS')) throw new BadRequestException(politica.motivo ?? 'Ya no se puede cancelar: comunicate con el negocio.');
       if (Number(r.pagado) > 0) sena = politica.senaSiCancela;
     } else if (Number(r.pagado) > 0) {
       sena = o.mantenerSena ? 'PERDIDA' : 'DEVUELTA';
@@ -529,11 +539,126 @@ export class ReservasService {
       await this.audit?.registrar({ businessId, memberId: o.memberId, entityType: 'reserva', entityId: r.id, action: 'UPDATE', changes: [{ field: 'estado', before: r.estado, after: 'CANCELADA' }, { field: 'sena', before: null, after: sena }] });
     }
     if (r.estado !== 'RETENIDA') void this.avisos.cancelada(resultado.reserva, recurso.nombre, sena);
-    if (resultado.promovida) void this.avisos.lugarTomado(resultado.promovida, recurso.nombre);
+    if (resultado.promovida) {
+      void this.avisos.lugarTomado(resultado.promovida, recurso.nombre);
+      if (r.modulo === 'TURNOS') await this.avisos.alNegocio?.('reserva_nueva', resultado.promovida, recurso.nombre);
+    }
     // Canceló quien reservó, desde su enlace: se le avisa al negocio. Un lugar retenido que se suelta no es una reserva.
     if (o.actor === 'CLIENTE' && r.estado !== 'RETENIDA') await this.avisos.alNegocio?.('reserva_cancelada', resultado.reserva, recurso.nombre);
     if (o.actor === 'NEGOCIO') await this.avisos.alEquipo?.('reserva_cancelada', resultado.reserva, recurso.nombre, o.memberId ?? null, { titulo: 'Se canceló un turno' });
     return { ...resultado, sena };
+  }
+
+  /**
+   * Lo que cambian la membresía, la tarjeta y la regla de faltas (reservas-avanzado.service.ts). Con varios servicios en
+   * el turno, miran solo el principal: el resto se cobra siempre.
+   */
+  private async ajustar(businessId: string, datosConfig: unknown, partes: ParteDeServicio[] | null, x: Parameters<ReservasAvanzadoService['ajustar']>[2]): Promise<Ajuste> {
+    const resto = partes && !x.precioManual ? Math.min(x.precio, partes.slice(1).reduce((n, p) => n + p.precio, 0)) : 0;
+    if (!resto) return this.avanzado!.ajustar(businessId, datosConfig, x);
+    const precio = x.precio - resto;
+    const sena = Math.round((x.sena * precio) / x.precio);
+    const aj = await this.avanzado!.ajustar(businessId, datosConfig, { ...x, precio, sena });
+    return { ...aj, precio: aj.precio + resto, sena: Math.min(aj.precio + resto, aj.sena + (x.sena - sena)) };
+  }
+
+  // ─── Cambiar el servicio ──────────────────────────────────────────────────
+
+  /**
+   * Turnos, desde el panel: el mismo turno con otro servicio. Empieza a la misma hora; la duración y el precio pasan a
+   * ser los del servicio nuevo, con la membresía o la tarjeta de la persona aplicadas otra vez. Si dura más, el rato de
+   * más tiene que estar libre y dentro del horario.
+   *
+   * La seña que ya estaba paga no sube: nadie la vuelve a pedir por un cambio que hizo el negocio.
+   */
+  async cambiarServicio(businessId: string, id: string, cambio: { servicioId: string; version?: number }, memberId: string | null, ahora = new Date()): Promise<Reserva> {
+    const r = await this.porIdOFalla(businessId, id);
+    if (r.modulo !== 'TURNOS') throw new BadRequestException('Solo se cambia el servicio de un turno.');
+    if (r.estado !== 'CONFIRMADA' && r.estado !== 'PENDIENTE') throw new ConflictException(`El turno está ${ETIQUETA[r.estado]}: no se le puede cambiar el servicio.`);
+    if (cambio.version && cambio.version !== r.version) throw new ConflictException('El turno cambió mientras lo mirabas. Volvé a cargarlo.');
+    if (r.servicioId === cambio.servicioId && !partesDe(r.servicio)) return r;
+    // Sin nadie del negocio atrás, lo cambia quien reservó desde su enlace: con sus reglas y como uno de sus cambios.
+    const esCliente = memberId === null;
+
+    const reglas = await this.disponibilidad.reglasDe(businessId, r.modulo, r.recursoId, cambio.servicioId);
+    const { config, recurso, servicio } = reglas;
+    if (!servicio) throw new BadRequestException('Elegí un servicio.');
+    if (esCliente) {
+      const politica = this.politica(r, config, ahora);
+      if (!politica.puedeReprogramar) throw new BadRequestException(politica.motivo ?? 'Ya no se puede cambiar: comunicate con el negocio.');
+      if (!servicio.reservableOnline) throw new BadRequestException(`${servicio.nombre} se reserva solo por el negocio.`);
+    }
+    const fin = new Date(r.inicio.getTime() + reglas.duracion * 60_000);
+    const seAlarga = fin > r.fin;
+    const { minutos } = fechaYMinutos(r.inicio);
+    if (seAlarga) {
+      // Si el turno ya estaba fuera del horario (o el horario cambió después), no hay cierre que respetar.
+      const antes = Math.round((r.fin.getTime() - r.inicio.getTime()) / 60_000);
+      const tramo = aperturaDelDia(reglas.horario, r.fecha).find(([a, b]) => minutos >= a && minutos + antes <= b);
+      if (tramo && minutos + reglas.duracion > tramo[1]) throw new BadRequestException(esCliente ? `${servicio.nombre} dura más y a esa hora no entra. Cambiá primero el horario.` : `${servicio.nombre} termina después del cierre. Primero mové el turno a otro horario.`);
+    }
+
+    const extras = Array.isArray(r.extras) ? (r.extras as unknown as ExtraElegido[]) : [];
+    const lista = precioTotal(Number(servicio.precio), 1, extras);
+    const queda = { precio: lista, sena: calcularSena(lista, config.senaPorcentaje, config.senaMonto) };
+    // Lo que había hecho la membresía o la tarjeta era por el otro servicio: se mira de nuevo.
+    const { membresia: _m, fidelidad: _f, ...resto } = (r.datos as Record<string, unknown> | null) ?? {};
+    let datos: Record<string, unknown> = resto;
+    if (this.avanzado && r.clienteId) {
+      const aj = await this.avanzado.ajustar(businessId, config.datos, { clienteId: r.clienteId, servicioId: servicio.id, ...queda, origen: 'PANEL', salvo: r.id, turno: { fecha: r.fecha, minutos, recursoId: r.recursoId } });
+      queda.precio = aj.precio;
+      queda.sena = aj.sena;
+      if (aj.datos) datos = { ...resto, ...aj.datos };
+    }
+    if (Number(r.pagado) >= Number(r.sena)) queda.sena = Math.min(Number(r.sena), queda.precio);
+
+    const nombreAntes = (r.servicio as { nombre?: string } | null)?.nombre ?? 'Turno';
+    const nuevo = { id: servicio.id, nombre: servicio.nombre, duracionMinutos: servicio.duracionMinutos, precio: Number(servicio.precio) };
+    let final: Reserva | null;
+    try {
+      final = await this.prisma.$transaction(
+        async (tx) => {
+          await this.tomarRecurso(tx, businessId, r.recursoId);
+          if (seAlarga) {
+            await this.vencerRetenidasDe(tx, businessId, r.recursoId, ahora);
+            await this.verificarLugar(tx, businessId, { reglas, inicio: r.inicio, fin, fecha: r.fecha, cantidad: r.cantidad, ...queda, extras, servicio: nuevo }, esCliente ? 'publico' : 'panel', ahora, r.id).catch((e) => {
+              if (e instanceof ConflictException) throw new ConflictException(esCliente ? `${servicio.nombre} dura más y a esa hora no entra. Cambiá primero el horario.` : `${servicio.nombre} no entra: se superpone con el turno que sigue. Primero mové uno de los dos.`);
+              throw e;
+            });
+          }
+          const res = await tx.reserva.updateMany({
+            where: { id: r.id, businessId, version: r.version, estado: { in: ['CONFIRMADA', 'PENDIENTE'] } },
+            data: {
+              servicioId: servicio.id, servicio: nuevo as Prisma.InputJsonValue, fin, ...queda, version: { increment: 1 }, ...(esCliente ? { reprogramaciones: { increment: 1 } } : {}),
+              datos: Object.keys(datos).length ? (datos as Prisma.InputJsonValue) : Prisma.DbNull,
+            },
+          });
+          if (res.count === 0) return null;
+          await tx.reservaHistorial.create({
+            data: {
+              businessId, reservaId: r.id, de: r.estado, a: r.estado, quien: esCliente ? 'CLIENTE' : 'NEGOCIO', memberId, motivo: `${CAMBIO_DE_SERVICIO}: ${nombreAntes} → ${servicio.nombre}.`,
+              datos: {
+                antes: { servicioId: r.servicioId, fin: r.fin.toISOString(), precio: Number(r.precio), sena: Number(r.sena) },
+                despues: { servicioId: servicio.id, fin: fin.toISOString(), ...queda },
+              },
+            },
+          });
+          return tx.reserva.findFirstOrThrow({ where: { id: r.id, businessId } });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, maxWait: 5000, timeout: 15000 },
+      );
+    } catch (e) {
+      throw this.traducirError(e, recurso.cupo);
+    }
+    if (!final) throw new ConflictException('El turno cambió mientras lo mirabas. Volvé a cargarlo.');
+    if (!esCliente) await this.audit?.registrar({ businessId, memberId, entityType: 'reserva', entityId: r.id, action: 'UPDATE', changes: [{ field: 'servicio', before: nombreAntes, after: servicio.nombre }, { field: 'precio', before: Number(r.precio), after: queda.precio }] });
+    // Con el turno ya empezado se corrige lo que se hizo: no hay nada que avisar.
+    if (r.inicio > ahora) {
+      void this.avisos.cambioElServicio(final, recurso.nombre);
+      if (esCliente) await this.avisos.alNegocio?.('reserva_reprogramada', final, recurso.nombre);
+      else await this.avisos.alEquipo?.('reserva_reprogramada', final, recurso.nombre, memberId, { titulo: 'Cambió el servicio de un turno' });
+    }
+    return final;
   }
 
   // ─── Reprogramar ──────────────────────────────────────────────────────────
@@ -565,7 +690,7 @@ export class ReservasService {
     const p = await this.resolverPedido(
       businessId,
       {
-        modulo: r.modulo, recursoId, servicioId: servicioSnap?.id ?? undefined, fecha: cambio.fecha, inicioMinutos: cambio.inicioMinutos,
+        modulo: r.modulo, recursoId, servicioId: servicioSnap?.id ?? undefined, tambien: deMasDe(r.servicio), fecha: cambio.fecha, inicioMinutos: cambio.inicioMinutos,
         fechaHasta: cambio.fechaHasta, cantidad: r.cantidad,
         // Canchas: la misma cantidad de franjas que tenía.
         duracionMinutos: recursoViejo.tipo === 'CANCHA' || recursoViejo.tipo === 'SALON' ? duracionActual : undefined,
@@ -586,10 +711,17 @@ export class ReservasService {
     const precioNuevo = (recursoViejo.tipo === 'ALOJAMIENTO' || precioAcordado !== undefined) && p.precio !== Number(r.precio) ? p.precio : null;
 
     try {
-      const movida = await this.prisma.$transaction(
+      // El lugar que deja al moverse, si alguien lo esperaba (solo Turnos: los demás módulos lo dan al cancelar).
+      const configVieja = seMueve && r.modulo === 'TURNOS' ? await this.catalogo.configOFalla(businessId, r.modulo) : null;
+      let promovida: Reserva | null = null;
+      let movida = await this.prisma.$transaction(
         async (tx) => {
+          let filaVieja: FilaRecurso | null = null;
           // Los dos recursos, siempre en el mismo orden, para que dos movimientos cruzados no se traben entre sí.
-          for (const id of [...new Set([r.recursoId, recursoId])].sort()) await this.tomarRecurso(tx, businessId, id);
+          for (const id of [...new Set([r.recursoId, recursoId])].sort()) {
+            const fila = await this.tomarRecurso(tx, businessId, id);
+            if (id === r.recursoId) filaVieja = fila;
+          }
           await this.vencerRetenidasDe(tx, businessId, recursoId, ahora);
           await this.verificarLugar(tx, businessId, p, modo, ahora, r.id);
           const res = await tx.reserva.updateMany({
@@ -612,13 +744,24 @@ export class ReservasService {
               },
             },
           });
+          promovida = configVieja?.listaDeEspera && filaVieja
+            ? await this.promoverEspera(tx, businessId, this.recursoDeEspera(recursoViejo, configVieja), filaVieja, r.inicio, r.fin, configVieja, ahora)
+            : null;
           return tx.reserva.findFirstOrThrow({ where: { id: r.id, businessId } });
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, maxWait: 5000, timeout: 15000 },
       );
+      if (movida && promovida) {
+        void this.avisos.lugarTomado(promovida, recursoViejo.nombre);
+        await this.avisos.alNegocio?.('reserva_nueva', promovida, recursoViejo.nombre);
+      }
       if (!movida) {
         const actual = await this.porIdOFalla(businessId, r.id);
         throw new ConflictException(cambio.version && actual.version !== cambio.version ? 'La reserva cambió mientras la mirabas. Volvé a cargarla.' : `La reserva está ${ETIQUETA[actual.estado]}: no se puede mover.`);
+      }
+      if (seMueve && this.avanzado && r.modulo === 'TURNOS' && r.clienteId && precioAcordado === undefined) {
+        await this.avanzado.trasMoverse(movida);
+        movida = await this.porIdOFalla(businessId, r.id);
       }
       if (o.actor === 'NEGOCIO') {
         await this.audit?.registrar({ businessId, memberId: o.memberId, entityType: 'reserva', entityId: r.id, action: 'UPDATE', changes: [{ field: 'inicio', before: r.inicio, after: movida.inicio }, { field: 'recursoId', before: r.recursoId, after: movida.recursoId }, ...(precioNuevo !== null ? [{ field: 'precio', before: Number(r.precio), after: precioNuevo }] : [])] });
@@ -649,6 +792,8 @@ export class ReservasService {
     if (r.estado === a) return r;
     if ((a === 'COMPLETADA' || a === 'AUSENTE') && r.inicio > ahora) throw new BadRequestException('Todavía no es la hora: no se puede marcar como atendida ni ausente.');
     const desde = desdeDonde(a).filter((d) => d !== 'RETENIDA'); // una retenida la confirma el cliente, no el panel
+    // Turnos: uno que nadie llegó a confirmar igual se atendió, o la persona no vino.
+    if (r.modulo === 'TURNOS' && a !== 'CONFIRMADA') desde.push('PENDIENTE');
     const cambio = await this.prisma.reserva.updateMany({
       where: { id, businessId, estado: { in: desde }, ...(o.version ? { version: o.version } : {}) },
       data: {
@@ -858,15 +1003,16 @@ export class ReservasService {
     if (franja.libres > 0) throw new BadRequestException('Todavía hay lugar en ese horario: reservá directo.');
     const inicio = instante(d.fecha, franja.inicioMinutos);
     const fin = instante(d.fecha, franja.finMinutos);
+    const ficha = clienteId ?? (await this.buscarFicha(businessId, d.cliente));
     const quien: Prisma.ReservaEsperaWhereInput[] = [
       ...(email ? [{ clienteEmail: email }] : []),
       ...(telefono ? [{ clienteTelefono: telefono }] : []),
-      ...(clienteId ? [{ clienteId }] : []),
+      ...(ficha ? [{ clienteId: ficha }] : []),
     ];
     const yaEspera = (db: Db) => db.reservaEspera.findFirst({ where: { businessId, recursoId: d.recursoId, inicio, estado: 'ESPERANDO', OR: quien } });
     const yaEsta = await yaEspera(this.prisma);
     if (yaEsta) return { espera: yaEsta, yaEstaba: true };
-    const vinculado = clienteId ?? (await this.vincularCliente(businessId, d.cliente));
+    const vinculado = ficha ?? (await this.vincularCliente(businessId, d.cliente));
     // El que está frenado tampoco entra por la lista de espera: de ahí el lugar se da solo.
     if (d.modulo === 'ALQUILERES' && o.modo !== 'panel') await this.faltas?.exigirQuePueda(businessId, config.datos, { clienteId: vinculado, telefono, email }, ahora);
     const resultado = await this.prisma.$transaction(
@@ -1017,6 +1163,7 @@ export class ReservasService {
       SELECT "clave",
         (array_agg("cliente_nombre" ORDER BY "created_at" DESC))[1] AS "nombre",
         (array_agg("cliente_telefono" ORDER BY "created_at" DESC))[1] AS "telefono",
+        (array_agg("cliente_email" ORDER BY "created_at" DESC))[1] AS "email",
         (COUNT(*) FILTER (WHERE "estado" = 'COMPLETADA'))::int AS "visitas",
         (COUNT(*) FILTER (WHERE "estado" = 'AUSENTE'))::int AS "ausencias",
         MAX("fecha") FILTER (WHERE "estado" = 'COMPLETADA') AS "ultimaVisita",
@@ -1028,10 +1175,21 @@ export class ReservasService {
       GROUP BY "clave"
       ORDER BY MAX("fecha") DESC
       LIMIT ${MAX_CLIENTES}`;
-    return filas.map((f) => ({
-      clave: f.clave, nombre: f.nombre, telefono: f.telefono, visitas: f.visitas, ausencias: f.ausencias,
+    const lista = filas.map((f): ClienteDeReservasDto => ({
+      clave: f.clave, nombre: f.nombre, telefono: f.telefono, email: f.email ?? null, visitas: f.visitas, ausencias: f.ausencias,
       ultimaVisita: f.ultimaVisita, gastado: aCentavos(Number(f.gastado ?? 0)),
     }));
+    if (modulo !== 'TURNOS' || recursoId) return lista;
+    // En Turnos, también a quien se agregó a Clientes y todavía no tuvo un turno.
+    const conTurno = new Set(lista.map((c) => c.clave));
+    const fichas = await this.prisma.customer.findMany({
+      where: { businessId, deletedAt: null, isChatContact: false }, orderBy: { createdAt: 'desc' }, take: MAX_CLIENTES,
+      select: { id: true, firstName: true, lastName: true, phone: true, email: true },
+    });
+    const sinTurno = fichas.filter((f) => !conTurno.has(f.id)).map((f): ClienteDeReservasDto => ({
+      clave: f.id, nombre: [f.firstName, f.lastName].filter(Boolean).join(' '), telefono: f.phone, email: f.email, visitas: 0, ausencias: 0, ultimaVisita: null, gastado: 0,
+    }));
+    return [...lista, ...sinTurno].slice(0, MAX_CLIENTES);
   }
 
   /** Lo que reservó una persona (la clave de `clientes`), de lo más nuevo a lo más viejo, sin las vencidas. */
@@ -1105,7 +1263,8 @@ export class ReservasService {
       select: { origen: true, externoTipo: true },
     });
     this.rechazarSiEstaBloqueado(bloqueos, modo, recurso.tipo);
-    const margenMs = p.reglas.margen * 60_000;
+    // El descanso entre turnos es para lo que se reserva solo: si el negocio pone uno pegado a otro, lo decidió.
+    const margenMs = modo === 'panel' && recurso.modulo === 'TURNOS' ? 0 : p.reglas.margen * 60_000;
     const ocupadas = await tx.reserva.findMany({
       where: {
         businessId, recursoId: recurso.id,
@@ -1133,12 +1292,30 @@ export class ReservasService {
    */
   private async promoverEspera(tx: Prisma.TransactionClient, businessId: string, recurso: RecursoDeEspera, fila: FilaRecurso, inicio: Date, fin: Date, senaDe: ReglaDeSena, ahora: Date): Promise<Reserva | null> {
     if (await this.trabaDeLugar(tx, businessId, recurso, fila, inicio, fin, ahora)) return null;
+    if (recurso.modulo === 'TURNOS') return this.promoverEsperaDeTurnos(tx, businessId, recurso, fila, inicio, fin, senaDe, ahora);
     for (let intento = 0; intento < 5; intento++) {
       const espera = await tx.reservaEspera.findFirst({ where: { businessId, recursoId: recurso.id, inicio, fin, estado: 'ESPERANDO' }, orderBy: { createdAt: 'asc' } });
       if (!espera) return null;
       const r = await this.tomarLugarDeEspera(tx, businessId, recurso, fila.cupo, espera, senaDe, ahora, { quien: 'SISTEMA', origen: 'TIENDA' });
       if (r === 'sin-lugar') return null;
       if (r !== 'ya-no-espera') return r;
+    }
+    return null;
+  }
+
+  /**
+   * En Turnos cada servicio dura distinto: en el rato que se liberó puede entrar alguien que esperaba otra hora o un
+   * servicio más corto. Pasa el primero de la lista que ahora entra; los que no, siguen esperando.
+   */
+  private async promoverEsperaDeTurnos(tx: Prisma.TransactionClient, businessId: string, recurso: RecursoDeEspera, fila: FilaRecurso, inicio: Date, fin: Date, senaDe: ReglaDeSena, ahora: Date): Promise<Reserva | null> {
+    const esperan = await tx.reservaEspera.findMany({
+      where: { businessId, recursoId: recurso.id, estado: 'ESPERANDO', inicio: { gt: ahora, lt: fin }, fin: { gt: inicio } },
+      orderBy: { createdAt: 'asc' }, take: 20,
+    });
+    for (const espera of esperan) {
+      if (await this.trabaDeLugar(tx, businessId, recurso, fila, espera.inicio, espera.fin, ahora)) continue;
+      const r = await this.tomarLugarDeEspera(tx, businessId, recurso, fila.cupo, espera, senaDe, ahora, { quien: 'SISTEMA', origen: 'TIENDA' });
+      if (typeof r !== 'string') return r;
     }
     return null;
   }
@@ -1200,6 +1377,9 @@ export class ReservasService {
     if (email) quien.push({ clienteEmail: email });
     if (cliente.telefono) quien.push({ clienteTelefono: cliente.telefono });
     if (quien.length === 0) return;
+    // La misma persona con el celular escrito de otra forma: se la reconoce por su ficha.
+    const ficha = await this.buscarFicha(businessId, cliente);
+    if (ficha) quien.push({ clienteId: ficha });
     const activas = await this.prisma.reserva.count({
       where: { businessId, ...(salvo ? { id: { not: salvo } } : {}), estado: { in: ['PENDIENTE', 'CONFIRMADA'] }, fin: { gt: ahora }, OR: quien },
     });
@@ -1223,21 +1403,39 @@ export class ReservasService {
   private async vincularCliente(businessId: string, cliente: DatosCliente): Promise<string | null> {
     const email = cliente.email?.trim().toLowerCase() || null;
     const telefono = cliente.telefono?.trim() || null;
+    if (!email && !telefono) return null;
     try {
-      if (email) {
-        const porEmail = await this.prisma.customer.findFirst({ where: { businessId, email: { equals: email, mode: 'insensitive' }, deletedAt: null }, select: { id: true } });
-        if (porEmail) return porEmail.id;
-      }
-      if (telefono) {
-        const porTelefono = await this.prisma.customer.findFirst({ where: { businessId, phone: telefono, deletedAt: null }, select: { id: true } });
-        if (porTelefono) return porTelefono.id;
-      }
-      if (!email && !telefono) return null;
+      const existente = await this.buscarFicha(businessId, cliente);
+      if (existente) return existente;
       const [firstName, ...resto] = cliente.nombre.trim().split(/\s+/);
       const creado = await this.prisma.customer.create({ data: { businessId, firstName: firstName || cliente.nombre, lastName: resto.join(' ') || null, email, phone: telefono } });
       return creado.id;
     } catch (e) {
       this.logger.warn(`No se pudo vincular la ficha del cliente (${businessId}): ${describeError(e)}`);
+      return null;
+    }
+  }
+
+  /** La ficha que ya tiene esa persona, por su email o su celular escrito de cualquier forma. No crea nada ni tira. */
+  async buscarFicha(businessId: string, cliente: Pick<DatosCliente, 'telefono' | 'email'>): Promise<string | null> {
+    const email = cliente.email?.trim().toLowerCase() || null;
+    const telefono = cliente.telefono?.trim() || null;
+    try {
+      if (email) {
+        const porEmail = await this.prisma.customer.findFirst({ where: { businessId, email: { equals: email, mode: 'insensitive' }, deletedAt: null }, select: { id: true } });
+        if (porEmail) return porEmail.id;
+      }
+      if (!telefono) return null;
+      const igual = await this.prisma.customer.findFirst({ where: { businessId, phone: telefono, deletedAt: null }, select: { id: true } });
+      if (igual) return igual.id;
+      if (!telefonoCanonico(telefono)) return null;
+      const parecidas = await this.prisma.customer.findMany({
+        where: { businessId, deletedAt: null, phone: { endsWith: finalDelTelefono(telefono) } },
+        select: { id: true, phone: true }, orderBy: { createdAt: 'asc' }, take: 2000,
+      });
+      return parecidas.find((f) => mismoTelefono(f.phone, telefono))?.id ?? null;
+    } catch (e) {
+      this.logger.warn(`No se pudo buscar la ficha del cliente (${businessId}): ${describeError(e)}`);
       return null;
     }
   }

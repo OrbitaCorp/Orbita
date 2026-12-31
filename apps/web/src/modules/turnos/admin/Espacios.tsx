@@ -8,82 +8,69 @@
 // Crear y editar abren un modal; la lista vive en PanelTurnos, así el espacio
 // que se suma acá aparece en la agenda y al dar un turno.
 import { useState } from 'react'
-import { Plus, Clock, CalendarDays, Pencil, Check, UserRound, MoonStar } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { Encabezado, Modal } from '@/design-system/reservas/piezas'
-import { DIAS_CORTOS, espaciosTxt, horaTxt, horarioDeRecurso, type Recurso, type RubroTurnos, type Turno } from '@/modules/turnos/datos'
-import { AHORA, minutosAbiertos, tramosTxt, type Semana, type Tramo } from '@/modules/turnos/horario'
+import { VerTutorial } from './TutorialTurnos'
+import { espaciosTxt, horaTxt, horarioDeRecurso, type Recurso, type RubroTurnos, type Turno } from '@/modules/turnos/datos'
+import { AHORA, tramosTxt, type Semana, type Tramo } from '@/modules/turnos/horario'
 import { Campo } from './configuracion/ui'
-import { ErrorCampo, Borrar, CamposAgenda, TiraJornada, IconoRecurso, agendaDeForm, agendaFormDe, errorAgenda } from './piezasPanel'
+import { ErrorCampo, Borrar, CamposAgenda, IconoRecurso, agendaDeForm, agendaFormDe, errorAgenda } from './piezasPanel'
 import { COLORES_EQUIPO, type Persona } from '../datos/equipo'
 import { avisoDeAgendas, type PlanDelPanel } from '../datos/planes'
 import AvisoPlan from './AvisoPlan'
+import { useForma } from './VerComo'
 
-// Las tarjetas de una agenda (una persona en Equipo, un espacio acá): la misma grilla y las mismas piezas.
+// Una agenda (una persona en Equipo, un espacio acá) es una tarjeta; en renglones (data-forma), en la compu, una fila.
 export const CSS_ESPACIOS = `
   .tu-eq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
   .tu-eq-card { display: flex; flex-direction: column; }
-  .tu-eq-cab { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .tu-eq-cab { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
   .tu-eq-cab > div { flex: 1; min-width: 0; }
   .tu-eq-cab b { display: block; font-size: 15px; font-weight: 600; color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-eq-cab small { display: block; font-size: 12.5px; color: var(--color-muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tu-eq-ocup { flex-shrink: 0; text-align: right; }
-  .tu-eq-ocup > b { display: block; font-family: var(--rv-mono); font-size: 16px; font-weight: 600; color: var(--color-text); font-variant-numeric: tabular-nums; }
-  .tu-eq-ocup > small { display: block; font-size: 11px; color: var(--color-muted); }
-  .tu-eq-dias { display: flex; gap: 4px; margin: 14px 0 12px; }
-  .tu-eq-dias > span { flex: 1; height: 28px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 600; border: 1px solid var(--color-border); color: var(--color-muted); }
-  .tu-eq-dias > span[data-on='true'] { color: var(--color-text); background: color-mix(in srgb, var(--c) 14%, transparent); border-color: transparent; }
-  .tu-eq-datos { display: flex; flex-direction: column; gap: 7px; font-size: 13px; color: var(--color-body); }
-  .tu-eq-datos > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .tu-eq-datos > span > svg { flex-shrink: 0; color: var(--color-muted); }
-  /* La tarjeta punteada de "agregar" va suelta sobre el fondo del panel: en claro, sobre el cielo, el apagado no llega a AA. */
-  .tu-eq-nuevo { min-height: 180px; border-radius: var(--rv-r); border: 1px dashed var(--color-border-strong); background: transparent; color: var(--rv-tinta-fondo, var(--color-muted)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
-  @media (hover: hover) { .tu-eq-nuevo:hover { border-color: var(--color-primary); color: var(--color-primary); } }
-  .tu-eq-nuevo:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-  .tu-eq-pie { display: flex; gap: 8px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--color-border); }
+  .tu-eq-linea { margin: 0 0 4px; font-size: 13px; line-height: 1.5; color: var(--color-body); overflow-wrap: anywhere; }
+  .tu-eq-pie { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; }
   .tu-eq-pie > .rv-btn { flex: 1; }
   @media (max-width: 480px) { .tu-eq-grid { grid-template-columns: minmax(0, 1fr); } }
+  .tu-eq-grid[data-forma='tablero'] > .tu-eq-card { padding: 20px 22px; border: none; border-radius: 18px; background: var(--tuf-pieza); }
+  .tu-eq-grid[data-forma='tablero'] .tu-eq-cab b { font-size: 17px; }
+  /* En renglones: quién, cuándo atiende, cómo cobra y qué se puede hacer. Con poco ancho, cómo cobra va debajo de cuándo atiende. */
+  @media (min-width: 769px) {
+    .tu-eq-grid[data-forma='renglones'] { gap: 0; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
+    [data-forma='renglones'] > .tu-eq-card { display: grid; grid-template: 'quien medio pie' 'quien cobra pie' / minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 2px 20px; align-items: center; min-height: 84px; padding: 14px 20px; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; background: none; }
+    [data-forma='renglones'] > .tu-eq-card:first-child { border-top-color: transparent; }
+    [data-forma='renglones'] .tu-eq-cab { grid-area: quien; margin: 0; }
+    [data-forma='renglones'] .tu-eq-medio { grid-area: medio; }
+    [data-forma='renglones'] .tu-eq-cobra { grid-area: cobra; }
+    [data-forma='renglones'] :is(.tu-eq-medio > .tu-eq-linea:last-child, .tu-eq-cobra > .tu-eq-linea) { margin: 0; }
+    [data-forma='renglones'] .tu-eq-medio > .tu-eq-linea + .tu-eq-linea { color: var(--color-muted); }
+    [data-forma='renglones'] .tu-eq-pie { grid-area: pie; flex-direction: column; margin: 0; padding: 0; }
+    [data-forma='renglones'] .tu-eq-pie > .rv-btn { flex: 0 1 auto; }
+  }
+  @media (min-width: 1100px) {
+    [data-forma='renglones'] > .tu-eq-card { grid-template: 'quien medio cobra pie' / minmax(200px, 1.1fr) minmax(0, 1.5fr) minmax(0, 1.2fr) 230px; gap: 28px; }
+    [data-forma='renglones'] .tu-eq-pie { flex-direction: row; justify-content: flex-end; }
+  }
 `
 
 /**
- * Cómo viene el día de una agenda (una persona o un espacio): la jornada en
- * línea, los días que atiende, su horario y el próximo turno. Lo comparten las
- * tarjetas de Equipo y las de esta pantalla.
+ * Una agenda (una persona o un espacio) en dos renglones: sus días con el horario, y cómo viene hoy.
+ * Lo comparten las tarjetas de Equipo y las de esta pantalla.
  */
-export function ResumenAgenda({ recurso: r, semana, turnos, tramos, rango, verbo }: {
-  recurso: Recurso; semana: Semana; turnos: Turno[]; tramos: Tramo[]; rango: Tramo; /** "atiende" para una persona, "se usa" para un espacio. */ verbo: string
+export function ResumenAgenda({ recurso: r, semana, turnos, tramos, verbo }: {
+  recurso: Recurso; semana: Semana; turnos: Turno[]; tramos: Tramo[]; /** "atiende" para una persona, "se usa" para un espacio. */ verbo: string
 }) {
   const lista = turnos.filter(t => t.recursoId === r.id && t.estado !== 'cancelado')
   const sigue = lista.filter(t => t.inicio > AHORA).sort((a, b) => a.inicio - b.inicio)[0]
+  const horario = (tramos.length ? tramosTxt(tramos) : horarioDeRecurso(r, semana)) || 'Sin horario'
   return (
     <>
-      <div className="rv-rotulo" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-        <span>Hoy</span><span>{tramos.length === 0 ? `No ${verbo}` : `${lista.length} turno${lista.length === 1 ? '' : 's'}`}</span>
-      </div>
-      <TiraJornada rango={rango} tramos={tramos} turnos={lista} color={r.color} ahora={AHORA} label={tramos.length ? `Jornada de ${r.nombre}: ${lista.length} turnos` : `${r.nombre} hoy no ${verbo}`} />
-      <div className="tu-eq-dias" role="img" aria-label={`Días que ${verbo}: ${r.dias}`} style={{ ['--c' as string]: r.color }}>
-        {DIAS_CORTOS.map((d, i) => <span key={d} aria-hidden data-on={r.atiende.includes(i)}>{d[0]}</span>)}
-      </div>
-      <div className="tu-eq-datos">
-        <span><Clock size={14} /> <span className="rv-num" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{(tramos.length ? tramosTxt(tramos) : horarioDeRecurso(r, semana)) || 'Sin horario'}</span></span>
-        <span>
-          {tramos.length === 0 ? <><MoonStar size={14} /> Hoy no {verbo}</>
-            : <><CalendarDays size={14} /> {sigue ? <>Próximo a las <b className="rv-num" style={{ color: 'var(--color-text)' }}>{horaTxt(sigue.inicio)}</b></> : 'Sin más turnos por hoy'}</>}
-        </span>
-      </div>
+      <p className="tu-eq-linea">{r.dias ? `${r.dias} · ` : ''}<span className="rv-num">{horario}</span></p>
+      <p className="tu-eq-linea">
+        {tramos.length === 0 ? `Hoy no ${verbo}` : lista.length === 0 ? 'Hoy, sin turnos' : <>Hoy, {lista.length} turno{lista.length === 1 ? '' : 's'}{sigue && <>. El próximo, <span className="rv-num">{horaTxt(sigue.inicio)}</span></>}</>}
+      </p>
     </>
   )
-}
-
-/** Cuánto de la jornada de hoy está tomado, para la esquina de la tarjeta. */
-export function Ocupacion({ valor }: { valor: number }) {
-  return <span className="tu-eq-ocup"><b>{Math.round(valor * 100)}%</b><small>ocupado hoy</small></span>
-}
-
-/** Cuánto de la jornada de hoy está tomado (0 a 1). */
-export const ocupacionDe = (recursoId: string, turnos: Turno[], tramos: Tramo[]) => {
-  const abierto = minutosAbiertos(tramos)
-  if (!abierto) return 0
-  return Math.min(1, turnos.filter(t => t.recursoId === recursoId && t.estado !== 'cancelado').reduce((s, t) => s + t.duracion, 0) / abierto)
 }
 
 interface Props {
@@ -94,8 +81,6 @@ interface Props {
   turnos: Turno[]
   /** En qué tramos se usa cada espacio hoy. */
   jornada: (recursoId: string) => Tramo[]
-  /** De la primera apertura al último cierre del negocio hoy. */
-  rango: Tramo
   /** Quién atiende en cada espacio (rubros por cabina). */
   personas: Persona[]
   onGuardar: (r: Recurso) => void
@@ -103,58 +88,61 @@ interface Props {
   /** El plan de Órbita (un negocio real): cuántos espacios entran. */
   plan?: PlanDelPanel | null
   onVerPlanes?: () => void
+  /** Se llegó desde el "+" del celular: entra con el formulario abierto. */
+  alta?: boolean
 }
 
-export default function Espacios({ rubro, semana, recursos, turnos, jornada, rango, personas, onGuardar, onBorrar, plan, onVerPlanes }: Props) {
+/** Uno en blanco, con el primer color que no use otro. */
+const espacioNuevo = (recursos: Recurso[]): Recurso => ({
+  id: '', nombre: '', rol: 'Espacio', horario: '', atiende: [], dias: '',
+  color: COLORES_EQUIPO.find(c => !recursos.some(r => r.color === c)) ?? COLORES_EQUIPO[recursos.length % COLORES_EQUIPO.length],
+})
+
+export default function Espacios({ rubro, semana, recursos, turnos, jornada, personas, onGuardar, onBorrar, plan, onVerPlanes, alta = false }: Props) {
+  const { forma, verComo } = useForma('espacios')
   const aviso = avisoDeAgendas(plan, recursos.length)
   const lleno = aviso?.tipo === 'frena'
-  const [editando, setEditando] = useState<Recurso | null>(null)
+  const [editando, setEditando] = useState<Recurso | null>(() => (alta && !lleno ? espacioNuevo(recursos) : null))
   const titulo = espaciosTxt(rubro)
   const uno = rubro.familia === 'salud' ? 'un consultorio' : rubro.familia === 'deporte' ? 'un equipo' : 'una cabina'
   // El ejemplo del campo Nombre al agregar uno: "Cabina 4", "Consultorio 4".
   const ejemplo = `${rubro.familia === 'salud' ? 'Consultorio' : rubro.familia === 'deporte' ? 'Equipo' : 'Cabina'} ${recursos.length + 1}`
-  const nuevo = () => setEditando({ id: '', nombre: '', rol: 'Espacio', color: COLORES_EQUIPO.find(c => !recursos.some(r => r.color === c)) ?? COLORES_EQUIPO[recursos.length % COLORES_EQUIPO.length], horario: '', atiende: [], dias: '' })
+  const nuevo = () => setEditando(espacioNuevo(recursos))
 
   return (
     <div className="rv-pagina">
       <Encabezado
-        rotulo={`${recursos.length} ${recursos.length === 1 ? 'espacio' : 'espacios'}`}
         titulo={titulo}
-        bajada="Cada espacio tiene sus días y su horario, siempre dentro del horario del negocio. Los turnos se dan en el que esté libre."
         acciones={lleno ? undefined : <button type="button" onClick={nuevo} data-ayuda="turnos-espacio" className="rv-btn rv-btn--primario"><Plus size={16} /> Agregar {uno}</button>}
       />
 
       {aviso && onVerPlanes && <AvisoPlan aviso={aviso} onVerPlanes={onVerPlanes} />}
 
-      <div className="tu-eq-grid">
+      {verComo}
+
+      <div className="tu-eq-grid" data-forma={forma}>
         {recursos.map(r => {
           const tramos = jornada(r.id)
-          const pct = ocupacionDe(r.id, turnos, tramos)
           const quien = personas.filter(p => p.recursoId === r.id)
           return (
             <article key={r.id} className="rv-card rv-card--pad tu-eq-card">
               <div className="tu-eq-cab">
-                <IconoRecurso color={r.color} Icon={rubro.Icon} size={44} />
+                <IconoRecurso color={r.color} Icon={rubro.Icon} size={36} />
                 <div><b>{r.nombre}</b><small>{r.rol}</small></div>
-                <Ocupacion valor={pct} />
               </div>
-              <ResumenAgenda recurso={r} semana={semana} turnos={turnos} tramos={tramos} rango={rango} verbo="se usa" />
+              <div className="tu-eq-medio"><ResumenAgenda recurso={r} semana={semana} turnos={turnos} tramos={tramos} verbo="se usa" /></div>
+              <div className="tu-eq-cobra">
               {quien.length > 0 && (
-                <div className="tu-eq-datos" style={{ marginTop: 7 }}>
-                  <span><UserRound size={14} /> Atiende {quien.map(p => p.nombre.split(' ')[0]).join(' y ')}</span>
-                </div>
+                <p className="tu-eq-linea">Atiende {quien.map(p => p.nombre.split(' ')[0]).join(' y ')}</p>
               )}
+              </div>
               <div className="tu-eq-pie">
-                <button type="button" className="rv-btn rv-btn--sm" onClick={() => setEditando(r)} aria-label={`Editar ${r.nombre}`}><Pencil size={14} /> Editar</button>
+                <button type="button" className="rv-btn rv-btn--sm" onClick={() => setEditando(r)} aria-label={`Editar ${r.nombre}`}>Editar</button>
               </div>
             </article>
           )
         })}
 
-        {!lleno && <button type="button" onClick={nuevo} className="tu-eq-nuevo">
-          <Plus size={22} strokeWidth={1.6} />
-          Agregar {uno}
-        </button>}
       </div>
 
       {editando && (
@@ -162,7 +150,6 @@ export default function Espacios({ rubro, semana, recursos, turnos, jornada, ran
           key={editando.id || 'nuevo'}
           inicial={editando}
           semana={semana}
-          titulo={titulo}
           uno={uno}
           ejemplo={ejemplo}
           turnosHoy={turnos.filter(t => t.recursoId === editando.id && t.estado !== 'cancelado').length}
@@ -177,8 +164,8 @@ export default function Espacios({ rubro, semana, recursos, turnos, jornada, ran
 }
 
 /** Alta y edición de un espacio. Sin `id` es uno nuevo. */
-function FormEspacio({ inicial, semana, titulo, uno, ejemplo, turnosHoy, unico, onCerrar, onGuardar, onBorrar }: {
-  inicial: Recurso; semana: Semana; titulo: string; uno: string; ejemplo: string; turnosHoy: number; unico: boolean
+function FormEspacio({ inicial, semana, uno, ejemplo, turnosHoy, unico, onCerrar, onGuardar, onBorrar }: {
+  inicial: Recurso; semana: Semana; uno: string; ejemplo: string; turnosHoy: number; unico: boolean
   onCerrar: () => void; onGuardar: (r: Recurso) => void; onBorrar: (id: string) => void
 }) {
   const esNuevo = !inicial.id
@@ -196,18 +183,17 @@ function FormEspacio({ inicial, semana, titulo, uno, ejemplo, turnosHoy, unico, 
 
   return (
     <Modal
-      rotulo={titulo}
       titulo={esNuevo ? `Agregar ${uno}` : inicial.nombre}
-      bajada={esNuevo ? 'Queda con su propia columna en la agenda.' : undefined}
+      accion={<VerTutorial clave="espacios/form" />}
       onCerrar={onCerrar}
       onEnviar={guardar}
       pie={<>
         <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>
-        <button type="submit" className="rv-btn rv-btn--primario"><Check size={16} /> {esNuevo ? 'Agregar' : 'Guardar cambios'}</button>
+        <button type="submit" className="rv-btn rv-btn--primario">{esNuevo ? 'Agregar' : 'Guardar cambios'}</button>
       </>}
     >
       <Campo label="Nombre" value={nombre} onChange={v => { setNombre(v); setError('') }} placeholder={`Ej.: ${ejemplo}`} maxLength={40} />
-      <Campo label="Tipo" ayuda="Se muestra debajo del nombre: con camilla, planta baja, doble…" value={rol} onChange={setRol} maxLength={30} />
+      <Campo label="Tipo" value={rol} onChange={setRol} placeholder="Con camilla, planta baja…" maxLength={30} />
       <CamposAgenda id="tu-espacio" valor={agenda} onChange={a => { setAgenda(a); setError('') }} semana={semana} />
       {error && <ErrorCampo>{error}</ErrorCampo>}
 

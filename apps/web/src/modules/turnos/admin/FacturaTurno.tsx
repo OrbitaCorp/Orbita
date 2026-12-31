@@ -2,7 +2,6 @@
 // emitido; no dibuja nada si el negocio no activó Facturas o el rol de quien mira no cobra (la API le dice que no).
 // Emitir y anular se confirman acá mismo, sin otra ventana encima del detalle.
 import { useState } from 'react'
-import { Download, Receipt } from 'lucide-react'
 import { arcaTurnos } from '@/lib/api'
 import { CONDICIONES, leerComprobantes, nombreDe, useFactura, useReceptor, type FacturaActiva } from '@/lib/facturacion/useFactura'
 import { pesos, type EstadoTurno } from '../datos'
@@ -34,9 +33,9 @@ export function VistaFactura({ id, estado, datos, trabajando, error, hacer, pdf,
   const emitida = factura?.estado === 'AUTORIZADA' ? factura : null
 
   return (
-    <section className="rv-card tu-det-sec" aria-label="Factura del turno">
+    <section className="tu-det-sec" aria-label="Factura del turno">
       <style>{CSS}</style>
-      <div className="rv-rotulo" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}><Receipt size={13} aria-hidden /> Factura</div>
+      <div className="rv-rotulo" style={{ marginBottom: 8 }}>Factura</div>
       <div className="tu-fac">
         {emitida && (
           <>
@@ -56,7 +55,7 @@ export function VistaFactura({ id, estado, datos, trabajando, error, hacer, pdf,
               </>
             ) : (
               <div className="tu-fac-acciones">
-                <button type="button" className="rv-btn rv-btn--sm" onClick={() => pdf(emitida)}><Download size={14} aria-hidden /> Descargar PDF</button>
+                <button type="button" className="rv-btn rv-btn--sm" onClick={() => pdf(emitida)}>Descargar PDF</button>
                 {!notaPendiente && <button type="button" className="rv-btn rv-btn--sm rv-btn--fantasma" onClick={() => setPaso('anular')}>Anular con nota de crédito</button>}
               </div>
             )}

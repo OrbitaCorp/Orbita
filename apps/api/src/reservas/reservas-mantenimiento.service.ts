@@ -7,6 +7,8 @@ import { HORAS_DE_AVISO, SIN_LA_SENA } from './dominio/plazo-sena';
 
 /** Cuántas se avisan o se liberan por corrida: la próxima sigue con las que queden. */
 const POR_CORRIDA = 100;
+/** Cuánto se guarda un pedido del mostrador de Turnos después de vencido. */
+const DIAS_DE_UN_PEDIDO = 60;
 
 // Lo que pasa solo con el tiempo. Lo dispara Cloud Scheduler (cada 5 minutos,
 // colgado del disparo de Instagram: ver InternalCronController) y cualquiera
@@ -27,6 +29,12 @@ export class ReservasMantenimientoService {
     @Optional() private readonly reservas?: ReservasService,
     @Optional() private readonly avisos?: ReservasAvisosService,
   ) {}
+
+  /** Borra los pedidos viejos del mostrador de Turnos: tienen teléfonos y ya no sirven. Una vez por día. */
+  async borrarPedidosViejos(ahora = new Date()): Promise<{ borrados: number }> {
+    const { count } = await this.prisma.turnosPedido.deleteMany({ where: { vence: { lt: new Date(ahora.getTime() - DIAS_DE_UN_PEDIDO * 86_400_000) } } });
+    return { borrados: count };
+  }
 
   /**
    * Alquileres: las reservas del sitio sin la seña (dominio/plazo-sena.ts).

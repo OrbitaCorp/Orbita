@@ -437,6 +437,21 @@ export const MAIL_PREVIEW_FIXTURES: MailPreviewFixture[] = [
     },
   },
   {
+    id: 'google-ads-conectado',
+    label: 'Conectó su cuenta de Google Ads (Traslados)',
+    group: 'Plataforma',
+    template: 'google-ads-conectado',
+    isPlatform: true,
+    subject: 'Conectaste tu cuenta de Google Ads',
+    data: {
+      memberName: 'Lucas',
+      businessName: 'Traslados del Iguazú',
+      guiaUrl: 'https://support.google.com/adspolicy/answer/9457109?hl=es-419',
+      panelUrl: 'https://panel.orbita.site/admin/biz-1/ventas/google-ads',
+      privacidadUrl: 'https://www.orbita.site/privacidad#google-ads',
+    },
+  },
+  {
     id: 'business-welcome',
     label: 'Bienvenida al dueño (fin del onboarding)',
     group: 'Plataforma',
@@ -532,6 +547,23 @@ export const MAIL_PREVIEW_FIXTURES: MailPreviewFixture[] = [
       hasAttachments: true,
       isReply: false,
       adminUrl: 'https://orbita.site/superadmin?seccion=soporte',
+    },
+  },
+  {
+    id: 'pilot-comments',
+    label: 'Comentarios de un negocio piloto (al equipo)',
+    group: 'Plataforma',
+    template: 'pilot-comments',
+    isPlatform: true,
+    subject: '[Piloto] Lucía: 2 comentarios sobre Barbería López (ficticio)',
+    data: {
+      businessName: 'Barbería López (ficticio)',
+      businessSlug: 'barberialopez',
+      quien: 'Lucía',
+      notas: [
+        { pantalla: 'Agenda', texto: 'En la vista de semana cuesta ver quién atiende cada turno.' },
+        { pantalla: 'Configuración: Horarios', texto: 'Muy claro. Sumaría un botón para copiar el horario a todos los días.' },
+      ],
     },
   },
   {

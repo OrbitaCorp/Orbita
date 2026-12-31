@@ -79,12 +79,13 @@ export function trabada(e: Estado): boolean {
  * estando trabada. Nunca con un pedido en curso ni pegado al anterior: en iOS
  * el propio pedido saca a la app de primer plano un instante, y sin esto se
  * volvía a mostrar apenas la persona lo cancelaba. Tampoco mientras se cierra
- * la sesión para entrar con el email.
+ * la sesión para entrar con el email, ni encima del arranque animado: sale
+ * apenas el planeta llega a su lugar (pantallas/Arranque.tsx).
  */
 export function convienePreguntarSola(d: {
-  trabada: boolean; puede: boolean; enPrimerPlano: boolean; enCurso: boolean; saliendo: boolean; milisegundosDesdeElUltimo: number
+  trabada: boolean; puede: boolean; arrancando: boolean; enPrimerPlano: boolean; enCurso: boolean; saliendo: boolean; milisegundosDesdeElUltimo: number
 }): boolean {
-  return d.trabada && d.puede && d.enPrimerPlano && !d.enCurso && !d.saliendo && d.milisegundosDesdeElUltimo >= PAUSA_ENTRE_PEDIDOS_MS
+  return d.trabada && d.puede && !d.arrancando && d.enPrimerPlano && !d.enCurso && !d.saliendo && d.milisegundosDesdeElUltimo >= PAUSA_ENTRE_PEDIDOS_MS
 }
 
 export const PAUSA_ENTRE_PEDIDOS_MS = 1500

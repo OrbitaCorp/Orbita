@@ -11,7 +11,7 @@ import { escaparHtml } from '../../common/utils/html';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina } from '../../common/utils/hora-argentina';
 import { LeadsService } from '../leads/leads.service';
 import {
-  CIERRE_DEMO, CIERRE_REAL, CIERRES, MUESTRAS, MUESTRA_SEGUNDO, MUESTRA_VENCE, NAVIDAD, NOMBRE_RECORDATORIO, laQueMenosSalio, PIE, PLAZO_RESPUESTA_AUTOMATICA_MS, SEGUNDOS, VARIANTES, YA_TIENEN_WEB, esTiempoDeNavidad, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esDespedida, esBotonDePlantilla, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
+  CIERRE_DEMO, CIERRE_REAL, CIERRES, MUESTRAS, MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO, MUESTRA_SEGUNDO_ANTERIOR, MUESTRA_VENCE, NAVIDAD, NOMBRE_RECORDATORIO, laQueMenosSalio, PIE, PLAZO_RESPUESTA_AUTOMATICA_MS, SEGUNDOS, VARIANTES, YA_TIENEN_WEB, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esDespedida, esBotonDePlantilla, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
 } from './mensajes';
 import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, presupuestoDe, puntajeDelLead, tieneWebPropia, tipoDeTienda, tocaSegundo } from './algoritmo';
 import { dominioDeTienda } from '../instagram-ventas/contenido';
@@ -53,7 +53,7 @@ export function numeroDelLead(l: { telefono: string | null; whatsappUrl: string 
 }
 
 // También las de antes: un envío de esas que falla se sigue anotando en su lead.
-const NOMBRES = [...[...MUESTRAS, MUESTRA_SEGUNDO, NAVIDAD, YA_TIENEN_WEB, ...VARIANTES, ...SEGUNDOS, ...VARIANTES_ANTERIORES].map((v) => v.nombre), NOMBRE_RECORDATORIO];
+const NOMBRES = [...[...MUESTRAS, ...MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO, MUESTRA_SEGUNDO_ANTERIOR, NAVIDAD, YA_TIENEN_WEB, ...VARIANTES, ...SEGUNDOS, ...VARIANTES_ANTERIORES].map((v) => v.nombre), NOMBRE_RECORDATORIO];
 
 const ultimos10 = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '').slice(-10);
 
@@ -189,29 +189,21 @@ export class CaptacionService {
     const { businessId, cfg } = e as { businessId: string; cfg: MarketingWhatsappBot };
     // Apagada no se le pide nada a Meta: los textos se revisan antes.
     if (!cfg.captacionActiva) return { enviados: 0, motivo: 'apagada' };
-    // Las de la muestra con sus fotos (23/12): apenas Meta aprueba una, el primer mensaje sale solo con ellas, y lo mismo el
-    // segundo. Mientras las revisa (o si las rechaza) siguen las de antes: la captación no se queda sin mensajes.
-    const muestras = await this.pedir(businessId, MUESTRAS);
-    const segundoDeMuestra = await this.pedir(businessId, [MUESTRA_SEGUNDO]);
-    const conMuestra = muestras.aprobadas.length > 0;
-    const primeros = conMuestra ? muestras : await this.pedir(businessId, VARIANTES);
-    const segundos = segundoDeMuestra.aprobadas.length ? segundoDeMuestra : await this.pedir(businessId, SEGUNDOS);
+    // Solo salen las del 30/12, y cuando Meta las aprueba: hasta entonces la tanda espera y no sale ninguna de las anteriores
+    // (pedido de Mateo, 30/12/2026). Arranca sola con la primera aprobada; el segundo mensaje espera a la suya.
+    const primeros = await this.pedir(businessId, MUESTRAS);
+    const segundos = await this.pedir(businessId, [MUESTRA_SEGUNDO]);
     // Las del cierre y la del vencimiento de la muestra no se mandan desde acá (retomar y MuestraWhatsappService): se piden
     // junto con las demás.
     await this.pedir(businessId, [...CIERRES, MUESTRA_VENCE]);
     const deWeb = (await this.pedir(businessId, [YA_TIENEN_WEB])).aprobadas[0];
     const fecha = fechaArgentina(ahora);
-    // La de Navidad, hasta Reyes. Mientras Meta la revisa no frena nada: salen las de siempre.
-    const navidad = !conMuestra && esTiempoDeNavidad(fecha) ? await this.pedir(businessId, [NAVIDAD]) : { aprobadas: [], enRevision: false };
-    const paraElPrimero = [...primeros.aprobadas, ...navidad.aprobadas];
     if (cfg.captacionPausa) return { enviados: 0, motivo: 'pausada' };
     if (fecha < INICIO || esFechaSinEnvios(fecha)) return { enviados: 0, motivo: 'fuera-de-fecha' };
     const { dia, hhmm } = diaYHoraArgentina(ahora);
     const tanda = TANDAS.find((t) => hhmm >= t.desde && hhmm < t.hasta);
     if (dia === 0 || !tanda) return { enviados: 0, motivo: 'fuera-de-horario' };
-    // Las de antes no se mandan más: se espera a que Meta termine de revisar las nuevas (pedido de Mateo, 19/12).
-    if (!conMuestra && primeros.enRevision && !navidad.aprobadas.length) return { enviados: 0, motivo: 'plantilla-en-revision' };
-    if (paraElPrimero.length === 0) return { enviados: 0, motivo: 'plantilla-sin-aprobar' };
+    if (primeros.aprobadas.length === 0) return { enviados: 0, motivo: primeros.enRevision ? 'plantilla-en-revision' : 'plantilla-sin-aprobar' };
 
     await this.anotarLosQueNoLlegaron(businessId);
     const freno = await this.motivoParaFrenar(businessId, cfg);
@@ -242,9 +234,9 @@ export class CaptacionService {
 
     // "Buen día" no sale a la tarde.
     const deEstaHora = (v: Variante) => tanda.manana || !v.soloManana;
-    // El primer mensaje sale parejo entre todas, la de Navidad incluida mientras dure: la que menos salió desde el
-    // arranque (pedido de Mateo, 21/12/2026: uno y uno). El segundo se turna aparte.
-    const primero = laQueMenosSalio(paraElPrimero.filter(deEstaHora), await this.salidasDesdeElInicio(businessId, paraElPrimero));
+    // El primer mensaje sale parejo entre todas: la que menos salió desde el arranque (pedido de Mateo, 21/12/2026: uno y
+    // uno). El segundo se turna aparte.
+    const primero = laQueMenosSalio(primeros.aprobadas.filter(deEstaHora), await this.salidasDesdeElInicio(businessId, primeros.aprobadas));
     const segundo = elegirVariante(segundos.aprobadas.filter(deEstaHora), lote.segundos);
     // A quien ya tiene web le va la suya, nunca una general: si Meta todavía no la aprobó, espera y pasa el siguiente.
     const conSuMensaje = (leads: Candidato[], general: Variante | undefined) => {
@@ -616,13 +608,12 @@ export class CaptacionService {
     await this.leads?.asegurarSemilla();
     const estadoDe = async (nombre: string) => (await this.whatsapp.estadoPlantilla(e.businessId, nombre).catch(() => null))?.estado ?? null;
     const mostrar = (variantes: Variante[]) => Promise.all(variantes.map(async (v) => ({ id: v.id, texto: ejemploDe(v), estado: await estadoDe(v.nombre) })));
-    const conMuestra = (await Promise.all(MUESTRAS.map((v) => estadoDe(v.nombre)))).includes('APPROVED');
     const [candidatos, totales, mensajes, segundos, conWeb, cierres, lote, porSegunda] = await Promise.all([
       this.candidatos(e.businessId, e.cfg),
       this.numeros(e.businessId, null),
       // Las que salen ahora (la misma decisión que enviarTanda). El resto se ve en Superadmin → Plantillas.
-      mostrar(conMuestra ? MUESTRAS : esTiempoDeNavidad(fechaArgentina(new Date())) ? [NAVIDAD, ...VARIANTES] : VARIANTES),
-      estadoDe(MUESTRA_SEGUNDO.nombre).then((s) => mostrar(s === 'APPROVED' ? [MUESTRA_SEGUNDO] : SEGUNDOS)),
+      mostrar(MUESTRAS),
+      mostrar([MUESTRA_SEGUNDO]),
       mostrar([YA_TIENEN_WEB]),
       mostrar([...CIERRES, MUESTRA_VENCE]),
       e.cfg ? this.lote(e.cfg) : null,

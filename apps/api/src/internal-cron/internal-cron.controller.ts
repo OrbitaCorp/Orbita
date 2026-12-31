@@ -24,13 +24,18 @@ import { AlquileresSeriesService } from '../alquileres/alquileres-series.service
 import { WhatsappRecordatoriosService } from '../whatsapp/whatsapp-recordatorios.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { TurnosAvisosService } from '../reservas/turnos-avisos.service';
+import { TurnosPendientesService } from '../reservas/turnos-pendientes.service';
 import { ReservasPuntosService } from '../reservas/reservas-puntos.service';
+import { ReservasMembresiasService } from '../reservas/reservas-membresias.service';
 import { ReservasAvisosService } from '../reservas/reservas-avisos.service';
 import { ReservasCalendariosService } from '../reservas/calendarios/reservas-calendarios.service';
 import { WhatsappVentasService } from '../marketing/whatsapp-ventas/whatsapp-ventas.service';
+import { SeguimientoService } from '../platform/seguimiento/seguimiento.service';
+import { AvisoPagoWhatsappService } from '../marketing/whatsapp-ventas/aviso-pago.service';
 import { AvisoPedidoWhatsappService } from '../marketing/whatsapp-ventas/aviso-pedido.service';
 import { WeeklyReportsService } from '../weekly-reports/weekly-reports.service';
 import { CaptacionService } from '../marketing/captacion/captacion.service';
+import { AnunciosGoogleAdsService } from '../google-ads/anuncios.service';
 import { ConexionesService } from '../notificaciones-app/sistema/conexiones.service';
 import { VigilanciaService } from '../notificaciones-app/vigilancia/vigilancia.service';
 import type { Falla, Paso } from '../notificaciones-app/vigilancia/tareas';
@@ -88,6 +93,16 @@ export class InternalCronController {
   @Optional()
   @Inject(ArcaService)
   private readonly arca?: ArcaService;
+
+  // El WhatsApp con "Pagar ahora" a quien se le vence el plan y paga a mano. Fuera del constructor, igual que los de arriba.
+  @Optional()
+  @Inject(AvisoPagoWhatsappService)
+  private readonly avisoPago?: AvisoPagoWhatsappService;
+
+  // Las plantillas de superadmin → Seguimiento, pedidas a Meta antes de que alguien las use. Fuera del constructor, igual que los de arriba.
+  @Optional()
+  @Inject(SeguimientoService)
+  private readonly seguimiento?: SeguimientoService;
 
   constructor(
     private readonly subscriptions: SubscriptionsService,
@@ -157,6 +172,12 @@ export class InternalCronController {
     private readonly reservasAvisos?: ReservasAvisosService,
     // El aviso de puntos por vencer de Turnos.
     private readonly puntos?: ReservasPuntosService,
+    // El aviso de membresías por vencer de Turnos.
+    private readonly membresias?: ReservasMembresiasService,
+    // Los turnos sin confirmar y las señas sin pagar de Turnos.
+    private readonly turnosPendientes?: TurnosPendientesService,
+    // Traslados: pausa los anuncios de Google de las páginas que se cayeron.
+    private readonly googleAds?: AnunciosGoogleAdsService,
   ) {}
 
   // Antes: @Cron(EVERY_DAY_AT_3AM) + @Cron(EVERY_DAY_AT_4AM), por separado.
@@ -178,6 +199,12 @@ export class InternalCronController {
         }
         await this.subscriptions.reconcileOverdueSubscriptions();
         await this.subscriptions.processLifecycleNotices();
+        // Después de las suspensiones de arriba y antes del borrado definitivo, que se lleva la conexión con Google.
+        try {
+          await this.googleAds?.pausarSinPagina();
+        } catch (e) {
+          this.logger.error(`Anuncios de Google: no se pudo correr — ${describeError(e)}`);
+        }
         await this.subscriptions.processCancellationWindow();
         await this.subscriptions.cleanupExpiredPendingSignups();
         // Descuentos de activación a medias: devolver el precio de lista tras el
@@ -353,6 +380,13 @@ export class InternalCronController {
     } catch (e) {
       this.noSalio(fallas, 'Recordatorios de reservas', e);
     }
+    // Turnos: los que siguen sin confirmar y las señas que no entraron. Va después de los recordatorios: ese correo ya dice
+    // que falta la seña.
+    try {
+      await this.turnosPendientes?.revisar();
+    } catch (e) {
+      this.noSalio(fallas, 'Turnos pendientes', e);
+    }
     // Primero se pregunta a Meta por las plantillas en revisión, así una que se aprobó ya se usa en esta corrida.
     let plantillas: { revisadas: number; cambiaron: number } | undefined;
     let porWhatsapp: Awaited<ReturnType<WhatsappRecordatoriosService['enviarPendientes']>> | undefined;
@@ -412,7 +446,20 @@ export class InternalCronController {
     } catch (e) {
       this.noSalio(fallas, 'Plantillas de pedido nuevo', e);
     }
-    // El día que se le terminan los días gratis a quien creó su tienda por WhatsApp: un mensaje con "Quiero pagar".
+    try {
+      await this.seguimiento?.prepararPlantillas();
+    } catch (e) {
+      this.noSalio(fallas, 'Plantillas de seguimiento', e);
+    }
+    // A quien se le vence el plan y lo paga a mano: un WhatsApp con "Pagar ahora", que abre su link de pago.
+    let avisosDePago: { enviados: number; plantilla: string | null } | undefined;
+    try {
+      avisosDePago = await this.avisoPago?.avisar();
+      if (avisosDePago?.enviados) this.logger.log(`Avisos de pago por WhatsApp: ${avisosDePago.enviados}`);
+    } catch (e) {
+      this.noSalio(fallas, 'Aviso de pago por WhatsApp', e);
+    }
+    // El de antes, solo para quien creó su tienda por WhatsApp: sale mientras Meta no apruebe el de arriba.
     let pruebasVencidas: { enviados: number; plantilla: string | null } | undefined;
     try {
       pruebasVencidas = await this.whatsappVentas?.avisarPruebasVencidas();
@@ -442,12 +489,12 @@ export class InternalCronController {
     }
     // Después de la captación, que mira primero la calidad del número y dice si se frenó por eso. Nunca tira.
     await this.conexiones?.revisar();
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, charlasRetomadas, plantillaReporte, plantillasPedido, pruebasVencidas, captacion, muestras, primerosPasos };
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, charlasRetomadas, plantillaReporte, plantillasPedido, avisosDePago, pruebasVencidas, captacion, muestras, primerosPasos };
   }
 
   /**
    * Los correos de Turnos con hora: a las 7 los turnos de hoy, los lunes a las 8 la semana y a las 10 los de después del
-   * turno de ayer y los puntos por vencer. Cada uno una vez por día (o por semana); si a esa hora no se pudo, sale en la próxima corrida, pero
+   * turno de ayer y los puntos y las membresías por vencer. Cada uno una vez por día (o por semana); si a esa hora no se pudo, sale en la próxima corrida, pero
    * no después del mediodía: los turnos de hoy a la tarde ya no sirven.
    */
   private async correosDeTurnos(ahora = new Date(), fallas: Falla[] = []): Promise<void> {
@@ -460,6 +507,8 @@ export class InternalCronController {
       ['turnos-semana', CronRunsService.claveDeLaSemana(ahora), esLunes && hora >= 8, this.turnosAvisos && (() => this.turnosAvisos!.deLaSemana(ahora))],
       ['turnos-despues', dia, hora >= 10, this.reservasAvisos && (() => this.reservasAvisos!.despuesDelTurno(ahora))],
       ['turnos-puntos', dia, hora >= 10, this.puntos && (() => this.puntos!.avisarVencimientos(ahora))],
+      ['turnos-membresias', dia, hora >= 10, this.membresias && (() => this.membresias!.avisarVencimientos(ahora))],
+      ['turnos-mostrador', dia, true, this.reservasMantenimiento && (() => this.reservasMantenimiento!.borrarPedidosViejos(ahora))],
     ];
     for (const [job, clave, toca, correr] of tareas) {
       if (!toca || !correr) continue;

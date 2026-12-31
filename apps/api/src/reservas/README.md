@@ -214,6 +214,10 @@ El link del pie dice lo que se puede hacer: "Ver, cancelar o reprogramar" en Tur
   se reprograma. `WHATSAPP` pide la cuenta de WhatsApp conectada y lo manda `WhatsappRecordatoriosService`
   (`whatsapp/`) con una plantilla que Meta aprueba en la cuenta del negocio; si no está aprobada o el
   celular no se lee, sale por email.
+- Los turnos que quedan **sin confirmar** y las **señas de Turnos sin pagar** los recuerda
+  `TurnosPendientesService` desde el mismo disparo (solo los sacados en el sitio): al negocio a las 3 horas
+  (`avisoSinConfirmarEn`), a quien reservó 2 horas antes del turno si nadie lo confirmó, y una vez por la seña
+  (`avisoSenaEn`). No cancela ni libera nada.
 - No crea negocios de Turnos/Alquileres/Gimnasio: el alta real los muestra como "Próximamente".
   La config se crea desde el panel (`PUT config`).
 

@@ -23,6 +23,8 @@
 //   - {{politica_de_cambios_comercial}}: no hay campo propio → va un texto
 //     neutro que remite al contacto del Comercio, sin inventar plazos.
 
+import { esRubroTurismo } from '@/modules/turismo/tipos'
+import { armarLegalTraslados } from './legalesTraslados'
 import type { StorefrontConfigResponse } from './api'
 
 export type TipoDocumentoLegal = 'terminos' | 'privacidad' | 'cookies'
@@ -64,6 +66,10 @@ export type DatosLegales = {
   politicaEnvios: string
   // La tienda usa su propio píxel de Meta (Difusión → Anuncios, lib/analytics/pixelTienda.ts).
   conPixelMeta: boolean
+  // Un sitio de Traslados que mide sus anuncios de Google (lib/analytics/googleAds.ts).
+  conGoogleAds: boolean
+  // Traslados: una página informativa, sin compras, que cuenta los toques en Llamar y WhatsApp (modules/turismo/contactos.ts).
+  traslados: boolean
 }
 
 const CARRIERS: Record<string, string> = {
@@ -119,23 +125,25 @@ export function datosLegalesDe(config: StorefrontConfigResponse): DatosLegales {
   }
 
   const conPixelMeta = !!config.business.metaPixelId
+  const conGoogleAds = !!config.business.googleAds
+  const traslados = esRubroTurismo(config.business.industry)
 
-  return { nombreComercio, razonSocial, cuit, email, canalAlternativo, mediosDePago, politicaEnvios, conPixelMeta }
+  return { nombreComercio, razonSocial, cuit, email, canalAlternativo, mediosDePago, politicaEnvios, conPixelMeta, conGoogleAds, traslados }
 }
 
 // "{{nombre_comercio}}, CUIT {{cuit_comercio}}" → sin CUIT queda solo el nombre.
 // Con razón social distinta del nombre: "Zapatos Lorena S.R.L. (Zapatos Lorena), CUIT 30-…".
-const conCuit = (d: DatosLegales) => {
+export const conCuit = (d: DatosLegales) => {
   const titular = d.razonSocial && d.razonSocial !== d.nombreComercio ? `${d.razonSocial} (${d.nombreComercio})` : d.nombreComercio
   return d.cuit ? `${titular}, CUIT ${d.cuit}` : titular
 }
 
 // "…escribirnos a {{email}} o a través de {{canal}}." con los dos opcionales.
-function contacto(d: DatosLegales, prefijo: string): string {
+export function contacto(d: DatosLegales, prefijo: string): string {
   if (d.email && d.canalAlternativo) return `${prefijo} a ${d.email} o a través de ${d.canalAlternativo}.`
   if (d.email) return `${prefijo} a ${d.email}.`
   if (d.canalAlternativo) return `${prefijo} a través de ${d.canalAlternativo}.`
-  return `${prefijo} por los canales de contacto de esta tienda.`
+  return `${prefijo} por los canales de contacto de esta ${d.traslados ? 'página' : 'tienda'}.`
 }
 
 export function armarTerminos(d: DatosLegales): DocumentoLegal {
@@ -299,7 +307,7 @@ export function armarCookies(d: DatosLegales): DocumentoLegal {
       {
         titulo: '3. Cookies de estadísticas',
         bloques: [
-          { tipo: 'parrafo', texto: `Contamos cuántas personas visitan la tienda y qué páginas miran, para que el Comercio sepa qué funciona.${d.conPixelMeta ? '' : ' Es lo único opcional que usamos:'}` },
+          { tipo: 'parrafo', texto: `Contamos cuántas personas visitan la tienda y qué páginas miran, para que el Comercio sepa qué funciona.${d.conPixelMeta || d.conGoogleAds ? '' : ' Es lo único opcional que usamos:'}` },
           { tipo: 'lista', items: [
             'En tu navegador se guarda una marca (orbita_v_…) que dura mientras la pestaña esté abierta, para contar una sola visita por sesión y no una por cada página.',
             'En el servidor se registra la visita con estos datos: la tienda, el dominio y la página visitada, y la fecha y hora. No se guarda tu dirección IP ni ningún dato que te identifique.',
@@ -307,17 +315,23 @@ export function armarCookies(d: DatosLegales): DocumentoLegal {
           { tipo: 'parrafo', texto: 'Si en el aviso de cookies elegís "Solo necesarias", tu visita no se cuenta. Podés cambiar de idea cuando quieras desde "Preferencias de cookies", al pie de la tienda.' },
         ],
       },
-      d.conPixelMeta
+      d.conPixelMeta || d.conGoogleAds
         ? {
             titulo: '4. Cookies de publicidad',
             bloques: [
-              { tipo: 'parrafo', texto: 'Usamos el píxel de Meta (la empresa de Instagram y Facebook) para saber qué nos traen nuestros anuncios y mostrárselos a personas con intereses parecidos a los de quienes nos compran:' },
-              { tipo: 'lista', items: [
+              ...(d.conGoogleAds ? [
+                { tipo: 'parrafo' as const, texto: 'Usamos la medición de Google Ads para saber cuáles de nuestros anuncios en Google traen contactos. Google guarda en tu navegador sus cookies (las que empiezan con _gcl) con el anuncio que te trajo y, si tocás Llamar o WhatsApp, le avisamos que hubo un contacto. No le pasamos tu nombre, tu teléfono ni lo que nos escribas, y no lo usamos para mostrarte anuncios después.' },
+                { tipo: 'parrafo' as const, texto: 'Google trata estos datos según su propia política de privacidad. Si en el aviso de cookies elegís "Solo necesarias" (o apagás "Publicidad" en "Personalizar"), no se carga.' },
+              ] : []),
+              ...(d.conPixelMeta ? [
+              { tipo: 'parrafo' as const, texto: 'Usamos el píxel de Meta (la empresa de Instagram y Facebook) para saber qué nos traen nuestros anuncios y mostrárselos a personas con intereses parecidos a los de quienes nos compran:' },
+              { tipo: 'lista' as const, items: [
                 'En tu navegador, Meta guarda sus cookies (_fbp y, si llegaste desde un anuncio, _fbc).',
                 'Le contamos a Meta las páginas que visitás, los productos que mirás, lo que agregás al carrito, cuándo empezás a comprar y tus compras (monto y productos).',
                 'Cuando comprás, además se lo avisamos desde nuestro servidor con tu email, tu teléfono y tu nombre convertidos en un código irreversible, junto con tu dirección IP y tu navegador, para que Meta pueda relacionarlo con un anuncio.',
               ] },
-              { tipo: 'parrafo', texto: 'Meta trata estos datos según su propia política de privacidad. Si en el aviso de cookies elegís "Solo necesarias" (o apagás "Publicidad" en "Personalizar"), no se carga el píxel y no le avisamos nada de tus compras.' },
+              { tipo: 'parrafo' as const, texto: 'Meta trata estos datos según su propia política de privacidad. Si en el aviso de cookies elegís "Solo necesarias" (o apagás "Publicidad" en "Personalizar"), no se carga el píxel y no le avisamos nada de tus compras.' },
+              ] : []),
             ],
           }
         : {
@@ -355,6 +369,7 @@ export function armarCookies(d: DatosLegales): DocumentoLegal {
 
 export function armarDocumentoLegal(tipo: TipoDocumentoLegal, config: StorefrontConfigResponse): DocumentoLegal {
   const d = datosLegalesDe(config)
+  if (d.traslados) return armarLegalTraslados(tipo, d)
   if (tipo === 'terminos') return armarTerminos(d)
   return tipo === 'cookies' ? armarCookies(d) : armarPrivacidad(d)
 }

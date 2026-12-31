@@ -23,6 +23,7 @@ import { TabWizard } from './Wizard'
 import { TabAuditoria } from './Auditoria'
 import { TabModulos } from './Modulos'
 import CrearNegocioAlquileres from './CrearNegocioAlquileres'
+import CrearNegocioTurnos from './CrearNegocioTurnos'
 import { TabSoporte } from './Soporte'
 import { TabCostos } from './Costos'
 import { TabOrbi } from './Orbi'
@@ -30,7 +31,7 @@ import { TabCorreo } from './Correo'
 import { TabMarketing } from './Marketing'
 import { TabPlantillas } from './Plantillas'
 import { TabSeguimiento } from './Seguimiento'
-import { TabNegociosContacto } from './NegociosContacto'
+import { TabCartera } from './Cartera'
 import { TabSitio } from './sitio/Sitio'
 import { NOMBRE_CORTO_DE_PERMISO, PERMISOS_DE_PLATAFORMA, tienePermiso, type PermisoDePlataforma } from './permisos'
 import {
@@ -48,8 +49,14 @@ import { BarSeriesChart, BarDistribution, BarraApilada, ChartSkeleton, RangePick
 const ES_TAB = (v: unknown): v is Tab => typeof v === 'string' && NAV.some((n) => n.id === v)
 
 // El rol de marketing ve solo estas secciones (el servidor además le cierra todo lo demás, aunque llame a la API a mano).
-// En Negocios ve otra pantalla: solo contacto y dirección de la tienda (NegociosContacto.tsx).
-const SECCIONES_DE_MARKETING: Tab[] = ['resumen', 'negocios', 'marketing', 'correo']
+// De los negocios ve la cartera (plan, pago, armado y contacto, sin plata), no la lista de siempre ni la ficha. De
+// WhatsApp, cómo es el recorrido (Plantillas) y la lista de leads, no quién escribe (29/12/2026).
+const SECCIONES_DE_MARKETING: Tab[] = ['resumen', 'clientes', 'marketing', 'plantillas', 'correo', 'wizard']
+/**
+ * La sección que le toca a esa persona cuando pide otra. Hoy, una sola: a marketing «negocios» (un enlace viejo, el
+ * aviso de un negocio nuevo en el teléfono) le abre la cartera, que es lo que ve de los negocios.
+ */
+export const seccionDelRol = (rol: string | undefined, seccion: unknown): unknown => (rol === 'MARKETING' && seccion === 'negocios' ? 'clientes' : seccion)
 // Lo que un permiso le suma a quien no ve esa sección por su rol (Superadmin → Admins → Editar). Hoy, a alguien de
 // marketing con el permiso «sitio» le aparece «Sitio web» (la API lo deja entrar con ese mismo permiso).
 const SECCION_DE_PERMISO: Partial<Record<Tab, PermisoDePlataforma>> = { sitio: 'sitio' }
@@ -74,7 +81,8 @@ export function SuperAdminDashboard() {
   const rol = user?.type === 'platform_admin' ? user.admin.role : undefined
   const permisos = user?.type === 'platform_admin' ? (user.admin.permisos ?? []) : []
   const visibles = navDelRol(rol, permisos)
-  const tab: Tab = ES_TAB(router.query.seccion) && visibles.some((n) => n.id === router.query.seccion) ? router.query.seccion : 'resumen'
+  const pedida = seccionDelRol(rol, router.query.seccion)
+  const tab: Tab = ES_TAB(pedida) && visibles.some((n) => n.id === pedida) ? pedida : 'resumen'
   const setTab = (t: Tab) => void router.push(`/superadmin?seccion=${t}`, undefined, { shallow: true })
 
   // Consultas de soporte abiertas, para la pastilla del sidebar: es lo único
@@ -135,11 +143,20 @@ export function SuperAdminDashboard() {
       demostracion={esDemo}
     >
       {tab === 'resumen' && <TabResumen sinFacturacion={user.admin.role === 'MARKETING'} abiertas={abiertas} puedeVer={(t) => visibles.some((n) => n.id === t)} onIr={setTab} />}
-      {tab === 'wizard' && <TabWizard />}
+      {tab === 'wizard' && <TabWizard puedeAbrirModulos={user.admin.role === 'SUPERADMIN'} />}
       {/* Publicar es de superadmin, o de quien tenga el permiso «sitio»; el operador solo mira (lo mismo que exige la API). */}
       {tab === 'sitio' && <TabSitio puedeEditar={tienePermiso(user.admin, 'sitio')} />}
-      {tab === 'negocios' && (user.admin.role === 'MARKETING' ? <TabNegociosContacto /> : <TabNegocios />)}
-      {tab === 'seguimiento' && <TabSeguimiento puedeEnviar={user.admin.role === 'SUPERADMIN'} adminEmail={user.admin.email} />}
+      {tab === 'negocios' && <TabNegocios />}
+      {/* La ficha de cada negocio es de superadmin y operador: marketing ve el detalle de la cartera y nada más. */}
+      {tab === 'clientes' && (
+        <TabCartera
+          conFicha={user.admin.role !== 'MARKETING'}
+          puedeEscribir={user.admin.role !== 'OPERATOR'}
+          adminEmail={user.admin.email}
+          onVerWizard={visibles.some((n) => n.id === 'wizard') ? () => setTab('wizard') : undefined}
+        />
+      )}
+      {tab === 'seguimiento' && <TabSeguimiento puedeEnviar={user.admin.role === 'SUPERADMIN'} />}
       {tab === 'soporte' && <TabSoporte currentAdminId={user.admin.id} onCambio={refrescarSoporte} />}
       {tab === 'dominios' && <TabDominios />}
       {tab === 'duenos' && <TabDuenos />}
@@ -151,15 +168,23 @@ export function SuperAdminDashboard() {
       {tab === 'auditoria' && <TabAuditoria currentAdminId={user.admin.id} />}
       {tab === 'admins' && <TabAdmins currentAdminId={user.admin.id} />}
       {tab === 'logs' && <TabLogs />}
-      {tab === 'correo' && <TabCorreo puedeEnviar={user.admin.role !== 'OPERATOR'} puedeEditarCasillas={user.admin.role === 'SUPERADMIN'} adminEmail={user.admin.email} />}
-      {tab === 'marketing' && <TabMarketing puedePublicar={user.admin.role !== 'OPERATOR'} puedeVerLeads={user.admin.role === 'SUPERADMIN'} puedeEditarSocios={user.admin.role === 'SUPERADMIN'} />}
+      {tab === 'correo' && (
+        <TabCorreo
+          puedeEnviar={user.admin.role !== 'OPERATOR'}
+          puedeEditarCasillas={user.admin.role === 'SUPERADMIN'}
+          adminEmail={user.admin.email}
+          onIrACartera={visibles.some((n) => n.id === 'clientes') ? () => setTab('clientes') : undefined}
+        />
+      )}
+      {/* Los leads los lleva el superadmin y marketing los lee. El WhatsApp de la empresa es solo de superadmin: el operador nunca lo vio y a marketing se le cerró. */}
+      {tab === 'marketing' && <TabMarketing puedePublicar={user.admin.role !== 'OPERATOR'} puedeVerLeads={user.admin.role !== 'OPERATOR'} puedeEditarLeads={user.admin.role === 'SUPERADMIN'} verWhatsapp={user.admin.role !== 'MARKETING'} puedeEditarSocios={user.admin.role === 'SUPERADMIN'} />}
       {tab === 'plantillas' && <TabPlantillas />}
       {tab === 'testeo' && <TabTesteo />}
     </SuperAdminShell>
   )
 }
 
-export type Tab = 'plantillas' | 'resumen' | 'wizard' | 'negocios' | 'seguimiento' | 'soporte' | 'dominios' | 'duenos' | 'descuentos' | 'campanias' | 'modulos' | 'auditoria' | 'admins' | 'logs' | 'testeo' | 'costos' | 'orbi' | 'correo' | 'marketing' | 'sitio'
+export type Tab = 'plantillas' | 'resumen' | 'wizard' | 'negocios' | 'clientes' | 'seguimiento' | 'soporte' | 'dominios' | 'duenos' | 'descuentos' | 'campanias' | 'modulos' | 'auditoria' | 'admins' | 'logs' | 'testeo' | 'costos' | 'orbi' | 'correo' | 'marketing' | 'sitio'
 // Las mismas secciones de siempre, agrupadas por lo que se va a hacer: atender
 // a los clientes, cobrar, salir a buscar más, construir el producto y manejar el
 // equipo. Dentro de cada grupo, primero lo que más se abre. `barra` es el lugar
@@ -168,9 +193,15 @@ export const NAV: ItemNav<Tab>[] = [
   { id: 'resumen', label: 'Resumen', Icono: ICONOS.resumen, grupo: '', barra: 1 },
 
   { id: 'negocios', label: 'Negocios', Icono: ICONOS.negocios, grupo: 'Clientes', barra: 2 },
+  // Los mismos negocios, mirados de otra manera: qué plan tienen, si pagan y renovaron, cómo vienen armando y cómo
+  // contactarlos. Es lo que ve marketing en lugar de Negocios: por eso su lugar en la barra del celular va después de
+  // las cuatro del resto del equipo (no les saca ninguna) y antes de Marketing. En pantalla se llama «Clientes» (acá y
+  // en el título de Cartera.tsx); en el código es la cartera: Cartera.tsx, carteraFilas.ts y GET /platform/cartera. Los
+  // comentarios hablan de la cartera, así un cambio de nombre toca solo lo que se ve.
+  { id: 'clientes', label: 'Clientes', Icono: ICONOS.cartera, grupo: 'Clientes', barra: 4.5 },
   // Las consultas son de los clientes y se responden mirando su ficha. La pastilla con las abiertas la pone el dashboard.
   { id: 'soporte', label: 'Soporte', Icono: ICONOS.soporte, grupo: 'Clientes', barra: 3 },
-  // En qué etapa está cada tienda y el correo de seguimiento de esa etapa, con botón de WhatsApp al número de la casilla.
+  // En qué etapa está cada tienda y el mensaje de esa etapa, que sale del WhatsApp de Órbita al celular del dueño.
   { id: 'seguimiento', label: 'Seguimiento', Icono: ICONOS.seguimiento, grupo: 'Clientes' },
   { id: 'duenos', label: 'Dueños', Icono: ICONOS.duenos, grupo: 'Clientes' },
   { id: 'dominios', label: 'Dominios', Icono: ICONOS.dominios, grupo: 'Clientes' },
@@ -409,7 +440,7 @@ function TabNegocios() {
   const router = useRouter()
   const { user } = useAuth()
   const puedeCrear = user?.type === 'platform_admin' && user.admin.role === 'SUPERADMIN'
-  const [creando, setCreando] = useState(false)
+  const [creando, setCreando] = useState<'turnos' | 'alquileres' | null>(null)
   // Al cerrar el alta se vuelve a pedir la lista: el negocio nuevo tiene que estar.
   const [vuelta, setVuelta] = useState(0)
   const [search, setSearch] = useState('')
@@ -431,10 +462,16 @@ function TabNegocios() {
         subtitle={tipo === 'reales'
           ? 'Los negocios de clientes. Hacé clic en una fila para ver su detalle.'
           : 'Negocios de prueba del equipo y la demo: siguen funcionando, pero no cuentan en ninguna métrica.'}
-        // El alta pública todavía no abre Alquileres: para probarlo se crea desde acá. Solo el superadmin (la API lo exige).
-        action={puedeCrear && <button type="button" onClick={() => setCreando(true)} className="ds-hover" style={btnGhost}><Plus size={16} strokeWidth={2} aria-hidden /> Crear negocio de Alquileres</button>}
+        // Los pilotos de Turnos y los negocios de Alquileres se crean desde acá mientras su alta pública esté cerrada. Solo el superadmin (la API lo exige).
+        action={puedeCrear && (
+          <div className="sa-varios">
+            <button type="button" onClick={() => setCreando('turnos')} className="ds-hover" style={btnGhost}><Plus size={16} strokeWidth={2} aria-hidden /> Crear negocio de Turnos</button>
+            <button type="button" onClick={() => setCreando('alquileres')} className="ds-hover" style={btnGhost}><Plus size={16} strokeWidth={2} aria-hidden /> Crear negocio de Alquileres</button>
+          </div>
+        )}
       />
-      {creando && <CrearNegocioAlquileres onCerrar={() => { setCreando(false); setVuelta((v) => v + 1) }} />}
+      {creando === 'turnos' && <CrearNegocioTurnos onCerrar={() => { setCreando(null); setVuelta((v) => v + 1) }} />}
+      {creando === 'alquileres' && <CrearNegocioAlquileres onCerrar={() => { setCreando(null); setVuelta((v) => v + 1) }} />}
 
       <div className="sa-filtros">
         <div className="sa-herramientas">
@@ -893,7 +930,7 @@ export function AdminFormModal({ admin, onClose, onSaved }: { admin: AdminRow | 
           <Field label="Rol" hint={esRevisor ? 'Es la cuenta que se les da a Apple y a Google para revisar la app. Entra sin el código por mail, ve negocios y consultas de ejemplo y no puede leer ni cambiar nada real.' : undefined}>
             <select value={role} onChange={(e) => setRole(e.target.value as PlatformAdminRole)} className="ds-field" style={inputStyle}>
               <option value="OPERATOR">Operador</option>
-              <option value="MARKETING">Marketing (Marketing, Correo, Resumen y el contacto de los negocios)</option>
+              <option value="MARKETING">Marketing (Resumen, Clientes, Wizard, Marketing, Plantillas y Correo)</option>
               <option value="SUPERADMIN">Super administrador</option>
               <option value="REVISOR">Revisor de las tiendas (demostración)</option>
             </select>

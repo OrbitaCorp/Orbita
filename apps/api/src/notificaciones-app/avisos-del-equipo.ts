@@ -15,6 +15,9 @@
 //   - Cada aviso le llega a quien puede abrir la pantalla a la que lleva: los
 //     mismos roles que el menú del superadmin (apps/web, SuperAdminDashboard.tsx,
 //     navDelRol). Lo de plata, solo a los socios (SUPERADMIN).
+//   - Marketing no ve el WhatsApp de Órbita (29/12/2026): lo que pasa en una
+//     charla de ese canal no le llega, aunque el evento sí sea de su rol cuando
+//     la charla es de Instagram (rolesDelAviso).
 //   - Cada persona apaga los tipos que no quiere, y puede ocultar los montos y
 //     los mensajes («Notificaciones», al pie del menú del superadmin).
 //   - Los repetidos se juntan: «5 mensajes nuevos» en lugar de cinco avisos.
@@ -50,7 +53,7 @@ export const TIPOS_DE_AVISO: Readonly<Record<TipoDeAviso, { nombre: string; deta
   soporte: { nombre: 'Consultas de soporte', detalle: 'Las nuevas, las respuestas de los negocios y las que siguen sin responder.' },
   altas: { nombre: 'Negocios nuevos', detalle: 'Alguien se registró y creó su negocio.' },
   ventas: { nombre: 'Ventas y captación', detalle: 'Un interesado, el resultado de la captación y los problemas con el número o las plantillas.' },
-  pagos: { nombre: 'Pagos y suscripciones', detalle: 'Un pago recibido o rechazado, un negocio suspendido o una cancelación.' },
+  pagos: { nombre: 'Pagos y suscripciones', detalle: 'Un pago recibido o rechazado, una suscripción vencida, un negocio suspendido o una cancelación.' },
   resolver: { nombre: 'Requieren una acción', detalle: 'Un cobro, un dominio o un CUIT que espera a alguien del equipo.' },
   sistema: { nombre: 'Fallas y seguridad', detalle: 'Un servicio caído o desconectado, Orbi sin responder, el gasto del mes o un ingreso desde un dispositivo nuevo.' },
   resumenes: { nombre: 'Resúmenes', detalle: 'El del día, el de la semana y el del mes.' },
@@ -61,8 +64,12 @@ const TODOS: readonly RolDePlataforma[] = ['SUPERADMIN', 'OPERATOR', 'MARKETING'
 const SOCIOS: readonly RolDePlataforma[] = ['SUPERADMIN'];
 // Los que ven Soporte y Orbi en el menú.
 const OPERACIONES: readonly RolDePlataforma[] = ['SUPERADMIN', 'OPERATOR'];
-// Los que ven el WhatsApp y la captación de Órbita (WhatsappVentasController).
-const COMERCIAL: readonly RolDePlataforma[] = ['SUPERADMIN', 'MARKETING'];
+// Los que ven el WhatsApp y la captación de Órbita (WhatsappVentasController). Desde el 29/12/2026, solo los socios:
+// marketing ve cómo es el recorrido (Plantillas) y la lista de Leads, no quién escribe ni cómo le va a cada envío.
+const COMERCIAL: readonly RolDePlataforma[] = ['SUPERADMIN'];
+// Los que no ven el WhatsApp de Órbita aunque les lleguen las conversaciones por responder: las de Instagram sí, las
+// de WhatsApp no (rolesDelAviso).
+const SIN_WHATSAPP: readonly string[] = ['MARKETING'];
 
 interface DatosDelEvento {
   /** Con qué se apaga. null: no se apaga (la prueba la pide quien toca el botón). */
@@ -105,6 +112,8 @@ export const EVENTOS_DEL_EQUIPO = {
   pago_recibido: { tipo: 'pagos', nivel: 'normal', canal: 'avisos', roles: SOCIOS, ruta: '/superadmin?seccion=negocios' },
   // 11. Se rechaza un pago.
   pago_rechazado: { tipo: 'pagos', nivel: 'normal', canal: 'avisos', roles: SOCIOS, ruta: '/superadmin?seccion=negocios' },
+  // Aparte del PDF, pedido por Ale: a un negocio se le terminó el período y no pagó. Sale a la mañana (vigilancia/vencidas.ts).
+  suscripcion_vencida: { tipo: 'pagos', nivel: 'normal', canal: 'avisos', roles: SOCIOS, ruta: '/superadmin?seccion=negocios' },
   // 12. Un cliente queda suspendido por falta de pago.
   negocio_suspendido: { tipo: 'pagos', nivel: 'normal', canal: 'avisos', roles: SOCIOS, ruta: '/superadmin?seccion=negocios' },
   // 13. Un negocio cancela su suscripción, con el motivo si lo dejó.
@@ -173,6 +182,31 @@ export const datosDelEvento = (evento: EventoDelEquipo): DatosDelEvento => EVENT
 /** Si a alguien con ese rol le corresponde el aviso. Un rol desconocido no recibe nada. */
 export function leCorrespondeAlRol(rol: string | null | undefined, evento: EventoDelEquipo): boolean {
   return !!rol && (datosDelEvento(evento).roles as readonly string[]).includes(rol);
+}
+
+/** De qué canal es la charla de un aviso, si es de una: lo dice `en.canal` (deLaCharla, en whatsapp-ventas/aviso-al-telefono.ts). */
+const esDeWhatsapp = (en: AvisoAlEquipo['en']) => String(en?.canal ?? '').toLowerCase() === 'whatsapp';
+
+/**
+ * Los roles que reciben ESTE aviso: los del evento y, si es de una charla de WhatsApp, sin los que no ven ese canal.
+ * Es lo que usa el envío; el evento solo no alcanza, porque «piden hablar con una persona» sale por WhatsApp y por
+ * Instagram.
+ */
+export function rolesDelAviso(aviso: Pick<AvisoAlEquipo, 'evento' | 'en'>): RolDePlataforma[] {
+  const { roles } = datosDelEvento(aviso.evento);
+  return esDeWhatsapp(aviso.en) ? roles.filter((r) => !SIN_WHATSAPP.includes(r)) : [...roles];
+}
+
+/**
+ * Si un aviso que ya está en el historial de alguien se le sigue mostrando: el evento le corresponde a su rol y no
+ * lleva a una charla de WhatsApp que ya no puede abrir. `ir` es la pantalla que guardó el aviso. Un evento que ya no
+ * existe se muestra como siempre: no hay con qué decidir.
+ */
+export function sigueALaVista(rol: string | null | undefined, evento: string, ir: string): boolean {
+  if (!(evento in EVENTOS_DEL_EQUIPO)) return true;
+  if (!leCorrespondeAlRol(rol, evento as EventoDelEquipo)) return false;
+  const canal = new URLSearchParams(ir.split('?')[1] ?? '').get('canal');
+  return !(canal?.toLowerCase() === 'whatsapp' && SIN_WHATSAPP.includes(rol ?? ''));
 }
 
 /** Los tipos de aviso que puede recibir alguien con ese rol, en el orden en que se muestran. */
@@ -263,7 +297,7 @@ const VIDA_DEL_AVISO_S = 3 * 24 * 60 * 60;
 const LARGO_DEL_TITULO = 100;
 const LARGO_DEL_CUERPO = 240;
 
-const recortar = (texto: string, largo: number) => {
+export const recortar = (texto: string, largo: number): string => {
   const limpio = texto.replace(/\s+/g, ' ').trim();
   return limpio.length > largo ? `${limpio.slice(0, largo - 1).trimEnd()}…` : limpio;
 };

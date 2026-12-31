@@ -36,6 +36,8 @@ export const CELULAR_POR_DEFECTO: Readonly<Record<string, boolean>> = {
   reserva_nueva: true,
   reserva_cancelada: true,
   reserva_reprogramada: true,
+  testimonio_nuevo: true,
+  anuncio_pausado: true,
 };
 
 /** Si el evento va al celular: lo guardado por el dueño y, si nunca lo tocó, el valor por defecto. */
@@ -83,6 +85,10 @@ export function rutaDelAviso(evento: string, resourceType?: string | null, resou
     case 'stock_critico':
     case 'resena_nueva':
       return '/admin/ventas/catalogo';
+    case 'testimonio_nuevo':
+      return '/admin/ventas/testimonios';
+    case 'anuncio_pausado':
+      return '/admin/ventas/google-ads';
     case 'dominio_comprado':
       return '/admin/ventas/configuracion?vista=dominios';
     case 'cobro_suscripcion':

@@ -48,6 +48,7 @@ este armado, lo que se publica en la web aparece en la app sin sacar una versió
 | **Se entra con lo que desbloquea el teléfono** (huella, cara, patrón o PIN), no con el código por mail cada vez | Pedido de Ale (21/12). El email, la contraseña y el código se piden una vez por teléfono; después, cada vez que se abre la app (y al volver tras más de un minuto afuera) se pide el bloqueo del teléfono, y hasta pasarlo la app tapa todo. El pedido sale solo, sin tocar nada, y en un iPhone, si Face ID no reconoce a la persona, se pasa al email (pedido de Ale, 28/12). Detalle en [El bloqueo](#el-bloqueo). |
 | **Las notificaciones son las del equipo**, las manda la API por el servicio de Expo, y el teléfono queda atado a la sesión del superadmin | Pedido de Ale (22/12). Llegan los avisos que eligieron los socios (27/12): quién escribe, las altas, los pagos, soporte y lo que se cae. Cada uno le llega a quien puede abrir su pantalla, según su rol, y cada persona apaga los que no quiere. Atado a la sesión: al cerrarla, revocarla o vencer, ese teléfono deja de recibir. Detalle en [Notificaciones](#notificaciones). |
 | **Adentro de la app, lo decorativo no se mueve sin parar** (el satélite del logo, Orbi, el cielo de estrellas) | Una animación que no termina hace que el teléfono redibuje la pantalla todo el tiempo: es batería. Lo apaga la web con `useEnApp()`. |
+| **El arranque es una animación nativa**, no una página de la web | Pedido de Ale (30/12/2026): «el splash screen re copado», y eligió esta entre tres. La web recién aparece cuando la página cargó; esto se ve desde el primer instante, cada vez que se abre la app, y mientras tanto el panel ya se está cargando atrás. A cambio, cambiarlo pide una versión nueva en las tiendas. |
 | **Identificador `site.orbita.app`**, nombre "Órbita", esquema `orbita://` | Es el nombre único de la app (el "paquete" en Android, el "bundle" en iOS). **No se puede cambiar después de repartirla** sin que sea otra app. |
 | **pnpm con `node_modules` plano** (`pnpm-workspace.yaml`) | El repo usa pnpm con un lockfile por app. Metro necesita el árbol plano. |
 
@@ -166,10 +167,25 @@ la notificación la muestra Firebase y no la app. Para eso,
 `bash scripts/tocar-aviso-de-firebase.sh "/superadmin?seccion=soporte" soporte` abre la app con
 el mismo intent que arma Firebase al tocar su notificación.
 
+### 6. En un iPhone simulado, sin tener una Mac
+
+El workflow «App en un iPhone simulado» (`.github/workflows/app-en-un-iphone.yml`) compila la app en una Mac de
+GitHub, la abre contra producción en claro, en oscuro y con el bloqueo puesto, y deja un video de cada apertura:
+
+```
+gh workflow run app-en-un-iphone.yml                  # corre sobre main; tarda unos 15 minutos
+gh run list --workflow app-en-un-iphone.yml           # el id
+gh run download <id> --name iphone-simulado
+```
+
+Sirve para ver que la app abre y cómo se ve en iOS **antes** de gastar minutos de Codemagic y de mandarla a
+revisión. No gasta nada (el repositorio es público) y no usa ninguna cuenta. No dice nada de la velocidad (es una
+Mac virtual) ni de lo que necesita una sesión: no entra con ninguna.
+
 ### Pruebas automáticas
 
 ```
-pnpm test        # 223 pruebas: navegación, enlaces, mensajes, archivos, notificaciones, el bloqueo, y el guion contra un DOM simulado
+pnpm test        # 257 pruebas: navegación, enlaces, mensajes, archivos, notificaciones, el bloqueo, el arranque animado, y el guion contra un DOM simulado
 pnpm typecheck
 pnpm doctor      # revisa versiones y configuración de Expo
 ```
@@ -181,7 +197,7 @@ Del lado de la API: `test/unit/notificaciones-equipo.unit-spec.ts` y `test/unit/
 ## Cómo está armada
 
 ```
-App.tsx                      Arranque: imagen de inicio, límite de errores
+App.tsx                      Lo primero: la imagen de arranque del teléfono, límite de errores
 src/Armazon.tsx              LA pantalla: la vista web y todo lo que la rodea
 src/config/entorno.ts        Contra qué web corre (variables EXPO_PUBLIC_*)
 src/navegacion/clasificar.ts Qué se abre adentro (el superadmin), qué afuera y qué vuelve a la entrada
@@ -196,15 +212,19 @@ src/bloqueo/regla.ts         El bloqueo: cuándo la app queda tapada (lógica qu
 src/bloqueo/metodo.ts        Con qué se desbloquea cada teléfono y cómo se nombra (Face ID, tu huella, el patrón…)
 src/bloqueo/useBloqueo.ts    El uso: el pedido del sistema, ir y volver del fondo, lo que se recuerda
 src/bloqueo/guardado.ts      Lo único que la app recuerda entre aperturas: si había una sesión
-src/pantallas/               Carga, sin conexión, error, la invitación a las notificaciones y el bloqueo (lo único nativo que se ve)
+src/arranque/medidas.ts      El arranque animado: las medidas según la pantalla (lógica que se prueba sin teléfono)
+src/arranque/tiempos.ts      El arranque animado: qué pasa en cada instante (ídem)
+src/pantallas/               El arranque animado, carga, sin conexión, error, la invitación a las notificaciones y el bloqueo (lo único nativo que se ve)
 modules/orbita-nativo/       Módulo nativo de Android: guarda las cookies y manda la app al fondo con atrás
-scripts/generar-iconos.cjs   Íconos e imagen de inicio a partir del logo oficial
+scripts/generar-iconos.cjs   Íconos e imagen de arranque a partir del logo oficial
+scripts/grabar-en-simulador.sh  Abre la app en un iPhone simulado y la graba (lo usa el workflow «App en un iPhone simulado»)
 scripts/expo-de-prueba.cjs   Hace de Expo en la computadora, para probar las notificaciones sin cuentas
 scripts/tocar-aviso-de-firebase.sh  Simula tocar una notificación con la app en el fondo o cerrada
 ```
 
 ### El recorrido
 
+0. Se ve el arranque animado, de dos segundos (más abajo). Todo lo demás empieza al mismo tiempo, atrás.
 1. Si la última vez había una sesión del equipo, la app abre `/superadmin` directo (o la pantalla
    de la notificación que se tocó). Si no, abre la entrada, `orbita.site/app`, que muestra el
    formulario; con la cuenta de un negocio avisa que la app es del equipo y no deja la sesión
@@ -228,6 +248,28 @@ scripts/tocar-aviso-de-firebase.sh  Simula tocar una notificación con la app en
 5. Si a los 15 segundos de abrir la página todavía no llegó nada de ella, la carga sigue y encima
    aparece "Está tardando más de lo normal", con Reintentar. Si la página llega, el aviso se va solo.
 
+### El arranque
+
+Al abrir la app, el satélite sale del planeta del logo y da una vuelta dejando la órbita dibujada; después
+nos acercamos, y el planeta crece hasta volverse el suelo de la pantalla (`src/pantallas/Arranque.tsx`).
+
+- **Va una vez por apertura**, encima de todo. No sale al volver del segundo plano.
+- **No hace esperar al panel**, que se carga atrás. Lo único que espera es el pedido de Face ID, huella o PIN,
+  para no taparla: sale solo cuando el planeta llega, a los 1,7 segundos. Un toque la saltea.
+- **Empieza donde termina la imagen de arranque del teléfono** (`app.json` → `expo-splash-screen`), que es el
+  planeta del logo solo, en el medio; y **termina en lo que viene**: con la sesión hecha, la escena del bloqueo; sin
+  sesión, el horizonte del formulario de la entrada, que está más arriba. Las medidas están en
+  `src/arranque/medidas.ts`, y las pruebas cuidan que coincidan con las de la web y las de `app.json`.
+- **Con «reducir movimiento» en el teléfono no se muestra.** En Android es también lo que pasa si alguien apagó
+  las animaciones en las opciones de desarrollador.
+- **Si la tocás, dos cosas que no se ven en el código:** nada de `borderWidth` en los círculos (un iPhone los
+  dibujaría como imágenes de cientos de megas) y todo lo que se mueve va por `useNativeDriver`, solo posición,
+  giro, tamaño y opacidad. El porqué está arriba de `Arranque.tsx`.
+- **Cuándo empieza lo dice el teléfono**, no React: `onLayout` puede avisar antes de que un iPhone ponga la pantalla,
+  y entre la imagen de arranque y la animación se veía el cielo vacío (se vio en el iPhone simulado, no en Android).
+- **Dos redes por las dudas:** si el teléfono no avisa que la puso en la pantalla, empieza igual al segundo; y si no
+  avisa que terminó, se saca sola. Tapa toda la app: no puede quedar puesta.
+
 ### El bloqueo
 
 El superadmin es el panel de todo Órbita, así que en el teléfono no queda abierto: con la sesión
@@ -239,7 +281,8 @@ hecha, la app pide lo que ya desbloquea ese teléfono antes de mostrar nada.
 - **Cuándo.** Al abrir la app y al volver después de más de un minuto en segundo plano
   (`GRACIA_SEGUNDOS`). No se pide a quien acaba de entrar con su email, su contraseña y el código:
   ya demostró quién es.
-- **Sale solo, sin tocar un botón.** Mientras tanto se ve lo mismo que en la carga. Los botones
+- **Sale solo, sin tocar un botón.** Al abrir la app, apenas llega el arranque animado; al volver del
+  segundo plano, enseguida. Mientras tanto se ve lo mismo que en la carga. Los botones
   aparecen si la persona lo cancela, si falla o, por las dudas, a los 6 segundos. Un iPhone arranca
   la app en `inactive` y recién después la pasa a `active`, que es cuando se puede mostrar el pedido:
   por eso cuenta toda llegada a `active` (`alMoverse`, en `regla.ts`), no solo la vuelta del segundo
@@ -335,12 +378,12 @@ la que lleva, según su rol:
 
 | Tipo | Cuándo | Quién lo recibe | Abre |
 |---|---|---|---|
-| Conversaciones por responder | Alguien pide hablar con una persona, Orbi no supo contestarle o vuelve a escribir en una charla que ya es nuestra, por WhatsApp o Instagram. Después, si nadie contesta: a los 30 minutos, a las 2 horas y cuando están por cumplirse las 24 horas de WhatsApp | Todo el equipo | La charla, en Marketing |
-| Mensajes de WhatsApp | Alguien empieza una charla con el WhatsApp de Órbita, o vuelve después de seis horas, aunque le conteste Orbi | Superadmin y marketing | La charla, en Marketing |
+| Conversaciones por responder | Alguien pide hablar con una persona, Orbi no supo contestarle o vuelve a escribir en una charla que ya es nuestra, por WhatsApp o Instagram. Después, si nadie contesta: a los 30 minutos, a las 2 horas y cuando están por cumplirse las 24 horas de WhatsApp | Todo el equipo (marketing, solo las de Instagram) | La charla, en Marketing |
+| Mensajes de WhatsApp | Alguien empieza una charla con el WhatsApp de Órbita, o vuelve después de seis horas, aunque le conteste Orbi | Superadmin | La charla, en Marketing |
 | Consultas de soporte | Una nueva, la respuesta de un negocio, o una que lleva más de 4 horas sin contestar | Superadmin y operador | La consulta, en Soporte |
-| Negocios nuevos | Se registró alguien y creó su negocio: qué rubro y de dónde vino | Todo el equipo | La ficha (marketing no la ve: va a Negocios) |
-| Ventas y captación | Un interesado, un lote de captación que terminó o se frenó, una plantilla rechazada, la calidad de nuestro número | Superadmin y marketing | Marketing |
-| Pagos y suscripciones | Entra un pago (el plan, el monto y si es el primero), se rechaza, un negocio queda suspendido o se da de baja (con el motivo, si lo dejó) | Superadmin | La ficha |
+| Negocios nuevos | Se registró alguien y creó su negocio: qué rubro y de dónde vino | Todo el equipo | La ficha (marketing no la ve: va a Clientes) |
+| Ventas y captación | Un interesado, un lote de captación que terminó o se frenó, una plantilla rechazada, la calidad de nuestro número | Superadmin | Marketing |
+| Pagos y suscripciones | Entra un pago (el plan, el monto y si es el primero), se rechaza, vence una suscripción sin pagar (a las 9, con los días que le quedan; más de tres juntas son un solo aviso, con los nombres), un negocio queda suspendido o se da de baja (con el motivo, si lo dejó) | Superadmin | La ficha |
 | Requieren una acción | Un cobro que no se resolvió solo, un dominio pagado que no quedó andando, un CUIT que hay que habilitar | Superadmin | La ficha, Negocios o Dominios |
 | Fallas y seguridad | Órbita no responde (y cuando vuelve), Orbi no responde o se quedó sin cupo, falló una tarea automática, se cortó una conexión nuestra. Solo a los superadmin: el gasto del mes y un ingreso desde un dispositivo nuevo | Superadmin y operador | La sección que corresponda |
 | Resúmenes | Lo pendiente (todos los días a las 9), cómo cerró el día (a las 21), la semana y Orbi (los lunes) y el mes (el 1) | Superadmin; el de Orbi, también operador | Resumen u Orbi |
@@ -528,6 +571,18 @@ la web y la API locales y la base de desarrollo. De eso, lo que esta versión co
 - **El superadmin dentro de la app:** atrás cierra su cajón y sus cuadros. A 390 px, las 19
   secciones y la ficha de un negocio sin desbordes.
 
+**El arranque animado (1.0.3, 30/12/2026):** en el emulador de teléfono con Android 15, con la app compilada en EAS
+(perfil `preview`, contra producción), grabado y mirado cuadro por cuadro. Pasa de la imagen de arranque a la animación
+sin salto; en claro y en oscuro; sin sesión termina justo donde está el formulario; con la sesión anotada, el pedido del
+PIN sale solo a los 2,2 segundos de tocar el ícono, cuando el planeta ya llegó; un toque la saltea; sin internet deja la
+pantalla «Sin conexión», que sigue sola cuando vuelve. En tablet, acostado y en un teléfono chico se miró el mismo
+dibujo en un navegador.
+
+En un **iPhone simulado** (iPhone 17, iOS 26; § 6 de Cómo se prueba): en claro, en oscuro y con la sesión anotada. La
+animación sigue a la imagen de arranque sin salto, y **Face ID sale solo**, cuando el planeta ya llegó. Dos cosas que ahí
+no se pueden juzgar y hay que mirar en un iPhone de verdad: un negro corto antes de la imagen de arranque, y alguna
+pausa mientras se carga la página (en la Mac virtual se congela hasta la ruedita del propio iOS).
+
 **De la versión solo del equipo (22/12/2026):** pasan las pruebas automáticas (207 de la app al
 23/12, las de `lib/app` de la web y las de la API) y se recorrió esto en un navegador que se hace pasar por
 la app (con su marca en el User-Agent y la app simulada adentro de la página), contra la web y la
@@ -564,10 +619,10 @@ Falta:
 - [ ] **Un teléfono Android de verdad:** velocidad con una GPU real, la cámara de verdad, y la
       huella de verdad.
 - [ ] **Android 16:** la imagen del emulador se cae sola en esta computadora; todo se probó en 15.
-- [ ] **iPhone y iPad: nada.** No hay Mac. Se revisó la configuración (permisos, orientaciones,
-      iPad), no el funcionamiento. **Face ID:** Ale lo usó en su iPhone con la app de la App Store
-      (28/12) y anda, pero había que tocar el botón. Falta ver ahí la 1.0.2: que salga solo al abrir,
-      y que después de dos intentos el iPhone ofrezca «Usar email y contraseña».
+- [ ] **Un iPhone de verdad.** En el simulado se ve que abre, cómo se ve y que Face ID sale solo. En el de
+      Ale falta mirar: que el arranque corra fluido y sin negro antes del planeta, y que después de dos
+      intentos de Face ID el iPhone ofrezca «Usar email y contraseña».
+- [ ] **Un iPad: nada.** Se revisó la configuración (orientaciones, iPad), no el funcionamiento.
 - [ ] **El desbloqueo con la cara en Android** y un teléfono que solo tenga patrón.
 - [ ] **Contra producción con la app compilada.** Todo fue contra la web local con `next dev`.
 
@@ -762,10 +817,13 @@ antes de publicar Google exige una prueba cerrada con 12 testers durante 14 día
 
 ## Si cambia el logo
 
-`node scripts/generar-iconos.cjs` regenera los íconos y la imagen de inicio desde
+`node scripts/generar-iconos.cjs` regenera los íconos y la imagen de arranque desde
 `apps/web/public/icon-512.png`. Usa el `sharp` instalado en `apps/web`.
 
-Las pantallas propias de la app (arranque, bloqueo, avisos) llevan además el logo con el nombre y el horizonte.
+El arranque animado dibuja el logo por piezas, con las medidas de `logo.svg` escritas en
+`src/pantallas/Arranque.tsx` y `src/arranque/tiempos.ts`: si el logo cambia, cambia ahí también.
+
+Las demás pantallas de la app (carga, bloqueo, avisos) llevan además el logo con el nombre y el horizonte.
 El mismo guion los dibuja: la marca está en `MARCA`, el nombre en `NOMBRE` (Geist 800, en curvas) y los colores
 son los de `apps/web/src/modules/superadmin/cielo.ts`. Si alguno cambia, cambia en los dos lados: la entrada
 (`apps/web/src/pages/app/index.tsx`) dibuja lo mismo con código.

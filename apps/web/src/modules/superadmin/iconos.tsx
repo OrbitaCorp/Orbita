@@ -46,6 +46,13 @@ export const IconoNegocios = icono('IconoNegocios', <>
   <path d="M8.95 20.55v-2.4a3.05 3.05 0 0 1 6.1 0v2.4" />
 </>)
 
+/** El portafolio: los clientes que llevamos. */
+export const IconoCartera = icono('IconoCartera', <>
+  <path d="M15.8 8H6.3a2.85 2.85 0 0 0-2.85 2.85v6.85a2.85 2.85 0 0 0 2.85 2.85h11.4a2.85 2.85 0 0 0 2.85-2.85V9.16" />
+  <path d="M8.6 8V6.25a1.8 1.8 0 0 1 1.8-1.8h1.5a1.8 1.8 0 0 1 1.8 1.8V8" />
+  <path d="M3.45 13.6h17.1" />
+</>)
+
 /** Una consulta. */
 export const IconoSoporte = icono('IconoSoporte', <>
   <path d="M20.11 9.29A8.55 8.55 0 0 1 12 20.55H5.45a2 2 0 0 1-2-2V12A8.55 8.55 0 0 1 14.71 3.89" />
@@ -179,10 +186,17 @@ export const IconoReloj = icono('IconoReloj', <>
   <path d="M12 7.3V12l3.1 2.1" />
 </>)
 
+/** El logo entero, con el planeta: el arranque de la app. */
+export const IconoArranque = icono('IconoArranque', <>
+  <path d="M20.11 9.29A8.55 8.55 0 1 1 14.71 3.89" />
+  <circle cx={12} cy={12} r={2.95} fill="currentColor" stroke="none" />
+</>)
+
 /** Por id de sección (los de `NAV`), más `mas` y `notificaciones`. */
 export const ICONOS: Record<string, IconoOrbita> = {
   resumen: IconoResumen,
   negocios: IconoNegocios,
+  cartera: IconoCartera,
   soporte: IconoSoporte,
   seguimiento: IconoSeguimiento,
   duenos: IconoDuenos,

@@ -57,7 +57,7 @@ function armar(o: { agendas?: { id: string; nombre: string }[]; reservar?: jest.
     reserva: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     reservaHistorial: { findFirst: jest.fn(), create: jest.fn() },
     customer: { findFirst: jest.fn().mockResolvedValue({ firstName: 'Ana', lastName: 'Pérez' }) },
-    business: { findFirst: jest.fn().mockResolvedValue({ subdomain: 'norte' }) },
+    business: { findFirst: jest.fn().mockResolvedValue({ subdomain: 'norte' }), findUnique: jest.fn().mockResolvedValue({ operatesPhysical: true, operatesOnline: false }) },
     whatsappBotConfig: { findUnique: jest.fn().mockResolvedValue({ enabled: true, modo: 'TODOS' }) },
     conversation: { findFirst: jest.fn().mockResolvedValue({ botEstado: o.chat ?? 'DEFAULT' }) },
     whatsappConnection: { findMany: jest.fn().mockResolvedValue([{ businessId: 'b1', wabaId: 'waba1' }]), findUnique: jest.fn() },

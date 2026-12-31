@@ -15,7 +15,9 @@ import {
   EVENTOS_DEL_EQUIPO,
   leCorrespondeAlRol,
   nombreParaElAviso,
+  rolesDelAviso,
   rutaDelAviso,
+  sigueALaVista,
   taparDatos,
   textoDelAviso,
   TIPOS_DE_AVISO,
@@ -51,7 +53,8 @@ describe('avisos al equipo (lógica pura)', () => {
   });
 
   it('cada aviso le llega a quien puede abrir su pantalla', () => {
-    // Lo que ve marketing en el menú (apps/web, SuperAdminDashboard.tsx, SECCIONES_DE_MARKETING). '' es el Resumen.
+    // Lo que ve marketing en el menú (apps/web, SuperAdminDashboard.tsx, SECCIONES_DE_MARKETING). '' es el Resumen, y
+    // «negocios» le abre la cartera, que es lo que ve de los negocios (seccionDelRol).
     const DE_MARKETING = ['', 'negocios', 'marketing', 'correo'];
     for (const e of eventos) {
       const seccion = /seccion=([a-z]+)/.exec(EVENTOS_DEL_EQUIPO[e].ruta)?.[1] ?? '';
@@ -61,19 +64,55 @@ describe('avisos al equipo (lógica pura)', () => {
     }
     expect(leCorrespondeAlRol('OPERATOR', 'soporte_respuesta')).toBe(true);
     expect(leCorrespondeAlRol('MARKETING', 'soporte_consulta')).toBe(false);
-    // La bandeja de WhatsApp de Órbita es de superadmin y marketing (WhatsappVentasController).
-    expect(leCorrespondeAlRol('MARKETING', 'whatsapp_mensaje')).toBe(true);
-    expect(leCorrespondeAlRol('OPERATOR', 'whatsapp_mensaje')).toBe(false);
+    // El WhatsApp de Órbita es de los socios (WhatsappVentasController): ni marketing ni el operador reciben quién
+    // escribe ni cómo va la captación.
+    for (const e of ['whatsapp_mensaje', 'interesado', 'captacion_lote', 'captacion_frenada', 'plantilla_rechazada', 'calidad_del_numero'] as const) {
+      expect([e, leCorrespondeAlRol('SUPERADMIN', e), leCorrespondeAlRol('MARKETING', e), leCorrespondeAlRol('OPERATOR', e)]).toEqual([e, true, false, false]);
+    }
     // Lo que toca plata, solo los socios.
     for (const e of eventos.filter((x) => ['pagos', 'resolver'].includes(datosDelEvento(x).tipo ?? ''))) {
       expect([e, leCorrespondeAlRol('SUPERADMIN', e), leCorrespondeAlRol('OPERATOR', e), leCorrespondeAlRol('MARKETING', e)]).toEqual([e, true, false, false]);
     }
   });
 
+  it('lo que pasa en una charla de WhatsApp no le llega a marketing; lo de Instagram, sí', () => {
+    const charla = (canal: string) => ({ evento: 'consulta_humana', en: { canal, charla: NEGOCIO } }) as const;
+    expect(rolesDelAviso(charla('whatsapp'))).toEqual(['SUPERADMIN', 'OPERATOR']);
+    expect(rolesDelAviso(charla('instagram'))).toEqual(['SUPERADMIN', 'OPERATOR', 'MARKETING']);
+    // Todo lo que puede salir de una charla: pasa por los dos canales, o solo por WhatsApp.
+    for (const evento of ['consulta_humana', 'orbi_no_supo', 'volvio_a_escribir', 'espera_respuesta', 'whatsapp_por_vencer', 'whatsapp_mensaje', 'interesado'] as const) {
+      expect([evento, rolesDelAviso({ evento, en: { canal: 'whatsapp', charla: NEGOCIO } }).includes('MARKETING')]).toEqual([evento, false]);
+    }
+    // Sin charla (un negocio nuevo, la prueba) manda el evento, como siempre.
+    expect(rolesDelAviso({ evento: 'negocio_nuevo' })).toEqual(['SUPERADMIN', 'OPERATOR', 'MARKETING']);
+    expect(rolesDelAviso({ evento: 'soporte_consulta', en: { consulta: 42 } })).toEqual(['SUPERADMIN', 'OPERATOR']);
+    // Devuelve una copia: quien la reciba no puede cambiar a quién le llega el evento.
+    rolesDelAviso({ evento: 'negocio_nuevo' }).pop();
+    expect(datosDelEvento('negocio_nuevo').roles).toHaveLength(3);
+  });
+
+  it('lo que ya está en el historial se deja de mostrar si esa persona ya no puede abrirlo', () => {
+    const deWhatsapp = `/superadmin?seccion=marketing&canal=whatsapp&charla=${NEGOCIO}`;
+    const deInstagram = `/superadmin?seccion=marketing&canal=instagram&charla=${NEGOCIO}`;
+    expect(sigueALaVista('MARKETING', 'consulta_humana', deWhatsapp)).toBe(false);
+    expect(sigueALaVista('MARKETING', 'consulta_humana', deInstagram)).toBe(true);
+    expect(sigueALaVista('MARKETING', 'consulta_humana', '/superadmin?seccion=marketing')).toBe(true);
+    // Los que eran de su rol y ya no: quién escribe y cómo va la captación.
+    expect(sigueALaVista('MARKETING', 'whatsapp_mensaje', deWhatsapp)).toBe(false);
+    expect(sigueALaVista('MARKETING', 'captacion_lote', '/superadmin?seccion=marketing&canal=whatsapp')).toBe(false);
+    expect(sigueALaVista('MARKETING', 'negocio_nuevo', '/superadmin?seccion=negocios')).toBe(true);
+    // A quien sí ve WhatsApp no se le esconde nada.
+    for (const rol of ['SUPERADMIN', 'OPERATOR']) expect(sigueALaVista(rol, 'consulta_humana', deWhatsapp)).toBe(true);
+    expect(sigueALaVista('SUPERADMIN', 'whatsapp_mensaje', deWhatsapp)).toBe(true);
+    // Un aviso que ya no existe se muestra como estaba: no hay con qué decidir.
+    expect(sigueALaVista('MARKETING', 'uno_viejo', deWhatsapp)).toBe(true);
+  });
+
   it('cada persona elige solo entre los tipos que le corresponden a su rol', () => {
     expect(tiposDelRol('SUPERADMIN')).toEqual(Object.keys(TIPOS_DE_AVISO));
     expect(tiposDelRol('OPERATOR')).toEqual(['personas', 'soporte', 'altas', 'sistema', 'resumenes']);
-    expect(tiposDelRol('MARKETING')).toEqual(['personas', 'whatsapp', 'altas', 'ventas']);
+    // Marketing: las conversaciones de Instagram y los negocios nuevos. Lo de WhatsApp y la captación es de los socios.
+    expect(tiposDelRol('MARKETING')).toEqual(['personas', 'altas']);
     // La cuenta de demostración no recibe nada: a ella le contesta la web con un ejemplo.
     expect(tiposDelRol('REVISOR')).toEqual([]);
     expect(tiposDelRol(undefined)).toEqual([]);
@@ -498,6 +537,16 @@ describe('NotificacionesEquipoService: avisar', () => {
     expect(await pide('prueba')).not.toHaveProperty('avisosApagados');
   });
 
+  it('una charla de WhatsApp no se le manda a marketing; la misma por Instagram, sí', async () => {
+    const { svc, prisma } = armar();
+    const pide = async (canal: string) => {
+      await svc.avisar({ evento: 'consulta_humana', titulo: 'Juana pide hablar con una persona', cuerpo: 'y', en: { canal, charla: NEGOCIO } });
+      return prisma.platformAdmin.findMany.mock.calls.at(-1)?.[0].where.role;
+    };
+    expect(await pide('whatsapp')).toEqual({ in: ['SUPERADMIN', 'OPERATOR'] });
+    expect(await pide('instagram')).toEqual({ in: ['SUPERADMIN', 'OPERATOR', 'MARKETING'] });
+  });
+
   it('lo que hizo alguien del equipo no le llega a esa persona', async () => {
     const { svc, prisma } = armar();
     await svc.avisar({ evento: 'negocio_nuevo', titulo: 'x', cuerpo: 'y', salvo: 'a-9' });
@@ -789,9 +838,24 @@ describe('NotificacionesEquipoService: el historial', () => {
       { id: 'r-1', evento: 'pago_recibido', titulo: 't', cuerpo: 'c', ir: '/superadmin', enviadoEn },
       { id: 'r-2', evento: 'uno_viejo', titulo: 't', cuerpo: 'c', ir: '/superadmin', enviadoEn },
     ]);
-    const lista = await svc.recibidos('a-7');
+    const lista = await svc.recibidos('a-7', 'SUPERADMIN');
     expect(prisma.avisoEquipoRecibido.findMany.mock.calls[0][0]).toMatchObject({ where: { platformAdminId: 'a-7' }, orderBy: { enviadoEn: 'desc' }, take: 100 });
     expect(lista.map((r) => r.tipo)).toEqual(['pagos', null]);
+  });
+
+  it('a marketing no le muestra lo que le había llegado del WhatsApp de Órbita', async () => {
+    const { svc, prisma } = armar();
+    const enviadoEn = new Date();
+    const fila = (id: string, evento: string, ir: string) => ({ id, evento, titulo: 't', cuerpo: 'c', ir, enviadoEn });
+    prisma.avisoEquipoRecibido.findMany.mockResolvedValue([
+      fila('r-1', 'consulta_humana', `/superadmin?seccion=marketing&canal=whatsapp&charla=${NEGOCIO}`),
+      fila('r-2', 'consulta_humana', `/superadmin?seccion=marketing&canal=instagram&charla=${NEGOCIO}`),
+      fila('r-3', 'whatsapp_mensaje', `/superadmin?seccion=marketing&canal=whatsapp&charla=${NEGOCIO}`),
+      fila('r-4', 'interesado', `/superadmin?seccion=marketing&canal=whatsapp&charla=${NEGOCIO}`),
+      fila('r-5', 'negocio_nuevo', '/superadmin?seccion=negocios'),
+    ]);
+    expect((await svc.recibidos('a-7', 'MARKETING')).map((r) => r.id)).toEqual(['r-2', 'r-5']);
+    expect((await svc.recibidos('a-7', 'SUPERADMIN')).map((r) => r.id)).toEqual(['r-1', 'r-2', 'r-3', 'r-4', 'r-5']);
   });
 });
 
@@ -820,11 +884,12 @@ describe('NotificacionesEquipoService: limpieza', () => {
 
 describe('NotificacionesEquipoService: qué recibe cada persona', () => {
   it('muestra los de su rol, con lo que tiene apagado, y si ve los montos y los mensajes', async () => {
-    const { svc, prisma } = armar({ apagados: ['whatsapp', 'detalle', 'uno-que-ya-no-existe'] });
+    // «whatsapp» lo había apagado cuando todavía era de su rol: ya no se le ofrece, y no molesta.
+    const { svc, prisma } = armar({ apagados: ['personas', 'whatsapp', 'detalle', 'uno-que-ya-no-existe'] });
     const mios = await svc.misAvisos('a-1', 'MARKETING');
     expect(prisma.avisoEquipoApagado.findMany).toHaveBeenCalledWith({ where: { platformAdminId: 'a-1' }, select: { tipo: true } });
-    expect(mios.tipos.map((a) => [a.tipo, a.recibe])).toEqual([['personas', true], ['whatsapp', false], ['altas', true], ['ventas', true]]);
-    expect(mios.tipos[2]).toEqual({ tipo: 'altas', ...TIPOS_DE_AVISO.altas, recibe: true });
+    expect(mios.tipos.map((a) => [a.tipo, a.recibe])).toEqual([['personas', false], ['altas', true]]);
+    expect(mios.tipos[1]).toEqual({ tipo: 'altas', ...TIPOS_DE_AVISO.altas, recibe: true });
     expect(mios.detalle).toBe(false);
     // Quien nunca tocó nada recibe todo, entero.
     expect(await armar().svc.misAvisos('a-1', 'SUPERADMIN')).toMatchObject({ detalle: true });
@@ -856,7 +921,7 @@ describe('los endpoints de «Notificaciones» (platform/me/avisos)', () => {
     await controlador.mios(req);
     expect(servicio.misAvisos).toHaveBeenCalledWith('a-7', 'OPERATOR');
     await controlador.recibidos(req);
-    expect(servicio.recibidos).toHaveBeenCalledWith('a-7');
+    expect(servicio.recibidos).toHaveBeenCalledWith('a-7', 'OPERATOR');
     await controlador.elegir(req, { tipo: 'soporte', recibe: false });
     expect(servicio.elegirAviso).toHaveBeenCalledWith('a-7', 'OPERATOR', 'soporte', false);
   });

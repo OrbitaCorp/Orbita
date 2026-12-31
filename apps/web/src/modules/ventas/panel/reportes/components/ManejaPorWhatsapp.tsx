@@ -200,7 +200,8 @@ export function ManejaPorWhatsapp({ onToast, onVerPlan, modulo = 'tienda', compa
   return (
     <Card
       padding="sm"
-      style={{
+      // En Turnos es un bloque más de la pantalla: sin borde ni color propio.
+      style={modulo === 'turnos' ? { padding: '20px 24px', background: 'var(--tuf-pieza)', border: '1px solid transparent', borderRadius: 18 } : {
         marginBottom: 16,
         background: `linear-gradient(135deg, color-mix(in srgb, ${VERDE} 7%, var(--color-surface)) 0%, var(--color-surface) 62%)`,
         border: `1px solid color-mix(in srgb, ${VERDE} 28%, var(--color-border))`,

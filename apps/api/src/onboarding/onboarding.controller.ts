@@ -12,6 +12,7 @@ import { RegisterBusinessDto } from './dto/register-business.dto';
 import { UpdateOnboardingBusinessDto } from './dto/update-onboarding-business.dto';
 import { AltaTurnosDto } from './dto/alta-turnos.dto';
 import { AltaPosDto } from './dto/alta-pos.dto';
+import { AltaTrasladosDto } from './dto/alta-traslados.dto';
 
 // El alta de verdad pasa por el pago: POST /subscription/checkout guarda los
 // datos y SubscriptionsService.confirmAndCreate crea la cuenta recién cuando
@@ -106,5 +107,17 @@ export class OnboardingController {
   sembrarPos(@CurrentBusiness() ctx: AuthContext, @Body() dto: AltaPosDto) {
     if (!registroDirectoHabilitado()) throw new NotFoundException();
     return this.onboardingService.sembrarPos(assertMemberContext(ctx).businessId, dto.subrubros);
+  }
+
+  // Lo mismo para la página de Traslados. El atajo de desarrollo no sube fotos: los destinos y los vehículos nacen sin ellas.
+  @Post('traslados')
+  @Roles('owner')
+  sembrarTraslados(@CurrentBusiness() ctx: AuthContext, @Body() dto: AltaTrasladosDto) {
+    if (!registroDirectoHabilitado()) throw new NotFoundException();
+    return this.onboardingService.sembrarTraslados(assertMemberContext(ctx).businessId, {
+      plantilla: dto.plantilla,
+      destinos: dto.destinos.map(({ nombre, precio }) => ({ nombre, precio })),
+      vehiculos: dto.vehiculos.map(({ nombre, pasajeros, valijas, aire }) => ({ nombre, pasajeros, valijas, aire })),
+    });
   }
 }

@@ -609,6 +609,20 @@ export class MercadopagoService {
       return { received: true };
     }
 
+    // Una membresía de Turnos pedida desde el sitio: igual que la seña, con su pedido.
+    const pedidoId = typeof query.membresiaPedidoId === 'string' ? query.membresiaPedidoId : undefined;
+    if (pedidoId) {
+      const negocioId = typeof query.businessId === 'string' ? query.businessId : undefined;
+      try {
+        if (!mpPaymentId || !negocioId) this.logger.warn(`Webhook de la membresía ${pedidoId} sin negocio o payment id — se ignora`);
+        else if (!this.alPagarMembresia) this.logger.error(`Webhook de la membresía ${pedidoId}: el módulo de reservas no está registrado`);
+        else await this.alPagarMembresia(negocioId, pedidoId, mpPaymentId);
+      } catch (err) {
+        this.logger.error(`Webhook de la membresía ${mpPaymentId} (pedido ${pedidoId}) falló`, err as Error);
+      }
+      return { received: true };
+    }
+
     try {
       await this.handlePaymentWebhook(orderId, mpPaymentId);
     } catch (err) {
@@ -631,6 +645,13 @@ export class MercadopagoService {
   /** Lo llama el módulo de reservas al arrancar: quién acredita la seña cuando llega el webhook. */
   registrarPagoDeReserva(fn: (businessId: string, reservaId: string, mpPaymentId: string) => Promise<void>): void {
     this.alPagarReserva = fn;
+  }
+
+  private alPagarMembresia?: (businessId: string, pedidoId: string, mpPaymentId: string) => Promise<void>;
+
+  /** Quién acredita el pago de una membresía de Turnos (reservas/turnos-mostrador.service.ts). */
+  registrarPagoDeMembresia(fn: (businessId: string, pedidoId: string, mpPaymentId: string) => Promise<void>): void {
+    this.alPagarMembresia = fn;
   }
 
   /**
@@ -659,13 +680,24 @@ export class MercadopagoService {
     businessId: string,
     o: { reservaId: string; titulo: string; monto: number; volverA: string; /** Hasta cuándo se puede pagar. */ vence?: Date },
   ): Promise<{ initPoint: string }> {
+    return this.preferenciaDeReservas(businessId, { ...o, id: o.reservaId, referencia: `reserva:${o.reservaId}`, aviso: `reservaId=${o.reservaId}` });
+  }
+
+  /** El link para pagar un mes de una membresía de Turnos. */
+  createMembresiaPreference(businessId: string, o: { pedidoId: string; titulo: string; monto: number; volverA: string }): Promise<{ initPoint: string }> {
+    return this.preferenciaDeReservas(businessId, { ...o, id: o.pedidoId, referencia: `membresia:${o.pedidoId}`, aviso: `membresiaPedidoId=${o.pedidoId}` });
+  }
+
+  private async preferenciaDeReservas(
+    businessId: string, o: { id: string; referencia: string; aviso: string; titulo: string; monto: number; volverA: string; vence?: Date },
+  ): Promise<{ initPoint: string }> {
     const accessToken = await this.getValidAccessToken(businessId);
     if (!accessToken) throw new UnprocessableEntityException('Este negocio no tiene Mercado Pago conectado.');
     const response = await new Preference(new MercadoPagoConfig({ accessToken })).create({
       body: {
-        items: [{ id: o.reservaId, title: o.titulo.slice(0, 120), quantity: 1, unit_price: o.monto, currency_id: 'ARS' }],
-        external_reference: `reserva:${o.reservaId}`,
-        notification_url: `${this.paymentsWebhookUrl}?businessId=${businessId}&reservaId=${o.reservaId}`,
+        items: [{ id: o.id, title: o.titulo.slice(0, 120), quantity: 1, unit_price: o.monto, currency_id: 'ARS' }],
+        external_reference: o.referencia,
+        notification_url: `${this.paymentsWebhookUrl}?businessId=${businessId}&${o.aviso}`,
         back_urls: { success: o.volverA, pending: o.volverA, failure: o.volverA },
         auto_return: 'approved',
         // Con plazo, el link deja de servir cuando se libera el lugar. Sin cupones en efectivo: tardan en
@@ -684,12 +716,21 @@ export class MercadopagoService {
    * Un pago de la seña de una reserva, preguntado a Mercado Pago con el token del negocio.
    * null si el negocio ya no tiene token o si el pago no es de esta reserva (otro external_reference).
    */
-  async pagoDeReserva(businessId: string, reservaId: string, mpPaymentId: string): Promise<{ estado: string | null; monto: number; moneda: string | null } | null> {
+  pagoDeReserva(businessId: string, reservaId: string, mpPaymentId: string): Promise<{ estado: string | null; monto: number; moneda: string | null } | null> {
+    return this.pagoDe(businessId, `reserva:${reservaId}`, mpPaymentId);
+  }
+
+  /** Lo mismo, de una membresía de Turnos. */
+  pagoDeMembresia(businessId: string, pedidoId: string, mpPaymentId: string): Promise<{ estado: string | null; monto: number; moneda: string | null } | null> {
+    return this.pagoDe(businessId, `membresia:${pedidoId}`, mpPaymentId);
+  }
+
+  private async pagoDe(businessId: string, referencia: string, mpPaymentId: string): Promise<{ estado: string | null; monto: number; moneda: string | null } | null> {
     const accessToken = await this.getValidAccessToken(businessId);
     if (!accessToken) return null;
     const pago = await new Payment(new MercadoPagoConfig({ accessToken })).get({ id: mpPaymentId });
-    if (String(pago.external_reference ?? '') !== `reserva:${reservaId}`) {
-      this.logger.warn(`Pago ${mpPaymentId} no corresponde a la reserva ${reservaId} (external_reference: ${pago.external_reference ?? 'ninguna'}) — se ignora`);
+    if (String(pago.external_reference ?? '') !== referencia) {
+      this.logger.warn(`Pago ${mpPaymentId} no corresponde a ${referencia} (external_reference: ${pago.external_reference ?? 'ninguna'}) — se ignora`);
       return null;
     }
     return { estado: pago.status ?? null, monto: Number(pago.transaction_amount ?? 0), moneda: pago.currency_id ?? null };

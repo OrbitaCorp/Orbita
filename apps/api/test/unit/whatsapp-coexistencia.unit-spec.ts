@@ -156,6 +156,53 @@ describe('mensajes que el dueño escribe desde el celular (smb_message_echoes)',
   });
 });
 
+describe('los botones de un seguimiento', () => {
+  const tocar = (payload: string, text: string) =>
+    cambio('messages', { messages: [{ id: 'wamid.S1', from: '5493757367481', timestamp: '1790000100', type: 'button', button: { text, payload } }] });
+  function conSeguimiento(o: { derivado?: boolean; suyas?: unknown[] } = {}) {
+    const suya = { id: 'n-1', businessId: 'tienda-1', waId: '5493757367481', nombre: 'Ana', tienda: 'Sol', lastInboundAt: null, lastReplyAt: null };
+    const ruteo = {
+      duenosPorEsteNumero: jest.fn().mockResolvedValue(true), estaEnManosDelEquipo: jest.fn().mockResolvedValue(false),
+      esSocioDeLaEmpresa: jest.fn().mockResolvedValue(false), derivarDuenoAHumano: jest.fn().mockResolvedValue(o.derivado ?? true),
+    };
+    const duenos = { enTiendas: jest.fn().mockResolvedValueOnce(o.suyas ?? [suya]).mockResolvedValue([suya]), vincularPorCelular: jest.fn().mockResolvedValue([]), registrarEntrada: jest.fn(), elegirNegocio: jest.fn().mockResolvedValue({ negocio: suya, preguntar: false }) };
+    const { prisma } = armar({ business: { findUnique: jest.fn().mockResolvedValue({ subdomain: 'sol' }) } });
+    prisma.$transaction.mockResolvedValue([{ id: 'msg-1' }]);
+    const config: any = { get: (k: string) => ({ WHATSAPP_APP_ID: 'app-1', WHATSAPP_APP_SECRET: 'secreto', WHATSAPP_TOKEN_KEY: 'clave' } as Record<string, string>)[k] };
+    const svc = new WhatsappService(prisma, config, undefined, ruteo as any, duenos as any);
+    const contesta = jest.spyOn(svc, 'responderAlNumero').mockResolvedValue(undefined as never);
+    return { svc, ruteo, duenos, contesta };
+  }
+
+  it('«Necesito ayuda» le pasa la charla al equipo y se lo dice', async () => {
+    const { svc, ruteo, duenos, contesta } = conSeguimiento();
+    const delDueno: any[] = [];
+    await svc.procesarWebhook(tocar('seguimiento:persona:tienda-1', 'Necesito ayuda'), delDueno);
+    expect(ruteo.derivarDuenoAHumano).toHaveBeenCalledWith(BIZ, 'tienda-1', '5493757367481', null, expect.stringContaining('Necesito ayuda'));
+    expect(contesta.mock.calls[0][2]).toContain('te va a responder una persona');
+    expect(delDueno).toHaveLength(0);
+    expect(duenos.enTiendas).not.toHaveBeenCalled();
+  });
+
+  it('si no se pudo avisar al equipo no le dice que le van a contestar: sigue como un mensaje suyo', async () => {
+    const { svc, contesta } = conSeguimiento({ derivado: false });
+    const delDueno: any[] = [];
+    await svc.procesarWebhook(tocar('seguimiento:persona:tienda-1', 'Necesito ayuda'), delDueno);
+    expect(contesta.mock.calls.some((c) => String(c[2]).includes('te va a responder una persona'))).toBe(false);
+    expect(delDueno).toHaveLength(1);
+  });
+
+  it('«Quiero empezar» contesta cómo cargar y reconoce su número, así lo que mande después lo atiende Orbi', async () => {
+    const { svc, ruteo, duenos, contesta } = conSeguimiento({ suyas: [] });
+    await svc.procesarWebhook(tocar('seguimiento:cargar:tienda-1', 'Quiero empezar'), []);
+    expect(duenos.vincularPorCelular).toHaveBeenCalled();
+    expect(duenos.registrarEntrada).toHaveBeenCalledWith('tienda-1', 'n-1');
+    expect(contesta).toHaveBeenCalledTimes(1);
+    expect(contesta.mock.calls[0][2]).toContain('foto de tu primer producto');
+    expect(ruteo.derivarDuenoAHumano).not.toHaveBeenCalled();
+  });
+});
+
 describe('historial de chats (history)', () => {
   const bloque = (threads: unknown[], extra: Record<string, unknown> = {}) => ({ metadata: { phase: 0, chunk_order: 1, progress: 55 }, threads, ...extra });
   const cliente = '5491122334455';

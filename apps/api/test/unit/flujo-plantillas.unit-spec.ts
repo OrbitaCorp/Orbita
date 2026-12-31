@@ -1,5 +1,5 @@
 import { flujosDePlantillas } from '../../src/marketing/captacion/flujo';
-import { MUESTRAS, MUESTRA_SEGUNDO, VARIANTES } from '../../src/marketing/captacion/mensajes';
+import { MUESTRAS, MUESTRAS_ANTERIORES, MUESTRA_SEGUNDO, VARIANTES } from '../../src/marketing/captacion/mensajes';
 
 const armar = (estados: Record<string, string> = {}, enviadas: Record<string, number> = {}) => flujosDePlantillas({ estados, enviadas, fecha: '2026-12-26' });
 const usos = (f: ReturnType<typeof armar>, id: string, nodo: string) => f.find((x) => x.id === id)!.nodos.find((n) => n.id === nodo)!.plantillas!.map((p) => p.uso);
@@ -31,18 +31,14 @@ describe('El diagrama de plantillas', () => {
   it('están todas, una sola vez', () => {
     const nombres = armar().flatMap((f) => f.nodos.flatMap((n) => (n.plantillas ?? []).map((p) => p.nombre)));
     expect(new Set(nombres).size).toBe(nombres.length);
-    expect(nombres).toHaveLength(36);
+    expect(nombres).toHaveLength(53);
   });
 
-  it('dice cuáles salen: las de antes, hasta que Meta aprueba una de la muestra', () => {
-    const viejas = Object.fromEntries(VARIANTES.map((v) => [v.nombre, 'APPROVED']));
-    const antes = armar({ ...viejas, [MUESTRAS[0].nombre]: 'PENDING' });
-    expect(usos(antes, 'muestra', 'primero')).toEqual(['revision', 'sin-pedir']);
-    expect(usos(antes, 'captacion', 'primero')).toEqual(['sin-pedir', 'sale', 'sale', 'sale', 'sale', 'sale']);
-    const despues = armar({ ...viejas, [MUESTRAS[0].nombre]: 'APPROVED', [MUESTRA_SEGUNDO.nombre]: 'REJECTED' });
-    expect(usos(despues, 'muestra', 'primero')).toEqual(['sale', 'sin-pedir']);
-    expect(usos(despues, 'muestra', 'segundo')).toEqual(['rechazada']);
-    expect(new Set(usos(despues, 'captacion', 'primero'))).toEqual(new Set(['retirada']));
-    expect(usos(despues, 'captacion', 'segundo')).toEqual(['sin-pedir']);
+  it('dice cuáles salen: solo las nuevas, según lo que diga Meta', () => {
+    const viejas = Object.fromEntries([...VARIANTES, ...MUESTRAS_ANTERIORES].map((v) => [v.nombre, 'APPROVED']));
+    const f = armar({ ...viejas, [MUESTRAS[0].nombre]: 'APPROVED', [MUESTRAS[1].nombre]: 'PENDING', [MUESTRA_SEGUNDO.nombre]: 'REJECTED' });
+    expect(usos(f, 'muestra', 'primero')).toEqual(['sale', 'revision', 'sin-pedir', 'retirada', 'retirada']);
+    expect(usos(f, 'muestra', 'segundo')).toEqual(['rechazada', 'retirada']);
+    for (const nodo of ['primero', 'segundo']) expect(new Set(usos(f, 'captacion', nodo))).toEqual(new Set(['retirada']));
   });
 });

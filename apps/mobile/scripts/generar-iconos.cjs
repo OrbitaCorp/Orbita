@@ -95,14 +95,11 @@ function logoConNombre(ancho) {
   // El ícono chico de las notificaciones en Android (barra de estado): silueta
   // blanca de 96×96, que el sistema tiñe. Lo usa el plugin de expo-notifications.
   await monocromo(0.86, 'notificacion.png', 96)
-  // Arranque en Android: la marca sola, con un margen (desde Android 12 el sistema recorta un círculo).
-  await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${LADO}" height="${LADO}" viewBox="-3 -3 36 36">${MARCA}</svg>`))
+  // La imagen de arranque, en los dos teléfonos: la caja del logo con el planeta solo. Es el primer cuadro del
+  // arranque animado (src/pantallas/Arranque.tsx), así que `imageWidth` en app.json es el lado del logo
+  // (LADO_DEL_LOGO, en src/arranque/medidas.ts): si no, al pasar de una al otro el planeta pega un salto.
+  await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${LADO}" height="${LADO}" viewBox="0 0 30 30"><circle cx="15" cy="15" r="4.5" fill="#fff"/></svg>`))
     .png({ compressionLevel: 9 }).toFile(path.join(SALIDA, 'splash-icon.png'))
-  // Arranque en iPhone: el logo con el nombre, ya donde lo deja la pantalla de carga. iOS centra
-  // la imagen (440 × 440 puntos, acá al triple) y el logo va 163 puntos más arriba del centro.
-  await sharp({ create: { width: 1320, height: 1320, channels: 4, background: transparente } })
-    .composite([{ input: await logoConNombre(342 * 3), left: 147, top: Math.round(660 - 163 * 3 - (342 * 3 * 965) / 3857 / 2) }])
-    .png({ compressionLevel: 9 }).toFile(path.join(SALIDA, 'arranque-ios.png'))
   // Las pantallas nativas (carga, bloqueo, avisos): el logo con el nombre y el horizonte, uno para
   // el teléfono y otro, más abierto, para la tablet.
   await sharp(await logoConNombre(1200)).toFile(path.join(SALIDA, 'logo-con-nombre.png'))

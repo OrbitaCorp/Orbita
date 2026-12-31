@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { suspendidoPorPlataforma } from '../businesses/suspension';
 import { pickPrimaryImageUrl, orderedImageUrls } from '../common/utils/product-image.util';
 import { buscarSucursalPrincipal, whereSucursalPrincipal } from '../common/utils/sucursal-principal';
 import { StorefrontProductsQueryDto } from './dto/storefront-products-query.dto';
@@ -8,6 +9,7 @@ import { MercadopagoService } from '../mercadopago/mercadopago.service';
 import { DiscountsService } from '../discounts/discounts.service';
 import { MetaPixelService } from '../meta-pixel/meta-pixel.service';
 import { fechaArgentina } from '../common/utils/hora-argentina';
+import { idiomasDelSitio } from '../idiomas/idiomas-del-sitio';
 
 // Un negocio pausado o inactivo no debería ni resolver — mismo criterio que
 // "no revelar de más" que ya usa auth.service.ts con businessSlug.
@@ -394,10 +396,20 @@ export class StorefrontService {
 
   // ── Config (branding + apariencia + contacto) ───────────────────────────
 
+  /** Traslados: con la página en pausa por decisión del dueño, el pasajero igual ve cómo llamarlo. Suspendida o dada de baja, no. */
+  private async laPausoElDueno(business: { id: string; cancelledAt: Date | null }): Promise<boolean> {
+    if (business.cancelledAt) return false;
+    const [suspendida, sub] = await Promise.all([
+      suspendidoPorPlataforma(this.prisma, business.id),
+      this.prisma.subscription.findUnique({ where: { businessId: business.id }, select: { status: true } }),
+    ]);
+    return !suspendida && sub?.status !== 'SUSPENDED' && sub?.status !== 'CANCELLED';
+  }
+
   async getConfig(slug: string) {
     const business = await this.resolveBusiness(slug);
 
-    const [appearance, contact, pickupBranch, metaPixelId] = await Promise.all([
+    const [appearance, contact, pickupBranch, metaPixelId, googleAds, idiomas, contactoEnPausa] = await Promise.all([
       this.prisma.storefrontConfig.findUnique({ where: { businessId: business.id } }),
       this.prisma.businessConfig.findUnique({ where: { businessId: business.id } }),
       // Solo se usa si "Retiro en local" está activo — la sucursal principal
@@ -414,17 +426,27 @@ export class StorefrontService {
       // El píxel de Meta del dueño (Difusión → Anuncios, paquete Avanzado): la tienda lo carga en el navegador. No es un
       // secreto (viaja en cada pedido del píxel). Si falla, la tienda anda igual, sin píxel.
       this.metaPixel.pixelPublico(business.id, business.isDemo).catch(() => null),
+      // La conversión de Google Ads del dueño (solo Traslados, ver src/contactos). Mismo criterio: si falla, sin medir.
+      business.industry === 'turismo' && !business.isDemo
+        ? this.prisma.googleAdsTag.findUnique({ where: { businessId: business.id }, select: { conversionId: true, label: true } }).catch(() => null)
+        : null,
+      business.industry === 'turismo' && !business.isDemo ? idiomasDelSitio(this.prisma, business.id).catch(() => []) : [],
+      business.industry === 'turismo' && business.isPaused ? this.laPausoElDueno(business).catch(() => false) : false,
     ]);
 
     return {
       business: {
         metaPixelId,
+        googleAds,
+        // Además del español (solo Traslados con Avanzado, ver src/idiomas).
+        idiomas,
         id: business.id,
         name: business.name,
         subdomain: business.subdomain,
         mode: business.mode,
         isActive: business.isActive,
         isPaused: business.isPaused,
+        ...(contactoEnPausa && { contactoEnPausa }),
         // El rubro: con "alquileres", el sitio muestra las reservas en vez de la
         // tienda (apps/web, pages/tienda/[slug]). Ya es público en el directorio.
         industry: business.industry,
@@ -573,7 +595,8 @@ export class StorefrontService {
             // ivaRate:null como "no mostrar la leyenda" (mismo criterio que
             // el resto de los campos condicionados a un toggle acá arriba).
             ivaRate: contact.ivaDisabled ? null : Number(contact.ivaRate),
-            pickupAddress: contact.acceptsPickup && pickupBranch?.address ? pickupBranch.address : null,
+            // En Traslados es la ciudad base (Configuración → Mi negocio): no depende del retiro en el local, que ahí no existe.
+            pickupAddress: (contact.acceptsPickup || business.industry === 'turismo') && pickupBranch?.address ? pickupBranch.address : null,
             // Nombre del local de retiro (antes solo se exponía la dirección,
             // pero mostrarla sin decir DE QUÉ local es quedaba huérfano en el
             // storefront si el negocio tiene un nombre de fantasía distinto
@@ -1412,7 +1435,8 @@ export class StorefrontService {
    * pasar un tiempo antes de mostrarla.
    *   · publicada, en línea, no demo y no oculta por moderación (igual que `indexable`);
    *   · al menos DIRECTORIO_MIN_PRODUCTOS productos a la venta, cada uno con foto
-   *     y precio mayor a cero;
+   *     y precio mayor a cero (en Traslados el precio no se exige: «a consultar» es lo
+   *     normal, y sin esto esos negocios nunca quedaban enlazados);
    *   · y que esos productos tengan más de DIRECTORIO_ESPERA_HORAS horas: da
    *     tiempo a que alguien del equipo vea una alta sospechosa antes de que
    *     aparezca enlazada.
@@ -1432,7 +1456,10 @@ export class StorefrontService {
       where: {
         deletedAt: null,
         status: { in: ['PUBLISHED', 'OUT_OF_STOCK'] },
-        basePrice: { gt: 0 },
+        OR: [
+          { basePrice: { gt: 0 } },
+          { business: { industry: { equals: 'turismo', mode: 'insensitive' } } },
+        ],
         images: { some: {} },
         createdAt: { lte: antesDe },
         business: { isActive: true, isPaused: false, isDemo: false, hiddenFromSearch: false, deletedAt: null },

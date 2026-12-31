@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { MessageCircle, Unplug } from 'lucide-react'
 import { ApiError, disconnectWhatsapp, getWhatsappConnection } from '@/lib/api'
+import { VideoDeFuncion } from '@/modules/demo/SoloConTienda'
 import { useConexionIntegrada, type EstadoDeConexion } from '@/modules/ventas/panel/mensajes/whatsapp/useConexionIntegrada'
 import { SecCard, Chip, Boton, BotonBorde, type PropsTab } from './ui'
 import CostoWhatsapp from './CostoWhatsapp'
@@ -44,8 +45,17 @@ interface PropsTarjeta {
 }
 
 const CSS = `
+  /* Sin conectar: el video de lo que se puede hacer y, al lado, cómo conectarlo. Ocupa todo el ancho de la fila. */
+  .tuc-numeros > :has(.tuc-wab-dos) { grid-column: 1 / -1; }
+  .tuc-wab-dos { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 28px; margin-bottom: 20px; }
+  .tuc-wab-dos > * { flex: 1 1 300px; min-width: 0; }
+  .tuc-wab-dos > .tuc-wab-video { flex: 1.5 1 380px; max-width: 640px; }
+  .tuc-wab-video .sct-video { margin-top: 0; }
+  /* Si el video no carga, no queda el hueco. */
+  .tuc-wab-video:not(:has(.sct-video)) { display: none; }
   .tuc-wab-lista { margin: 0 0 14px; padding-left: 18px; list-style: disc; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; color: var(--color-body); }
   .tuc-wab-lista > li::marker { color: var(--color-muted); }
+  .tuc-wab-txt { margin: 0 0 12px; font-size: 13.5px; line-height: 1.5; color: var(--color-body); }
   .tuc-wab-fila { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .tuc-wab-fila > span { flex: 1 1 200px; min-width: 0; font-size: 13.5px; line-height: 1.5; color: var(--color-body); }
   .tuc-wab-num { font-weight: 600; color: var(--color-text); overflow-wrap: anywhere; }
@@ -56,8 +66,8 @@ const CSS = `
 export function TarjetaWhatsapp({ estado, conexion, error, aviso, sinApp, confirmando, desconectando, onConectar, onCancelar, onDesconectar, onReintentar }: PropsTarjeta) {
   const badge = estado.caso === 'conectado' ? <Chip tono="ok">Conectado</Chip> : estado.caso === 'sin-conectar' ? <Chip>Sin conectar</Chip> : undefined
   return (
-    <SecCard titulo="WhatsApp Business" Icon={MessageCircle} badge={badge}
-      bajada="El número desde el que salen los recordatorios por WhatsApp y contesta Orbi. Conectarlo no cuesta nada.">
+    <SecCard titulo="WhatsApp Business" badge={badge}
+      bajada="Conectarlo no cuesta nada.">
       <style>{CSS}</style>
       {estado.caso === 'cargando' && <p className="rv-ayuda" style={{ margin: 0 }} aria-busy="true">Mirando si ya está conectado…</p>}
 
@@ -71,23 +81,23 @@ export function TarjetaWhatsapp({ estado, conexion, error, aviso, sinApp, confir
       )}
 
       {estado.caso === 'sin-conectar' && (
-        <>
-          <ul className="tuc-wab-lista">
-            <li>Conectá el número de tu <b>app WhatsApp Business</b>: la seguís usando igual y los mensajes te siguen llegando al celular.</li>
-            <li>Si conectás un número que no está en la app, lo que te escriban no lo vas a ver: Turnos todavía no tiene bandeja de chats.</li>
-            <li>Para que salgan los recordatorios, Meta te pide cargar una tarjeta en tu cuenta de Meta. Abajo está cuánto cobra.</li>
-          </ul>
-          <Boton variant="primary" icon={<MessageCircle size={15} aria-hidden />} onClick={onConectar} disabled={conexion !== 'libre'}>
-            {conexion === 'meta' ? 'Completá el proceso en la ventana de Meta…' : conexion === 'guardando' ? 'Conectando…' : 'Conectar con Meta'}
-          </Boton>
-          {conexion === 'meta' && <div><button type="button" className="tuc-wab-link" onClick={onCancelar}>¿Cerraste la ventana de Meta? Cancelar y volver a intentar</button></div>}
-        </>
+        <div className="tuc-wab-dos">
+          <div className="tuc-wab-video"><VideoDeFuncion funcion="turnos-whatsapp" /></div>
+          <div>
+            <p className="tuc-wab-txt">Conectá el número de tu <b>app WhatsApp Business</b>: la seguís usando igual. Si el número no está en la app, lo que te escriban no lo vas a ver: Turnos todavía no tiene bandeja de chats.</p>
+            <p className="tuc-wab-txt">Para mandar recordatorios, Meta te pide cargar una tarjeta en tu cuenta de Meta.</p>
+            <Boton variant="primary" icon={<MessageCircle size={15} aria-hidden />} onClick={onConectar} disabled={conexion !== 'libre'}>
+              {conexion === 'meta' ? 'Completá el proceso en la ventana de Meta…' : conexion === 'guardando' ? 'Conectando…' : 'Conectar con Meta'}
+            </Boton>
+            {conexion === 'meta' && <div><button type="button" className="tuc-wab-link" onClick={onCancelar}>¿Cerraste la ventana de Meta? Cancelar y volver a intentar</button></div>}
+          </div>
+        </div>
       )}
 
       {estado.caso === 'conectado' && (
         <>
           <div className="tuc-wab-fila">
-            <span>Conectado con <span className="tuc-wab-num rv-num">{estado.telefono ?? 'tu número'}</span>. Desde acá sale solo lo que tengas prendido: el recordatorio por WhatsApp, los mensajes de después del turno, “Te toca volver” y lo que contesta Orbi.</span>
+            <span>Conectado con <span className="tuc-wab-num rv-num">{estado.telefono ?? 'tu número'}</span>. Desde acá sale solo lo que tengas prendido.</span>
             <BotonBorde Icon={Unplug} onClick={onDesconectar}>{desconectando ? 'Desconectando…' : confirmando ? 'Sí, desconectar' : 'Desconectar'}</BotonBorde>
           </div>
           {confirmando && !desconectando && <p className="rv-ayuda" style={{ margin: '8px 0 0' }}>Tocá de nuevo para confirmar. Tu app del celular sigue funcionando igual.</p>}

@@ -6,7 +6,7 @@ import { WhatsappService } from './whatsapp.service';
 import { ReservasAvanzadoService } from '../reservas/reservas-avanzado.service';
 import { tiempoDicho } from '../reservas/dominio/avanzado-turnos';
 import {
-  NOMBRE_VOLVER, componentesRecordatorio, componentesRecordatorioConBotones, componentesVolver, nombreRecordatorio, nombreRecordatorioConBotones, numeroWhatsApp,
+  NOMBRE_VOLVER, NOMBRE_VOLVER_ANTERIOR, componentesRecordatorio, componentesRecordatorioConBotones, componentesVolver, nombreRecordatorio, nombreRecordatorioConBotones, numeroWhatsApp,
   plantillaRecordatorioConBotones, plantillaVolver, tieneRecordatorioConBotones,
 } from './plantillas';
 import type { EstadoPlantilla } from './whatsapp.service';
@@ -55,8 +55,18 @@ export class WhatsappRecordatoriosService {
   // ─── "Te toca volver" ─────────────────────────────────────────────────────
 
   /** Cómo va la plantilla de "te toca volver" en la cuenta conectada (null: no se creó o no hay WhatsApp). */
-  estadoPlantillaVolver(businessId: string): Promise<EstadoPlantilla | null> {
-    return this.whatsapp.estadoPlantilla(businessId, NOMBRE_VOLVER);
+  async estadoPlantillaVolver(businessId: string): Promise<EstadoPlantilla | null> {
+    const p = await this.plantillaVolverEnUso(businessId);
+    return p && { estado: p.estado, motivo: p.motivo };
+  }
+
+  /** La nueva, salvo que todavía no esté aprobada y la anterior sí. */
+  private async plantillaVolverEnUso(businessId: string): Promise<(EstadoPlantilla & { nombre: string; faltaPedir: boolean }) | null> {
+    const nueva = await this.whatsapp.estadoPlantilla(businessId, NOMBRE_VOLVER);
+    if (nueva?.estado === 'APPROVED') return { ...nueva, nombre: NOMBRE_VOLVER, faltaPedir: false };
+    const anterior = await this.whatsapp.estadoPlantilla(businessId, NOMBRE_VOLVER_ANTERIOR);
+    if (anterior && (!nueva || anterior.estado === 'APPROVED')) return { ...anterior, nombre: NOMBRE_VOLVER_ANTERIOR, faltaPedir: !nueva };
+    return nueva && { ...nueva, nombre: NOMBRE_VOLVER, faltaPedir: false };
   }
 
   /** La crea en la cuenta de WhatsApp del negocio si todavía no está (la pide el panel al prender la función). */
@@ -79,17 +89,26 @@ export class WhatsappRecordatoriosService {
     for (const businessId of await this.avanzado.negociosConVolver()) {
       // Sin WhatsApp conectado sale por correo. Con WhatsApp y el mensaje todavía en revisión se espera, para no gastar
       // el aviso de esa visita por el canal que menos se lee.
-      const conWhatsapp = (await this.estadoPlantillaVolver(businessId))?.estado === 'APPROVED';
+      const plantilla = await this.plantillaVolverEnUso(businessId);
+      const conWhatsapp = plantilla?.estado === 'APPROVED';
+      if (plantilla?.faltaPedir) {
+        try {
+          await this.asegurarPlantillaVolver(businessId);
+        } catch (e) {
+          this.logger.warn(`No se pudo pedir la plantilla nueva de "te toca volver" de ${businessId}: ${describeError(e)}`);
+        }
+      }
       if (!conWhatsapp && (await this.whatsapp.estado(businessId)).connected) continue;
-      const negocio = (await this.avanzado.negocio(businessId))?.nombre ?? 'el negocio';
+      const datos = await this.avanzado.negocio(businessId);
+      const negocio = datos?.nombre ?? 'el negocio';
       const lista = (await this.avanzado.paraVolver(businessId, ahora, false)).slice(0, MAX_VOLVER_POR_CORRIDA);
       for (const p of lista) {
         const numero = conWhatsapp ? numeroWhatsApp(p.clienteTelefono) : null;
         let ok = false;
         if (numero) {
           try {
-            await this.whatsapp.enviarPlantilla(businessId, numero, NOMBRE_VOLVER,
-              componentesVolver({ nombre: p.clienteNombre.split(' ')[0] || p.clienteNombre, tiempo: tiempoDicho(p.dias), servicio: p.servicioNombre.toLowerCase(), negocio }));
+            await this.whatsapp.enviarPlantilla(businessId, numero, plantilla!.nombre,
+              componentesVolver({ nombre: p.clienteNombre.split(' ')[0] || p.clienteNombre, tiempo: tiempoDicho(p.dias), servicio: datos?.servicioReservado ? 'sesión' : p.servicioNombre.toLowerCase(), negocio }));
             ok = true;
           } catch (e) {
             this.logger.warn(`"Te toca volver" de la reserva ${p.reservaId}: no salió — ${describeError(e)}`);

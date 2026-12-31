@@ -1,5 +1,10 @@
 // Clientes (o pacientes) con su historial de turnos: una lista con buscador y
-// filtros rápidos, como la de Tienda, y la ficha de cada uno en un modal.
+// filtros rápidos, como la de Tienda, y la ficha de cada uno: en un monitor ancho
+// se abre al lado de la lista (se pasa de una persona a otra sin cerrar nada) y en
+// el resto, en un modal.
+//
+// La lista se ve en renglones (agrupados: quiénes vienen hoy y quiénes hace rato que no),
+// en tarjetas o como una libreta por orden alfabético: lo elige cada persona (VerComo.tsx).
 //
 // La lista vive en PanelTurnos: quien se agrega acá aparece al dar un turno.
 // El historial de la ficha sale de la misma agenda (los turnos pasados de esa
@@ -16,49 +21,72 @@
 // Lo que se ve depende del rol de quien mira: sin permiso para ver contactos el
 // teléfono va tapado y no hay WhatsApp; sin permiso para ver los números del
 // negocio, tampoco cuánto gastó cada uno.
-import { useState } from 'react'
-import { Phone, MessageCircle, ShieldCheck, ChevronRight, CalendarPlus, CalendarClock, UserPlus, Check, Lock, Merge } from 'lucide-react'
+import { Fragment, useEffect, useId, useState, type ComponentProps } from 'react'
+import { useRouter } from 'next/router'
+import { ChevronRight, UserPlus, X } from 'lucide-react'
 import { Avatar } from '@/design-system/components/Avatar'
 import { Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
+import { VerTutorial } from './TutorialTurnos'
+import { useAnchoDesde } from './useAncho'
 import { horaTxt, pesos, esSalud, type Cliente, type RubroTurnos } from '@/modules/turnos/datos'
 import { ChipEstado } from '@/modules/turnos/_shared/components/ChipEstado'
 import { Campo, Segmentado } from './configuracion/ui'
 import { ErrorCampo, Buscador } from './piezasPanel'
 import { PuntosCliente } from './PuntosCliente'
+import { MembresiaCliente } from './MembresiaCliente'
+import { ListaMembresias } from './ListaMembresias'
+import { useOrigenTurnos } from '../datos/origen'
+import type { Membresia } from '@/lib/reservasApi/turnos'
 import { cuandoTxt, fechaCorta, fechaDe, sinAcentos, tieneTelefono, type TurnoAgenda } from '../datos/agenda'
+import { agruparClientes, grupoDe, porLetra } from '../datos/clientes'
 import { taparTelefono } from '../datos/equipo'
+import { useForma } from './VerComo'
 
 export const pluralCliente = (r: RubroTurnos) => esSalud(r) ? 'Pacientes' : 'Clientes'
 
 /** Cuántos turnos pasados se ven en la ficha antes de "Ver todos". */
 const A_LA_VISTA = 5
 
-type Filtro = 'todos' | 'frecuentes' | 'nuevos'
-const nivel = (c: Cliente) => c.visitas >= 10 ? { txt: 'Frecuente', clase: 'rv-chip--primario' } : c.visitas <= 2 ? { txt: 'Nuevo', clase: 'rv-chip--ok' } : null
+type Filtro = 'todos' | 'frecuentes' | 'nuevos' | 'membresias'
 
 const CSS = `
   .tu-cli-filtros { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
   .tu-cli-filtros > .tu-buscar { flex: 1 1 240px; }
-  .tu-cli-head, .tu-cli-fila { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) 80px 80px 120px 18px; gap: 14px; }
+  .tu-cli-head, .tu-cli-fila { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.3fr) 100px 100px 130px; gap: 14px; }
+  .tu-cli-grupo { margin: 0; padding: 11px 16px; font-size: 13.5px; font-weight: 600; color: var(--color-text); background: var(--color-surface-alt); border-top: 1px solid var(--color-border); }
+  .tu-cli-grupo > span { margin-left: 6px; font-weight: 500; color: var(--color-body); }
+  @media (min-width: 901px) { .tu-cli-fila :is(.tu-cli-foto, .tu-cli-flecha) { display: none; } }
+  /* Tablero: una tarjeta por persona, con lo que importa hoy abajo. */
+  .tu-cli-tarjeta { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; min-height: 126px; }
+  .tu-cli-tarjeta > b { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--color-text); overflow-wrap: anywhere; }
+  .tu-cli-tarjeta > span { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; width: 100%; font-size: 13px; color: var(--color-muted); }
+  .tu-cli-tarjeta strong { display: block; margin-top: 1px; font-size: 15.5px; font-weight: 600; color: var(--color-text); }
+  .tu-cli-tarjeta strong[data-lejos='true'] { color: var(--chip-warning-fg); }
+  .tu-cli-tarjeta strong[data-sin='true'] { font-weight: 500; color: var(--color-body); }
+  .tu-cli-letra { flex: 0 0 28px; font-size: 24px; font-weight: 650; color: var(--color-muted); }
+  .tuf-linea.tu-cli-abc { min-height: 68px; }
+  .tu-cli-abc small { display: block; margin-top: 1px; font-size: 13px; font-weight: 400; color: var(--color-muted); }
+  .tu-cli-fila[aria-pressed='true'] { background: var(--color-primary-bg); }
+  .tu-cli-sin { color: var(--color-muted); }
+  /* La ficha al lado de la lista: queda a la vista mientras se recorre. */
+  .tu-cli-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 480px); gap: 20px; align-items: start; }
+  /* Lo pegajoso arma su propia capa: con una ventana abierta desde la ficha (canjear puntos), sube con ella. */
+  .tu-cli-lado:has(.rv-velo) { z-index: 150; }
+  .tu-cli-dos .tu-cli-head, .tu-cli-dos .tu-cli-fila { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) 80px 100px; }
+  .tu-cli-dos .tu-cli-ult { display: none; }
+  .tu-cli-lado { position: sticky; top: 24px; display: flex; flex-direction: column; max-height: calc(100dvh - var(--rv-tope) - 64px - 48px); overflow: hidden; }
   .tu-cli-head { display: grid; }
   .tu-cli-fila { display: grid; align-items: center; }
   .tu-cli-quien { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .tu-cli-quien > span { min-width: 0; }
   .tu-cli-quien b { font-size: 14px; font-weight: 600; color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tu-cli-quien small { display: block; font-size: 12px; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-  .tu-cli-nombre { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .tu-cli-dato { font-size: 13px; color: var(--color-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-cli-flecha { color: var(--color-subtle); }
   .tu-cli-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
-  .tu-cli-tile { padding: 11px 12px; border-radius: var(--rv-r-sm); background: var(--color-surface); border: 1px solid var(--color-border); min-width: 0; }
-  .tu-cli-tile > small { display: block; font-size: 11px; color: var(--color-muted); margin-bottom: 3px; }
+  .tu-cli-tile { min-width: 0; }
+  .tu-cli-tile > small { display: block; font-size: 12.5px; color: var(--color-muted); margin-bottom: 3px; }
   .tu-cli-tile > b { display: block; font-size: 14.5px; font-weight: 600; color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-cli-nota { margin: 0 0 18px; padding-left: 12px; border-left: 2px solid var(--color-border-strong); font-size: 13px; line-height: 1.5; color: var(--color-body); }
-  .tu-cli-prox { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; margin-bottom: 20px; }
-  .tu-cli-prox-ico { width: 36px; height: 36px; border-radius: 8px; flex: 0 0 36px; display: grid; place-items: center; color: var(--color-primary); background: var(--color-primary-bg); }
-  .tu-cli-prox > span:not(.tu-cli-prox-ico) { flex: 1; min-width: 0; }
-  .tu-cli-prox b { display: block; font-size: 14px; font-weight: 600; color: var(--color-text); }
-  .tu-cli-prox small { display: block; font-size: 12.5px; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-cli-hist { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 0; border: none; border-top: 1px solid var(--color-border); border-radius: 0; background: none; font: inherit; font-size: 13px; color: inherit; text-align: left; cursor: pointer; }
   .tu-cli-hists > .tu-cli-hist:first-child { border-top: none; }
   div.tu-cli-hist { cursor: default; }
@@ -71,8 +99,8 @@ const CSS = `
   @media (max-width: 900px) {
     .tu-cli-head { display: none; }
     .tu-cli-fila { grid-template-columns: minmax(0, 1fr) auto 18px; row-gap: 4px; }
-    .tu-cli-tel, .tu-cli-ult { display: none; }
-    .tu-cli-vis { grid-column: 1; grid-row: 2; padding-left: 52px; }
+    .tu-cli-ult, .tu-cli-prox { display: none; }
+    .tu-cli-vis { grid-column: 1; grid-row: 2; padding-left: 46px; }
     .tu-cli-extra { grid-column: 2; grid-row: 1; justify-self: end; }
     .tu-cli-flecha { grid-column: 3; grid-row: 1; }
   }
@@ -80,6 +108,8 @@ const CSS = `
     .tu-cli-filtros > .rv-seg { width: 100%; display: flex; }
     .tu-cli-filtros > .rv-seg > button { flex: 1; }
   }
+  .tu-cli-datos { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; overflow-wrap: anywhere; }
+  .tu-cli-datos > .tuc-link { margin-left: -4px; }
   .tu-cli-unida { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 8px 0; border: none; border-top: 1px solid var(--color-border); background: none; font: inherit; color: inherit; text-align: left; }
   .tu-cli-unida:first-of-type, .rv-rotulo + .tu-cli-unida { border-top: none; }
   .tu-cli-unida > span:first-child { min-width: 0; }
@@ -88,7 +118,7 @@ const CSS = `
   .tu-cli-unida--elegir { cursor: pointer; border-radius: 0; }
   .tu-cli-unida--elegir:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: 6px; }
   .tu-cli-tiles--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  @media (max-width: 480px) { .tu-cli-tiles { grid-template-columns: minmax(0, 1fr); } .tu-cli-tiles--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 480px) { .tu-cli-tiles--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 `
 
 interface Props {
@@ -99,6 +129,8 @@ interface Props {
   onSel: (id: string | null) => void
   /** Próximo turno de alguien (de acá en adelante), si tiene. */
   proximo: (clienteId: string) => TurnoAgenda | null
+  /** El próximo turno de cada uno, para la lista. */
+  proximos: ReadonlyMap<string, TurnoAgenda>
   /** Los turnos pasados de alguien (atendidos o ausentes), del más reciente al más viejo. */
   historial: (clienteId: string) => TurnoAgenda[]
   /** Si el historial de alguien es el de siempre (con la API) o el de los dos meses de la agenda. */
@@ -111,7 +143,12 @@ interface Props {
   onUnir?: (otraId: string, aId: string) => void
   onSeparar?: (clave: string) => void
   onAbrirTurno: (t: TurnoAgenda) => void
-  onAgregar: (c: Cliente) => void
+  /** Vuelve la ficha como quedó guardada, o null si no se pudo (y el formulario sigue abierto). */
+  onAgregar: (c: Cliente) => Promise<Cliente | null>
+  /** Corrige sus datos. Sin él, no se ofrece. */
+  onEditar?: (c: Cliente) => Promise<Cliente | null>
+  /** Un negocio real: la nota y la cobertura no se guardan, así que no se piden. */
+  real?: boolean
   onAgendar: (c: Cliente) => void
   onWhatsApp: (c: Cliente) => void
   /** Quien mira puede ver los teléfonos y escribirles. */
@@ -122,33 +159,86 @@ interface Props {
   puedeAgendar: boolean
   /** Ve solo a quienes atendió (y no a todo el negocio). */
   soloLosSuyos: boolean
+  /** Se llegó desde el "+" del celular: entra con el formulario abierto. */
+  alta?: boolean
+  /** Los servicios, para decir qué incluye la membresía de cada uno. */
+  servicios?: { id: string; nombre: string }[]
+  /** De qué ficha es otra que se le unió. */
+  principal?: (clienteId: string) => string
 }
 
 /** Una ficha unida a otra, como se llamaba. */
 export interface FichaUnida { clave: string; nombre: string; telefono: string | null }
 
-export default function Clientes({ rubro, clientes, selId, onSel, proximo, historial, deSiempre, abrible, unidas, onUnir, onSeparar, onAbrirTurno, onAgregar, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos }: Props) {
+export default function Clientes({ rubro, clientes, selId, onSel, proximo, proximos, historial, deSiempre, abrible, unidas, onUnir, onSeparar, onAbrirTurno, onAgregar, onEditar, real = false, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos, alta = false, servicios = [], principal = id => id }: Props) {
+  const router = useRouter()
   const [q, setQ] = useState('')
-  const [filtro, setFiltro] = useState<Filtro>('todos')
+  // Desde Avanzado → Membresías se llega con ?ver=membresias.
+  const [filtro, setFiltro] = useState<Filtro>(router.query.ver === 'membresias' ? 'membresias' : 'todos')
+  // Quiénes tienen membresía: con un negocio que las usa. Sin permiso o sin ninguna, no hay filtro.
+  const { avanzado } = useOrigenTurnos()
+  const [membresias, setMembresias] = useState<Membresia[]>([])
+  const [vueltaMem, setVueltaMem] = useState(0)
+  useEffect(() => {
+    if (!avanzado) return
+    let vivo = true
+    avanzado.membresias().then(l => { if (vivo) setMembresias(l.filter(m => m.situacion !== 'CANCELADA')) }, () => { /* la lista de siempre se usa igual */ })
+    return () => { vivo = false }
+  }, [avanzado, vueltaMem])
+  const verMembresias = filtro === 'membresias'
   // null: formulario cerrado; si no, el nombre con el que arranca.
-  const [agregando, setAgregando] = useState<string | null>(null)
+  const [agregando, setAgregando] = useState<string | null>(alta ? '' : null)
+  const [editando, setEditando] = useState<Cliente | null>(null)
+  const { forma, verComo } = useForma('clientes', { alCambiar: () => onSel(null) })
+  // Al lado de la lista entra solo con los renglones.
+  const alLado = useAnchoDesde(1440) && forma === 'renglones'
   const salud = esSalud(rubro)
   const titulo = pluralCliente(rubro)
-  const sel = clientes.find(c => c.id === selId) ?? null
+  // Quien la pidió recién desde el mostrador todavía puede no estar entre los clientes que trajo el panel.
+  const recien = membresias.find(m => m.clienteId === selId)
+  const sel: Cliente | null = clientes.find(c => c.id === selId)
+    ?? (recien ? { id: recien.clienteId, nombre: recien.cliente.nombre, telefono: recien.cliente.telefono ?? 'Sin teléfono', visitas: 0, ultima: '—', gastado: 0 } : null)
   // Se busca por nombre (sin importar acentos) o por un pedazo del teléfono.
   const texto = sinAcentos(q.trim())
   const digitos = q.replace(/\D/g, '')
   const lista = clientes
     .filter(c => !texto || sinAcentos(c.nombre).includes(texto) || (verContacto && digitos.length >= 3 && c.telefono.replace(/\D/g, '').includes(digitos)))
-    .filter(c => filtro === 'todos' || (filtro === 'frecuentes' ? c.visitas >= 10 : c.visitas <= 2))
+    .filter(c => filtro === 'todos' || verMembresias || (filtro === 'frecuentes' ? c.visitas >= 10 : c.visitas <= 2))
+  const conMembresia = membresias.filter(m => !texto || sinAcentos(m.cliente.nombre).includes(texto) || (verContacto && digitos.length >= 3 && (m.cliente.telefono ?? '').replace(/\D/g, '').includes(digitos)))
   const telefonoDe = (c: Cliente) => (verContacto ? c.telefono : taparTelefono(c.telefono))
   const extraCab = salud ? 'Cobertura' : verNumeros ? 'Gastado' : ''
 
-  const agregar = (c: Cliente) => {
-    onAgregar(c)
+  const cuandoVa = (t: TurnoAgenda) => `${cuandoTxt(t.dia ?? 0)} ${horaTxt(t.inicio)}`
+  const visitasTxt = (c: Cliente) => `${c.visitas} visita${c.visitas === 1 ? '' : 's'}`
+  // Buscando a alguien no hace falta separar: se quiere encontrarlo.
+  const grupos = texto ? [{ id: 'todos', titulo: '', lista }] : agruparClientes(lista, proximos)
+  const abc = forma === 'libreta' ? porLetra(lista) : []
+  const mitad = Math.ceil(abc.length / 2)
+  const hojas = [abc.slice(0, mitad), abc.slice(mitad)].filter(h => h.length > 0)
+
+  const renglon = (c: Cliente) => {
+    const prox = proximos.get(c.id)
+    return (
+      <button key={c.id} type="button" onClick={() => onSel(alLado && c.id === selId ? null : c.id)} aria-pressed={alLado ? c.id === selId : undefined} className="ds-hover tu-fila tu-cli-fila" aria-label={`${c.nombre}, ${visitasTxt(c)}`}>
+        <span className="tu-cli-quien">
+          <span className="tu-cli-foto"><Avatar name={c.nombre} size={34} /></span>
+          <b>{c.nombre}</b>
+        </span>
+        <span className={`tu-cli-prox tu-cli-dato${prox ? '' : ' tu-cli-sin'}`}>{prox ? <>{cuandoTxt(prox.dia ?? 0)} · <span className="rv-num">{horaTxt(prox.inicio)}</span></> : 'Sin turno'}</span>
+        <span className="tu-cli-vis tu-cli-dato"><span className="rv-num">{c.visitas}</span> visita{c.visitas === 1 ? '' : 's'}</span>
+        <span className="tu-cli-ult tu-cli-dato rv-num">{c.ultima}</span>
+        <span className={`tu-cli-extra tu-cli-dato${salud ? '' : ' rv-num'}`} style={{ fontWeight: 500, color: 'var(--color-text)' }}>{salud ? c.obraSocial : !verNumeros ? '' : c.gastado ? pesos(c.gastado) : '—'}</span>
+        <ChevronRight size={16} className="tu-cli-flecha" aria-hidden />
+      </button>
+    )
+  }
+
+  const agregar = async (c: Cliente) => {
+    const nuevo = await onAgregar(c)
+    if (!nuevo) return
     setAgregando(null)
     // Se abre su ficha: desde ahí se le da el primer turno.
-    onSel(c.id)
+    onSel(nuevo.id)
   }
 
   return (
@@ -156,18 +246,22 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
       <style>{CSS}</style>
 
       <Encabezado
-        rotulo={`${clientes.length} ${clientes.length === 1 ? titulo.slice(0, -1).toLowerCase() : titulo.toLowerCase()}${soloLosSuyos ? ' · a quienes atendés' : ''}`}
         titulo={soloLosSuyos ? `Mis ${titulo.toLowerCase()}` : titulo}
-        bajada="Quién viene, cada cuánto y cuándo fue la última vez. Tocá a cualquiera para ver su historial."
         acciones={puedeAgendar ? <button type="button" onClick={() => setAgregando('')} className="rv-btn rv-btn--primario"><UserPlus size={16} /> Agregar</button> : undefined}
       />
 
-      <div className="tu-cli-filtros">
+      {verComo}
+
+      <div className="tu-cli-filtros" data-ayuda="turnos-buscar-cliente">
         <Buscador value={q} onChange={setQ} placeholder={verContacto ? 'Buscar por nombre o teléfono' : 'Buscar por nombre'} label={`Buscar ${titulo.toLowerCase()}`} />
-        <Segmentado label="Filtrar" valor={filtro} onChange={setFiltro} opciones={[{ id: 'todos', label: 'Todos' }, { id: 'frecuentes', label: 'Frecuentes' }, { id: 'nuevos', label: 'Nuevos' }]} />
+        <Segmentado label="Filtrar" valor={filtro} onChange={setFiltro} opciones={[{ id: 'todos', label: 'Todos' }, { id: 'frecuentes', label: 'Frecuentes' }, { id: 'nuevos', label: 'Nuevos' }, ...(membresias.length || verMembresias ? [{ id: 'membresias' as const, label: 'Con membresía' }] : [])]} />
       </div>
 
-      {lista.length === 0 ? (
+      <div className={sel && alLado ? 'tu-cli-dos' : undefined}>
+      {verMembresias ? (conMembresia.length > 0
+        ? <ListaMembresias membresias={conMembresia} forma={forma} onAbrir={m => onSel(clientes.some(c => c.id === principal(m.clienteId)) ? principal(m.clienteId) : m.clienteId)} />
+        : <Vacio titulo={texto ? `Nadie coincide con “${q.trim()}”` : 'Todavía nadie tiene membresía'} texto={texto ? 'Probá con otro nombre.' : `Abrí la ficha de alguien y tocá «Darle una».`} accion={<button type="button" className="rv-btn" onClick={() => { setQ(''); setFiltro('todos') }}>Ver todos</button>} />
+      ) : lista.length === 0 ? (
         <Vacio
           titulo={q.trim() ? `Nadie coincide con “${q.trim()}”` : 'No hay nadie con ese filtro'}
           texto="Probá con otro nombre o sacá el filtro."
@@ -176,40 +270,62 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
             {puedeAgendar && q.trim() && !digitos && <button type="button" onClick={() => setAgregando(q.trim())} className="rv-btn rv-btn--primario"><UserPlus size={16} /> Agregar “{q.trim()}”</button>}
           </div>}
         />
+      ) : forma === 'tablero' ? (
+        <div className="tuf-grilla">
+          {grupos.flatMap(g => g.lista).map(c => {
+            const prox = proximos.get(c.id)
+            const lejos = grupoDe(c, prox) === 'lejos'
+            return (
+              <button key={c.id} type="button" onClick={() => onSel(c.id)} className="tuf-pieza tu-cli-tarjeta">
+                <b>{c.nombre}</b>
+                <span>
+                  <span>{lejos ? 'No viene desde el' : 'Próximo turno'}<strong className="rv-num" data-lejos={lejos} data-sin={!lejos && !prox}>{lejos ? c.ultima : prox ? cuandoVa(prox) : 'Sin turno'}</strong></span>
+                  <span className="rv-num">{visitasTxt(c)}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      ) : forma === 'libreta' ? (
+        <div className="tuf-libreta">
+          {hojas.map((h, i) => (
+            <section key={i} className="tuf-hoja" aria-label={`${titulo}, hoja ${i + 1}`}>
+              {h.map(({ c, letra }) => {
+                const prox = proximos.get(c.id)
+                return (
+                  <button key={c.id} type="button" onClick={() => onSel(c.id)} className="tuf-linea tu-cli-abc">
+                    <span aria-hidden className="tu-cli-letra">{letra}</span>
+                    <span className="tuf-crece">{c.nombre}<small className="rv-num">{telefonoDe(c)}</small></span>
+                    <span className={`rv-num${prox ? '' : ' tuf-apagado'}`}>{prox ? cuandoVa(prox) : 'Sin turno'}</span>
+                  </button>
+                )
+              })}
+            </section>
+          ))}
+        </div>
       ) : (
         <div className="rv-card" style={{ overflow: 'hidden' }}>
           <div className="tu-fila-cab tu-cli-head" aria-hidden>
-            <span>Nombre</span><span>Teléfono</span><span>Visitas</span><span>Última</span><span>{extraCab}</span><span />
+            <span>Nombre</span><span className="tu-cli-prox">Próximo turno</span><span>Visitas</span><span className="tu-cli-ult">Última</span><span>{extraCab}</span>
           </div>
-          <div className="tu-filas">
-            {lista.map(c => {
-              const n = nivel(c)
-              return (
-                <button key={c.id} type="button" onClick={() => onSel(c.id)} className="ds-hover tu-fila tu-cli-fila" aria-label={`${c.nombre}, ${c.visitas} visitas`}>
-                  <span className="tu-cli-quien">
-                    <Avatar name={c.nombre} size={40} />
-                    <span>
-                      <span className="tu-cli-nombre"><b>{c.nombre}</b>{n && <span className={`rv-chip ${n.clase}`} style={{ height: 20, padding: '0 7px', fontSize: 10.5 }}>{n.txt}</span>}</span>
-                      {c.nota && <small>{c.nota}</small>}
-                    </span>
-                  </span>
-                  <span className="tu-cli-tel tu-cli-dato rv-num">{telefonoDe(c)}</span>
-                  <span className="tu-cli-vis tu-cli-dato"><b className="rv-num" style={{ color: 'var(--color-text)' }}>{c.visitas}</b> visita{c.visitas === 1 ? '' : 's'}</span>
-                  <span className="tu-cli-ult tu-cli-dato rv-num">{c.ultima}</span>
-                  <span className={`tu-cli-extra tu-cli-dato${salud ? '' : ' rv-num'}`} style={{ fontWeight: 500, color: 'var(--color-text)' }}>{salud ? c.obraSocial : !verNumeros ? '' : c.gastado ? pesos(c.gastado) : '—'}</span>
-                  <ChevronRight size={16} className="tu-cli-flecha" aria-hidden />
-                </button>
-              )
-            })}
-          </div>
+          {grupos.map(g => (
+            <Fragment key={g.id}>
+              {/* Un grupo solo no separa nada: la lista va sin título. */}
+              {grupos.length > 1 && <h2 className="tu-cli-grupo">{g.titulo}<span className="rv-num">{g.lista.length}</span></h2>}
+              <div className="tu-filas">{g.lista.map(renglon)}</div>
+            </Fragment>
+          ))}
         </div>
       )}
 
       {sel && (
         <FichaCliente
           key={sel.id}
+          alLado={alLado}
           cliente={sel}
           rubro={rubro}
+          servicios={servicios}
+          onMembresia={() => setVueltaMem(v => v + 1)}
           proximo={proximo(sel.id)}
           historial={historial(sel.id)}
           deSiempre={deSiempre?.(sel.id) ?? false}
@@ -218,6 +334,7 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
           otras={clientes.filter(c => c.id !== sel.id)}
           onUnir={onUnir ? otraId => onUnir(otraId, sel.id) : undefined}
           onSeparar={onSeparar}
+          onEditar={onEditar ? () => setEditando(sel) : undefined}
           verContacto={verContacto} verNumeros={verNumeros} puedeAgendar={puedeAgendar}
           onCerrar={() => onSel(null)}
           onAbrirTurno={onAbrirTurno}
@@ -225,9 +342,13 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
           onWhatsApp={() => onWhatsApp(sel)}
         />
       )}
+      </div>
 
       {agregando !== null && (
-        <FormCliente inicial={agregando} rubro={rubro} clientes={clientes} onCerrar={() => setAgregando(null)} onAgregar={agregar} />
+        <FormCliente inicial={agregando} rubro={rubro} clientes={clientes} real={real} onCerrar={() => setAgregando(null)} onGuardar={agregar} />
+      )}
+      {editando && onEditar && (
+        <FormCliente inicial={editando.nombre} cliente={editando} rubro={rubro} clientes={clientes} real={real} onCerrar={() => setEditando(null)} onGuardar={async c => { if (await onEditar(c)) setEditando(null) }} />
       )}
     </div>
   )
@@ -239,13 +360,37 @@ export function fechaDelHistorial(dia: number): string {
   return f.getFullYear() === fechaDe(0).getFullYear() ? fechaCorta(dia) : `${fechaCorta(dia)}/${String(f.getFullYear()).slice(-2)}`
 }
 
+/** La ficha como columna, con la misma cabecera y el mismo pie que en el modal. Se cierra con la cruz o con Escape. */
+function AlLado({ titulo, bajada, icono, accion, onCerrar, children, pie }: ComponentProps<typeof Modal>) {
+  const id = useId()
+  return (
+    <aside className="rv-card tu-cli-lado" aria-labelledby={id} onKeyDown={e => { if (e.key === 'Escape' && !(e.target instanceof Element && e.target.closest('.rv-modal'))) onCerrar() }}>
+      <div className="rv-modal-cab">
+        {icono}
+        <div className="rv-modal-cab-txt">
+          <h2 id={id} className="rv-h2" style={{ fontSize: 18, overflowWrap: 'anywhere' }}>{titulo}</h2>
+          {bajada && <div className="rv-bajada" style={{ marginTop: 3, fontSize: 13 }}>{bajada}</div>}
+        </div>
+        {accion}
+        <button type="button" className="rv-btn rv-btn--icono rv-btn--sm" onClick={onCerrar} aria-label="Cerrar la ficha"><X size={16} /></button>
+      </div>
+      <div className="rv-modal-cuerpo">{children}</div>
+      {pie && <div className="rv-modal-pie">{pie}</div>}
+    </aside>
+  )
+}
+
 /** Ficha de una persona: números, próximo turno, historial y acciones. */
-function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abrible, unidas, otras, onUnir, onSeparar, verContacto, verNumeros, puedeAgendar, onCerrar, onAbrirTurno, onAgendar, onWhatsApp }: {
+function FichaCliente({ alLado, cliente: c, rubro, proximo, historial, deSiempre, abrible, unidas, otras, onUnir, onSeparar, onEditar, servicios, onMembresia, verContacto, verNumeros, puedeAgendar, onCerrar, onAbrirTurno, onAgendar, onWhatsApp }: {
+  /** Va al lado de la lista y no en un modal. */
+  alLado: boolean
   cliente: Cliente; rubro: RubroTurnos; proximo: TurnoAgenda | null; historial: TurnoAgenda[]; deSiempre: boolean; abrible: (t: TurnoAgenda) => boolean
-  unidas: FichaUnida[]; otras: Cliente[]; onUnir?: (otraId: string) => void; onSeparar?: (clave: string) => void
+  unidas: FichaUnida[]; otras: Cliente[]; onUnir?: (otraId: string) => void; onSeparar?: (clave: string) => void; onEditar?: () => void
+  servicios: { id: string; nombre: string }[]; onMembresia: () => void
   verContacto: boolean; verNumeros: boolean; puedeAgendar: boolean
   onCerrar: () => void; onAbrirTurno: (t: TurnoAgenda) => void; onAgendar: () => void; onWhatsApp: () => void
 }) {
+  const Marco = alLado ? AlLado : Modal
   const salud = esSalud(rubro)
   const pila = c.nombre.split(' ')[0]
   const [todos, setTodos] = useState(false)
@@ -261,22 +406,26 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
   ]
 
   return (
-    <Modal
+    <>
+    <Marco
       ancho={560}
-      rotulo={rubro.cliente}
       titulo={c.nombre}
-      bajada={<span className="rv-num" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{verContacto ? <><Phone size={12} />{c.telefono}</> : <><Lock size={12} />{taparTelefono(c.telefono)}</>}</span>}
+      bajada={<span className="tu-cli-datos">
+        <span className="rv-num">{verContacto ? c.telefono : taparTelefono(c.telefono)}</span>{verContacto && c.email && <span>{c.email}</span>}
+        {onEditar && <button type="button" className="tuc-link" onClick={onEditar}>Editar sus datos</button>}
+      </span>}
       icono={<Avatar name={c.nombre} size={44} />}
+      accion={<VerTutorial clave="clientes/ficha" />}
       onCerrar={onCerrar}
       pie={<>
-        {onUnir && <button type="button" onClick={() => setUniendo(true)} className="rv-btn rv-btn--fantasma rv-modal-izq"><Merge size={15} /> Unir con otra ficha</button>}
-        {verContacto && <button type="button" onClick={onWhatsApp} className="rv-btn" aria-label={`Escribirle a ${pila} por WhatsApp`}><MessageCircle size={16} /> WhatsApp</button>}
+        {onUnir && <button type="button" onClick={() => setUniendo(true)} className="rv-btn rv-btn--fantasma rv-modal-izq">Unir con otra ficha</button>}
+        {verContacto && <button type="button" onClick={onWhatsApp} className="rv-btn" aria-label={`Escribirle a ${pila} por WhatsApp`}>WhatsApp</button>}
         {puedeAgendar
-          ? <button type="button" onClick={onAgendar} className="rv-btn rv-btn--primario"><CalendarPlus size={16} /> Agendar turno</button>
-          : <button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario">Listo</button>}
+          ? <button type="button" onClick={onAgendar} className="rv-btn rv-btn--primario">Agendar turno</button>
+          : !alLado && <button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario">Listo</button>}
       </>}
     >
-      <div className={`tu-cli-tiles${tiles.length === 4 ? ' tu-cli-tiles--4' : ''}`}>
+      <div data-ayuda="turnos-ficha-numeros" className={`tu-cli-tiles${tiles.length === 4 ? ' tu-cli-tiles--4' : ''}`}>
         {tiles.map(([k, v]) => (
           <div key={k} className="tu-cli-tile"><small>{k}</small><b className="rv-num">{v}</b></div>
         ))}
@@ -295,13 +444,13 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
         </section>
       )}
 
+      <MembresiaCliente key={`m-${c.id}`} clave={c.id} nombre={pila} servicios={servicios} onCambio={onMembresia} />
       <PuntosCliente key={c.id} clave={c.id} nombre={pila} />
 
       <div className="rv-rotulo" style={{ marginBottom: 8 }}>Próximo turno</div>
       {proximo ? (
-        <button type="button" onClick={() => onAbrirTurno(proximo)} className="rv-card rv-card--accion tu-cli-prox" aria-label={`Ver el turno de ${cuandoTxt(proximo.dia ?? 0).toLowerCase()} a las ${horaTxt(proximo.inicio)}`}>
-          <span className="tu-cli-prox-ico" aria-hidden><CalendarClock size={17} /></span>
-          <span><b>{cuandoTxt(proximo.dia ?? 0)} · <span className="rv-num">{horaTxt(proximo.inicio)}</span></b><small>{proximo.servicio}</small></span>
+        <button type="button" onClick={() => onAbrirTurno(proximo)} className="ds-hover tu-cli-hist" style={{ marginBottom: 20 }} aria-label={`Ver el turno de ${cuandoTxt(proximo.dia ?? 0).toLowerCase()} a las ${horaTxt(proximo.inicio)}`}>
+          <span className="tu-cli-hist-que">{cuandoTxt(proximo.dia ?? 0)} · <span className="rv-num">{horaTxt(proximo.inicio)}</span><small>{proximo.servicio}</small></span>
           <ChevronRight size={16} color="var(--color-subtle)" aria-hidden />
         </button>
       ) : (
@@ -310,7 +459,7 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
 
       <div className="rv-entre" style={{ marginBottom: 6 }}>
         <span className="rv-rotulo">Historial</span>
-        {historial.length > 0 && <span className="rv-rotulo">{historial.length} turno{historial.length === 1 ? '' : 's'}{deSiempre ? '' : ' en dos meses'}</span>}
+        {historial.length > 0 && <span className="rv-ayuda rv-num">{historial.length} turno{historial.length === 1 ? '' : 's'}{deSiempre ? '' : ' en dos meses'}</span>}
       </div>
       {historial.length === 0 && <p className="rv-ayuda" style={{ margin: '4px 0 0', fontSize: 13 }}>{c.visitas > 0 && !deSiempre ? 'En los últimos dos meses no tuvo turnos.' : 'Todavía no vino: el historial arranca con su primer turno.'}</p>}
       {/* Cada turno pasado se abre como cualquier otro de la agenda. */}
@@ -319,8 +468,8 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
         const cuerpo = <>
           <span className="tu-cli-hist-cuando rv-num">{fechaDelHistorial(t.dia ?? 0)}</span>
           <span className="tu-cli-hist-que">{t.servicio}<small className="rv-num">{horaTxt(t.inicio)}</small></span>
-          {verNumeros && <span className="tu-cli-hist-precio rv-num">{pesos(t.precio)}</span>}
-          <ChipEstado estado={t.estado} size="sm" />
+          {verNumeros && <span className="tu-cli-hist-precio rv-num">{t.membresia === 'incluido' ? 'Membresía' : pesos(t.precio)}</span>}
+          {t.estado !== 'completado' && <ChipEstado estado={t.estado} size="sm" />}
         </>
         return abrible(t)
           ? <button key={t.id} type="button" className="ds-hover tu-cli-hist" onClick={() => onAbrirTurno(t)} aria-label={`Ver el turno del ${fechaDelHistorial(t.dia ?? 0)}, ${t.servicio}`}>{cuerpo}</button>
@@ -332,9 +481,10 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
           {todos ? 'Ver menos' : `Ver los ${historial.length} turnos`}
         </button>
       )}
-      {uniendo && onUnir && <UnirFicha cliente={c} otras={otras} verContacto={verContacto} onCerrar={() => setUniendo(false)} onUnir={id => { setUniendo(false); onUnir(id) }} />}
-      {salud && <p className="rv-ayuda" style={{ display: 'flex', gap: 7, margin: '16px 0 0' }}><ShieldCheck size={14} style={{ flexShrink: 0, marginTop: 1 }} /> Datos de salud: solo visibles para el equipo del consultorio.</p>}
-    </Modal>
+      {salud && <p className="rv-ayuda" style={{ margin: '16px 0 0' }}>Datos de salud: solo los ve el equipo del consultorio.</p>}
+    </Marco>
+    {uniendo && onUnir && <UnirFicha cliente={c} otras={otras} verContacto={verContacto} onCerrar={() => setUniendo(false)} onUnir={id => { setUniendo(false); onUnir(id) }} />}
+    </>
   )
 }
 
@@ -357,15 +507,14 @@ function UnirFicha({ cliente: c, otras, verContacto, onCerrar, onUnir }: {
     <Modal
       encima
       ancho={520}
-      rotulo="Unir fichas"
       titulo={elegida ? `¿Unir a ${elegida.nombre} con ${c.nombre}?` : `La otra ficha de ${pila}`}
       bajada={elegida
         ? `Sus turnos, visitas y lo gastado pasan a la ficha de ${c.nombre}. Si te equivocaste, la separás desde ahí.`
-        : 'Por si reservó con otro teléfono u otro email. Buscala por nombre o teléfono.'}
+        : 'Por si reservó con otro teléfono u otro email.'}
       onCerrar={onCerrar}
       pie={elegida ? <>
         <button type="button" onClick={() => setElegida(null)} className="rv-btn">Volver</button>
-        <button type="button" onClick={() => onUnir(elegida.id)} className="rv-btn rv-btn--primario"><Merge size={16} /> Unir</button>
+        <button type="button" onClick={() => onUnir(elegida.id)} className="rv-btn rv-btn--primario">Unir</button>
       </> : <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>}
     >
       {!elegida && (
@@ -386,48 +535,59 @@ function UnirFicha({ cliente: c, otras, verContacto, onCerrar, onUnir }: {
   )
 }
 
-/** Alta de un cliente. `inicial` es el nombre con el que arranca (lo que se buscó). */
-function FormCliente({ inicial, rubro, clientes, onCerrar, onAgregar }: {
-  inicial: string; rubro: RubroTurnos; clientes: Cliente[]; onCerrar: () => void; onAgregar: (c: Cliente) => void
+/** Alta de un cliente, o la corrección de los datos de uno (`cliente`). `inicial` es el nombre con el que arranca (lo que se buscó). */
+function FormCliente({ inicial, cliente, rubro, clientes, real, onCerrar, onGuardar }: {
+  inicial: string; cliente?: Cliente; rubro: RubroTurnos; clientes: Cliente[]; real: boolean; onCerrar: () => void; onGuardar: (c: Cliente) => Promise<void>
 }) {
   const [nombre, setNombre] = useState(inicial)
-  const [telefono, setTelefono] = useState('')
-  const [cobertura, setCobertura] = useState('Particular')
-  const [nota, setNota] = useState('')
-  const [error, setError] = useState<{ campo: 'nombre' | 'telefono'; texto: string } | null>(null)
+  const [telefono, setTelefono] = useState(cliente && tieneTelefono(cliente.telefono) ? cliente.telefono : '')
+  const [email, setEmail] = useState(cliente?.email ?? '')
+  const [cobertura, setCobertura] = useState(cliente?.obraSocial ?? 'Particular')
+  const [nota, setNota] = useState(cliente?.nota ?? '')
+  const [error, setError] = useState<{ campo: 'nombre' | 'telefono' | 'email'; texto: string } | null>(null)
+  const [guardando, setGuardando] = useState(false)
   const salud = esSalud(rubro)
 
-  const guardar = () => {
+  const guardar = async () => {
+    if (guardando) return
     const limpio = nombre.trim().replace(/\s+/g, ' ')
+    const correo = email.trim().toLowerCase()
     if (!limpio) { setError({ campo: 'nombre', texto: 'Escribí el nombre y el apellido.' }); return }
-    const repetido = clientes.find(c => sinAcentos(c.nombre) === sinAcentos(limpio))
-    if (repetido) { setError({ campo: 'nombre', texto: `Ya tenés a ${repetido.nombre} en tu lista.` }); return }
+    // Dos personas con el mismo nombre se distinguen por su teléfono o su email.
+    const repetido = clientes.find(c => c.id !== cliente?.id && sinAcentos(c.nombre) === sinAcentos(limpio))
+    if (repetido && !telefono.trim() && !correo) { setError({ campo: 'nombre', texto: `Ya tenés a ${repetido.nombre} en tu lista. Si es otra persona, ponele su teléfono.` }); return }
     if (telefono.trim() && !tieneTelefono(telefono)) { setError({ campo: 'telefono', texto: 'Revisá el teléfono: tiene que tener al menos 8 números.' }); return }
-    onAgregar({
-      id: `c${Date.now()}`, nombre: limpio, telefono: telefono.trim() || 'Sin teléfono', visitas: 0, ultima: '—', gastado: 0,
-      ...(nota.trim() ? { nota: nota.trim() } : {}),
-      ...(salud ? { obraSocial: cobertura.trim() || 'Particular' } : {}),
+    if (correo && !/^\S+@\S+\.\S+$/.test(correo)) { setError({ campo: 'email', texto: 'Revisá el email: le falta algo.' }); return }
+    setGuardando(true)
+    await onGuardar({
+      id: `c${Date.now()}`, visitas: 0, ultima: '—', gastado: 0, ...cliente,
+      nombre: limpio, telefono: telefono.trim() || 'Sin teléfono', email: correo || undefined,
+      ...(real ? {} : { nota: nota.trim() || undefined }),
+      ...(salud && !real ? { obraSocial: cobertura.trim() || 'Particular' } : {}),
     })
+    setGuardando(false)
   }
 
   return (
     <Modal
-      rotulo={pluralCliente(rubro)}
-      titulo={`Agregar ${rubro.cliente.toLowerCase()}`}
-      bajada="Queda en tu lista y ya le podés dar un turno."
+      titulo={cliente ? `Los datos de ${cliente.nombre.split(' ')[0]}` : `Agregar ${rubro.cliente.toLowerCase()}`}
+      accion={cliente ? undefined : <VerTutorial clave="clientes/nuevo" />}
+      encima={!!cliente}
       onCerrar={onCerrar}
-      onEnviar={guardar}
+      onEnviar={() => void guardar()}
       pie={<>
         <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>
-        <button type="submit" className="rv-btn rv-btn--primario"><Check size={16} /> Agregar</button>
+        <button type="submit" disabled={guardando} className="rv-btn rv-btn--primario">{guardando ? 'Guardando…' : cliente ? 'Guardar cambios' : 'Agregar'}</button>
       </>}
     >
       <Campo label="Nombre y apellido" value={nombre} onChange={v => { setNombre(v); setError(null) }} placeholder="Ej.: Paula Herrera" maxLength={60} />
       {error?.campo === 'nombre' && <ErrorCampo>{error.texto}</ErrorCampo>}
-      <Campo label="Teléfono" ayuda="Opcional. Ahí le llegan la confirmación y el recordatorio de cada turno." value={telefono} onChange={v => { setTelefono(v); setError(null) }} placeholder="11 5555-0000" type="tel" mono />
+      <Campo label="Teléfono" value={telefono} onChange={v => { setTelefono(v); setError(null) }} placeholder="Opcional" type="tel" mono />
       {error?.campo === 'telefono' && <ErrorCampo>{error.texto}</ErrorCampo>}
-      {salud && <Campo label="Cobertura" ayuda="Obra social o prepaga, con el plan. Si no tiene, Particular." value={cobertura} onChange={setCobertura} maxLength={40} />}
-      <Campo label="Nota" ayuda="Opcional. Solo la ve tu equipo." value={nota} onChange={setNota} area maxLength={140} placeholder="Ej.: prefiere turnos a la tarde" />
+      <Campo label="Email" value={email} onChange={v => { setEmail(v); setError(null) }} placeholder="Opcional, para que le lleguen los avisos" type="email" maxLength={120} />
+      {error?.campo === 'email' && <ErrorCampo>{error.texto}</ErrorCampo>}
+      {salud && !real && <Campo label="Cobertura" value={cobertura} onChange={setCobertura} maxLength={40} placeholder="Obra social o prepaga" />}
+      {!real && <Campo label="Nota" value={nota} onChange={setNota} area maxLength={140} placeholder="Opcional. Solo la ve tu equipo." />}
     </Modal>
   )
 }

@@ -18,11 +18,16 @@ export interface NegocioParaElegir {
   esTurnos: boolean;
 }
 
+const TRASLADOS = 'Traslados';
+
 export function rubroDelNegocio(industry: string | null | undefined, subrubros: readonly string[] | null | undefined): string {
   const i = (industry ?? '').toLowerCase();
   if (i === 'turnos') return rubroTurnos(subrubros?.[0])?.label ?? 'Turnos';
-  return i === 'turismo' ? 'Turismo' : 'Tienda';
+  return i === 'turismo' ? TRASLADOS : 'Tienda';
 }
+
+/** ¿Son todas tiendas? Solo entonces se pregunta «¿qué tienda?»: una barbería o un remís no lo son. */
+export const sonTodasTiendas = (negocios: readonly { rubro?: string; esTurnos?: boolean }[]): boolean => !negocios.some((n) => n.esTurnos || n.rubro === TRASLADOS);
 
 const limpio = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const contiene = (texto: string, frase: string) => frase.length > 0 && ` ${texto} `.includes(` ${frase} `);
@@ -31,6 +36,7 @@ const contiene = (texto: string, frase: string) => frase.length > 0 && ` ${texto
 const VACIAS = new Set(['centro', 'independiente', 'particular', 'consulta', 'clases', 'cuidado', 'estudio', 'para', 'servicio', 'servicios', 'turnos']);
 
 function palabrasDelRubro(n: NegocioParaElegir): string[] {
+  if (n.rubro === TRASLADOS) return ['traslados', 'traslado', 'destinos', 'vehiculos', 'pagina de traslados', 'remis', 'taxi'];
   if (!n.esTurnos) return [limpio(n.rubro), 'tienda', 'tienda online', 'negocio online'];
   return ['turnos', 'agenda', ...limpio(n.rubro).split(' ').filter((p) => p.length >= 4 && !VACIAS.has(p))];
 }
@@ -66,12 +72,24 @@ const EN_TURNOS = [
   'Cambiar el precio o la duración de un servicio.',
   'Anotar gastos y adelantos, y ver cuánto facturaste.',
 ];
+const EN_TRASLADOS = [
+  'Cargar tus destinos: mandame varias fotos juntas y armo cada uno.',
+  'Cambiar una tarifa o los datos de un destino: pedímelo como a una persona.',
+  'Sumar tus vehículos o choferes: una foto, el modelo y cuántos pasajeros entran.',
+  'Ver los testimonios de tus pasajeros, y publicarlos u ocultarlos.',
+  'Cambiar el diseño de tu página: escribime "ver diseños".',
+];
 
 /** Lo que el dueño puede hacer por el WhatsApp de Órbita: se le muestra al vincularse, con código o solo por su celular. */
-export function quePodesHacer(negocios: readonly Pick<NegocioParaElegir, 'esTurnos'>[]): string {
+export function quePodesHacer(negocios: readonly { esTurnos: boolean; rubro?: string }[]): string {
   const lista = (items: string[]) => items.map((i) => `• ${i}`).join('\n');
+  const traslados = negocios.some((n) => n.rubro === TRASLADOS);
   const turnos = negocios.some((n) => n.esTurnos);
-  const tienda = negocios.length === 0 || negocios.some((n) => !n.esTurnos);
-  const que = turnos && tienda ? `*En tu tienda*\n${lista(EN_LA_TIENDA)}\n\n*En tus turnos*\n${lista(EN_TURNOS)}` : lista(turnos ? EN_TURNOS : EN_LA_TIENDA);
+  const partes = [
+    ...(negocios.length === 0 || negocios.some((n) => sonTodasTiendas([n])) ? [{ titulo: 'En tu tienda', items: EN_LA_TIENDA }] : []),
+    ...(turnos ? [{ titulo: 'En tus turnos', items: EN_TURNOS }] : []),
+    ...(traslados ? [{ titulo: 'En tu página de traslados', items: EN_TRASLADOS }] : []),
+  ];
+  const que = partes.length === 1 ? lista(partes[0].items) : partes.map((p) => `*${p.titulo}*\n${lista(p.items)}`).join('\n\n');
   return `Desde este chat podés:\n${que}\n\nTodo cambio te lo confirmo antes de hacerlo.`;
 }

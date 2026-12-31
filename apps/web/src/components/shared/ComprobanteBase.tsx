@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { ArrowLeft, Check, Printer } from 'lucide-react'
+import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { montoEsAr } from '@/lib/storefront/utils'
 
 // ─── Tipos públicos ──────────────────────────────────────────────────────────
@@ -43,18 +44,6 @@ export interface ComprobanteBaseProps {
   // página — para cuando el que la contiene (por ejemplo un Modal) ya pone
   // su propio encabezado/botones alrededor.
   variant?: 'page' | 'embedded'
-}
-
-// ─── Logos de emisor ────────────────────────────────────────────────────────
-
-function OrbitaIcon() {
-  return (
-    <svg viewBox="0 0 30 30" fill="none" style={{ width: 26, height: 26 }}>
-      <circle cx="15" cy="15" r="13" stroke="rgba(255,255,255,0.55)" strokeWidth="3.2" strokeDasharray="60 22" strokeLinecap="round" />
-      <circle cx="25.5" cy="7.5" r="4" fill="rgba(255,255,255,0.85)" />
-      <circle cx="15" cy="15" r="4.5" fill="white" />
-    </svg>
-  )
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -121,7 +110,7 @@ export function ComprobanteBase({
             overflow: 'hidden',
           }}>
             {emisor.tipo === 'orbita' ? (
-              <OrbitaIcon />
+              <OrbitaLogo size={26} animated={false} tono="blanco" />
             ) : emisorLogoUrl ? (
               <img src={emisorLogoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
             ) : (

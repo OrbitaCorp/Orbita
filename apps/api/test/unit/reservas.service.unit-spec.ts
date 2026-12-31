@@ -457,6 +457,18 @@ describe('ReservasService · transiciones', () => {
     expect((prisma.reserva as Record<string, jest.Mock>).updateMany).not.toHaveBeenCalled();
   });
 
+  it('Turnos: con el plazo vencido puede avisar que no va; una vez que empezó, ya no', async () => {
+    const enUnRato = (over: Record<string, unknown> = {}) => reserva({ modulo: 'TURNOS', inicio: instante('2026-11-09', 20 * 60), fin: instante('2026-11-09', 21 * 60), fecha: '2026-11-09', ...over });
+    const { svc, prisma } = armar({ reservas: [enUnRato()] });
+    await svc.cancelar(BIZ, { id: 'res-1' }, { actor: 'CLIENTE', aunqueTarde: true }, AHORA);
+    expect((prisma.reserva as Record<string, jest.Mock>).updateMany.mock.calls[0][0].data).toMatchObject({ estado: 'CANCELADA' });
+    const empezado = armar({ reservas: [enUnRato({ inicio: new Date(AHORA.getTime() - 60_000), fin: new Date(AHORA.getTime() + 60_000) })] });
+    await expect(empezado.svc.cancelar(BIZ, { id: 'res-1' }, { actor: 'CLIENTE', aunqueTarde: true }, AHORA)).rejects.toThrow();
+    // Los otros módulos siguen con su plazo.
+    const cancha = armar({ reservas: [enUnRato({ modulo: 'ALQUILERES' })] });
+    await expect(cancha.svc.cancelar(BIZ, { id: 'res-1' }, { actor: 'CLIENTE', aunqueTarde: true }, AHORA)).rejects.toThrow(/24 horas antes/);
+  });
+
   it('soloSinPagos lo mira con el candado puesto: si entró un pago, 409', async () => {
     const { svc, prisma } = armar();
     const { updateMany } = prisma.reserva as Record<string, jest.Mock>;
@@ -767,6 +779,22 @@ describe('ReservasService · al cancelar, el primero de la espera toma el lugar'
     expect(tabla.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'e1', businessId: BIZ, estado: 'ESPERANDO' }, data: { estado: 'TOMADA' } });
     expect(tabla.updateMany.mock.invocationCallOrder[0]).toBeLessThan(reservas.create.mock.invocationCallOrder[0]);
     expect(avisos.lugarTomado).toHaveBeenCalledWith(expect.objectContaining({ id: 'res-promovida' }), 'Funcional');
+  });
+
+  it('Turnos: en el rato que se liberó entra el primero que ahora cabe, aunque esperara otra hora', async () => {
+    const m = (n: number) => instante('2026-11-10', n);
+    const largo = { ...esperando('largo', m(630), m(720)), modulo: 'TURNOS' };
+    const corto = { ...esperando('corto', m(660), m(690)), modulo: 'TURNOS' };
+    const { svc, espera: tabla, reservas, catalogo } = conLista([], anotada({ modulo: 'TURNOS' }));
+    (catalogo as unknown as Record<string, jest.Mock>).recurso.mockResolvedValue({ ...clase(), modulo: 'TURNOS', tipo: 'PROFESIONAL', cupo: 1 });
+    tabla.findMany = jest.fn().mockResolvedValue([largo, corto]);
+    // El largo pisa a otro turno; el corto entra.
+    jest.spyOn(svc as unknown as { trabaDeLugar: (...a: unknown[]) => Promise<string | null> }, 'trabaDeLugar')
+      .mockImplementation(async (...a) => ((a[5] as Date).getTime() === m(720).getTime() ? 'ocupado' : null));
+    const r = await cancelar(svc);
+    expect(tabla.findMany.mock.calls[0][0].where).toMatchObject({ estado: 'ESPERANDO', inicio: { lt: m(690) }, fin: { gt: m(630) } });
+    expect(r.promovida).toMatchObject({ clienteNombre: 'Persona corto' });
+    expect(reservas.create).toHaveBeenCalledTimes(1);
   });
 
   it('si el primero salió de la lista en ese momento, pasa el siguiente', async () => {

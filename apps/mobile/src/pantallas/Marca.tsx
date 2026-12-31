@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
-import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useColorScheme, useWindowDimensions, View, type ViewProps } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { COLORES, CUBRE_TODO, HOJA, HORIZONTE, TOQUE_MINIMO, type Hoja } from '../tema'
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View, type ViewProps } from 'react-native'
+import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { AIRE_DE_LA_HOJA, escenaDe } from '../arranque/medidas'
+import { COLORES, CUBRE_TODO, HOJA, TOQUE_MINIMO, type Hoja } from '../tema'
 
 // ─── Lo que comparten las pantallas propias de la app ───────────────────────
 //
@@ -10,7 +11,9 @@ import { COLORES, CUBRE_TODO, HOJA, HORIZONTE, TOQUE_MINIMO, type Hoja } from '.
 // lee y se toca. La carga, el bloqueo y los avisos son momentos de esa escena:
 // el logo y el horizonte quedan en su lugar, salvo que el texto pida más alto.
 //
-// Todo quieto: nada decorativo se anima en la app (CLAUDE.md, § App de iOS y Android).
+// Todo quieto: nada decorativo se anima sin parar en la app (CLAUDE.md, § App de iOS y
+// Android). Lo único que se mueve es el arranque (Arranque.tsx), una sola vez al abrir, y
+// termina en esta escena: por eso las medidas de la hoja salen de arranque/medidas.ts.
 
 /** La hoja clara u oscura, según cómo esté el teléfono. */
 export function useHoja(): Hoja {
@@ -18,18 +21,19 @@ export function useHoja(): Hoja {
   return useMedidas().ancho > 768 ? { ...hoja, fondo: hoja.fondoAncho } : hoja
 }
 
-type Forma = keyof typeof HORIZONTE
-
-function useMedidas() {
-  const { width, height } = useWindowDimensions()
-  const forma: Forma = height < 480 ? 'acostado' : width > 768 ? 'tablet' : 'telefono'
-  return { ancho: width, forma, ...HORIZONTE[forma] }
+function useMedidas(haciaLaEntrada = false) {
+  const { width: ancho, height: alto } = useSafeAreaFrame()
+  const { top: margenDeArriba, bottom: margenDeAbajo } = useSafeAreaInsets()
+  return { ancho, ...escenaDe({ ancho, alto, margenDeArriba, margenDeAbajo }, haciaLaEntrada) }
 }
 
+/** `haciaLaEntrada`: lo que viene después es el formulario de la web, y el horizonte queda donde lo tiene él. */
+interface PropsDeLaEscena { haciaLaEntrada?: boolean }
+
 /** Los anillos y la curva del planeta: una imagen, porque acá no hay con qué dibujar elipses. El satélite va aparte para que no se estire con ella. */
-function Horizonte() {
+function Horizonte({ haciaLaEntrada }: PropsDeLaEscena) {
   const hoja = useHoja()
-  const { ancho, forma, flecha, anillo } = useMedidas()
+  const { ancho, forma, flecha, anillo } = useMedidas(haciaLaEntrada)
   const alto = anillo * 5.8 + flecha
   return (
     <View style={[estilos.horizonte, { height: alto }]}>
@@ -47,16 +51,16 @@ function Horizonte() {
 }
 
 /** El planeta con sus anillos: la hoja donde se lee y se toca. Si no entra (la letra grande del teléfono), se desplaza. */
-export function Planeta({ altoMinimo, children }: { altoMinimo?: number; children?: ReactNode }) {
+export function Planeta({ altoMinimo, haciaLaEntrada, children }: PropsDeLaEscena & { altoMinimo?: number; children?: ReactNode }) {
   const margenes = useSafeAreaInsets()
   const hoja = useHoja()
   const { forma } = useMedidas()
   return (
     <>
-      <Horizonte />
+      <Horizonte haciaLaEntrada={haciaLaEntrada} />
       <ScrollView
         style={[estilos.hoja, { backgroundColor: hoja.fondo }]}
-        contentContainerStyle={{ paddingTop: 14, paddingBottom: margenes.bottom + 15, paddingLeft: margenes.left + 24, paddingRight: margenes.right + 24 }}
+        contentContainerStyle={{ paddingTop: AIRE_DE_LA_HOJA.arriba, paddingBottom: margenes.bottom + AIRE_DE_LA_HOJA.abajo, paddingLeft: margenes.left + 24, paddingRight: margenes.right + 24 }}
         alwaysBounceVertical={false}
       >
         <View style={[estilos.contenido, { maxWidth: forma === 'acostado' ? 560 : 400, minHeight: altoMinimo }]}>{children}</View>
@@ -66,9 +70,9 @@ export function Planeta({ altoMinimo, children }: { altoMinimo?: number; childre
 }
 
 /** La escena entera. `esperando` suma la ruedita debajo del logo, y es lo que dice un lector de pantalla. */
-export function Escena({ esperando, children, ...accesibilidad }: ViewProps & { esperando?: string }) {
+export function Escena({ esperando, haciaLaEntrada, children, ...accesibilidad }: ViewProps & PropsDeLaEscena & { esperando?: string }) {
   const margenes = useSafeAreaInsets()
-  const { ancho, forma } = useMedidas()
+  const { ancho, forma, altoDelTexto } = useMedidas(haciaLaEntrada)
   const logo = forma === 'acostado' ? 132 : Math.min(ancho - 48, 400)
   return (
     <View style={estilos.fondo} {...accesibilidad}>
@@ -78,7 +82,7 @@ export function Escena({ esperando, children, ...accesibilidad }: ViewProps & { 
           {esperando && <ActivityIndicator style={forma === 'acostado' ? estilos.rueditaAlLado : estilos.ruedita} color={COLORES.sobreFondo} accessibilityLabel={esperando} />}
         </View>
       </View>
-      <Planeta altoMinimo={ALTO_DEL_TEXTO[forma]}>{children}</Planeta>
+      <Planeta altoMinimo={altoDelTexto} haciaLaEntrada={haciaLaEntrada}>{children}</Planeta>
     </View>
   )
 }
@@ -108,11 +112,6 @@ export function Boton({ texto, alTocar, apagado = false, ocupado = false, secund
 
 // assets/logo-con-nombre.png, de 1200 × 300.
 const ALTO_DEL_LOGO = 300 / 1200
-
-// Lo que se le deja al texto aunque sea más corto, o no haya (la carga): así el
-// horizonte queda a la misma altura. En el teléfono es lo que mide el bloqueo;
-// en la tablet, el formulario de la entrada.
-const ALTO_DEL_TEXTO: Record<Forma, number | undefined> = { telefono: 190, tablet: 420, acostado: undefined }
 
 export const estilos = StyleSheet.create({
   fondo: { ...CUBRE_TODO, backgroundColor: COLORES.fondo },

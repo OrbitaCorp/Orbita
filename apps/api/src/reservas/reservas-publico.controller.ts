@@ -17,10 +17,14 @@ import { esToken } from './dominio/codigos';
 import { ReservasSenaService } from './reservas-sena.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
 import { ReservasPuntosService } from './reservas-puntos.service';
+import { ReservasMembresiasService } from './reservas-membresias.service';
+import { TurnosMostradorService } from './turnos-mostrador.service';
+import { ReservasAvisosService } from './reservas-avisos.service';
+import { marcaDe } from './dominio/membresias-turnos';
 import { tieneAvanzadoDeTurnos } from '../subscriptions/limites-turnos';
 import { MisReservasQueryDto, ModuloQueryDto } from './dto/comunes.dto';
 import {
-  AnotarseEnEsperaDto, CancelarDto, ConfirmarRetenidaDto, ConfirmarSenaDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ReprogramarDto, ReservarDto, RetenerDto,
+  AnotarseEnEsperaDto, CambiarMiServicioDto, CancelarDto, ConfirmarRetenidaDto, ConfirmarSenaDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ReprogramarDto, ReservarDto, RetenerDto,
 } from './dto/reservas.dto';
 import { configPublicaDto, recursoDto, reservaDto, servicioDto } from './reservas.types';
 
@@ -48,6 +52,10 @@ export class ReservasPublicoController {
     // La tarjeta de fidelidad en "Mi turno". Opcional para los tests que arman el controller a mano.
     @Optional() private readonly avanzado?: ReservasAvanzadoService,
     @Optional() private readonly puntos?: ReservasPuntosService,
+    @Optional() private readonly membresias?: ReservasMembresiasService,
+    @Optional() private readonly mostrador?: TurnosMostradorService,
+    // Dónde es el turno: lo mismo que dicen los correos.
+    @Optional() private readonly avisos?: ReservasAvisosService,
   ) {}
 
   /** El negocio del slug, si existe y está publicado y sin pausar. */
@@ -84,7 +92,9 @@ export class ReservasPublicoController {
       dto.publico = publico;
     }
     // senaOnline, ya resuelto: solo si además tiene Mercado Pago conectado.
-    return { ...dto, senaOnline: c.senaOnline && (await this.sena.cobraOnline(businessId, c.modulo)) };
+    // Los planes de membresía que se ofrecen (Avanzado de Turnos): la portada los muestra.
+    const membresias = c.modulo === 'TURNOS' ? ((await this.membresias?.publicas(businessId, c.datos)) ?? null) : null;
+    return { ...dto, membresias, senaOnline: c.senaOnline && (await this.sena.cobraOnline(businessId, c.modulo)) };
   }
 
   @Get('recursos')
@@ -110,15 +120,21 @@ export class ReservasPublicoController {
   @Public()
   async disponibilidadDelDia(@Param('slug') slug: string, @Query() q: DisponibilidadQueryDto) {
     const businessId = await this.negocioAbierto(slug);
-    const { salvo: _s, ...resto } = q;
-    return this.disponibilidad.delDia(businessId, resto, 'publico');
+    const { salvo: _s, mi, ...resto } = q;
+    return this.disponibilidad.delDia(businessId, { ...resto, salvo: await this.suTurno(businessId, mi) }, 'publico');
   }
 
   @Get('disponibilidad/rango')
   @Public()
   async disponibilidadRango(@Param('slug') slug: string, @Query() q: DisponibilidadRangoQueryDto) {
     const businessId = await this.negocioAbierto(slug);
-    return this.disponibilidad.rango(businessId, q, 'publico');
+    const { mi, ...resto } = q;
+    return this.disponibilidad.rango(businessId, { ...resto, salvo: await this.suTurno(businessId, mi) }, 'publico');
+  }
+
+  /** El id del turno que la persona está cambiando, solo con su enlace personal: nadie prueba con el id de otro. */
+  private async suTurno(businessId: string, token: string | undefined): Promise<string | undefined> {
+    return token ? (await this.reservas.porTokenOFalla(businessId, this.token(token))).id : undefined;
   }
 
   @Get('disponibilidad/noches')
@@ -219,16 +235,19 @@ export class ReservasPublicoController {
   async miReserva(@Param('slug') slug: string, @Param('token') token: string) {
     const businessId = await this.storefront.resolveBusinessId(slug);
     const r = await this.reservas.porTokenOFalla(businessId, this.token(token));
-    const [config, recurso, negocio] = await Promise.all([
+    const [config, recurso, negocio, donde] = await Promise.all([
       this.catalogo.configOFalla(businessId, r.modulo),
       this.prisma.reservaRecurso.findFirst({ where: { id: r.recursoId, businessId }, select: { id: true, nombre: true, tipo: true } }),
       this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true } }),
+      r.modulo === 'TURNOS' ? this.avisos?.donde(r) : null,
     ]);
     return {
       reserva: reservaDto(r, { panel: false }),
       politica: this.reservas.politica(r, config, new Date()),
       recurso,
       negocio: { nombre: negocio?.name ?? '' },
+      // Turnos: la dirección del local, para llegar y para el calendario. null si es a domicilio o no la cargó.
+      direccion: donde?.tipo === 'local' ? donde.direccion : null,
       // Si alguna cuenta la guardó (nunca cuál): el enlace lo abre cualquiera que lo tenga.
       guardada: !!r.cuentaId,
       // Si se puede pagar la seña online desde acá (y cuánto falta).
@@ -237,7 +256,17 @@ export class ReservasPublicoController {
       fidelidad: r.modulo === 'TURNOS' ? ((await this.avanzado?.tarjetaDeReserva(businessId, r)) ?? null) : null,
       // O sus puntos, si el negocio eligió puntos y premios: es una cosa o la otra.
       puntos: r.modulo === 'TURNOS' ? ((await this.puntos?.deReserva(businessId, r)) ?? null) : null,
+      // Su membresía por mes, y si este turno está incluido.
+      membresia: r.modulo === 'TURNOS' ? ((await this.membresias?.mia(businessId, r.clienteId)) ?? null) : null,
+      conMembresia: this.conMembresia(r.datos),
+      // Para dejar una reseña en Google: a todos los que se atendieron, sin preguntar antes si les gustó.
+      resena: r.modulo === 'TURNOS' && r.estado === 'COMPLETADA' ? (await this.mostrador?.resena(businessId, config.datos)) || null : null,
     };
+  }
+
+  private conMembresia(datos: unknown): { incluido: boolean; descuento: number; precioLista: number } | null {
+    const m = marcaDe(datos);
+    return m ? { incluido: !!m.renglon, descuento: m.descuento ?? 0, precioLista: m.precioLista } : null;
   }
 
   /** El link de Mercado Pago para pagar lo que falta de la seña. Vuelve al enlace personal (/mi-turno/<token> en Turnos). */
@@ -272,6 +301,17 @@ export class ReservasPublicoController {
     return { ...reservaDto(r.reserva, { panel: false }), sena: r.sena };
   }
 
+  /** Turnos: avisa que no va cuando ya pasó el plazo para cancelar. El negocio recupera el horario y la seña no vuelve. */
+  @Post('mi/:token/no-voy')
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async noVoy(@Param('slug') slug: string, @Param('token') token: string, @Body() dto: CancelarDto) {
+    const businessId = await this.storefront.resolveBusinessId(slug);
+    const motivo = ['Avisó que no va, con el plazo para cancelar vencido.', dto.motivo].filter(Boolean).join(' ').slice(0, 300);
+    const r = await this.reservas.cancelar(businessId, { token: this.token(token) }, { actor: 'CLIENTE', motivo, version: dto.version, aunqueTarde: true });
+    return { ...reservaDto(r.reserva, { panel: false }), sena: r.sena };
+  }
+
   @Post('mi/:token/reprogramar')
   @Public()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
@@ -279,6 +319,16 @@ export class ReservasPublicoController {
     const businessId = await this.negocioAbierto(slug);
     const { fueraDeHorario: _f, precio: _p, ...cambio } = dto;
     return reservaDto(await this.reservas.reprogramar(businessId, { token: this.token(token) }, cambio, { actor: 'CLIENTE' }), { panel: false });
+  }
+
+  /** Turnos: el mismo turno con otro servicio, a la misma hora. Cuenta como uno de sus cambios. */
+  @Post('mi/:token/servicio')
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async cambiarServicio(@Param('slug') slug: string, @Param('token') token: string, @Body() dto: CambiarMiServicioDto) {
+    const businessId = await this.negocioAbierto(slug);
+    const r = await this.reservas.porTokenOFalla(businessId, this.token(token));
+    return reservaDto(await this.reservas.cambiarServicio(businessId, r.id, dto, null), { panel: false });
   }
 
   // ─── Lista de espera ──────────────────────────────────────────────────────

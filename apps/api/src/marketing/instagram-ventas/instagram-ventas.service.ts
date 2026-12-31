@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger, OnModuleInit, Optional, UnprocessableEntity
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type MarketingInstagramBot } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { leerModulosAlta } from '../../onboarding/modulos-alta';
 import { MailService } from '../../mail/mail.service';
 import { NotificacionesEquipoService } from '../../notificaciones-app/notificaciones-equipo.service';
 import { SubscriptionsService } from '../../subscriptions/subscriptions.service';
@@ -496,7 +497,10 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
     const reloj = setTimeout(() => corte.abort(), ESPERA_IA_MS);
     let texto = '';
     try {
-      for await (const ev of this.llm.streamChat({ messages: [{ role: 'system', content: promptDeVentas(this.enlaces(), await this.precios()) }, ...historial], signal: corte.signal })) {
+      // Con Traslados abierto en el superadmin (el mismo interruptor del alta web), también lo explica.
+      const traslados = await leerModulosAlta(this.prisma).then((x) => x.traslados, () => false);
+      const sistema = promptDeVentas(this.enlaces(), await this.precios(), 'Instagram', undefined, null, traslados);
+      for await (const ev of this.llm.streamChat({ messages: [{ role: 'system', content: sistema }, ...historial], signal: corte.signal })) {
         if (ev.type === 'text') texto += ev.chunk;
       }
     } catch (e) {

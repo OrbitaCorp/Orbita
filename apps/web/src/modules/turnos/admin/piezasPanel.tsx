@@ -8,12 +8,12 @@
 // lo propio va con prefijo tu- en CSS_PIEZAS_PANEL, que PanelTurnos monta una
 // sola vez. Nada de hover por JS: lo que se toca lleva ds-hover o una clase
 // del kit que ya trae su hover y su foco.
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowLeft, Copy, Check, CheckCheck, Clock3, Search, Send, Share2, Trash2, PhoneOff, Sun, Sunset, CalendarX, MessageCircle } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Copy, Check, Search, Send, Share2, Trash2, MessageCircle } from 'lucide-react'
 import { Modal } from '@/design-system/reservas/piezas'
-import { DIAS, DIAS_CORTOS, horaTxt, type Recurso, type Turno } from '@/modules/turnos/datos'
-import { AHORA, MEDIAS_HORAS, diasAbiertos, diasTxt, errorJornada, hhmm, jornadaDe, jornadaTxt, tramosDe, type Bloque, type Jornada, type Semana, type Tramo } from '@/modules/turnos/horario'
+import { DIAS, DIAS_CORTOS, horaTxt, type Recurso } from '@/modules/turnos/datos'
+import { MEDIAS_HORAS, diasAbiertos, diasTxt, errorJornada, hhmm, jornadaDe, jornadaTxt, tramosDe, type Bloque, type Jornada, type Semana } from '@/modules/turnos/horario'
 import { Segmentado } from './configuracion/ui'
 import { copiar, fechaDe, indiceDia, type Avisar, type GrupoLibres, type MensajeWA } from '../datos/agenda'
 import { enlaceWhatsApp, numeroWhatsApp } from '../datos/mensajes'
@@ -50,7 +50,7 @@ export const CSS_PIEZAS_PANEL = `
   .tu-fila:first-child { border-top: none; }
   .tu-fila:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
   .tu-fila-cab { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--color-border); }
-  .tu-fila-cab > span { font-family: var(--rv-mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-muted); }
+  .tu-fila-cab > span { font-size: 12.5px; font-weight: 500; color: var(--color-muted); }
 
   /* ── Días de la semana: siete botones que se prenden y se apagan ── */
   .tu-dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
@@ -60,59 +60,50 @@ export const CSS_PIEZAS_PANEL = `
   .tu-dias > button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
   /* ── Turnos de atención: un renglón para la mañana y otro para la tarde ── */
-  .tu-bloques { display: grid; gap: 8px; }
-  .tu-bloque { display: grid; grid-template-columns: 34px 70px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 54px; padding: 6px 12px; border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-surface); }
-  .tu-bloque[data-on='true'] { background: var(--color-bg); }
-  .tu-bloque-ico { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; color: var(--color-subtle); background: var(--color-surface-alt); }
-  .tu-bloque[data-on='true'] .tu-bloque-ico { color: var(--color-primary); background: var(--color-primary-bg); }
+  .tu-bloques { display: grid; }
+  .tu-bloque { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 52px; padding: 6px 0; }
+  .tu-bloque + .tu-bloque { border-top: 1px solid var(--color-border); }
   .tu-bloque > strong { font-size: 13.5px; font-weight: 600; color: var(--color-text); }
   .tu-bloque-horas { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--color-muted); }
   .tu-bloque-horas > .rv-select { width: 104px; min-height: 40px; padding-left: 10px; font-family: var(--rv-mono); }
   .tu-bloque-off { font-size: 13px; color: var(--color-muted); }
 
   /* ── Tira de días: el día se elige tocándolo, igual que en la reserva del cliente ── */
-  .tu-tira-dias { display: flex; gap: 6px; overflow-x: auto; padding: 3px 3px 8px; margin: 0 -3px; scrollbar-width: thin; }
+  .tu-dias-cab { display: flex; align-items: center; gap: 4px; min-height: 32px; margin-bottom: 5px; }
+  .tu-dias-cab > :first-child { flex: 1; min-width: 0; }
+  .tu-dias-cab > button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: none; border-radius: var(--rv-r-sm); background: transparent; color: var(--color-muted); cursor: pointer; }
+  .tu-dias-cab > button:hover { background: var(--color-surface-alt); color: var(--color-text); }
+  .tu-dias-cab > button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+  /* Con el dedo la tira se desliza: las flechas sobran. */
+  @media (pointer: coarse) { .tu-dias-cab > button { display: none; } }
+  .tu-tira-dias { display: flex; gap: 6px; overflow-x: auto; padding: 3px; margin: 0 -3px; scrollbar-width: none; }
+  .tu-tira-dias::-webkit-scrollbar { display: none; }
+  @media (prefers-reduced-motion: no-preference) { .tu-tira-dias { scroll-behavior: smooth; } }
   .tu-dia-btn { flex: 0 0 auto; width: 58px; min-height: 62px; padding: 7px 4px; border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-bg); font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  .tu-dia-mas { justify-content: center; font-size: 12.5px; font-weight: 600; line-height: 1.25; color: var(--chip-primary-fg); }
   .tu-dia-btn > small { font-size: 11px; font-weight: 500; color: var(--color-muted); }
   .tu-dia-btn > b { font-family: var(--rv-mono); font-size: 16px; font-weight: 600; color: var(--color-text); font-variant-numeric: tabular-nums; }
   .tu-dia-btn[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary-bg); }
   .tu-dia-btn[aria-pressed='true'] > small, .tu-dia-btn[aria-pressed='true'] > b { color: var(--chip-primary-fg); }
-  .tu-dia-btn:disabled { cursor: not-allowed; opacity: 0.42; border-style: dashed; }
+  .tu-dia-btn:disabled { cursor: not-allowed; opacity: 0.42; border-color: transparent; }
   .tu-dia-btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
   /* ── Horarios libres, agrupados por la mañana y la tarde ── */
-  .tu-horas-cab { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; font-size: 12.5px; font-weight: 600; color: var(--color-text); }
-  .tu-horas-cab > span { font-weight: 400; color: var(--color-muted); }
-  .tu-corte { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-size: 11.5px; color: var(--color-muted); }
-  .tu-corte::before, .tu-corte::after { content: ''; flex: 1; height: 1px; background: var(--color-border); }
-
-  /* ── La jornada en línea: rayado = cerrado, liso = atiende, color = un turno ── */
-  .tu-jornada { position: relative; height: 10px; }
-  .tu-jornada-pista { position: absolute; inset: 0; border-radius: 999px; overflow: hidden; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-border-strong) 60%, transparent) 0 1.5px, transparent 1.5px 6px), var(--color-surface); }
-  .tu-jornada-abre { position: absolute; top: 0; bottom: 0; background: var(--color-surface-alt); }
-  .tu-jornada-turno { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: 999px; }
-  .tu-jornada-ahora { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--color-text); }
-  .tu-jornada-escala { position: relative; height: 16px; margin-top: 5px; font-family: var(--rv-mono); font-size: 11px; color: var(--color-muted); font-variant-numeric: tabular-nums; }
-  .tu-jornada-escala > span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
-  .tu-jornada-escala > span:first-child { transform: none; }
-  .tu-jornada-escala > span:last-child { transform: translateX(-100%); }
-
-  /* ── Chat de WhatsApp: la forma de un chat (burbuja, hora, tildes) con los colores del panel, un solo acento ── */
-  .tu-wa { border-radius: var(--rv-r); overflow: hidden; border: 1px solid var(--color-border); margin-bottom: 16px; }
-  .tu-wa-cab { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--color-surface); color: var(--color-text); border-bottom: 1px solid var(--color-border); }
-  .tu-wa-fondo { padding: 14px 12px 16px; background: var(--color-surface-alt); background-image: radial-gradient(var(--color-border) 1px, transparent 1px); background-size: 14px 14px; }
-  .tu-wa-burbuja { position: relative; max-width: 92%; margin-left: auto; padding: 7px 9px 20px 10px; border-radius: 10px 0 10px 10px; font-size: 13.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--color-primary-bg); color: var(--color-text); }
-  .tu-wa-hora { position: absolute; right: 8px; bottom: 3px; display: inline-flex; align-items: center; gap: 3px; font-family: var(--rv-mono); font-size: 10.5px; color: var(--color-body); }
+  .tu-horas-cab { margin-bottom: 8px; font-size: 12.5px; color: var(--color-muted); }
+  .tu-horas-vacio { font-size: 13.5px; line-height: 1.5; color: var(--color-body); }
 
   @media (max-width: 768px) {
+    /* En el celular la flecha de volver es la del encabezado. */
+    .rvp[data-app] .tu-volver { display: none; }
     .tu-volver { min-height: 44px; padding: 0 8px; margin: -12px 0 0 -8px; }
     .tu-buscar { max-width: none; }
     .tu-fila { min-height: 56px; padding: 12px 14px; }
-    .tu-bloque { grid-template-columns: 34px minmax(0, 1fr) auto; }
-    .tu-bloque > .rv-switch { grid-column: 3; grid-row: 1; }
+    .tu-bloque { grid-template-columns: minmax(0, 1fr) auto; }
+    .tu-bloque > .rv-switch { grid-column: 2; grid-row: 1; }
     .tu-bloque-horas, .tu-bloque-off { grid-column: 1 / -1; grid-row: 2; padding-bottom: 6px; }
     .tu-bloque-horas > .rv-select { flex: 1; width: auto; min-height: 46px; }
     .tu-dias > button { min-height: 44px; }
+    .tu-dias-cab > button { width: 44px; height: 44px; }
     .tu-dia-btn { width: 60px; min-height: 64px; }
   }
   /* A 390 los siete días adentro de una tarjeta quedaban en 42 px de ancho: menos aire entre ellos y 4 px robados a cada lado. */
@@ -217,11 +208,9 @@ export function BloquesJornada({ jornada, onChange, id }: { jornada: Jornada; on
   const fila = (clave: 'manana' | 'tarde') => {
     const b: Bloque = jornada[clave]
     const titulo = clave === 'manana' ? 'Mañana' : 'Tarde'
-    const Icono = clave === 'manana' ? Sun : Sunset
     const set = (cambio: Partial<Bloque>) => onChange({ ...jornada, [clave]: { ...b, ...cambio } })
     return (
       <div className="tu-bloque" data-on={b.on}>
-        <span className="tu-bloque-ico" aria-hidden><Icono size={16} /></span>
         <strong>{titulo}</strong>
         {b.on ? (
           <span className="tu-bloque-horas">
@@ -270,7 +259,6 @@ export function CamposAgenda({ valor, onChange, semana, id }: { valor: AgendaFor
       <div style={{ marginBottom: 16 }}>
         <div className="rv-rotulo" style={{ marginBottom: 8 }}>Días</div>
         <DiasSemana dias={valor.atiende} onChange={atiende => onChange({ ...valor, atiende })} abiertos={abiertos} />
-        {abiertos.length < 7 && <p className="rv-ayuda" style={{ margin: '6px 0 0' }}>Los días apagados son los que el negocio no abre.</p>}
       </div>
       <div style={{ marginBottom: 16 }}>
         <div className="rv-rotulo" style={{ marginBottom: 8 }}>Horario</div>
@@ -279,40 +267,11 @@ export function CamposAgenda({ valor, onChange, semana, id }: { valor: AgendaFor
         {valor.propio ? (
           <div style={{ marginTop: 10 }}>
             <BloquesJornada id={id} jornada={valor.jornada} onChange={jornada => onChange({ ...valor, jornada })} />
-            <p className="rv-ayuda" style={{ margin: '8px 0 0' }}>Siempre dentro del horario del negocio: lo que quede afuera no se ofrece.</p>
+            <p className="rv-ayuda" style={{ margin: '8px 0 0' }}>Tiene que entrar en el horario del negocio.</p>
           </div>
         ) : (
-          <p className="rv-ayuda" style={{ margin: '8px 0 0' }}>Sigue el horario del negocio{delNegocio ? <>: <span className="rv-num">{delNegocio}</span></> : ''}. Si el negocio lo cambia, cambia con él.</p>
+          <p className="rv-ayuda" style={{ margin: '8px 0 0' }}>{delNegocio ? <span className="rv-num">{delNegocio}</span> : 'Sigue el horario del negocio.'}</p>
         )}
-      </div>
-    </>
-  )
-}
-
-/**
- * La jornada de alguien en una línea: lo rayado es cuando no atiende (antes de
- * abrir, el corte del mediodía, después de cerrar), lo liso es su horario y cada
- * tramo de color es un turno. `rango` es de la primera apertura al último cierre
- * del negocio ese día.
- */
-export function TiraJornada({ rango, tramos, turnos, color, ahora, label }: { rango: Tramo; tramos: Tramo[]; turnos: Turno[]; color: string; ahora?: number; label: string }) {
-  const [a, b] = rango
-  const pct = (m: number) => `${((Math.min(b, Math.max(a, m)) - a) / Math.max(1, b - a)) * 100}%`
-  const marcas = [...new Set([a, ...tramos.flat(), b])].sort((x, y) => x - y)
-  return (
-    <>
-      <div role="img" aria-label={label} className="tu-jornada">
-        <div className="tu-jornada-pista">
-          {tramos.map(([x, y]) => <span key={x} className="tu-jornada-abre" style={{ left: pct(x), width: `calc(${pct(y)} - ${pct(x)})` }} />)}
-          {turnos.map(t => (
-            <span key={t.id} className="tu-jornada-turno" title={`${horaTxt(t.inicio)} · ${t.servicio}`}
-              style={{ left: pct(t.inicio), width: `calc(${pct(t.inicio + t.duracion)} - ${pct(t.inicio)} - 2px)`, background: color, opacity: ahora !== undefined && t.inicio + t.duracion <= ahora ? 0.4 : 1 }} />
-          ))}
-        </div>
-        {ahora !== undefined && ahora >= a && ahora <= b && <span aria-hidden className="tu-jornada-ahora" style={{ left: pct(ahora) }} />}
-      </div>
-      <div aria-hidden className="tu-jornada-escala">
-        {marcas.map(m => <span key={m} style={{ left: pct(m) }}>{String(Math.floor(m / 60)).padStart(2, '0')}{m % 60 ? `:${String(m % 60).padStart(2, '0')}` : ''}</span>)}
       </div>
     </>
   )
@@ -323,11 +282,28 @@ export function TiraJornada({ rango, tramos, turnos, color, ahora, label }: { ra
 /**
  * Tira de días para elegir (los días se cuentan desde hoy: 0 = hoy). Los que
  * vienen con `cerrado` se ven apagados y no se pueden tocar: la agenda no
- * atiende ese día.
+ * atiende ese día. Arriba, el día elegido completo (`titulo`) y las flechas para
+ * correr la tira con el mouse.
  */
-export function TiraDias({ dias, valor, onElegir, etiqueta = 'Día' }: { dias: { dia: number; cerrado?: boolean }[]; valor: number; onElegir: (dia: number) => void; etiqueta?: string }) {
-  return (
-    <div className="tu-tira-dias" role="group" aria-label={etiqueta}>
+export function TiraDias({ dias, valor, onElegir, titulo, etiqueta = 'Día', onMas }: { dias: { dia: number; cerrado?: boolean }[]; valor: number; onElegir: (dia: number) => void; titulo: ReactNode; etiqueta?: string; /** Al final de la tira, un botón para ver más días. */ onMas?: () => void }) {
+  const tira = useRef<HTMLDivElement>(null)
+  // El día elegido siempre a la vista. Se mueve solo la tira, no el formulario.
+  useEffect(() => {
+    const el = tira.current
+    const d = el?.querySelector('[aria-pressed="true"]')?.getBoundingClientRect()
+    if (!el || !d) return
+    const t = el.getBoundingClientRect()
+    if (d.left < t.left) el.scrollLeft -= t.left - d.left + 3
+    else if (d.right > t.right) el.scrollLeft += d.right - t.right + 3
+  }, [valor])
+  const correr = (lado: 1 | -1) => { if (tira.current) tira.current.scrollLeft += lado * tira.current.clientWidth * 0.85 }
+  return (<>
+    <div className="tu-dias-cab">
+      <div>{titulo}</div>
+      <button type="button" onClick={() => correr(-1)} aria-label="Días anteriores"><ChevronLeft size={17} aria-hidden /></button>
+      <button type="button" onClick={() => correr(1)} aria-label="Días siguientes"><ChevronRight size={17} aria-hidden /></button>
+    </div>
+    <div ref={tira} className="tu-tira-dias" role="group" aria-label={etiqueta}>
       {dias.map(({ dia, cerrado }) => {
         const semana = indiceDia(dia)
         const nombre = `${DIAS[semana]} ${fechaDe(dia).getDate()}`
@@ -339,27 +315,23 @@ export function TiraDias({ dias, valor, onElegir, etiqueta = 'Día' }: { dias: {
           </button>
         )
       })}
+      {onMas && <button type="button" className="tu-dia-btn tu-dia-mas" onClick={onMas}>Más días</button>}
     </div>
-  )
+  </>)
 }
 
-/** Los horarios libres de un día, en las franjas del kit, separados por la mañana y la tarde (con el corte a la vista). */
+/** Los horarios libres de un día, en las franjas del kit, separados por la mañana y la tarde. Lo que no tiene lugar no se muestra. */
 export function HorasLibres({ grupos, valor, onElegir, vacio }: { grupos: GrupoLibres[]; valor: number | null; onElegir: (m: number) => void; vacio: ReactNode }) {
-  if (!grupos.some(g => g.libres.length > 0)) {
-    return <div role="status" className="rv-nota rv-nota--aviso"><CalendarX size={15} aria-hidden /><span>{vacio}</span></div>
-  }
+  const conLugar = grupos.filter(g => g.libres.length > 0)
+  if (conLugar.length === 0) return <div role="status" className="tu-horas-vacio">{vacio}</div>
   return (
-    <div>
-      {grupos.map((g, i) => (
+    <div style={{ display: 'grid', gap: 14 }}>
+      {conLugar.map(g => (
         <div key={`${g.nombre}${g.rango}`}>
-          {i > 0 && g.rango && grupos[i - 1].rango && <div className="tu-corte">Cerrado de {grupos[i - 1].rango.split(' a ')[1]} a {g.rango.split(' a ')[0]}</div>}
-          {i > 0 && !g.rango && <div style={{ height: 14 }} />}
-          <div className="tu-horas-cab">{g.nombre}{g.rango && <span className="rv-num">{g.rango}</span>}<span>· {g.libres.length ? `${g.libres.length} libre${g.libres.length === 1 ? '' : 's'}` : 'sin lugar'}</span></div>
-          {g.libres.length > 0 && (
-            <div className="rv-franjas" role="group" aria-label={`Horarios de la ${g.nombre.toLowerCase()}`}>
-              {g.libres.map(m => <button key={m} type="button" className="rv-franja" aria-pressed={m === valor} onClick={() => onElegir(m)}>{horaTxt(m)}</button>)}
-            </div>
-          )}
+          <div className="tu-horas-cab">{g.nombre}</div>
+          <div className="rv-franjas" role="group" aria-label={`Horarios de la ${g.nombre.toLowerCase()}`}>
+            {g.libres.map(m => <button key={m} type="button" className="rv-franja" aria-pressed={m === valor} onClick={() => onElegir(m)}>{horaTxt(m)}</button>)}
+          </div>
         </div>
       ))}
     </div>
@@ -367,8 +339,6 @@ export function HorasLibres({ grupos, valor, onElegir, vacio }: { grupos: GrupoL
 }
 
 // ─── WhatsApp ────────────────────────────────────────────────────────────────
-
-const iniciales = (nombre: string) => nombre.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase()
 
 /**
  * Mensaje de WhatsApp. A una persona (`para`), "Enviar" no sale de la demo:
@@ -423,52 +393,25 @@ export function MensajeWhatsApp({ mensaje, onCerrar, avisar, real = false }: { m
     <Modal
       encima
       ancho={480}
-      rotulo="WhatsApp"
       titulo={mensaje.titulo}
-      bajada={mensaje.telefono ? <span className="rv-num">{mensaje.telefono}</span> : persona ? 'Sin teléfono cargado' : 'Copialo o compartilo donde quieras: tu estado, un grupo o tus redes.'}
+      bajada={mensaje.telefono ? <span className="rv-num">{mensaje.telefono}</span> : undefined}
       onCerrar={onCerrar}
       pie={pie}
     >
-      {/* Así le llega: la burbuja sigue lo que se escribe abajo */}
-      <div className="tu-wa" role="img" aria-label={`Vista previa del mensaje${persona ? ` para ${persona}` : ''}`}>
-        <div className="tu-wa-cab">
-          <span aria-hidden style={{ width: 30, height: 30, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)', color: 'var(--chip-primary-fg)', fontSize: 11.5, fontWeight: 700 }}>{persona ? iniciales(persona) : <Share2 size={14} />}</span>
-          <span style={{ minWidth: 0 }}>
-            <span style={{ display: 'block', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{persona ?? 'Vista previa'}</span>
-            <span style={{ display: 'block', fontSize: 11, color: 'var(--color-muted)' }}>{enviado ? 'Entregado' : 'WhatsApp'}</span>
-          </span>
-        </div>
-        <div className="tu-wa-fondo">
-          <div className="tu-wa-burbuja">
-            {texto.trim() || '…'}
-            <span className="tu-wa-hora">{horaTxt(AHORA)} {enviado ? <CheckCheck size={13} style={{ color: 'var(--color-primary)' }} /> : <Clock3 size={11} />}</span>
-          </div>
-        </div>
-      </div>
-
       {enviado ? (
-        <div role="status" className="rv-nota tu-nota--ok">
-          <CheckCheck size={16} aria-hidden />
-          <span><b>Enviado a {persona}.</b> Es una demo: no salió ningún mensaje real.</span>
-        </div>
+        <p role="status" className="rv-ayuda" style={{ margin: 0, fontSize: 13.5 }}><b>Enviado a {persona}.</b> Es una demo: no salió ningún mensaje real.</p>
       ) : (
         <>
           {sinTelefono && (
-            <div role="status" className="rv-nota rv-nota--aviso" style={{ marginBottom: 14 }}>
-              <PhoneOff size={15} aria-hidden />
-              <span>{persona} no tiene un teléfono cargado. {real ? 'WhatsApp se abre para que elijas el contacto, o copiá el mensaje.' : 'Copiá el mensaje y mandáselo por otro lado.'}</span>
-            </div>
+            <p role="status" className="rv-ayuda" style={{ margin: '0 0 14px' }}>{persona} no tiene un teléfono cargado. {real ? 'Elegís el contacto en WhatsApp.' : 'Copiá el mensaje y mandáselo por otro lado.'}</p>
           )}
           {sinNumero && (
-            <div role="status" className="rv-nota rv-nota--aviso" style={{ marginBottom: 14 }}>
-              <PhoneOff size={15} aria-hidden />
-              <span>No pudimos leer el número <span className="rv-num">{mensaje.telefono}</span> para WhatsApp: se abre para que elijas el contacto.</span>
-            </div>
+            <p role="status" className="rv-ayuda" style={{ margin: '0 0 14px' }}>No pudimos leer ese número: elegís el contacto en WhatsApp.</p>
           )}
           <div className="rv-campo">
-            <label htmlFor={idTexto}>Mensaje{persona ? ` para ${persona.split(' ')[0]}` : ''}</label>
+            <label htmlFor={idTexto}>Mensaje</label>
             <textarea id={idTexto} className="rv-textarea" rows={6} value={texto} onChange={e => { setTexto(e.target.value); setCopiado(null) }} style={{ minHeight: 140 }} />
-            <span className="rv-ayuda">{persona ? (real ? 'Podés cambiar el texto antes de abrir WhatsApp. Lo mandás vos, desde tu WhatsApp.' : 'Podés cambiar el texto antes de mandarlo. En la demo el envío es de mentira: no le llega a nadie.') : 'Podés cambiar el texto antes de compartirlo.'}</span>
+            {persona && <span className="rv-ayuda">{real ? 'Lo mandás vos, desde tu WhatsApp.' : 'Es una demo: no le llega a nadie.'}</span>}
           </div>
           {copiado === true && <p role="status" className="rv-ayuda" style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '10px 0 0', color: 'var(--chip-success-fg)', fontWeight: 500 }}><Check size={13} /> Copiado: pegalo en el chat que quieras.</p>}
           {copiado === false && <div style={{ marginTop: 18 }}><ErrorCampo>No se pudo copiar. Seleccioná el texto y copialo a mano.</ErrorCampo></div>}

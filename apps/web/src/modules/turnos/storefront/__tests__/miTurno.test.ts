@@ -1,4 +1,5 @@
 // "Mi turno": los textos de la página del enlace personal y su guarda (26/11).
+import { otrosServicios, quienesPueden } from '../MiTurnoCambios'
 import { describe, expect, it } from 'vitest'
 import { ESTADO_TXT, delTurnoTxt, senaAlCancelarTxt } from '../MiTurno'
 import { RUBROS_DE_TURNOS, destinoDelPanel, esDeTurnos, rubroDeTurnos } from '@/lib/reservas/destinoPanel'
@@ -47,5 +48,21 @@ describe('qué negocio es de Turnos', () => {
 
   it('la lista copiada en destinoPanel es la de los rubros de Turnos', () => {
     expect([...RUBROS_DE_TURNOS].sort()).toEqual(RUBROS_TURNOS.map(r => r.key).sort())
+  })
+})
+
+describe('cambiar el turno desde su enlace', () => {
+  const s = (id: string, recursoIds: string[] = []) => ({ id, nombre: id, duracionMinutos: 30, precio: 1, recursoIds })
+  const ofrece = { servicios: [s('corte'), s('color', ['ana'])], recursos: [{ id: 'juan', nombre: 'Juan' }, { id: 'ana', nombre: 'Ana' }], eligeRecurso: true, maxDias: 30 }
+  const juan = { id: 'juan', nombre: 'Juan' }
+  it('ofrece a quienes hacen lo mismo, si el negocio deja elegir', () => {
+    expect(quienesPueden(ofrece, ['corte'], juan).map(x => x.id)).toEqual(['juan', 'ana'])
+    expect(quienesPueden(ofrece, ['corte', 'viejo'], juan)).toEqual([juan])
+    expect(quienesPueden({ ...ofrece, eligeRecurso: false }, ['corte'], juan)).toEqual([juan])
+    expect(quienesPueden(null, ['corte'], juan)).toEqual([juan])
+  })
+  it('y los otros servicios que hace la misma persona', () => {
+    expect(otrosServicios(ofrece, 'corte', 'juan')).toEqual([])
+    expect(otrosServicios(ofrece, 'corte', 'ana').map(x => x.id)).toEqual(['color'])
   })
 })

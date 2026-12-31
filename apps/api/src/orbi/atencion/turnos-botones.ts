@@ -1,3 +1,4 @@
+import { DOMICILIO_POR_WHATSAPP, soloADomicilio } from '../../reservas/dominio/donde-turnos';
 import { HttpException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type { Prisma, Reserva } from '@prisma/client';
@@ -7,6 +8,8 @@ import { RUTA_MI_RESERVA } from '../../reservas/reservas-avisos.service';
 import { ETIQUETA } from '../../reservas/dominio/estados';
 import { fmtPesos } from '../../common/utils/pesos';
 import { sena as calcularSena } from '../../reservas/dominio/precio';
+import { deMasDe } from '../../reservas/dominio/servicios-juntos';
+import { finalDelTelefono, mismoTelefono } from '../../reservas/dominio/telefono';
 import { cuandoEs, diaDeSemana, esFecha, fechaYMinutos, hhmm, sumarDias } from '../../reservas/dominio/tiempo';
 import type { AgendaDelChat } from './turnos';
 import { diaYHora } from './turnos';
@@ -87,15 +90,8 @@ export function esSaludo(texto: string | undefined): boolean {
   return /^(hola+|buenas?( (tardes|noches|dias))?|buen dia|hey|holis|que tal|menu|opciones)( .{0,15})?$/.test(t);
 }
 
-/** Los últimos 10 dígitos: así 549 3764 123456, 54 3764 123456 y 3764 15 123456 sin el 15 son el mismo número. */
-function ultimos10(n: string | null | undefined): string {
-  return (n ?? '').replace(/\D/g, '').slice(-10);
-}
-
-export function mismoNumero(telefono: string | null | undefined, waId: string): boolean {
-  const a = ultimos10(telefono);
-  return a.length === 10 && a === ultimos10(waId);
-}
+/** Si el teléfono de un turno es el del WhatsApp, escrito como sea (con el 0, el 15, espacios o el +54 9). */
+export const mismoNumero = (telefono: string | null | undefined, waId: string): boolean => mismoTelefono(telefono, waId);
 
 const corto = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const fila = (id: string, title: string, description?: string) => ({ id, title: corto(title, 24), ...(description ? { description: corto(description, 72) } : {}) });
@@ -125,7 +121,7 @@ function botones(cuerpo: string, opciones: [string, string][]): Salida {
   };
 }
 
-type PrismaDeBotones = Pick<PrismaService, 'reservaServicio' | 'reservaRecurso' | 'reservaConfig' | 'reserva' | 'reservaHistorial' | 'customer'>;
+type PrismaDeBotones = Pick<PrismaService, 'reservaServicio' | 'reservaRecurso' | 'reservaConfig' | 'reserva' | 'reservaHistorial' | 'customer' | 'business'>;
 
 export class TurnosPorBotones {
   constructor(
@@ -264,10 +260,10 @@ export class TurnosPorBotones {
   }
 
   /** Los horarios libres de un día, con quién (el primero libre si eligió "con quien sea"). */
-  async libresDelDia(q: Pick<QuienEscribe, 'businessId'>, servicioId: string, agendas: { id: string; nombre: string }[], fecha: string, ahora: Date, salvo?: string) {
+  async libresDelDia(q: Pick<QuienEscribe, 'businessId'>, servicioId: string, agendas: { id: string; nombre: string }[], fecha: string, ahora: Date, salvo?: string, tambien?: string[]) {
     const porMinuto = new Map<number, { id: string; nombre: string }>();
     for (const a of agendas) {
-      const d = await this.disponibilidad.delDia(q.businessId, { modulo: 'TURNOS', recursoId: a.id, fecha, servicioId, ...(salvo ? { salvo } : {}) }, 'publico', ahora);
+      const d = await this.disponibilidad.delDia(q.businessId, { modulo: 'TURNOS', recursoId: a.id, fecha, servicioId, ...(tambien ? { tambien } : {}), ...(salvo ? { salvo } : {}) }, 'publico', ahora);
       for (const f of d.franjas) if (f.libres > 0 && !porMinuto.has(f.inicioMinutos)) porMinuto.set(f.inicioMinutos, a);
     }
     return [...porMinuto.entries()].sort(([a], [b]) => a - b);
@@ -353,16 +349,21 @@ export class TurnosPorBotones {
    * Saca el turno por el mismo camino que la reserva del sitio, a nombre de quien escribe y con su número de WhatsApp
    * (también lo usa el formulario de WhatsApp, flows/). `clave`: la de idempotencia (el mismo pedido, el mismo turno).
    */
-  sacarTurno(q: Pick<QuienEscribe, 'businessId' | 'customerId' | 'waId'>, t: { servicioId: string; recursoId: string; fecha: string; minutos: number; nombre: string }, clave: string, ahora: Date): Promise<Reserva> {
+  async sacarTurno(q: Pick<QuienEscribe, 'businessId' | 'customerId' | 'waId'>, t: { servicioId: string; recursoId: string; fecha: string; minutos: number; nombre: string }, clave: string, ahora: Date): Promise<Reserva> {
     return this.agenda.reservas.reservar(
       q.businessId,
       { modulo: 'TURNOS', recursoId: t.recursoId, servicioId: t.servicioId, fecha: t.fecha, inicioMinutos: t.minutos, datos: { canal: 'whatsapp', waId: q.waId } },
       clave,
       { nombre: t.nombre, telefono: `+${q.waId}` },
-      undefined,
+      // Los botones no preguntan la dirección: el turno queda marcado y el resumen se la pide (resumenDelTurnoSacado).
+      (await this.vaADomicilio(q.businessId)) ? DOMICILIO_POR_WHATSAPP : undefined,
       q.customerId,
       ahora,
     );
+  }
+
+  private async vaADomicilio(businessId: string): Promise<boolean> {
+    return soloADomicilio(await this.prisma.business.findUnique({ where: { id: businessId }, select: { operatesPhysical: true, operatesOnline: true } }));
   }
 
   /** "¡Listo! Te reservé…", la seña (con el link de Mercado Pago si se cobra online) y el link del turno. */
@@ -371,6 +372,7 @@ export class TurnosPorBotones {
       r.estado === 'CONFIRMADA'
         ? `¡Listo! Te reservé *${servicio}* con ${con} el ${cuandoEs(r)}. Tu código es ${r.codigo}.`
         : `¡Listo! Pedí tu turno de *${servicio}* con ${con} el ${cuandoEs(r)} (código ${r.codigo}). El negocio lo confirma y te avisa.`,
+      ...(r.notas === DOMICILIO_POR_WHATSAPP ? ['Es a domicilio: contestá este mensaje con tu dirección (calle, número y barrio) así el negocio sabe a dónde ir.'] : []),
       ...(await this.lineaDeSena(q, r)),
       `Tu turno (para verlo, cambiarlo o cancelarlo): ${this.linkDelTurno(q, r)}`,
     ].join('\n\n');
@@ -419,7 +421,7 @@ export class TurnosPorBotones {
     const r = await this.prisma.reserva.findFirst({ where: { id, businessId: q.businessId, modulo: 'TURNOS' } });
     if (!r) return null;
     const datos = r.datos && typeof r.datos === 'object' ? (r.datos as { waId?: unknown }) : {};
-    return (typeof datos.waId === 'string' && ultimos10(datos.waId) === ultimos10(q.waId)) || mismoNumero(r.clienteTelefono, q.waId) ? r : null;
+    return (typeof datos.waId === 'string' && mismoTelefono(datos.waId, q.waId)) || mismoNumero(r.clienteTelefono, q.waId) ? r : null;
   }
 
   private static NO_ENCONTRADO: Salida = { texto: 'No encontré ese turno. Si lo sacaste en el sitio, lo manejás desde el link del email de confirmación.' };
@@ -436,14 +438,15 @@ export class TurnosPorBotones {
   }
 
   private async misTurnos(q: QuienEscribe, ahora: Date): Promise<Salida> {
-    const turnos = await this.prisma.reserva.findMany({
+    const candidatos = await this.prisma.reserva.findMany({
       where: {
         businessId: q.businessId, modulo: 'TURNOS', estado: { in: ['PENDIENTE', 'CONFIRMADA'] }, fin: { gte: ahora },
-        OR: [{ datos: { path: ['waId'], equals: q.waId } }, { clienteTelefono: { endsWith: ultimos10(q.waId) } }],
+        OR: [{ datos: { path: ['waId'], equals: q.waId } }, { clienteTelefono: { endsWith: finalDelTelefono(q.waId) } }],
       },
       orderBy: { inicio: 'asc' },
-      take: MAX_FILAS,
+      take: 500,
     });
+    const turnos = candidatos.filter((t) => (t.datos as { waId?: unknown } | null)?.waId === q.waId || mismoNumero(t.clienteTelefono, q.waId)).slice(0, MAX_FILAS);
     if (turnos.length === 0) {
       return q.avanzado
         ? botones('No tenés turnos próximos con este número.', [['t:sacar', 'Sacar un turno'], ['t:fin', 'Listo']])
@@ -544,7 +547,7 @@ export class TurnosPorBotones {
     if ('salida' in x) return x.salida;
     const { t } = x;
     const hoy = fechaYMinutos(ahora).fecha;
-    const r = await this.disponibilidad.rango(q.businessId, { modulo: 'TURNOS', recursoId: t.recursoId, desde: hoy, hasta: sumarDias(hoy, DIAS_A_MIRAR - 1), servicioId: t.servicioId! }, 'publico', ahora);
+    const r = await this.disponibilidad.rango(q.businessId, { modulo: 'TURNOS', recursoId: t.recursoId, desde: hoy, hasta: sumarDias(hoy, DIAS_A_MIRAR - 1), servicioId: t.servicioId!, tambien: deMasDe(t.servicio), salvo: t.id }, 'publico', ahora);
     const dias = r.dias.filter((d) => d.libres > 0).slice(0, MAX_FILAS);
     if (dias.length === 0) return { texto: `No hay otros horarios libres en las próximas semanas. Tu turno sigue el ${cuandoEs(t)}.` };
     return lista(`¿Para qué día lo paso? (Hoy lo tenés el ${cuandoEs(t)}.)`, 'Ver días', dias.map((d) => fila(`t:rd:${t.id}:${fechaCompacta(d.fecha)}`, d.fecha === hoy ? 'Hoy' : diaCorto(d.fecha), `${d.libres} ${d.libres === 1 ? 'horario libre' : 'horarios libres'}`)), 'Días');
@@ -556,7 +559,7 @@ export class TurnosPorBotones {
     const { t } = x;
     if (!esFecha(fecha) || fecha < fechaYMinutos(ahora).fecha) return this.cambiarDias(q, t.id, ahora);
     const agenda = { id: t.recursoId, nombre: (await this.nombreDeAgenda(q.businessId, t.recursoId)) ?? '' };
-    const libres = await this.libresDelDia(q, t.servicioId!, [agenda], fecha, ahora, t.id);
+    const libres = await this.libresDelDia(q, t.servicioId!, [agenda], fecha, ahora, t.id, deMasDe(t.servicio));
     if (libres.length === 0) return botones('Ese día ya no quedan horarios.', [[`t:r:${t.id}`, 'Otro día'], ['t:fin', 'Lo dejo como está']]);
     const f = fechaCompacta(fecha);
     const filas = this.filasDeHoras(libres, Number.isFinite(desde) ? desde : 0, (m) => `t:rh:${t.id}:${f}:${m}`, (d) => `t:rd:${t.id}:${f}:${d}`, false);

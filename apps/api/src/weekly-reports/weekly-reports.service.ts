@@ -12,11 +12,13 @@ import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { MailService } from '../mail/mail.service';
 import {
   NOMBRE_REPORTE_SEMANAL,
+  NOMBRE_REPORTE_SEMANAL_TRASLADOS,
   componentesReporteSemanal,
   numeroWhatsApp,
   plantillaReporteSemanal,
 } from '../whatsapp/plantillas';
 import { SOLO_TIENDAS } from '../platform/modulos-negocio';
+import { RUBRO_TRASLADOS } from '../onboarding/modulos-alta';
 import { ROLES_PROPIETARIO } from '../notifications/notification-events';
 import type { ProductoDelReporte, ReporteSemanalData } from './reporte-semanal.types';
 import { mejorasPara, revisarTienda } from './mejoras-de-la-tienda';
@@ -121,6 +123,7 @@ export class WeeklyReportsService {
       select: {
         id: true,
         name: true,
+        industry: true,
         businessConfig: { select: { whatsapp: true } },
         notificationConfig: { select: { matrix: true } },
       },
@@ -134,6 +137,8 @@ export class WeeklyReportsService {
         .map((c) => soloDigitos(c.displayPhone))
         .filter((d) => d.length >= 10),
     );
+    // Traslados tiene su plantilla; mientras Meta no la apruebe, le sale la de siempre.
+    const conLaSuya = !!empresa && negocios.some((n) => n.industry === RUBRO_TRASLADOS) && (await this.estadoDeTraslados(empresa)) === 'APPROVED';
     const esConectado = (numero: string) => [...conectados].some((d) => d.slice(-10) === numero.slice(-10));
 
     for (const n of negocios) {
@@ -154,12 +159,13 @@ export class WeeklyReportsService {
       if (prefs?.whatsapp === false) continue;
 
       const numero = numeroWhatsApp(n.businessConfig?.whatsapp);
-      if (empresa && plantilla === 'APPROVED' && numero && !esConectado(numero) && this.whatsapp) {
+      const deTraslados = conLaSuya && n.industry === RUBRO_TRASLADOS;
+      if (empresa && (deTraslados || plantilla === 'APPROVED') && numero && !esConectado(numero) && this.whatsapp) {
         try {
           await this.whatsapp.enviarPlantilla(
             empresa,
             numero,
-            NOMBRE_REPORTE_SEMANAL,
+            deTraslados ? NOMBRE_REPORTE_SEMANAL_TRASLADOS : NOMBRE_REPORTE_SEMANAL,
             componentesReporteSemanal({ negocio: n.name, resumen: resumenCorto(data), token }),
           );
           resultado.porWhatsapp++;
@@ -169,7 +175,8 @@ export class WeeklyReportsService {
         }
       }
       // El aviso "Reporte semanal" por email ya lleva el link: no se manda dos veces.
-      if (prefs?.email) continue;
+      // (A Traslados ese aviso no le va: habla de ventas y pedidos.)
+      if (prefs?.email && n.industry !== RUBRO_TRASLADOS) continue;
       if (await this.porEmail(n.id, n.name, data, link)) resultado.porEmail++;
       else resultado.sinCanal++;
     }
@@ -189,9 +196,23 @@ export class WeeklyReportsService {
     if (!this.whatsapp) return null;
     const empresa = await this.negocioDeLaEmpresa();
     if (!empresa) return null;
+    await this.estadoDeTraslados(empresa);
     const ya = await this.whatsapp.estadoPlantilla(empresa, NOMBRE_REPORTE_SEMANAL);
     if (ya) return ya.estado;
     return this.asegurarPlantilla(empresa);
+  }
+
+  /** El estado de la plantilla de Traslados. Si no se pidió nunca, la pide. */
+  private async estadoDeTraslados(empresa: string): Promise<string | null> {
+    if (!this.whatsapp) return null;
+    try {
+      const ya = await this.whatsapp.estadoPlantilla(empresa, NOMBRE_REPORTE_SEMANAL_TRASLADOS);
+      if (ya) return ya.estado;
+      return (await this.whatsapp.asegurarPlantilla(empresa, plantillaReporteSemanal(WeeklyReportsService.web(), true))).estado;
+    } catch (e) {
+      this.logger.warn(`Reporte semanal: no se pudo ver la plantilla de Traslados — ${describeError(e)}`);
+      return null;
+    }
   }
 
   private async negocioDeLaEmpresa(): Promise<string | null> {
@@ -224,7 +245,7 @@ export class WeeklyReportsService {
     });
     const cuerpo =
       `<p>Ya está el resumen de la semana de <strong>${escaparHtml(negocio)}</strong>: ${escaparHtml(resumenCorto(data))}.</p>` +
-      `<p>Mirá lo que más miraron, lo que más se vendió y qué conviene hacer esta semana:</p>` +
+      `<p>${data.traslados ? 'Mirá qué destinos vieron más' : 'Mirá lo que más miraron, lo que más se vendió'} y qué conviene hacer esta semana:</p>` +
       `<p><a href="${escaparHtml(link)}" style="color:#2563eb; font-weight:600;">Ver mi reporte de la semana</a></p>`;
     let alguno = false;
     for (const d of duenos) {
@@ -286,6 +307,7 @@ export class WeeklyReportsService {
           where: { id: businessId },
           select: {
             name: true,
+            industry: true,
             subdomain: true,
             storefrontConfig: { select: { logoUrl: true, colorPrimary: true } },
             customDomains: { where: { status: 'ACTIVE' }, select: { domain: true }, take: 1 },
@@ -445,6 +467,12 @@ export class WeeklyReportsService {
       sinStockConVistas,
       consejos: [],
     };
+    if (negocio.industry === RUBRO_TRASLADOS) {
+      data.traslados = await this.contactosDe(businessId, lunes);
+      // No vende online ni lleva stock: «lo miran y no lo compran» diría lo mismo de todos sus destinos.
+      data.miranNoCompran = [];
+      data.sinStockConVistas = [];
+    }
     data.consejos = consejosPara(data);
     // Si la revisión de la tienda falla, el reporte sale igual, sin esa sección.
     try {
@@ -453,6 +481,20 @@ export class WeeklyReportsService {
       this.logger.warn(`Reporte semanal: no se pudo revisar la tienda ${businessId} — ${describeError(e)}`);
     }
     return data;
+  }
+
+  // Los toques en Llamar y WhatsApp de la semana y de la anterior (los cuenta contactos/, solo en Traslados). Si la
+  // consulta falla, el reporte sale igual, sin contactos.
+  private async contactosDe(businessId: string, lunes: string): Promise<{ contactos: number; anterior: number }> {
+    const entre = async (desde: string, hasta: string) =>
+      (await this.prisma.contactTapDaily.aggregate({ where: { businessId, day: { gte: comoFecha(desde), lt: comoFecha(hasta) } }, _sum: { taps: true } }))._sum.taps ?? 0;
+    try {
+      const [contactos, anterior] = await Promise.all([entre(lunes, sumarDias(lunes, 7)), entre(sumarDias(lunes, -7), lunes)]);
+      return { contactos, anterior };
+    } catch (e) {
+      this.logger.warn(`Reporte semanal: no se pudieron leer los contactos de ${businessId} — ${describeError(e)}`);
+      return { contactos: 0, anterior: 0 };
+    }
   }
 }
 
@@ -476,6 +518,13 @@ function redondear(n: number) {
 // La frase del medio del mensaje: "vendiste $120.000 en 6 pedidos y entraron
 // 340 personas a tu tienda". Corta, sin saltos de línea (regla de Meta).
 export function resumenCorto(d: ReporteSemanalData): string {
+  if (d.traslados) {
+    const { contactos } = d.traslados;
+    if (d.visitas.total === 0) return 'esta semana no entró nadie a tu página';
+    const entraron = d.visitas.total === 1 ? 'entró 1 persona a tu página' : `entraron ${d.visitas.total} personas a tu página`;
+    if (contactos === 0) return `${entraron} y nadie tocó Llamar ni WhatsApp`;
+    return `${entraron} y tocaron Llamar o WhatsApp ${contactos === 1 ? '1 vez' : `${contactos} veces`}`;
+  }
   const ventas =
     d.ventas.pedidos > 0
       ? `vendiste ${fmtPesos(Math.round(d.ventas.total))} en ${d.ventas.pedidos} ${d.ventas.pedidos === 1 ? 'pedido' : 'pedidos'}`
@@ -492,6 +541,7 @@ export function resumenCorto(d: ReporteSemanalData): string {
 // Hasta tres consejos concretos, del más urgente al más general. Reglas fijas
 // y no IA: son gratis, no inventan y el dueño entiende de dónde salen.
 export function consejosPara(d: ReporteSemanalData): string[] {
+  if (d.traslados) return consejosDeTraslados(d, d.traslados.contactos);
   const consejos: string[] = [];
   const sinStock = d.sinStockConVistas[0];
   if (sinStock) {
@@ -518,4 +568,17 @@ export function consejosPara(d: ReporteSemanalData): string[] {
     consejos.push('Subí fotos nuevas o productos nuevos esta semana: una tienda que se mueve hace que la gente vuelva a entrar.');
   }
   return consejos.slice(0, 3);
+}
+
+function consejosDeTraslados(d: ReporteSemanalData, contactos: number): string[] {
+  const consejos: string[] = [];
+  if (d.visitas.total < POCAS_VISITAS) {
+    consejos.push('Entró poca gente a tu página esta semana. Compartí el link en tus estados de WhatsApp y en la bio de Instagram: es la forma más rápida de sumar visitas.');
+  } else if (contactos === 0) {
+    consejos.push('Entró gente y nadie te escribió ni te llamó. Revisá que tus destinos tengan foto y tarifa, y que tu WhatsApp esté bien cargado.');
+  }
+  const masVisto = d.masVistos[0];
+  if (masVisto) consejos.push(`«${masVisto.nombre}» fue el destino que más miraron. Mostralo en tus historias con el link de tu página.`);
+  if (consejos.length === 0) consejos.push('Pedile un testimonio a un pasajero de esta semana: leer a otro pasajero es lo que más ayuda a decidirse.');
+  return consejos;
 }

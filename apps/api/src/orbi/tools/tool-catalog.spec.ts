@@ -18,6 +18,7 @@ import {
   ActualizarSobreNosotrosTurismoTool,
   CambiarPlantillaTurismoTool,
   GestionarChoferesTurismoTool,
+  GestionarVehiculosTurismoTool,
   ListarTestimoniosTool,
   ModerarTestimonioTool,
 } from './definitions/turismo.tools';
@@ -122,6 +123,7 @@ describe('Orbi — catálogo completo de tools', () => {
     registry.register(new CambiarPlantillaTurismoTool(stub));
     registry.register(new ActualizarSobreNosotrosTurismoTool(stub));
     registry.register(new GestionarChoferesTurismoTool(stub));
+    registry.register(new GestionarVehiculosTurismoTool(stub));
     registry.register(new ListarTestimoniosTool(stub));
     registry.register(new ModerarTestimonioTool(stub, prismaFalso));
     registry.register(new GetSalesReportTool(stub));
@@ -147,7 +149,7 @@ describe('Orbi — catálogo completo de tools', () => {
     'listOrders', 'getOrderDetail', 'updateOrderStatus',
     'listCustomers', 'getCustomerDetail',
     'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
-    'cambiarPlantillaTurismo', 'actualizarSobreNosotrosTurismo', 'gestionarChoferesTurismo', 'listarTestimonios', 'moderarTestimonio',
+    'cambiarPlantillaTurismo', 'actualizarSobreNosotrosTurismo', 'gestionarChoferesTurismo', 'gestionarVehiculosTurismo', 'listarTestimonios', 'moderarTestimonio',
     'getSalesReport', 'getProductReport', 'getCustomerReport',
     'leerTemaDelManual', 'estadoPrimerosPasos', 'accesoDelEquipo', 'getResumenDelPeriodo', 'getVistasDeProductos',
   ];
@@ -275,6 +277,7 @@ describe('Orbi — catálogo completo de tools', () => {
     'verAgenda', 'verHorariosLibres', 'verServicios', 'resumenDeTurnos',
   ];
   const ESCRIBEN = [
+    'gestionarVehiculosTurismo',
     'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
     'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
     'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto', 'updatePromo', 'deletePromo',
@@ -379,6 +382,7 @@ describe('Orbi — catálogo completo de tools', () => {
       cambiarPlantillaTurismo: ['config.edit'],
       actualizarSobreNosotrosTurismo: ['config.edit'],
       gestionarChoferesTurismo: ['config.edit'],
+      gestionarVehiculosTurismo: ['config.edit'],
       listarTestimonios: ['catalog.view'],
       moderarTestimonio: ['config.edit'],
       verAgenda: ['reservas.view'],
@@ -487,6 +491,7 @@ describe('Orbi — catálogo completo de tools', () => {
     }
 
     it.each([
+      'gestionarVehiculosTurismo',
       'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
       'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
       'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto', 'updatePromo', 'deletePromo',

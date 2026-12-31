@@ -45,7 +45,7 @@ function armar(o: { desde?: Date } = {}) {
     instagramConnection: { findUnique: jest.fn().mockResolvedValue({ igUserId: 'ig-1' }) },
     conversation: { findMany: jest.fn().mockResolvedValue([]) },
     supportRequest: { findMany: jest.fn().mockResolvedValue([]) },
-    subscription: { count: jest.fn().mockResolvedValue(0) },
+    subscription: { count: jest.fn().mockResolvedValue(0), findMany: jest.fn().mockResolvedValue([]) },
     notificationConfig: { findMany: jest.fn().mockResolvedValue([]) },
     notification: { findMany: jest.fn().mockResolvedValue([]) },
     cronRun: { findMany: jest.fn().mockResolvedValue(CORRIDAS_BIEN) },
@@ -59,6 +59,7 @@ function armar(o: { desde?: Date } = {}) {
     },
     avisoEquipoEnviado: {
       findMany: jest.fn(async ({ where }: { where: { asunto: { in: string[] } } }) => where.asunto.in.filter((a) => enviados.has(a)).map((asunto) => ({ asunto }))),
+      createMany: jest.fn(async ({ data }: { data: { asunto: string }[] }) => data.forEach(({ asunto }) => enviados.add(asunto))),
     },
   };
   const equipo = { avisar: jest.fn(async (aviso: AvisoAlEquipo) => void enviados.add(aviso.unaVez!)) };
@@ -158,6 +159,78 @@ describe('alguien espera respuesta', () => {
     await t.nuevo(null).revisar([], AHORA);
     expect(t.prisma.conversation.findMany).not.toHaveBeenCalled();
     expect(t.prisma.avisoEquipoEstado.createMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('se venció una suscripción', () => {
+  const vencida = (n: number, over: Record<string, unknown> = {}) => ({
+    id: `s${n}`, origin: 'COMP', esPrueba: true, gracePeriodDays: 7, currentPeriodEnd: new Date('2026-12-27T18:00:00Z'), business: { id: `b${n}`, name: `Tienda ${n}` }, ...over,
+  });
+  const alas = (hora: string, dia = '2026-12-28') => new Date(`${dia}T${hora}:00-03:00`);
+  const lasVencidas = (t: ReturnType<typeof armar>) => t.avisos().filter((a) => a.evento === 'suscripcion_vencida');
+
+  it('sale a la mañana y una sola vez; si paga y vuelve a vencer, otra', async () => {
+    const t = armar({ desde: hace(5000) });
+    t.prisma.subscription.findMany.mockResolvedValue([vencida(1)]);
+    // Recién marcada, y antes de las 9.
+    for (const hora of ['00:05', '08:55']) await t.svc.revisar([], alas(hora));
+    expect(t.prisma.subscription.findMany).not.toHaveBeenCalled();
+    for (const [hora, dia] of [['09:00', '2026-12-28'], ['09:05', '2026-12-28'], ['09:00', '2026-12-29']]) await t.nuevo().revisar([], alas(hora, dia));
+    expect(lasVencidas(t).map((a) => [a.titulo, a.negocioId])).toEqual([['Suscripción vencida: Tienda 1', 'b1']]);
+
+    t.prisma.subscription.findMany.mockResolvedValue([vencida(1, { origin: 'PAID', currentPeriodEnd: new Date('2027-01-27T18:00:00Z') })]);
+    await t.svc.revisar([], alas('09:00', '2027-01-28'));
+    expect(lasVencidas(t)).toHaveLength(2);
+  });
+
+  it('mira las que están en los días de gracia, sin las de prueba ni las demos', async () => {
+    const t = armar({ desde: hace(5000) });
+    await t.svc.revisar([], AHORA);
+    expect(t.prisma.subscription.findMany.mock.calls[0][0].where).toEqual({ status: 'PAST_DUE', business: { isTest: false, isDemo: false } });
+    expect(t.avisos()).toEqual([]);
+  });
+
+  it('hasta tres, cada una con su aviso; si son más, uno solo, y al día siguiente nada más que la nueva', async () => {
+    const tres = armar({ desde: hace(5000) });
+    tres.prisma.subscription.findMany.mockResolvedValue([vencida(1), vencida(2), vencida(3)]);
+    await tres.svc.revisar([], AHORA);
+    expect(lasVencidas(tres).map((a) => a.negocioId)).toEqual(['b1', 'b2', 'b3']);
+
+    const t = armar({ desde: hace(5000) });
+    const cinco = [1, 2, 3, 4, 5].map((n) => vencida(n));
+    t.prisma.subscription.findMany.mockResolvedValue(cinco);
+    for (const minutos of [0, 5, 10]) await t.nuevo().revisar([], en(minutos));
+    expect(lasVencidas(t).map((a) => a.titulo)).toEqual(['5 suscripciones vencidas']);
+    t.prisma.subscription.findMany.mockResolvedValue([vencida(6, { currentPeriodEnd: AHORA }), ...cinco]);
+    await t.svc.revisar([], alas('09:00', '2026-12-29'));
+    expect(lasVencidas(t).map((a) => a.titulo)).toEqual(['5 suscripciones vencidas', 'Suscripción vencida: Tienda 6']);
+  });
+
+  it.each([1, 5])('con el envío entero (%i): si Expo falla sale en la corrida siguiente, y en el historial queda uno', async (cuantas) => {
+    // El sonido sale de la hora de verdad (de 22 a 8 los avisos van en silencio): se fija el mediodía, o de noche falla.
+    jest.useFakeTimers({ now: AHORA, advanceTimers: true });
+    try {
+      const t = armar({ desde: hace(5000) });
+      const { equipo, expo, historial } = envioAlEquipo(t.prisma);
+      expo.enviar.mockResolvedValueOnce([null]);
+      t.prisma.subscription.findMany.mockResolvedValue(Array.from({ length: cuantas }, (_, i) => vencida(i + 1)));
+      const svc = t.nuevo(equipo);
+      for (const minutos of [0, 5, 10]) await svc.revisar([], en(minutos));
+      expect(expo.enviar).toHaveBeenCalledTimes(2);
+      const [titulo, ir] = cuantas === 1 ? ['Suscripción vencida: Tienda 1', '/superadmin/negocios/b1'] : ['5 suscripciones vencidas', '/superadmin?seccion=negocios'];
+      expect(expo.enviar.mock.calls[1][0]).toEqual([expect.objectContaining({ title: titulo, threadId: 'pagos', sound: 'default', data: { evento: 'suscripcion_vencida', ir } })]);
+      expect(historial).toEqual([expect.objectContaining({ evento: 'suscripcion_vencida', titulo, ir })]);
+      expect(svc.warn).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('llega antes que el resumen, que dice cuántas son', async () => {
+    const t = armar({ desde: hace(5000) });
+    t.prisma.subscription.findMany.mockResolvedValue([vencida(1)]);
+    await t.svc.revisar([], alas('09:00'));
+    expect(t.equipo.avisar.mock.invocationCallOrder[0]).toBeLessThan(t.resumenes.mandar.mock.invocationCallOrder[0]);
   });
 });
 

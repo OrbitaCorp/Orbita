@@ -1,12 +1,9 @@
-import { BadRequestException, ConflictException, Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service';
-import { PERMISSIONS } from '../common/permisos/catalogo';
-import { motivoSubdominioInvalido } from '../common/utils/subdominio';
-import { ROLE_DEFS, ROLE_PERMISSIONS } from '../onboarding/onboarding.service';
 import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
 import { avisoDeAltaDirecta } from '../subscriptions/avisos-al-telefono';
+import { crearBaseDelNegocio, prepararAltaDirecta } from './alta-directa';
 import { CrearNegocioAlquileresDto } from './dto/crear-negocio-alquileres.dto';
 
 /** Alojamiento por noche. Las claves son las de RUBROS_ALQUILERES del front (apps/web/src/modules/alquileres/datos). */
@@ -62,93 +59,24 @@ export class NegociosAlquileresService {
   ) {}
 
   async crear(adminId: string, dto: CrearNegocioAlquileresDto) {
-    const subdomain = dto.subdominio.trim().toLowerCase();
-    const email = dto.duenoEmail.trim().toLowerCase();
-    const nombre = dto.nombre.trim();
-
     if (!(RUBROS_ALQUILERES_HABILITADOS as readonly string[]).includes(dto.rubro)) {
       throw new BadRequestException('Por ahora se pueden crear negocios de alojamiento por noche o de alquiler por hora. Los salones vienen después.');
     }
-    const motivo = motivoSubdominioInvalido(subdomain);
-    if (motivo) throw new BadRequestException(motivo);
-    if (await this.prisma.business.findUnique({ where: { subdomain }, select: { id: true } })) {
-      throw new ConflictException('Ese subdominio ya está en uso.');
-    }
-    // Si el dueño ya tiene una cuenta, este espacio se le suma (auth/espacios.ts): entra con su contraseña de siempre y
-    // la que se escribió acá no se usa. Solo con el email confirmado, que es lo que asegura que la cuenta es de esa
-    // persona: el superadmin no puede comprobar su contraseña.
-    let hashDeSiempre: string | null = null;
-    if (await this.prisma.member.findFirst({ where: { email: { equals: email, mode: 'insensitive' } }, select: { id: true } })) {
-      const cuenta = await this.prisma.member.findFirst({
-        where: { email, emailVerified: true, passwordHash: { not: null }, hasTempPassword: false, status: 'ACTIVE', readOnly: false, role: { name: 'owner' }, business: { deletedAt: null } },
-        select: { passwordHash: true },
-        orderBy: { createdAt: 'asc' },
-      });
-      hashDeSiempre = cuenta?.passwordHash ?? null;
-      if (!hashDeSiempre) throw new ConflictException('Ese email ya está en un negocio de Órbita y no se le puede sumar otro: tiene que ser el del dueño y estar confirmado.');
-    }
-
-    const passwordHash = hashDeSiempre ?? (await argon2.hash(dto.contrasena, { type: argon2.argon2id }));
-
-    // El catálogo de permisos es global: se asegura fuera de la transacción, como en el alta.
-    for (const perm of PERMISSIONS) {
-      await this.prisma.permission.upsert({ where: { code: perm.code }, update: {}, create: perm });
-    }
-    const permisos = await this.prisma.permission.findMany({ where: { code: { in: Object.values(ROLE_PERMISSIONS).flat() } } });
-    const porCodigo = new Map(permisos.map((p) => [p.code, p.id]));
+    const alta = await prepararAltaDirecta(this.prisma, dto);
+    const { nombre, subdomain, email } = alta;
 
     const ahora = new Date();
     const finCortesia = new Date(ahora.getFullYear() + 1, ahora.getMonth(), ahora.getDate());
 
     const { business, member } = await this.prisma.$transaction(
       async (tx) => {
-        const business = await tx.business.create({
-          data: {
-            name: nombre,
-            industry: 'alquileres',
-            subrubros: [dto.rubro],
-            subdomain,
-            mode: 'FULL',
-            isActive: true,
-            operatesOnline: true,
-            hiddenFromSearch: true,
-            hiddenFromSearchReason: MOTIVO_OCULTO,
-            // Sin el tutorial de primeros pasos de Tienda: no aplica a este panel.
-            tutorial: { variante: 'checklist', fase: 'terminado', etapa: 2, paso: 0, hechas: [], minimizado: false },
-          },
-        });
-        await tx.branch.create({ data: { businessId: business.id, name: 'Principal', isDefault: true } });
-
-        const roles: Record<string, { id: string }> = {};
-        for (const def of ROLE_DEFS) {
-          const role = await tx.role.create({ data: { businessId: business.id, name: def.name, color: def.color, isDefault: true } });
-          roles[def.name] = role;
-          const ids = (ROLE_PERMISSIONS[def.name] ?? []).map((c) => porCodigo.get(c)).filter((id): id is string => !!id);
-          if (ids.length > 0) await tx.rolePermission.createMany({ data: ids.map((permissionId) => ({ roleId: role.id, permissionId })) });
-        }
-
-        const member = await tx.member.create({
-          data: {
-            businessId: business.id,
-            name: dto.duenoNombre.trim(),
-            email,
-            roleId: roles.owner.id,
-            status: 'ACTIVE',
-            hasTempPassword: false,
-            passwordHash,
-            // Lo cargó un superadmin: no se le pide verificar el email.
-            emailVerified: true,
-          },
-        });
-
-        await tx.businessConfig.create({
-          data: { businessId: business.id, acceptsMercadopago: false, acceptsCash: false, acceptsTransfer: false, acceptsPickup: false, acceptsCard: false, acceptsCoordinateLater: false },
-        });
-        await tx.storefrontConfig.create({
-          data: { businessId: business.id, storeName: nombre, colorMode: 'light', showRating: true, showNewBadge: true, showWhatsapp: true, showLowStock: false },
-        });
-        await tx.notificationConfig.create({
-          data: { businessId: business.id, matrix: { nuevo_pedido: { panel: true, email: true }, pago_confirmado: { panel: true, email: true } } },
+        const { business, member } = await crearBaseDelNegocio(tx, alta, {
+          industry: 'alquileres',
+          subrubros: [dto.rubro],
+          hiddenFromSearch: true,
+          hiddenFromSearchReason: MOTIVO_OCULTO,
+          // Sin el tutorial de primeros pasos de Tienda: no aplica a este panel.
+          tutorial: { variante: 'checklist', fase: 'terminado', etapa: 2, paso: 0, hechas: [], minimizado: false },
         });
         await tx.subscription.create({
           data: {

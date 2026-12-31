@@ -105,6 +105,7 @@ export function normalizarTematica(crudo: unknown): Tematica {
         intensidad: elegir(t.intensidad, INTENSIDADES, fabrica.intensidad),
         adorno: elegir(t.adorno, ADORNOS, fabrica.adorno),
         panel: siNo(t.panel, fabrica.panel),
+        tiendas: siNo(t.tiendas, fabrica.tiendas),
         anuncio: {
             // Un anuncio prendido sin texto no se dibuja: se guarda apagado.
             activo: siNo(a.activo, fabrica.anuncio.activo) && anuncioTexto.length > 0,

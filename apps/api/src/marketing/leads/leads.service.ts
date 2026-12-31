@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import type { MarketingLead } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ActualizarLeadDto, CrearLeadDto } from './leads.dto';
 import {
@@ -18,6 +19,42 @@ function limpiarOpcional(valor: string | null | undefined): string | null | unde
   if (valor === null) return null;
   const t = valor.trim();
   return t.length > 0 ? t : null;
+}
+
+/**
+ * Un lead para quien solo lee la lista (el rol MARKETING): lo que cargó y fue marcando el equipo. El rastro de la
+ * captación por WhatsApp (a qué número se le escribió y cuándo, si contestó, si pidió la baja, por qué no le llegó)
+ * no viaja: eso es del WhatsApp de la empresa, que marketing no ve. Los campos van nombrados uno por uno: uno nuevo
+ * en la tabla no se le abre sin que alguien lo decida acá.
+ */
+export function leadParaLeer(l: MarketingLead) {
+  return {
+    id: l.id,
+    clave: l.clave,
+    placeId: l.placeId,
+    rubro: l.rubro,
+    subrubro: l.subrubro,
+    clasificacion: l.clasificacion,
+    negocio: l.negocio,
+    zona: l.zona,
+    departamento: l.departamento,
+    localidad: l.localidad,
+    telefono: l.telefono,
+    whatsappUrl: l.whatsappUrl,
+    instagram: l.instagram,
+    webActual: l.webActual,
+    resenas: l.resenas,
+    direccion: l.direccion,
+    fuente: l.fuente,
+    contactado: l.contactado,
+    contactadoPor: l.contactadoPor,
+    contactadoAt: l.contactadoAt,
+    estado: l.estado,
+    asignadoA: l.asignadoA,
+    notas: l.notas,
+    createdAt: l.createdAt,
+    updatedAt: l.updatedAt,
+  };
 }
 
 @Injectable()
@@ -71,7 +108,8 @@ export class LeadsService {
     }
   }
 
-  async listar(filtros?: { rubro?: string; clasificacion?: string; estado?: string; localidad?: string; q?: string }) {
+  /** `soloLectura`: para quien no lleva la lista (marketing). Ver leadParaLeer. */
+  async listar(filtros?: { rubro?: string; clasificacion?: string; estado?: string; localidad?: string; q?: string }, soloLectura = false) {
     await this.asegurarSemilla();
     const where: Record<string, unknown> = {};
     if (filtros?.rubro) where.rubro = filtros.rubro;
@@ -125,7 +163,7 @@ export class LeadsService {
         maxPilotosPorRubro: MAX_PILOTOS_POR_RUBRO,
         porRubro,
       },
-      leads,
+      leads: soloLectura ? leads.map(leadParaLeer) : leads,
     };
   }
 

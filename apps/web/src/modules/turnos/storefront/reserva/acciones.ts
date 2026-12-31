@@ -29,7 +29,7 @@ export function descargarICS({ titulo, fecha, inicio, duracion, lugar, codigo }:
 }
 
 export const linkMapa = (direccion: string, barrio: string) =>
-  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${direccion}, ${barrio}`)}`
+  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([direccion, barrio].filter(Boolean).join(', '))}`
 
 /** Abre WhatsApp para que la persona elija a quién mandárselo. Al negocio no se le escribe
  *  por wa.me: su teléfono es inventado y la demo es pública (ver ContactoDemo.tsx). */

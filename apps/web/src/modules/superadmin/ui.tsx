@@ -51,6 +51,7 @@ export const ACTION_LABELS: Record<string, string> = {
   update_discount_code: 'Editar código de descuento',
   send_discount_code: 'Enviar código de descuento',
   cancel_business: 'Cancelar la suscripción de un negocio',
+  create_turnos_business: 'Crear negocio de Turnos',
   create_alquileres_business: 'Crear negocio de Alquileres',
   alta_modulo: 'Abrir o cerrar el alta de un módulo',
   create_admin: 'Crear admin',
@@ -73,6 +74,7 @@ export const ACTION_LABELS: Record<string, string> = {
   mfa_code_blocked: 'Código de acceso bloqueado',
   send_mail_test: 'Enviar mail de prueba',
   send_direct_mail: 'Enviar correo',
+  enviar_seguimiento: 'Enviar un seguimiento por WhatsApp',
   password_reset: 'Restablecer contraseña',
   // Orbi: ajuste de cupo mensual y lectura de una conversación (platform-admin-log.service.ts).
   orbi_cupo_ajuste: 'Ajustar cupo de Orbi',

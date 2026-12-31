@@ -385,7 +385,7 @@ export class WhatsappTurismoLoteService {
         : 'Sugerí una zona/categoría corta por destino: Argentina, Brasil, Paraguay, Aeropuertos o Excursiones.';
 
     const prompt = [
-      `Negocio de Turismo y Traslados: "${negocio?.name ?? 'Turismo'}".`,
+      `Negocio de traslados: "${negocio?.name ?? 'Traslados'}".`,
       negocio?.description ? `Contexto del negocio: ${negocio.description}` : '',
       textoExtra.trim() ? `La dueña escribió junto con las fotos: "${textoExtra.trim()}"` : '',
       catHint,

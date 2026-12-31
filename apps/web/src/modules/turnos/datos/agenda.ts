@@ -14,13 +14,24 @@ export type TurnoAgenda = Turno & {
   dia?: number
   /** Con la API: si el cliente dejó email, que es por donde la API le avisa de cada cambio. En la demo no va. */
   conEmail?: boolean
+  /** Con la API: lo que ya se cobró de este turno (la seña y lo demás). En la demo no va. */
+  pagado?: number
+  servicioId?: string
+  /** La nota que escribió el equipo, sin la del cliente (`nota` las junta). */
+  notaInterna?: string
 }
 /**
  * Un servicio tal como lo maneja el panel. `online`: se puede reservar desde el
  * sitio. `estado`: uno pausado sigue en la lista (con sus turnos ya dados) pero
  * no se ofrece en el sitio ni al dar un turno nuevo; se reanuda cuando se quiera.
  */
-export type ServicioPanel = ServicioTipo & { id: string; online: boolean; estado: 'activo' | 'pausado' }
+export type ServicioPanel = ServicioTipo & {
+  id: string; online: boolean; estado: 'activo' | 'pausado'
+  /** Qué agendas lo hacen. Vacío (o sin él): todas. */
+  recursoIds?: string[]
+}
+/** Si esa agenda hace ese servicio. */
+export const loHace = (s: { recursoIds?: string[] }, recursoId: string) => !s.recursoIds?.length || s.recursoIds.includes(recursoId)
 /**
  * Un servicio como llega del origen de datos (datos/origen), antes de ponerle
  * el estado. En la demo los pausados viven en el navegador (datos/negocio.ts);
@@ -29,7 +40,14 @@ export type ServicioPanel = ServicioTipo & { id: string; online: boolean; estado
 export type ServicioBase = Omit<ServicioPanel, 'estado'> & { pausado?: boolean }
 
 /** Con qué arranca el formulario de "Nuevo turno" según desde dónde se abre. */
-export interface NuevoTurnoPre { clienteId?: string; recursoId?: string; inicio?: number; dia?: number }
+export interface NuevoTurnoPre {
+  clienteId?: string; recursoId?: string; inicio?: number; dia?: number
+  servicioId?: string
+  /** Alguien que todavía no está en la lista: se abre con sus datos escritos. */
+  nuevo?: { nombre: string; telefono: string }
+  /** Vino sin turno con el QR del mostrador: al dárselo, su pedido queda respondido. */
+  pedidoId?: string
+}
 /**
  * Mensaje de WhatsApp de la demo. Con `para` va a una persona y el envío se
  * simula (nunca se abre WhatsApp con un teléfono de la demo: son inventados y
@@ -132,18 +150,36 @@ export function aEstaHora<T extends Turno>(t: T, minutos: number): T {
   return estado === t.estado ? t : { ...t, estado }
 }
 
-/** Horarios de inicio donde entra un turno de esa duración sin pisar a otro, dentro de los tramos en que esa agenda atiende ese día. */
-export function horariosLibres(turnos: Turno[], tramos: Tramo[], recursoId: string, duracion: number, dia: number, salvo?: string) {
-  if (dia < 0) return []
-  const ocupados = turnos.filter(t => t.recursoId === recursoId && t.estado !== 'cancelado' && t.id !== salvo)
+/** Si el turno ocupa su lugar: quien canceló o no vino lo deja libre (la API lo cuenta igual). */
+const ocupa = (t: Turno) => t.estado !== 'cancelado' && t.estado !== 'ausente'
+
+/**
+ * Horarios de inicio donde entra un turno de esa duración sin pisar a otro, dentro de los tramos en que esa agenda atiende ese día.
+ * `antes`: los que ya pasaron, para anotar a quien vino sin turno.
+ */
+export function horariosLibres(turnos: Turno[], tramos: Tramo[], recursoId: string, duracion: number, dia: number, salvo?: string, antes = false) {
+  if (antes ? dia > 0 : dia < 0) return []
+  const ocupados = turnos.filter(t => t.recursoId === recursoId && ocupa(t) && t.id !== salvo)
   const libres: number[] = []
   for (const [abre, cierra] of tramos) {
     for (let m = abre; m + duracion <= cierra; m += SLOT) {
-      if (dia === 0 && m < AHORA) continue
+      if (dia === 0 && (antes ? m > AHORA : m < AHORA)) continue
       if (!ocupados.some(t => m < t.inicio + t.duracion && m + duracion > t.inicio)) libres.push(m)
     }
   }
   return libres
+}
+
+/**
+ * Si un turno ya dado podría durar otra cosa sin moverse de hora (cambiarle el servicio). Uno que no se alarga entra
+ * siempre; si se alarga, no puede pisar al que sigue ni pasarse del cierre. La API lo vuelve a mirar al guardar.
+ */
+export function entraEnSuLugar(turnos: Turno[], tramos: Tramo[], t: Turno, duracion: number): 'si' | 'ocupado' | 'cierra' {
+  if (duracion <= t.duracion) return 'si'
+  const fin = t.inicio + duracion
+  if (turnos.some(o => o.id !== t.id && o.recursoId === t.recursoId && ocupa(o) && o.inicio < fin && o.inicio + o.duracion > t.inicio)) return 'ocupado'
+  const tramo = tramos.find(([a, b]) => t.inicio >= a && t.inicio + t.duracion <= b)
+  return tramo && fin > tramo[1] ? 'cierra' : 'si'
 }
 
 /** A qué momento del día cae una hora: así se rotula cada turno de atención. */
@@ -156,14 +192,18 @@ export interface GrupoLibres { nombre: 'Mañana' | 'Tarde' | 'Noche'; /** "09:00
  * la tarde, cada una con su rango. Si atiende de corrido todo el día, por
  * momento del día.
  */
-export function libresPorTramo(turnos: Turno[], tramos: Tramo[], recursoId: string, duracion: number, dia: number, salvo?: string): GrupoLibres[] {
+export function libresPorTramo(turnos: Turno[], tramos: Tramo[], recursoId: string, duracion: number, dia: number, salvo?: string, antes = false): GrupoLibres[] {
   const deCorrido = tramos.length === 1 && tramos[0][1] - tramos[0][0] > 6 * 60
-  if (!deCorrido) return tramos.map(t => ({ nombre: momento(t[0]), rango: `${horaTxt(t[0])} a ${horaTxt(t[1])}`, libres: horariosLibres(turnos, [t], recursoId, duracion, dia, salvo) }))
-  const todos = horariosLibres(turnos, tramos, recursoId, duracion, dia, salvo)
+  if (!deCorrido) return tramos.map(t => ({ nombre: momento(t[0]), rango: `${horaTxt(t[0])} a ${horaTxt(t[1])}`, libres: horariosLibres(turnos, [t], recursoId, duracion, dia, salvo, antes) }))
+  const todos = horariosLibres(turnos, tramos, recursoId, duracion, dia, salvo, antes)
   return ([['Mañana', 0, 13 * 60], ['Tarde', 13 * 60, 19 * 60], ['Noche', 19 * 60, 24 * 60]] as const)
     .map(([nombre, a, b]) => ({ nombre, rango: '', libres: todos.filter(m => m >= a && m < b) }))
     .filter(g => g.libres.length > 0)
 }
+
+/** Los turnos de una columna de la agenda: uno cancelado o al que no vino nadie se saca si en su lugar hay otro, que quedaría tapado. */
+export const sinTapados = <T extends Turno>(lista: T[]): T[] =>
+  lista.filter(t => ocupa(t) || !lista.some(o => ocupa(o) && o.recursoId === t.recursoId && o.inicio < t.inicio + t.duracion && o.inicio + o.duracion > t.inicio))
 
 /** Bloques de media hora sin turno, dentro de los tramos en que esa agenda atiende. */
 export function huecosDe(turnos: Turno[], tramos: Tramo[], recursoId: string) {

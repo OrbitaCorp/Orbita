@@ -3,6 +3,7 @@ import {
   ActualizarSobreNosotrosTurismoTool,
   CambiarPlantillaTurismoTool,
   GestionarChoferesTurismoTool,
+  GestionarVehiculosTurismoTool,
   ListarTestimoniosTool,
   ModerarTestimonioTool,
 } from '../../src/orbi/tools/definitions/turismo.tools';
@@ -13,9 +14,11 @@ import {
   WhatsappAsistenteDelDuenoService,
   esCambioDeFotoEnBorrador,
   esFotoParaChofer,
+  esFotoParaFlota,
   esFotoParaSobreNosotros,
   esPedidoDeCarga,
   ultimoMensajePidioFotoChofer,
+  ultimoMensajePidioFotoFlota,
   ultimoMensajePidioFotoSobreNosotros,
 } from '../../src/whatsapp/whatsapp-dueno-asistente';
 import { MENSAJE_DERIVADO_A_HUMANO } from '../../src/whatsapp/whatsapp-dueno-feedback';
@@ -628,6 +631,29 @@ describe('Orbi Turismo (tools + WhatsApp dueño)', () => {
       vehiculo: 'Chevrolet Spin',
       foto: 'https://almacen.test/spin.jpg',
     });
+  });
+
+  it('GestionarVehiculosTurismoTool valida, muestra todo lo que va a guardar y no inventa datos', async () => {
+    const biz = { gestionarTurismoVehiculos: jest.fn().mockResolvedValue({ total: 1, vehiculos: ['Chevrolet Spin'] }) };
+    const tool = new GestionarVehiculosTurismoTool(biz as never);
+    expect((await tool.validarArgs({ accion: 'agregar' })).ok).toBe(false);
+    expect((await tool.validarArgs({ accion: 'agregar', nombre: 'Spin', pasajeros: 200 })).ok).toBe(false);
+    expect((await tool.validarArgs({ accion: 'agregar', nombre: 'Spin', foto: 'no-es-url' })).ok).toBe(false);
+    expect((await tool.validarArgs({ accion: 'actualizar', nombre: 'Spin' })).ok).toBe(false);
+    expect((await tool.validarArgs({ accion: 'eliminar', nombre: 'Spin' })).ok).toBe(true);
+    const args = { accion: 'agregar', nombre: ' Chevrolet Spin ', pasajeros: 6, foto: 'https://cdn.test/spin.jpg' };
+    expect((await tool.validarArgs(args)).ok).toBe(true);
+    expect(tool.describirAccion(args)).toBe('Agregar vehículo Chevrolet Spin (pasajeros: 6 · foto: https://cdn.test/spin.jpg)');
+    expect((await tool.execute(args, ctx)).success).toBe(true);
+    // Ni valijas ni aire: no los dijo.
+    expect(biz.gestionarTurismoVehiculos).toHaveBeenCalledWith('biz-turismo', { accion: 'agregar', nombre: 'Chevrolet Spin', pasajeros: 6, foto: 'https://cdn.test/spin.jpg' });
+  });
+
+  it('una foto del auto va a la flota cuando lo dice o cuando Orbi se la acaba de pedir para eso', () => {
+    for (const t of ['para la flota', 'esta es de mi flota', 'sumá esta camioneta', 'agregar un vehículo', 'va para vehículos']) expect(esFotoParaFlota(t)).toBe(true);
+    for (const t of ['foto de mi auto para sobre nosotros', 'el auto del chofer Juan', 'Cataratas del Iguazú', 'foto de mi auto']) expect(esFotoParaFlota(t)).toBe(false);
+    expect(ultimoMensajePidioFotoFlota('Mandame una foto del auto para la flota')).toBe(true);
+    expect(ultimoMensajePidioFotoFlota('Mandame una foto tuya o de tu vehículo para Sobre nosotros')).toBe(false);
   });
 
   it('detecta fotos de Choferes y nunca las mezcla con Sobre nosotros ni destinos', () => {

@@ -37,12 +37,14 @@ import type { PagoEquipo, Persona, Rol } from '@/modules/turnos/datos/equipo'
 import type { CobrosPorAgenda, PorAgenda } from '@/modules/turnos/datos/resumen'
 import type { Plantillas } from '@/modules/turnos/datos/mensajes'
 import type { AvisosGuardados } from '@/modules/turnos/datos/avisos'
-import type { CanalRecordatorio, ParaVolver, PremioConPuntos, PuntosDeCliente, PuntosDePersona, Tarjeta } from '@/lib/reservasApi/tipos'
+import type { DatosDeFicha } from '@/lib/reservasApi/cliente'
+import type { CanalRecordatorio, MetodoDePago, ParaVolver, PremioConPuntos, PuntosDeCliente, PuntosDePersona, Tarjeta } from '@/lib/reservasApi/tipos'
+import type { MembresiaDeCliente, IngresosMembresias, Membresia, PagarMembresia, PedidoMostrador } from '@/lib/reservasApi/turnos'
 import type { AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
 import type { Catalogo } from '@/modules/turnos/datos/catalogo'
 import type { FuenteMovimientos } from '@/modules/turnos/datos/movimientos'
 import type { PlanDelPanel } from '@/modules/turnos/datos/planes'
-import type { DiasCerrados, EnEspera, PasoTurno, ReglasApi, Unidos } from './mapear'
+import type { Cierre, CierreNuevo, CobroTurno, DiasCerrados, EnEspera, PasoTurno, ReglasApi, Unidos } from './mapear'
 import type { ExtrasReglas } from './datosConfig'
 import { origenDemo } from './demo'
 
@@ -167,6 +169,10 @@ export interface EscrituraEquipo {
  * queda y las uniones guardadas. Solo con la API.
  */
 export interface EscrituraClientes {
+  /** Alguien nuevo, sin turno todavía. Vuelve con la clave con que se le da uno. */
+  crear(c: DatosDeFicha): Promise<Cliente>
+  /** Corrige sus datos. La clave que vuelve puede ser otra. */
+  editar(clave: string, c: DatosDeFicha): Promise<{ clave: string; clientes: Cliente[]; unidos: Unidos }>
   /** La ficha `clave` pasa a ser parte de `a` (la que queda). */
   unir(clave: string, a: string, como: { nombre: string; telefono: string | null }): Promise<{ clientes: Cliente[]; unidos: Unidos }>
   separar(clave: string): Promise<{ clientes: Cliente[]; unidos: Unidos }>
@@ -187,11 +193,24 @@ export interface EscrituraTurnos {
    * Confirmar, atender, ausente o cancelar. Al cancelar, si alguien esperaba ese horario la API
    * le da el lugar en el acto: vuelve como `promovido`.
    */
-  estado(id: string, estado: EstadoTurno): Promise<{ turno: TurnoAgenda; promovido?: TurnoAgenda }>
+  estado(id: string, estado: EstadoTurno, opciones?: { /** Al cancelar uno con algo pagado: el negocio se lo queda. Sin esto, se devuelve. */ quedaSena?: boolean }): Promise<{ turno: TurnoAgenda; promovido?: TurnoAgenda }>
   /** A otro día (contado desde hoy) y otra hora, y si se pide, a otra agenda. */
   mover(id: string, dia: number, inicio: number, recursoId?: string): Promise<TurnoAgenda>
+  /** El mismo turno con otro servicio. `deMas`: lo que ya había pagado por encima del precio nuevo. */
+  servicio(id: string, servicioId: string): Promise<{ turno: TurnoAgenda; deMas: number }>
   /** Registra lo que falta pagar de la seña. */
   sena(id: string): Promise<TurnoAgenda>
+  cobrar(id: string, monto: number, metodo: MetodoDePago): Promise<TurnoAgenda>
+  /** Lo que se le cobró, del más nuevo al más viejo. */
+  cobros(id: string): Promise<CobroTurno[]>
+  anularCobro(id: string, cobroId: string): Promise<TurnoAgenda>
+  /** Un precio distinto solo para ese turno. */
+  precio(id: string, precio: number): Promise<TurnoAgenda>
+  /** Un «Atendido» o un «Ausente» marcado por error vuelve a estar confirmado. */
+  reabrir(id: string): Promise<TurnoAgenda>
+  nota(id: string, nota: string): Promise<TurnoAgenda>
+  /** La dirección del turno en el sitio, para que esa persona lo vea, lo mueva o lo cancele. */
+  enlace(id: string): Promise<string>
   /** Cada cambio del turno, del más nuevo al más viejo. */
   historial(id: string): Promise<PasoTurno[]>
   /** Quiénes esperan un horario, de hoy en adelante. */
@@ -199,6 +218,15 @@ export interface EscrituraTurnos {
   /** Le da el lugar a quien espera: vuelve su turno nuevo. */
   darLugar(id: string): Promise<TurnoAgenda>
   quitarDeEspera(id: string): Promise<void>
+}
+
+/** Los ratos y los días que una persona (o todos) no atiende. Los turnos ya dados adentro no se cancelan. */
+export interface EscrituraCierres {
+  /** Los que todavía no terminaron. */
+  listar(): Promise<Cierre[]>
+  /** Vuelve cuántos turnos dados quedaron adentro. */
+  crear(c: CierreNuevo): Promise<{ afectados: number }>
+  borrar(id: string): Promise<void>
 }
 
 /** Las plantillas de WhatsApp (Recordatorios y mensajes). Solo en la API: la demo las deja en la pantalla. */
@@ -236,6 +264,18 @@ export interface EscrituraAvanzado {
   /** Los dos devuelven cómo quedó. `intento` es un uuid por vez que se abre: repetirlo no lo hace dos veces. */
   canjear(clave: string, premio: PremioConPuntos, intento: string): Promise<PuntosDePersona>
   ajustarPuntos(clave: string, puntos: number, motivo: string, intento: string): Promise<PuntosDePersona>
+  /** Quién tiene membresía. Lo que cambia devuelve cómo quedó la de esa persona. */
+  membresias(): Promise<Membresia[]>
+  membresiaDe(clave: string): Promise<MembresiaDeCliente | null>
+  ingresosMembresias(desde: string, hasta: string): Promise<IngresosMembresias>
+  darMembresia(clave: string, planId: string): Promise<MembresiaDeCliente | null>
+  pagarMembresia(datos: PagarMembresia): Promise<MembresiaDeCliente | null>
+  cambiarMembresia(id: string, accion: 'pausar' | 'retomar' | 'baja'): Promise<MembresiaDeCliente | null>
+  deshacerPago(id: string, pagoId: string): Promise<MembresiaDeCliente | null>
+  /** Lo que alguien pidió con el QR del mostrador, o desde el sitio, y espera una respuesta. */
+  pedidos(): Promise<PedidoMostrador[]>
+  responderPedido(id: string, que: 'aceptar' | 'rechazar'): Promise<unknown>
+  atendido(id: string, datos: { recursoId: string; servicioId: string }): Promise<unknown>
 }
 
 /**
@@ -275,6 +315,7 @@ export interface OrigenTurnos {
   /** Los gastos y los adelantos (Ganancias). La demo los guarda en memoria. */
   movimientos?: FuenteMovimientos
   turnos?: EscrituraTurnos
+  cierres?: EscrituraCierres
   mensajes?: EscrituraMensajes
   /** Datos del negocio (nombre, contacto, dirección, logo). La demo no lo tiene: se edita en memoria. */
   negocio?: EscrituraNegocio

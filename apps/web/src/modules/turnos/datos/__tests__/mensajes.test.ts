@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { armarMensaje, enlaceWhatsApp, leerPlantillas, numeroWhatsApp, plantillaDe, plantillasDeFabrica, PLANTILLAS } from '../mensajes'
+import { armarMensaje, enlaceWhatsApp, leerPlantillas, numeroWhatsApp, plantillaDe, plantillasDeFabrica, PLANTILLAS, textosAlAbrir } from '../mensajes'
 import { conCambios, leerDatos } from '../origen/datosConfig'
 
 const guardarConfig = vi.fn()
@@ -30,7 +30,9 @@ describe('el número para WhatsApp', () => {
   })
 
   it('si no se puede saber cuál es, no inventa: sin código de área, con el 15, de otro país o vacío', () => {
-    for (const tel of ['5555-0101', '011 15 5555 0101', '+1 415 555 0101', '', null, undefined, 'Sin teléfono']) expect(numeroWhatsApp(tel), String(tel)).toBeNull()
+    expect(numeroWhatsApp('011 15 5555 0101')).toBe('5491155550101')
+    expect(numeroWhatsApp('+1 415 555 0101')).toBe('14155550101')
+    for (const tel of ['5555-0101', '', null, undefined, 'Sin teléfono']) expect(numeroWhatsApp(tel), String(tel)).toBeNull()
   })
 
   it('el link lleva el texto codificado; sin número, abre WhatsApp para elegir el contacto', () => {
@@ -111,8 +113,8 @@ describe('la ventana de WhatsApp', () => {
   })
 
   it('con un número que no se puede leer, o sin teléfono, avisa que se elige el contacto', () => {
-    expect(ventana(true, '5555-0101')).toContain('No pudimos leer el número')
-    expect(ventana(true)).toContain('elijas el contacto')
+    expect(ventana(true, '5555-0101')).toContain('No pudimos leer ese número')
+    expect(ventana(true)).toContain('no tiene un teléfono cargado. Elegís el contacto en WhatsApp.')
   })
 
   it('la demo sigue simulando el envío', () => {
@@ -133,32 +135,28 @@ describe('Recordatorios y mensajes en un negocio real', () => {
 
   it('dice lo que pasa de verdad: el recordatorio por email, los otros emails y WhatsApp desde el turno', () => {
     const t = pantalla(true)
-    expect(t).toContain('Recordatorio automático')
-    expect(t).toContain('Siempre les llega un correo cuando reservan')
-    for (const quien of ['A tus clientes', 'A vos', 'A tu equipo']) expect(t).toContain(quien)
-    expect(pantalla(true, 'EMAIL', false)).not.toContain('A tu equipo')
-    for (const p of PLANTILLAS) expect(t).toContain(p.titulo)
-    for (const demo of ['Verificado', 'Mensajes automáticos', 'salió ayer', 'Número que envía', 'prendidos']) expect(t).not.toContain(demo)
+    expect(t).toMatch(/Hola Ana ?, te recordamos tu turno en Barbería Norte ?: fade/)
+    expect(t).toContain('24 horas antes')
+    expect(t).toContain('Sale solo por email')
+    expect(t).toContain('Los de la reserva salen siempre')
+    for (const quien of ['Correos a tus clientes', 'Te avisamos a vos', 'Y a tu equipo']) expect(t).toContain(quien)
+    expect(pantalla(true, 'EMAIL', false)).not.toContain('Y a tu equipo')
+    expect(t.match(/Lo mandás vos/g)).toHaveLength(PLANTILLAS.length)
+    for (const demo of ['Verificado', 'Por dónde salen', 'salió ayer', 'Número que envía', 'prendidos']) expect(t).not.toContain(demo)
   })
 
-  it('abre con la plantilla del recordatorio y muestra la guardada por el dueño', () => {
+  it('el chat muestra el texto que guardó el dueño, con los datos puestos', () => {
     expect(pantalla(true)).toContain('Te esperamos, Ana')
+    expect(textosAlAbrir({ confirmado: 'Te esperamos, {nombre}' })).toEqual({ ...plantillasDeFabrica(), confirmado: 'Te esperamos, {nombre}' })
   })
 
-  it('el recordatorio se elige: sin él o por email (con cuándo sale); WhatsApp, recién con el número conectado', () => {
-    const conEmail = pantalla(true, 'EMAIL')
-    for (const op of ['Sin recordatorio', 'Por email', 'Por WhatsApp', 'Mirando si tenés WhatsApp conectado', 'Cuándo sale', '24 h antes', '2 días antes']) expect(conEmail).toContain(op)
-    expect(pantalla(true, 'NINGUNO')).not.toContain('Cuándo sale')
-    const h = renderToStaticMarkup(createElement(Mensajes, {
-      rubro: rubroPorKey('barberia'), avisar: () => {}, turnosHoy: [], nombreDe: () => 'Ana', onAbrir: () => {},
-      real: { negocio: 'N', plantillas: {}, enlaceReserva: () => '', onGuardar: async () => {}, recordatorio: { canal: 'EMAIL', horas: 24 }, onRecordatorio: async () => {}, avisos: {}, onAvisos: async () => {}, conEquipo: false, plantillaWhatsapp: async () => null },
-    }))
-    expect(h.match(/role="radio"/g)).toHaveLength(2)
-    expect(h).toMatch(/aria-checked="true"[^>]*>.{0,40}Por email/)
-    expect(h).toContain('aria-disabled="true"')
+  it('sin recordatorio, el globo sigue ahí y dice que no sale', () => {
+    const t = pantalla(true, 'NINGUNO')
+    expect(t).toContain('No sale')
+    expect(t).not.toContain('Sale solo por email')
   })
 
   it('la demo sigue con sus mensajes automáticos', () => {
-    expect(pantalla(false)).toContain('Mensajes automáticos')
+    for (const x of ['Por dónde salen', 'Sale solo por WhatsApp y email', 'A los 30 días']) expect(pantalla(false)).toContain(x)
   })
 })

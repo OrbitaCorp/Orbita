@@ -195,12 +195,24 @@ ${CSS_AGENDA}
   .tur-dia-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 20px; border-top: 1px solid var(--color-border); }
   .tur-dia-cab > h2 { font-size: 22px; font-weight: 700; font-variant-numeric: lining-nums; }
   .tur-dia-cab > span { flex-shrink: 0; font-size: 13.5px; color: var(--color-muted); font-variant-numeric: lining-nums tabular-nums; }
+  .tur-sumar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: -12px 0 16px; }
+  .tur-sumar-op { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-surface);
+    color: var(--color-text); font: 600 14.5px/1.3 var(--tu-fb, inherit); text-align: left; cursor: pointer; transition: border-color 160ms ease, background 160ms ease; }
+  .tur-sumar-op small { font-size: 13px; font-weight: 400; color: var(--color-body); }
+  .tur-sumar-op[data-on] { border-color: var(--color-primary); background: var(--color-primary-bg); }
+  .tur-sumar-op:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .tur-hora[data-espera] { border-color: transparent; background: transparent; font-weight: 400; color: var(--color-muted); }
+  .tur-hora[data-espera][aria-pressed="true"] { border-color: var(--color-primary); color: var(--color-text); }
+  .tur-espera { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--color-border); }
+  .tur-espera-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .tur-espera-cab p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--color-text); }
+  .tur-espera-cab span { display: block; color: var(--color-body); }
   .tur-sin-horas { margin: 18px 0 0; font-size: 15px; line-height: 1.5; color: var(--color-muted); }
   .tur-franja { margin-top: 18px; }
   .tur-franja-tit { margin-bottom: 8px; font-size: 13.5px; font-weight: 600; color: var(--color-muted); }
   .tur-rango { min-height: 24px; margin: 18px 0 0; font-size: 14.5px; line-height: 1.6; color: var(--color-muted); font-variant-numeric: lining-nums tabular-nums; }
   .tur-rango b { color: var(--color-text); }
-  @media (hover: hover) { .tur-rapido > button:hover .tur-flecha { transform: translateX(3px); } }
+  @media (hover: hover) { .tur-sumar-op:hover, .tur-hora[data-espera]:hover { border-color: var(--color-primary); } .tur-rapido > button:hover .tur-flecha { transform: translateX(3px); } }
   .tur-flecha { transition: transform 220ms var(--tur-ease); }
 
   /* ── Formulario ────────────────────────────────────────────────────────── */

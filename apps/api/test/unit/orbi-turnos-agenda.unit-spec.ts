@@ -29,6 +29,7 @@ function turno(extra: Record<string, unknown> = {}) {
 function armar(o: { botBorrador?: unknown; config?: Record<string, unknown>; libres?: number[]; turnos?: object[]; cobraOnline?: boolean; agendas?: object[] } = {}) {
   const estado = { botBorrador: o.botBorrador ?? null };
   const prisma = {
+    business: { findUnique: jest.fn().mockResolvedValue({ operatesPhysical: true, operatesOnline: false }) },
     reservaServicio: { findFirst: jest.fn().mockResolvedValue({ id: 's1', nombre: 'Corte', precio: 12000, recursoIds: [] }) },
     reservaRecurso: { findMany: jest.fn().mockResolvedValue(o.agendas ?? [{ id: 'a1', nombre: 'Martín' }]) },
     reservaConfig: {
@@ -92,6 +93,16 @@ describe('reservar_turno', () => {
     expect((r as { datos: { pregunta: string } }).datos.pregunta).toBe('¿Te reservo Corte con Martín el viernes 4 de diciembre a las 09:30, a nombre de Ana Pérez? Sale $12.000.');
     expect(reservas.reservar).not.toHaveBeenCalled();
     expect(propuestaVigente(estado.botBorrador, AHORA)).toMatchObject({ accion: 'reservar', mensajeId: 'm1' });
+  });
+
+  it('si atiende solo a domicilio pide la dirección, y la deja en el turno', async () => {
+    const { h, reservas, prisma } = armar();
+    prisma.business.findUnique.mockResolvedValue({ operatesPhysical: false, operatesOnline: true });
+    expect(await h.ejecutar('reservar_turno', RESERVA_ARGS, ctxDe('m1'), AHORA)).toMatchObject({ ok: false, error: expect.stringMatching(/preguntale la dirección/) });
+    const conDireccion = { ...RESERVA_ARGS, direccion: 'Belgrano 450, Centro' };
+    await h.ejecutar('reservar_turno', conDireccion, ctxDe('m1'), AHORA);
+    await h.ejecutar('reservar_turno', conDireccion, ctxDe('m2', 'sí'), AHORA);
+    expect((reservas.reservar.mock.calls[0] as unknown[])[4]).toBe('A domicilio: Belgrano 450, Centro');
   });
 
   it('no reserva sin un sí: ni en la misma respuesta (el modelo apurado), ni si contesta que no', async () => {

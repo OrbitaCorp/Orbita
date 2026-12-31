@@ -26,12 +26,17 @@ export default function AyudaBoton() {
     const tieneRecorrido = esRubroTurismo(user.business.industry) ? recorridoTurismoDe(c) : recorridoDe(c)
     if (!tieneRecorrido) return null
 
+    return <BotonTutorial onClick={() => window.dispatchEvent(new Event(EVENTO_ABRIR_AYUDA))} />
+}
+
+/** El botón solo, para un panel que decide por su cuenta qué tutorial abre (Turnos). */
+export function BotonTutorial({ onClick }: { onClick: () => void }) {
     return (
         <>
             <style>{CSS_BOTON}</style>
             <button
                 type="button"
-                onClick={() => window.dispatchEvent(new Event(EVENTO_ABRIR_AYUDA))}
+                onClick={onClick}
                 aria-label="Ver el tutorial de esta pantalla"
                 title="Tutorial de esta pantalla"
                 className="admin-ayuda-btn ds-hover"

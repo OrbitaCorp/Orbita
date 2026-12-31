@@ -20,7 +20,9 @@ import SitioNegocio from './SitioNegocio'
 import { CSS_SIMPLE } from './estilos'
 import { Abierto, HorasDia, Marca, proximoLibre, useHoy, useRuta, useSitioReal } from './piezas'
 import { useContacto } from './ContactoDemo'
+import { TurnosDelEquipo } from './TurnosDelEquipo'
 import { CatalogoSimple } from './CatalogoSitio'
+import { MembresiasSimple } from './MembresiasSitio'
 import { linkMapa } from './reserva/acciones'
 import { altFoto, type TemaNegocio } from './tema'
 
@@ -71,6 +73,7 @@ function Contenido({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) {
             <p className="tusp-desc">{t.tagline.replace(/\.$/, '')}.</p>
 
             <Link href={ruta('reserva', rubro.key, SIMPLE)} className="tu-btn tu-btn--lg tusp-cta"><CalendarCheck size={20} aria-hidden /> Reservar turno</Link>
+            {real && <TurnosDelEquipo slug={real.slug} />}
             <p className="tusp-nota">
               <span>Sin registrarte</span>
               {prox && <span className="tusp-nota-punto" aria-hidden />}
@@ -118,6 +121,9 @@ function Contenido({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) {
 
             {/* El catálogo online (Avanzado): solo si está prendido y hay productos disponibles. */}
             <CatalogoSimple rubro={rubro} t={t} />
+
+            {/* Las membresías por mes (Avanzado): solo si el negocio las ofrece en su sitio. */}
+            <MembresiasSimple rubro={rubro} />
 
             {beneficios.length > 0 && (
               <div className="tusp-cuenta">

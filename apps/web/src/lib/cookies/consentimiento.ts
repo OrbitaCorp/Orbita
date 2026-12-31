@@ -10,7 +10,8 @@
 //     hora; sin IP ni identificador). Solo en las tiendas.
 //   - Publicidad: el píxel de Meta de orbita.site (lib/analytics/metaPixel.ts),
 //     que mide qué trae cada anuncio, y el píxel propio de una tienda con Avanzado
-//     (lib/analytics/pixelTienda.ts). El de Órbita nunca corre en las tiendas.
+//     (lib/analytics/pixelTienda.ts), y la conversión de Google Ads de un sitio de
+//     Traslados (lib/analytics/googleAds.ts). El de Órbita nunca corre en las tiendas.
 //     Se guarda aparte (`publicidad`) para no volver a preguntarle a todos los
 //     visitantes de todas las tiendas: un consentimiento viejo sin el campo
 //     sigue valiendo para las tiendas, y orbita.site vuelve a mostrar el aviso.

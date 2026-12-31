@@ -20,6 +20,8 @@ export interface PasoRecorrido {
     opcional?: boolean
     /** Clave del recorrido que sigue si la persona toca lo señalado (ej.: "Crear descuento" → la guía del formulario). */
     alTocar?: string
+    /** Un dibujo que muestra cómo se hace, arriba del texto. Lo pone quien monta el recorrido (`dibujar` en Recorrido.tsx). */
+    dibujo?: string
 }
 
 export interface Recorrido {
@@ -124,6 +126,24 @@ export const RECORRIDOS: Record<string, Recorrido> = {
         pasos: [
             { titulo: 'Opiniones de tus pasajeros', texto: 'Acá recibís los testimonios que te dejan desde tu página. Publicá los que quieras mostrar u ocultalos en un toque.' },
             { titulo: 'Pedí más reseñas', texto: 'Copiá o compartí por WhatsApp tu enlace para que cada pasajero deje su experiencia al terminar el viaje.', opcional: true },
+        ],
+    },
+    vehiculos: {
+        titulo: 'Vehículos',
+        pasos: [
+            { titulo: 'Agregá tu vehículo', texto: 'Con una foto, el modelo y cuántos pasajeros entran alcanza. Aparece en tu página y en cada destino.' },
+        ],
+    },
+    blog: {
+        titulo: 'Blog',
+        pasos: [
+            { titulo: 'Contá lo que siempre te preguntan', texto: 'Cómo llegar, qué llevar, cuánto se tarda. Cada nota es otra página que Google puede mostrar.' },
+        ],
+    },
+    'google-ads': {
+        titulo: 'Google Ads',
+        pasos: [
+            { titulo: 'Anunciá un destino', texto: 'Conectás tu cuenta de Google Ads, elegís el destino y cuánto gastar por día. Los anuncios se los pagás a Google.' },
         ],
     },
     facturacion: {

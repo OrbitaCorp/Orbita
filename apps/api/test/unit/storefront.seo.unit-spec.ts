@@ -147,7 +147,8 @@ describe('getDirectory: el directorio público de tiendas', () => {
     expect(arg.where).toMatchObject({
       deletedAt: null,
       status: { in: ['PUBLISHED', 'OUT_OF_STOCK'] },
-      basePrice: { gt: 0 },
+      // Traslados entra con el precio «a consultar»; una tienda, no.
+      OR: [{ basePrice: { gt: 0 } }, { business: { industry: { equals: 'turismo', mode: 'insensitive' } } }],
       images: { some: {} },
       business: { isActive: true, isPaused: false, isDemo: false, hiddenFromSearch: false, deletedAt: null },
     });

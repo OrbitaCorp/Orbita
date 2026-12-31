@@ -4,6 +4,7 @@
 import { Prisma, Reserva, ReservaActor, ReservaConfig, ReservaEspera, ReservaEstado, ReservaModulo, ReservaRecurso, ReservaServicio } from '@prisma/client';
 import { fechaYMinutos } from './dominio/tiempo';
 import { datosParaElSitio } from './dominio/datos-del-modulo';
+import { partesDe } from './dominio/servicios-juntos';
 
 export interface RecursoDto {
   id: string;
@@ -256,6 +257,9 @@ export interface MiReservaEnLista {
   servicio: string | null;
   recurso: string;
   precio: number;
+  /** Para volver a sacarlo: con quién y qué servicios (el principal primero). */
+  recursoId: string;
+  servicioIds: string[];
 }
 
 export interface MisReservasDto {
@@ -286,6 +290,7 @@ export interface ClienteDeReservasDto {
   clave: string;
   nombre: string;
   telefono: string | null;
+  email?: string | null;
   /** Las atendidas. */
   visitas: number;
   ausencias: number;
@@ -312,6 +317,7 @@ export function miReservaDto(r: Reserva, recurso: string): MiReservaEnLista {
     token: r.tokenAcceso, codigo: r.codigo, estado: r.estado, fecha: r.fecha,
     inicioMinutos: ini.minutos, finMinutos: ini.minutos + Math.round((r.fin.getTime() - r.inicio.getTime()) / 60_000),
     servicio: typeof servicio?.nombre === 'string' ? servicio.nombre : null, recurso, precio: aNumero(r.precio),
+    recursoId: r.recursoId, servicioIds: partesDe(r.servicio)?.map((p) => p.id) ?? (r.servicioId ? [r.servicioId] : []),
   };
 }
 

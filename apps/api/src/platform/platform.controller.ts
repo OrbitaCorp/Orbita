@@ -7,11 +7,12 @@ import { PlatformService } from './platform.service';
 import { WizardAnalyticsService } from '../wizard-analytics/wizard-analytics.service';
 import { SearchConsoleService } from '../search-console/search-console.service';
 import { ListBusinessesQueryDto } from './dto/list-businesses-query.dto';
-import { ListBusinessContactsQueryDto } from './dto/list-business-contacts-query.dto';
 import { SuspendBusinessDto } from './dto/suspend-business.dto';
 import { GrantCompDto, UpdateCompDto } from './dto/grant-comp.dto';
 import { CrearNegocioAlquileresDto } from './dto/crear-negocio-alquileres.dto';
 import { NegociosAlquileresService } from './negocios-alquileres.service';
+import { CrearNegocioTurnosDto } from './dto/crear-negocio-turnos.dto';
+import { NegociosTurnosService } from './negocios-turnos.service';
 import { UpsertPlatformAdminDto } from './dto/upsert-platform-admin.dto';
 import { ResetAdminPasswordDto } from './dto/reset-admin-password.dto';
 import { ChangeOwnPasswordDto } from './dto/change-own-password.dto';
@@ -46,6 +47,7 @@ export class PlatformController {
     private readonly searchConsole?: SearchConsoleService,
     // Crear negocios de Alquileres mientras el alta pública los tenga en "Próximamente". Opcional por los specs unitarios.
     private readonly negociosAlquileres?: NegociosAlquileresService,
+    private readonly negociosTurnos?: NegociosTurnosService,
   ) {}
 
   // ── Analítica del wizard de onboarding ────────────────────────────────────
@@ -53,34 +55,42 @@ export class PlatformController {
   // una facultad de super admin, y el guard que lo garantiza ya está puesto a
   // nivel de este controller. El módulo de analítica solo expone la ESCRITURA,
   // que sí es pública.
+  // La lee todo el equipo, marketing incluido (29/12/2026): son visitas sin nombre, mail ni cuenta, y es donde se ve en
+  // qué paso del alta se traba la gente. Las preguntas a Orbi ya llegan con mails y teléfonos tapados (redact.ts).
 
   @Get('wizard/funnel')
+  @TodoElEquipo()
   wizardFunnel(@Query() query: SeriesQueryDto) {
     return this.wizardAnalytics.funnel(query.days ?? 30);
   }
 
   // De dónde llega la gente a orbita.site (anuncio de Instagram, Google, directo…) y cuánto avanza en el alta.
   @Get('wizard/origenes')
+  @TodoElEquipo()
   wizardOrigenes(@Query() query: SeriesQueryDto) {
     return this.wizardAnalytics.origenes(query.days ?? 30);
   }
 
   @Get('wizard/friction')
+  @TodoElEquipo()
   wizardFriction(@Query() query: SeriesQueryDto) {
     return this.wizardAnalytics.friction(query.days ?? 30);
   }
 
   @Get('wizard/ai')
+  @TodoElEquipo()
   wizardAi(@Query() query: SeriesQueryDto) {
     return this.wizardAnalytics.aiOverview(query.days ?? 30);
   }
 
   @Get('wizard/ai-topics')
+  @TodoElEquipo()
   wizardAiTopics(@Query() query: SeriesQueryDto) {
     return this.wizardAnalytics.aiTopics(query.days ?? 30);
   }
 
   @Get('wizard/ai-questions')
+  @TodoElEquipo()
   wizardAiQuestions(@Query() query: SeriesQueryDto) {
     return this.wizardAnalytics.aiRecentQuestions(query.days ?? 30);
   }
@@ -108,13 +118,14 @@ export class PlatformController {
     return this.platformService.revenueSeries(query);
   }
 
-  // Lo único de los negocios que ve el rol MARKETING: contacto y dirección de la tienda, sin ventas, pedidos,
-  // suscripción ni estado (ver contactos-negocios.ts). La lista completa y la ficha de abajo le siguen cerradas: no
-  // llevan decorador de rol, y el guard deja afuera a MARKETING de todo lo que no lo nombra.
-  @Get('business-contacts')
+  // La cartera (la sección de los clientes del panel): los negocios reales con su plan, si pagan y renovaron, cómo vienen armando,
+  // cómo venden, su tamaño y cómo contactarlos, sin plata (ver cartera.ts). Es lo único de los negocios que ve el rol
+  // MARKETING: la lista completa y la ficha de abajo le siguen cerradas (no llevan decorador de rol, y el guard deja
+  // afuera a MARKETING de todo lo que no lo nombra).
+  @Get('cartera')
   @TodoElEquipo()
-  listBusinessContacts(@Query() query: ListBusinessContactsQueryDto) {
-    return this.platformService.listBusinessContacts(query);
+  cartera() {
+    return this.platformService.cartera();
   }
 
   @Get('businesses')
@@ -245,6 +256,15 @@ export class PlatformController {
   createAlquileresBusiness(@Req() req: RequestWithAdmin, @Body() dto: CrearNegocioAlquileresDto) {
     if (!this.negociosAlquileres) throw new ServiceUnavailableException('No se pueden crear negocios de Alquileres ahora.');
     return this.negociosAlquileres.crear(req.user.adminId, dto);
+  }
+
+  // Crea un negocio de Turnos con cortesía hasta una fecha (los pilotos), aunque el alta de Turnos esté cerrada.
+  @Post('businesses/turnos')
+  @SoloSuperadmin()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  createTurnosBusiness(@Req() req: RequestWithAdmin, @Body() dto: CrearNegocioTurnosDto) {
+    if (!this.negociosTurnos) throw new ServiceUnavailableException('No se pueden crear negocios de Turnos ahora.');
+    return this.negociosTurnos.crear(req.user.adminId, dto);
   }
 
   // El link para pagar el plan sin iniciar sesión (/activar/{token}): para pasárselo a un dueño que no se acuerda cómo
@@ -389,8 +409,9 @@ export class PlatformController {
     return this.platformService.updatePlanPrices(req.user.adminId, dto);
   }
 
-  // Qué módulos se pueden crear desde el alta (Superadmin → Wizard).
+  // Qué módulos se pueden crear desde el alta (Superadmin → Wizard). Lo lee quien ve esa pantalla; cambiarlo, abajo, es de superadmin.
   @Get('alta-modulos')
+  @TodoElEquipo()
   altaModulos() {
     return this.platformService.altaModulos();
   }

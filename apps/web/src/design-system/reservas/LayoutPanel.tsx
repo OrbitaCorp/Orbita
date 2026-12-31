@@ -23,10 +23,11 @@ import { ArrowLeft, ArrowUpRight, Bell, BellOff, CheckCheck, ChevronDown, Chevro
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { EscenaEspacial } from '@/design-system/EscenaEspacial'
 import { conFundidoDeTema, useDarkMode } from '@/hooks/useDarkMode'
-import { useAuthSiHay } from '@/lib/auth/AuthContext'
+import { BarraApp, CSS_BARRA_APP, HojaCrear, useEsCelular, useEscribiendo, useLugarParaLaBarra, type OpcionCrearApp, type PestanaBarra } from '@/design-system/app/barraApp'
 import { EstiloReservas } from './estilo'
 import { retenerFoco } from './piezas'
 import { siglas } from './siglas'
+import { useSalir } from './useSalir'
 
 /** Una sub-sección de un ítem (viaja en ?tab=). `separador` abre un grupo nuevo con una línea fina antes. */
 export interface SubNav { id: string; label: string; badge?: number; separador?: boolean }
@@ -38,6 +39,25 @@ export interface AvisoNav { id: string; Icon: LucideIcon; tono?: 'primario' | 'a
 export interface ItemBusqueda { id: string; grupo: string; titulo: string; detalle?: string; Icon: LucideIcon; onElegir: () => void }
 /** Quien usa el panel, o alguien del equipo como quien se lo puede mirar. */
 export interface CuentaNav { id: string; nombre: string; rol: string; color: string }
+
+/**
+ * El panel como app en el celular (hasta 768 px), igual que en Tienda: una barra abajo en vez del cajón, con el "+" en
+ * el medio, y el encabezado con el título y la flecha de volver. El menú, el tema y la cuenta pasan a la pantalla "Más",
+ * que la dibuja cada panel. Qué va en cada lugar lo decide el panel; acá solo se acomoda.
+ */
+export interface AppPanel {
+  pestanas: PestanaBarra[]
+  activa: string
+  onIr: (id: string) => void
+  /** Si la barra va en esta pantalla: en un formulario manda su botón de guardar. */
+  conBarra: boolean
+  titulo: string
+  /** La pantalla de entrada: arriba va el negocio en lugar de un título. */
+  entrada?: boolean
+  onVolver?: () => void
+  /** Lo que se abre con el "+": lo que más se crea y el resto. Sin nada, no hay "+". */
+  crear?: { principal?: OpcionCrearApp; opciones: OpcionCrearApp[]; ayuda?: string }
+}
 
 const TONO: Record<NonNullable<AvisoNav['tono']>, { fg: string; bg: string }> = {
   primario: { fg: 'var(--color-primary)', bg: 'var(--color-primary-bg)' },
@@ -212,7 +232,9 @@ const CSS = `
   /* ── Contenido ── */
   .rvp-main { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
   @keyframes rvpVista { from { opacity: 0; } }
-  .rvp-vista { animation: rvpVista 220ms ease both; }
+  /* backwards y no both: una opacidad que queda "puesta" arma una capa propia, y los formularios de adentro no podrían
+     tapar la barra de abajo del celular. */
+  .rvp-vista { animation: rvpVista 220ms ease backwards; }
   .rvp-velo { display: none; }
 
   @media (max-width: 1100px) { .rvp-buscar { display: none; } }
@@ -233,6 +255,33 @@ const CSS = `
     .rvp-link { min-height: 44px; }
   }
   @media (max-width: 360px) { .rvp-tema { display: none; } }
+
+  /* ── El panel como app (prop app) ── */
+  @media (max-width: 768px) {
+    .rvp[data-app] .rvp-header { height: auto; min-height: calc(56px + env(safe-area-inset-top, 0px)); padding: max(6px, env(safe-area-inset-top, 0px)) 8px 6px 14px; gap: 8px; border-bottom-width: 0.5px; }
+    .rvp[data-app] .rvp-menu, .rvp[data-app] .rvp-tema, .rvp[data-app] .rvp-usuario { display: none; }
+    .rvp[data-app] .rvp-acciones { gap: 0; }
+    /* Íconos sueltos, sin caja. */
+    .rvp[data-app] .rvp-header .rvp-ico { border-color: transparent; background: transparent; border-radius: 12px; color: var(--color-text); -webkit-tap-highlight-color: transparent; }
+    .rvp[data-app] .rvp-header .rvp-ico:active { background: var(--color-surface-alt); }
+    .rvp-volver { margin-left: -8px; }
+    .rvp[data-app] .rvp-flota { top: calc(var(--rv-tope) + 62px + env(safe-area-inset-top, 0px)); }
+    .rvp[data-app] .rvp-titulo-movil { font-size: 16.5px; }
+    .rvp[data-app] .rvp-miga-movil > .rvp-sigla { width: 36px; height: 36px; }
+    /* El título de la pantalla ya está en el encabezado: el de la página queda para el lector de pantalla. */
+    .rvp[data-app='pantalla'] .rv-cab .rv-h1 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .rvp[data-app] .rv-cab { position: relative; margin-bottom: 14px; }
+    /* Lo que en el celular ya se hace con el "+" de la barra. */
+    .rvp[data-app] .rv-solo-compu { display: none; }
+    .rvp[data-app] .rv-cab-acciones:not(:has(> :not(.rv-solo-compu))) { display: none; }
+    .rvp[data-app='pantalla'] .rv-cab:not(:has(.rv-bajada)):not(:has(.rv-cab-acciones > :not(.rv-solo-compu))) { margin: 0; gap: 0; }
+    /* La barra, abajo: los avisos y el botón de guardar van encima. */
+    .rvp[data-app] { --rv-pie: env(safe-area-inset-bottom, 0px); }
+    .rvp[data-barra] { --rv-pie: calc(58px + env(safe-area-inset-bottom, 0px)); }
+    .rvp[data-app] .rv-guardar { bottom: calc(8px + var(--rv-pie)); }
+    .rvp[data-app]:not([data-barra]) .rvp-main { padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .rvp[data-app] button, .rvp[data-app] a { -webkit-tap-highlight-color: transparent; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .rvp-lateral, .rvp-lateral[data-abierto='true'], .rvp-subs, .rvp-chevron, .rvp-tramo, .rvp-ramal, .rvp-usuario, .rvp-buscar > input { transition: none; }
     .rvp-vista, .rvp-flota, .rvp-tema > svg { animation: none; }
@@ -288,10 +337,24 @@ interface Props {
   mostrador?: boolean
   /** Antes de cerrar sesión: si devuelve false, no se cierra (en la caja, si quedan ventas sin mandar). */
   antesDeSalir?: () => Promise<boolean>
+  /** Con esto, en el celular el panel es una app (ver AppPanel). */
+  app?: AppPanel
   children: ReactNode
 }
 
-export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio, fecha, items, activo, tab, onIr, sitio, sitioDetalle, accion, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, pieCuenta, franja, cargando = false, sinTira = false, mostrador = false, antesDeSalir, children }: Props) {
+export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio, fecha, items, activo, tab, onIr, sitio, sitioDetalle, accion, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, pieCuenta, franja, cargando = false, sinTira = false, mostrador = false, antesDeSalir, app, children }: Props) {
+  // ── El panel como app ──
+  const celular = useEsCelular()
+  const escribiendo = useEscribiendo()
+  const [crearAbierto, setCrearAbierto] = useState(false)
+  const conBarra = !!app && celular && app.conBarra && !escribiendo
+  useLugarParaLaBarra(conBarra)
+  // Cambiar de pantalla cierra la hoja del "+", venga de donde venga (también del botón atrás del teléfono).
+  const pantallaApp = `${activo}/${tab ?? ''}`
+  const [pantallaPrevia, setPantallaPrevia] = useState(pantallaApp)
+  if (pantallaPrevia !== pantallaApp) { setPantallaPrevia(pantallaApp); setCrearAbierto(false) }
+  const alCrear = (o: OpcionCrearApp): OpcionCrearApp => ({ ...o, onElegir: () => { setCrearAbierto(false); o.onElegir() } })
+
   const { isDark, setTema } = useDarkMode()
   const idLateral = useId()
   const idBusqueda = useId()
@@ -354,22 +417,11 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
   const botonCuenta = useRef<HTMLButtonElement>(null)
   const panelCuentas = useRef<HTMLDivElement>(null)
 
-  // Cerrar sesión, solo con una sesión de verdad (no en la demo ni dibujado
-  // suelto). Como en Tienda: con recarga completa a /login, que la app de
-  // celular atrapa para volver a su entrada. El cierre da de baja este
-  // teléfono para las notificaciones (lib/auth/AuthContext.tsx#logout).
-  const auth = useAuthSiHay()
-  const conSesion = auth?.status === 'authenticated' && !!auth.user && auth.user.type !== 'customer'
-  const [saliendo, setSaliendo] = useState(false)
-  const salir = async () => {
-    if (!auth || saliendo) return
-    if (antesDeSalir && !(await antesDeSalir())) { setVerCuentas(false); return }
-    setSaliendo(true)
-    await auth.logout()
-    // Con recarga completa, como en el panel de Tienda (Header.tsx): es la vuelta
-    // al login de siempre, y la navegación que la app de celular intercepta.
-    window.location.href = '/login'
-  }
+  const { auth, conSesion, saliendo, salir } = useSalir(async () => {
+    if (!antesDeSalir || (await antesDeSalir())) return true
+    setVerCuentas(false)
+    return false
+  })
   // Si el panel no trae quién lo usa (por ejemplo, porque no pudo cargar), con
   // una sesión igual se muestra la cuenta y su salida: nadie queda adentro sin
   // poder salir, y menos en la app, que no tiene barra de direcciones.
@@ -475,9 +527,10 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
   )
 
   return (
-    <div className="rv rvp" style={sinTira ? ({ '--rv-tope': '0px' } as CSSProperties) : undefined}>
+    <div className="rv rvp" data-app={app ? (app.entrada ? 'entrada' : 'pantalla') : undefined} data-barra={conBarra || undefined} style={sinTira ? ({ '--rv-tope': '0px' } as CSSProperties) : undefined}>
       <EstiloReservas />
       <style>{CSS}</style>
+      {app && <style>{CSS_BARRA_APP}</style>}
 
       {/* Abierto (solo pasa en el celular) es un cajón encima del panel: un cuadro de
           diálogo. El botón atrás de Android de la app de celular lo cierra así, con Escape. */}
@@ -577,10 +630,13 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
           </div>
           {/* Header simplificado — solo celular: flecha de volver (desde una sub-sección) y el título */}
           <div className="rvp-miga-movil">
-            {actual && subActual && (
+            {app ? (
+              app.entrada ? <span className="rvp-sigla" aria-hidden>{siglas(negocio) || <OrbitaLogo size={18} />}</span>
+                : app.onVolver && <button type="button" className="ds-hover rvp-ico rvp-volver" onClick={app.onVolver} aria-label="Volver"><ArrowLeft size={20} strokeWidth={1.9} /></button>
+            ) : actual && subActual && (
               <button type="button" className="ds-hover rvp-ico" onClick={() => ir(actual.id, actual.subs![0].id)} aria-label={`Volver a ${actual.label}`}><ArrowLeft size={17} strokeWidth={1.8} /></button>
             )}
-            <span className="rvp-titulo-movil">{subActual?.label ?? actual?.label ?? negocio}</span>
+            <span className="rvp-titulo-movil">{app ? app.titulo : subActual?.label ?? actual?.label ?? negocio}</span>
           </div>
 
           <div className="rvp-acciones">
@@ -629,6 +685,16 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
             {/* key: cada sección (y el paso de la silueta al contenido) vuelve a montar el envoltorio y dispara la entrada. */}
             <div key={`${activo}:${subActual?.id ?? ''}:${cargando ? 'carga' : 'listo'}`} className="rvp-vista">{children}</div>
           </main>
+          {/* Adentro de la zona y no afuera: así los formularios y los tutoriales, que se dibujan en el contenido, la tapan. */}
+          {app && conBarra && (
+            <BarraApp
+              pestanas={app.pestanas} activa={app.activa} onIr={id => { setCrearAbierto(false); app.onIr(id) }}
+              conCrear={!!app.crear} crearAbierto={crearAbierto} onCrear={() => { setCrearAbierto(a => !a); setVerAvisos(false) }} ayudaCrear={app.crear?.ayuda}
+            />
+          )}
+          {app?.crear && conBarra && crearAbierto && (
+            <HojaCrear principal={app.crear.principal && alCrear(app.crear.principal)} opciones={app.crear.opciones.map(alCrear)} onCerrar={() => setCrearAbierto(false)} />
+          )}
         </div>
 
         {lugar && (

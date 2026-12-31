@@ -187,10 +187,13 @@ export function frenarScroll(): () => void {
  *
  * Con dos abiertos, Escape y Tab los atiende solo el de más arriba (el último
  * del documento). Un desplegable abierto adentro (data-esc="propio") se cierra
- * primero: recién el segundo Escape cierra el modal.
+ * primero: recién el segundo Escape cierra el modal. Lo mismo un tutorial que
+ * lo está explicando (data-esc="encima"), que vive fuera del modal.
  */
-export function Modal({ titulo, rotulo, bajada, icono, onCerrar, onEnviar, children, pie, encima, ancho, foco, cabecera, sinCabecera }: {
-  titulo: ReactNode; rotulo?: string; bajada?: ReactNode; icono?: ReactNode; onCerrar: () => void; onEnviar?: () => void
+export function Modal({ titulo, rotulo, bajada, icono, accion, onCerrar, onEnviar, children, pie, encima, ancho, foco, cabecera, sinCabecera }: {
+  titulo: ReactNode; rotulo?: string; bajada?: ReactNode; icono?: ReactNode
+  /** Un botón chico en la cabecera, al lado de la cruz. */
+  accion?: ReactNode; onCerrar: () => void; onEnviar?: () => void
   children: ReactNode; pie?: ReactNode; encima?: boolean; ancho?: number; foco?: RefObject<HTMLElement | null>
   /** Una cabecera propia en lugar de la del título (que queda para el lector de pantalla), con la cruz encima. */
   cabecera?: ReactNode
@@ -213,6 +216,8 @@ export function Modal({ titulo, rotulo, bajada, icono, onCerrar, onEnviar, child
       if (e.key !== 'Escape' && e.key !== 'Tab') return
       const abiertos = document.querySelectorAll('.rv-modal')
       if (abiertos[abiertos.length - 1] !== caja.current) return
+      const encimaDe = document.querySelector('[data-esc="encima"]')
+      if (encimaDe && (e.key === 'Escape' || encimaDe.contains(document.activeElement))) return
       if (e.key === 'Tab') { if (caja.current) retenerFoco(e, caja.current); return }
       if (e.target instanceof Element && e.target.closest('[data-esc="propio"]')) return
       e.stopPropagation()
@@ -241,6 +246,7 @@ export function Modal({ titulo, rotulo, bajada, icono, onCerrar, onEnviar, child
             <h2 id={id} className="rv-h2" style={{ fontSize: 18, overflowWrap: 'anywhere' }}>{titulo}</h2>
             {bajada && <div className="rv-bajada" style={{ marginTop: 3, fontSize: 13 }}>{bajada}</div>}
           </div>
+          {accion}
           <button type="button" className="rv-btn rv-btn--icono rv-btn--sm" onClick={onCerrar} aria-label="Cerrar"><X size={16} /></button>
         </div>}
         {onEnviar

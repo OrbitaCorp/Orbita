@@ -1,15 +1,18 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
-import { Check, ChevronLeft, ScanBarcode, Shield, ShoppingBag, Zap, HeadphonesIcon, Globe, Percent, FileText, Printer, ArrowRight } from 'lucide-react'
+import { Car, Check, ChevronLeft, ScanBarcode, Shield, ShoppingBag, Zap, HeadphonesIcon, Globe, Percent, FileText, Printer, ArrowRight } from 'lucide-react'
 import { DIAS_GRATIS } from '@/modules/landing/components/v2/whatsappOrbita'
+import { CuponAplicado } from '@/modules/landing/components/v2/PromoGratis'
 import { completeOnboarding, publishBusiness, uploadLogo, dataUrlToBlob, startPendingCheckout, previewDiscountCode, getOfertaPublica, ApiError, type PlanKey, type OfertaCampania } from '@/lib/api'
 import { track, trackPaso, flush as flushAnalitica } from '@/lib/analytics/wizardTracker'
 import { useOnboardingStore, useOnboardingHidratado } from '@/modules/onboarding/useOnboardingStore'
 import { borrarAlta, useAlta } from '@/modules/onboarding/alta/estadoAlta'
 import { EstiloTurnos } from '@/modules/turnos/_shared/orbita/estilo'
 import { EscenaEspacial } from '@/modules/landing/components/v2/EscenaEspacial'
-import { pasosDe, rutaDeVuelta } from '@/modules/onboarding/alta/modelo'
+import { RUBRO_TRASLADOS, moduloDelWizard, pasosDe, rutaDeVuelta } from '@/modules/onboarding/alta/modelo'
+import { conFotosDelCatalogo } from '@/modules/onboarding/alta/fotosDestinos'
+import { AVANZADO_TRASLADOS, BASE_TRASLADOS } from '@/modules/turismo/planes'
 import { OrbitaPasos } from '@/modules/onboarding/alta/OrbitaPasos'
 import { CSS_ONBOARDING } from '@/modules/onboarding/alta/estilo'
 import { useAuth } from '@/hooks/useAuth'
@@ -91,6 +94,13 @@ const CARDS: CardPlan[] = [
   },
 ]
 
+// Traslados paga lo mismo, pero su lista no habla de carrito, stock ni cupones.
+const TEXTOS_TRASLADOS: Partial<Record<PlanKey, Pick<CardPlan, 'incluye' | 'masDetalles'>>> = {
+  mensual: { incluye: BASE_TRASLADOS.map(d => d.titulo), masDetalles: BASE_TRASLADOS },
+  mensualAvanzado: { incluye: ['Todo lo del plan Base', ...AVANZADO_TRASLADOS.map(d => d.titulo)], masDetalles: [...BASE_TRASLADOS, ...AVANZADO_TRASLADOS] },
+}
+const textosDe = (c: CardPlan, traslados: boolean) => (traslados ? TEXTOS_TRASLADOS[c.key] : undefined) ?? c
+
 // Pisa los precios de lista con los vigentes (se editan desde el superadmin).
 // CARDS es un dato de módulo que leen las tres pantallas de este archivo, así
 // que se actualiza en el lugar: quien llama cambia estado después, y con eso
@@ -131,9 +141,9 @@ function MercadoPagoLogo({ size = 22 }: { size?: number }) {
 // Antes esta pantalla tenía su propia barra pegada arriba y otro dibujo del
 // arco dentro de una franja, y al llegar parecía que la página se rediseñaba.
 // Tocar una estación ya hecha vuelve al alta en ese paso.
-// Los pasos del módulo que se está dando de alta: Turnos tiene los suyos.
+// Los pasos del módulo que se está dando de alta: cada uno tiene los suyos.
 function pasosDelAlta(rubro: string) {
-  const pasos = pasosDe(rubro === 'turnos' || rubro === 'pos' ? rubro : 'tienda')
+  const pasos = pasosDe(moduloDelWizard(rubro))
   return { pasos, pago: pasos.findIndex(x => x.id === 'pago') }
 }
 
@@ -154,7 +164,8 @@ function Header({ terminado = false }: { terminado?: boolean }) {
           estilos inline, que no admiten media queries). */}
       <style>{`
         .ob-caja { padding: 24px 28px 20px; }
-        .ob-pagina { padding: 18px 24px 24px; animation: tuobDesdeDerecha 300ms var(--tuo-ease) both; }
+        /* z-index: el efecto de la temática (nieve, fuegos) pasa por detrás de lo que se lee. */
+        .ob-pagina { position: relative; z-index: 6; padding: 18px 24px 24px; animation: tuobDesdeDerecha 300ms var(--tuo-ease) both; }
         @media (max-width: 560px) {
           .ob-caja { padding: 18px 18px 16px; }
           .ob-pagina { padding: 18px 16px 16px; }
@@ -315,6 +326,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
   // Sin código: lo que se ofrece primero son los días gratis (lo mismo que por WhatsApp). Con un código, el camino de
   // siempre: se paga el primer mes con ese precio, o no se paga nada si es del 100%.
   const enPrueba = !descuento
+  const [finDeLaPrueba] = useState(() => new Date(Date.now() + DIAS_GRATIS * 86_400_000))
   const cardActual = CARDS.find(c => c.key === plan) ?? CARDS[0]
   // Tres cosas distintas pueden bajar el precio, y la pantalla tiene que decir
   // cuál y por cuánto tiempo:
@@ -333,9 +345,12 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
     ? (campania.slotsLeft === 1 ? `Queda 1 de ${campania.maxSlots} lugares` : `Quedan ${campania.slotsLeft} de ${campania.maxSlots} lugares`)
     : null
   const [detalle, setDetalle] = useState<PlanKey | null>(null)
+  const cardDetalle = CARDS.find(c => c.key === detalle)
   const nombreNegocio = useOnboardingStore(st => st.wizard.nombre)
-  const { pasos: PASOS_ALTA, pago: PASO_PAGO } = pasosDelAlta(turnos ? 'turnos' : pos ? 'pos' : 'tienda')
-  const IconoPie = turnos ? turnos.rubro.Icon : pos ? ScanBarcode : ShoppingBag
+  const rubroWizard = useOnboardingStore(st => st.wizard.rubro)
+  const traslados = !turnos && rubroWizard === RUBRO_TRASLADOS
+  const { pasos: PASOS_ALTA, pago: PASO_PAGO } = pasosDelAlta(turnos ? 'turnos' : traslados ? RUBRO_TRASLADOS : pos ? 'pos' : 'tienda')
+  const IconoPie = turnos ? turnos.rubro.Icon : traslados ? Car : pos ? ScanBarcode : ShoppingBag
   return (
     <div style={{ minHeight: '100vh', background: 'var(--color-surface)', fontFamily: 'inherit' }}>
       <Header />
@@ -346,7 +361,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
           <div className="tuob-pie-resumen">
             <span aria-hidden><IconoPie size={19} strokeWidth={1.75} /></span>
             <div style={{ minWidth: 0, flex: 1 }}>
-              <b>{nombreNegocio || (turnos || pos ? 'Tu negocio en Órbita' : 'Tu tienda en Órbita')}</b>
+              <b>{nombreNegocio || (turnos || pos ? 'Tu negocio en Órbita' : traslados ? 'Tu página en Órbita' : 'Tu tienda en Órbita')}</b>
               <small>Paso {PASO_PAGO + 1} de {PASOS_ALTA.length} · Pago</small>
             </div>
           </div>
@@ -370,6 +385,9 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
               : `Tu negocio está configurado. Tenés ${DIAS_GRATIS} días gratis, sin tarjeta y con todo incluido.`
             : 'Tu negocio está configurado. Elegí el plan de inicio para publicar tu espacio en Órbita.'}</p>
         </div>
+
+        {/* El cupón de la portada, ya puesto. Con un código de descuento no va: ahí se paga (o no) por ese código. */}
+        {enPrueba && <div style={{ width: '100%', marginBottom: 18 }}><CuponAplicado hasta={finDeLaPrueba} /></div>}
 
         {error && (
           <div style={{
@@ -497,7 +515,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
                       background: activo ? 'var(--color-primary-bg)' : 'var(--color-bg)',
                     }}
                   >
-                    {c.destacado && (
+                    {c.destacado && !traslados && (
                       <span style={{
                         position: 'absolute', top: -9, right: 10,
                         fontSize: 9.5, fontWeight: 700, color: 'white',
@@ -524,7 +542,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
                         : 'por mes'}
                     </div>
                     <ul style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      {c.incluye.slice(0, 3).map(t => (
+                      {textosDe(c, traslados).incluye.slice(0, 3).map(t => (
                         <li key={t} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--color-body)' }}>
                           <Check size={11} strokeWidth={2.5} color="#10B981" style={{ flexShrink: 0 }} />
                           {t}
@@ -562,7 +580,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
               {pos
                 ? `No te pedimos ninguna tarjeta. Antes de que terminen los ${DIAS_GRATIS} días te avisamos por mail cuánto sale seguir. Si no seguís, la caja queda en pausa, sin que se borre nada.`
                 : enPrueba
-                ? `No te pedimos ninguna tarjeta. Antes de que terminen los ${DIAS_GRATIS} días te avisamos por mail y, si querés seguir, pagás el plan desde tu panel. Si no, la tienda queda en pausa, sin que se borre nada.`
+                ? `No te pedimos ninguna tarjeta. Antes de que terminen los ${DIAS_GRATIS} días te avisamos por mail y, si querés seguir, pagás el plan desde tu panel. Si no, ${traslados ? 'la página' : 'la tienda'} queda en pausa, sin que se borre nada.`
                 : esGratis
                 ? 'No hay ningún cobro: tu cuenta queda activa por el período que indica el código.'
                 : 'Hoy pagás solo el primer mes. Antes de que termine te avisamos por mail y autorizás el débito automático desde tu panel.'}
@@ -677,9 +695,9 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
         )}
       </div>
 
-      {detalle && (
+      {cardDetalle && (
         <DetallesModal
-          card={CARDS.find(c => c.key === detalle)!}
+          card={{ ...cardDetalle, ...textosDe(cardDetalle, traslados) }}
           onCerrar={() => setDetalle(null)}
         />
       )}
@@ -1106,7 +1124,7 @@ function PlanContenido() {
       password: wizard.ownerPassword,
       businessName: wizard.nombre,
     }
-    return completeOnboarding(account, wizard)
+    return conFotosDelCatalogo(wizard).then(listo => completeOnboarding(account, listo))
       .then(() => wizard.logoDataUrl ? uploadLogo(dataUrlToBlob(wizard.logoDataUrl), 'logo.png') : null)
       // El registro de onboarding emite su propio token de un solo uso (sin
       // refresh) — para dejar al dueño con la MISMA sesión que usa el resto
@@ -1171,7 +1189,9 @@ function PlanContenido() {
 
     // Turnos: el plan elegido viaja con la agenda del alta y queda en Subscription.turnosPlan.
     const enviado = rubroTurnos && wizard.turnos ? { ...wizard, turnos: { ...wizard.turnos, plan: planTurnos, avanzado: avanzadoTurnos && !avanzadoIncluido(planTurnos) } } : wizard
-    startPendingCheckout(account, enviado, plan, prueba ? undefined : descuento?.code, prueba)
+    // Traslados: las fotos del catálogo viajan como imagen, igual que las propias.
+    conFotosDelCatalogo(enviado)
+      .then(listo => startPendingCheckout(account, listo, plan, prueba ? undefined : descuento?.code, prueba))
       .then(({ initPoint }) => {
         // OJO: acá NO se llama resetWizard() todavía, a propósito — aunque
         // los datos ya viajaron al backend (PendingSignup) y no hacen falta

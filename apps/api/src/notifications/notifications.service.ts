@@ -7,6 +7,7 @@ import { MailService } from '../mail/mail.service';
 import { escaparHtml } from '../common/utils/html';
 import { fmtPesos } from '../common/utils/pesos';
 import { desgloseDePedido } from '../orders/order-mail-breakdown';
+import { RUBRO_TRASLADOS } from '../onboarding/modulos-alta';
 import { ROLES_PROPIETARIO } from './notification-events';
 import { fechaArgentina, inicioDeDiaArgentina } from '../common/utils/hora-argentina';
 import { ListNotificationsQueryDto } from './dto/list-notifications-query.dto';
@@ -36,6 +37,8 @@ export type DispatchPayload = {
   // se reusa title/body como asunto y cuerpo del mail.
   emailSubject?: string;
   emailBody?: string;
+  // Los canales de este aviso cuando el dueño nunca guardó una preferencia, si dependen del negocio (ver onCobroSuscripcion).
+  porDefecto?: NotificationChannels;
   // "Nuevo pedido": en vez del texto plano de emailBody, el email al equipo sale
   // con la plantilla de marca (tabla de productos, precio por unidad, botón) —
   // mismo diseño que el "Recibimos tu pedido" del comprador.
@@ -92,13 +95,16 @@ export class NotificationsService {
     reserva_nueva: { panel: false, email: false },
     reserva_cancelada: { panel: false, email: false },
     reserva_reprogramada: { panel: false, email: false },
+    // Hasta que el dueño no lo publica, el testimonio no se ve: tiene que enterarse sin entrar al panel.
+    testimonio_nuevo: { panel: true, email: true },
+    anuncio_pausado: { panel: true, email: true },
   };
 
   // ── Motor de despacho — único punto de entrada ────────────────────────────
   async dispatch(event: string, businessId: string, payload: DispatchPayload): Promise<void> {
     const config = await this.prisma.notificationConfig.findUnique({ where: { businessId } });
     const matrix = (config?.matrix ?? {}) as Record<string, NotificationChannels>;
-    const prefs = matrix[event] ?? NotificationsService.PREFS_POR_EVENTO[event] ?? NotificationsService.PREFS_POR_DEFECTO;
+    const prefs = matrix[event] ?? payload.porDefecto ?? NotificationsService.PREFS_POR_EVENTO[event] ?? NotificationsService.PREFS_POR_DEFECTO;
 
     const level = payload.level ?? NotificationLevel.INFO;
 
@@ -349,9 +355,10 @@ export class NotificationsService {
 
   @OnEvent('notification.dominio_comprado')
   async onDominioComprado(p: { businessId: string; domain: string; domainId: string }) {
+    const negocio = await this.prisma.business.findUnique({ where: { id: p.businessId }, select: { industry: true } }).catch(() => null);
     await this.dispatch('dominio_comprado', p.businessId, {
       title: `Dominio comprado: ${p.domain}`,
-      body: `Ya es tuyo — lo estamos vinculando a tu tienda, en unos minutos queda activo.`,
+      body: `Ya es tuyo — lo estamos vinculando a tu ${negocio?.industry === RUBRO_TRASLADOS ? 'página' : 'tienda'}, en unos minutos queda activo.`,
       resourceType: 'domain',
       resourceId: p.domainId,
     });
@@ -359,9 +366,17 @@ export class NotificationsService {
 
   @OnEvent('notification.cobro_suscripcion')
   async onCobroSuscripcion(p: { businessId: string; amount: number }) {
+    // En Traslados el panel no tiene la pantalla de Notificaciones: el dueño no lo podría prender, así que el recibo sale
+    // también por email. En el resto sigue como estaba, a elección del dueño.
+    const negocio = await this.prisma.business.findUnique({ where: { id: p.businessId }, select: { industry: true } }).catch(() => null);
+    const frontend = process.env.FRONTEND_URL ?? 'http://localhost:3001';
     await this.dispatch('cobro_suscripcion', p.businessId, {
       title: `Cobramos tu suscripción`,
       body: `Se acreditó el pago de tu suscripción a Órbita por $${p.amount.toFixed(2)}.`,
+      ...(negocio?.industry === RUBRO_TRASLADOS && {
+        porDefecto: { panel: true, email: true },
+        emailBody: `Se acreditó el pago de tu suscripción a Órbita por $${p.amount.toLocaleString('es-AR', { maximumFractionDigits: 2 })}. No tenés que hacer nada.\n\nPodés ver tu plan en el panel: ${frontend}/admin/${p.businessId}/ventas/configuracion?vista=suscripcion`,
+      }),
     });
   }
 
@@ -385,6 +400,36 @@ export class NotificationsService {
       body: `Dejó una opinión sobre ${p.productName}.`,
       resourceType: 'review',
       resourceId: p.reviewId,
+    });
+  }
+
+  @OnEvent('notification.testimonio_nuevo')
+  async onTestimonioNuevo(p: { businessId: string; testimonialId: string; autor: string; estrellas: number; texto: string }) {
+    const estrellas = `${p.estrellas} ${p.estrellas === 1 ? 'estrella' : 'estrellas'}`;
+    const frontend = process.env.FRONTEND_URL ?? 'http://localhost:3001';
+    await this.dispatch('testimonio_nuevo', p.businessId, {
+      title: `${p.autor} dejó un testimonio`,
+      body: `${estrellas}. Leelo y decidí si lo publicás en tu página.`,
+      emailBody: `${p.autor} dejó un testimonio de ${estrellas}:\n\n“${p.texto}”\n\nTodavía no se ve en tu página. Para publicarlo: ${frontend}/admin/${p.businessId}/ventas/testimonios`,
+      celular: { cuerpo: `${estrellas}: ${p.texto}` },
+      resourceType: 'testimonial',
+      resourceId: p.testimonialId,
+    });
+  }
+
+  /** `pausado: false` = Google no dejó, y el dueño tiene que hacerlo a mano: es su plata. */
+  @OnEvent('notification.anuncio_pausado')
+  async onAnuncioPausado(p: { businessId: string; motivo: 'destino' | 'pagina'; destinos: string[]; pausado: boolean }) {
+    const porQue = p.motivo === 'destino' ? 'Ese destino ya no está en tu página' : 'Tu página no se está viendo';
+    const [title, body] = p.pausado
+      ? [
+          p.destinos.length === 1 ? `Pausamos tu anuncio de ${p.destinos[0]}` : 'Pausamos tus anuncios de Google',
+          `${porQue} y Google te seguía cobrando las visitas. Cuando vuelva, prendelo desde Google Ads en tu panel.`,
+        ]
+      : ['No pudimos pausar tu anuncio en Google', `${porQue}, pero Google te puede seguir cobrando. Entrá a ads.google.com y pausalo ahora. Esta noche lo intentamos otra vez.`];
+    const frontend = process.env.FRONTEND_URL ?? 'http://localhost:3001';
+    await this.dispatch('anuncio_pausado', p.businessId, {
+      title, body, emailBody: `${body}\n\n${frontend}/admin/${p.businessId}/ventas/google-ads`, resourceType: 'google_ads',
     });
   }
 
@@ -453,7 +498,8 @@ export class NotificationsService {
 
   private async negociosConEventoHabilitado(event: string): Promise<string[]> {
     const configs = await this.prisma.notificationConfig.findMany({
-      where: { business: { isActive: true } },
+      // Traslados no vende online: estos dos avisos son de ventas, pedidos y stock.
+      where: { business: { isActive: true, industry: { not: RUBRO_TRASLADOS } } },
       select: { businessId: true, matrix: true },
     });
     return configs

@@ -17,6 +17,12 @@ describe('WhatsApp Business en Turnos', () => {
     for (const s of ['Sin conectar', 'app WhatsApp Business', 'Turnos todavía no tiene bandeja', 'cargar una tarjeta', 'Conectar con Meta', 'no cuesta nada']) expect(t).toContain(s)
   })
 
+  it('sin conectar muestra el video de lo que se puede hacer; en los demás estados, no', () => {
+    expect(html({})).toContain('aria-label="Ver el video: WhatsApp en tus turnos (1:05)"')
+    for (const estado of [{ caso: 'conectado', telefono: null }, { caso: 'cargando' }, { caso: 'no-disponible' }, { caso: 'error', mensaje: '' }] as Props['estado'][])
+      expect(html({ estado })).not.toContain('Ver el video')
+  })
+
   it('mientras Meta espera, el botón no se puede tocar de nuevo y se puede cancelar', () => {
     const h = html({ conexion: 'meta' })
     expect(texto(h)).toContain('Completá el proceso en la ventana de Meta')

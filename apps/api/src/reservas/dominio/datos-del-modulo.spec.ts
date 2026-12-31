@@ -8,6 +8,7 @@ describe('datos de una reserva: lo que escribe un módulo no entra de afuera ni 
   it('si solo traía lo del módulo, no queda nada que guardar', () => {
     expect(sinClavesDeModulo({ gimnasio: { pago: 'prueba' } })).toBeUndefined();
     expect(sinClavesDeModulo({ fidelidad: { canje: true, puntos: 900 } })).toBeUndefined();
+    expect(sinClavesDeModulo({ membresia: { id: 'de-otro', renglon: 'r1', precioLista: 1 } })).toBeUndefined();
   });
 
   it('lo que no es un objeto no se guarda', () => {

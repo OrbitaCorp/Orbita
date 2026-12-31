@@ -7,7 +7,7 @@ import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TRANSACCION_CON_CANDADO } from './candado';
 import { esCanje, puntosSumados, usaPuntos, type Fidelidad } from './dominio/avanzado-turnos';
-import { AVISO_DIAS, fichasDeLaPersona, paraAvisar, porVencer, puntosDelServicio, saldoDe, ultimoDia, venceEl, type Premio, type Saldo } from './dominio/puntos-turnos';
+import { AVISO_DIAS, fichasDeLaPersona, paraAvisar, porVencer, puntosDelTurno, saldoDe, ultimoDia, venceEl, type Premio, type Saldo } from './dominio/puntos-turnos';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
 
 // Puntos y premios de Turnos (dominio/puntos-turnos.ts dice qué es cada cosa).
@@ -93,7 +93,7 @@ export class ReservasPuntosService {
       const c = await this.config(r.businessId);
       if (!c) return;
       const conf = c.f.puntos;
-      const puntos = puntosDelServicio(conf, r.servicioId);
+      const puntos = puntosDelTurno(conf, r);
       if (puntos <= 0 && conf.bienvenida <= 0) return;
       const venceEn = venceEl(ahora, conf.venceMeses);
       const comun = { businessId: r.businessId, venceEn, creadoPorMemberId: memberId, createdAt: ahora };
@@ -122,6 +122,18 @@ export class ReservasPuntosService {
 
   // ─── Ver ───────────────────────────────────────────────────────────────────
 
+  /** Se deshizo un «Atendido»: lo que ese turno había sumado se saca. La bienvenida queda. No tira. */
+  async quitarDelTurno(r: Reserva): Promise<void> {
+    try {
+      const { count } = await this.prisma.reservaPuntos.deleteMany({ where: { businessId: r.businessId, clave: `turno:${r.id}` } });
+      if (!count) return;
+      const { fidelidad: _puntos, ...datos } = (r.datos as Record<string, unknown> | null) ?? {};
+      await this.prisma.reserva.updateMany({ where: { id: r.id, businessId: r.businessId }, data: { datos: Object.keys(datos).length ? (datos as Prisma.InputJsonValue) : Prisma.DbNull } });
+    } catch (e) {
+      this.logger.warn(`No se sacaron los puntos del turno ${r.id} (negocio ${r.businessId}): ${describeError(e)}`);
+    }
+  }
+
   /** Los puntos de una persona para su ficha del panel. null si el negocio no usa puntos o no tiene ficha donde sumarlos. */
   async de(businessId: string, clave: string, ahora = new Date()): Promise<PuntosDePersona | null> {
     const c = await this.config(businessId);
@@ -142,13 +154,13 @@ export class ReservasPuntosService {
   }
 
   /** Los puntos de la persona de una reserva (Mi turno del sitio), o null si el negocio no los usa. */
-  async deReserva(businessId: string, r: Pick<Reserva, 'clienteId' | 'servicioId' | 'datos'>, ahora = new Date()): Promise<PuntosDeReserva | null> {
+  async deReserva(businessId: string, r: Pick<Reserva, 'clienteId' | 'servicioId' | 'servicio' | 'datos'>, ahora = new Date()): Promise<PuntosDeReserva | null> {
     if (!r.clienteId) return null;
     const c = await this.config(businessId);
     if (!c) return null;
     const movs = await this.movimientosDe(this.prisma, businessId, fichasDeLaPersona(c.datos, r.clienteId));
     const sumados = puntosSumados(r.datos);
-    return { ...resumen(c.f, saldoDe(movs, ahora)), delTurno: sumados ?? (esCanje(r.datos) ? 0 : puntosDelServicio(c.f.puntos, r.servicioId)), sumados: sumados !== null };
+    return { ...resumen(c.f, saldoDe(movs, ahora)), delTurno: sumados ?? (esCanje(r.datos) ? 0 : puntosDelTurno(c.f.puntos, r)), sumados: sumados !== null };
   }
 
   // ─── Canjear y ajustar ─────────────────────────────────────────────────────

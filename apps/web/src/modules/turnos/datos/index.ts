@@ -307,7 +307,7 @@ export interface Recurso {
   /** Los mismos días, en texto: "Lun a sáb". */
   dias: string
 }
-export interface Cliente { id: string; nombre: string; telefono: string; visitas: number; ultima: string; gastado: number; nota?: string; obraSocial?: string }
+export interface Cliente { id: string; nombre: string; telefono: string; /** Con la API, a quien ve los datos de contacto. */ email?: string; visitas: number; ultima: string; gastado: number; nota?: string; obraSocial?: string }
 export interface Turno {
   id: string
   recursoId: string
@@ -322,6 +322,10 @@ export interface Turno {
   /** Con la API: el monto de la seña que calculó el motor. Sin él, el % del rubro sobre el precio. */
   sena?: number
   nota?: string
+  /** Lo cubre su membresía (sale $0) o le hace un descuento. */
+  membresia?: 'incluido' | 'descuento'
+  /** Sobre cuánto se calcula la comisión, si no es sobre el precio: un turno incluido en una membresía. */
+  baseComision?: number
 }
 
 // Colores de agenda: salen de la paleta de chips del sistema, legibles en claro y oscuro.

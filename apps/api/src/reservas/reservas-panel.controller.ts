@@ -11,18 +11,20 @@ import { ReservasService } from './reservas.service';
 import { ReservasCalendariosService } from './calendarios/reservas-calendarios.service';
 import { ConectarCalendarioDto } from './dto/calendarios.dto';
 import { CrearBloqueoDto, ListarBloqueosQueryDto, ListarCatalogoQueryDto, UpsertConfigDto, UpsertRecursoDto, UpsertServicioDto } from './dto/catalogo.dto';
-import { ModuloQueryDto } from './dto/comunes.dto';
+import { ClienteDto, ModuloQueryDto } from './dto/comunes.dto';
 import { CrearMovimientoDto, ListarMovimientosQueryDto } from './dto/movimientos.dto';
 import { AjustarPuntosDto, CanjearPuntosDto, PuntosQueryDto } from './dto/puntos.dto';
 import {
-  AnotarseEnEsperaDto, CambioDeEstadoDto, CancelarDto, CrearReservaPanelDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ListarEsperaQueryDto,
-  HistorialClienteQueryDto, ListarReservasQueryDto, NotaInternaDto, RegistrarPagoDto, ReprogramarDto, ResumenQueryDto,
+  AnotarseEnEsperaDto, AnularPagoDto, PrecioDelTurnoDto, CambioDeEstadoDto, CancelarDto, CrearReservaPanelDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ListarEsperaQueryDto,
+  CambiarServicioDto, EditarClienteDto, HistorialClienteQueryDto, ListarReservasQueryDto, NotaInternaDto, RegistrarPagoDto, ReprogramarDto, ResumenQueryDto, UnirClientesDto,
 } from './dto/reservas.dto';
 import { llega, recortarDatos, recortarReserva, taparClave, taparTelefono, clavesTapadas, PREFIJO_OCULTA, veQuien, veTurnos, type AlcanceTurnos } from './dominio/alcance-turnos';
 import { ReservasAlcanceService } from './reservas-alcance.service';
+import { RUTA_MI_RESERVA } from './reservas-avisos.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
 import { ReservasMovimientosService } from './reservas-movimientos.service';
 import { ReservasPuntosService } from './reservas-puntos.service';
+import { ReservasTurnosPanelService } from './reservas-turnos-panel.service';
 import { configDto, esperaDto, recursoDto, reservaDto, servicioDto } from './reservas.types';
 import { sinClavesDeModulo } from './dominio/datos-del-modulo';
 
@@ -44,6 +46,7 @@ export class ReservasPanelController {
     private readonly avanzado: ReservasAvanzadoService,
     private readonly movimientos: ReservasMovimientosService,
     private readonly puntos: ReservasPuntosService,
+    private readonly arreglos: ReservasTurnosPanelService,
   ) {}
 
   /** Una reserva para el panel, con lo que esa cuenta puede ver de ella. */
@@ -271,8 +274,41 @@ export class ReservasPanelController {
       ...c,
       clave: clavesTapadas(a) ? taparClave(m.businessId, c.clave) : c.clave,
       telefono: contacto ? c.telefono : taparTelefono(c.telefono),
+      email: contacto ? c.email : null,
       gastado: a.permisos['reportes.ver'] === 'no' ? 0 : c.gastado,
     }));
+  }
+
+  /** Clientes de Turnos: los agrega, corrige y junta quien los ve a todos con su contacto y maneja la agenda. */
+  private async manejaClientes(m: MemberContext): Promise<void> {
+    const a = await this.alcance.de(m, 'TURNOS');
+    if (a && a.permisos['clientes.ver'] !== 'todo') throw new ForbiddenException('Tu rol no puede cambiar los clientes.');
+    this.alcance.exigeTodos(a, 'clientes.contacto', 'agenda.editar');
+  }
+
+  @Post('clientes')
+  @RequirePermission('reservas.manage')
+  async crearCliente(@CurrentBusiness() ctx: AuthContext, @Body() dto: ClienteDto) {
+    const m = assertMemberContext(ctx);
+    // Con ver clientes y dar turnos alcanza: es lo mismo que cargar a alguien nuevo al darle un turno.
+    this.alcance.exigeTodos(await this.alcance.de(m, 'TURNOS'), 'clientes.ver', 'agenda.editar');
+    return this.arreglos.crearCliente(m.businessId, m.memberId, dto);
+  }
+
+  @Put('clientes')
+  @RequirePermission('reservas.manage')
+  async editarCliente(@CurrentBusiness() ctx: AuthContext, @Body() dto: EditarClienteDto) {
+    const m = assertMemberContext(ctx);
+    await this.manejaClientes(m);
+    return this.arreglos.editarCliente(m.businessId, m.memberId, dto.clave, dto);
+  }
+
+  @Put('clientes/unidos')
+  @RequirePermission('reservas.manage')
+  async unirClientes(@CurrentBusiness() ctx: AuthContext, @Body() dto: UnirClientesDto) {
+    const m = assertMemberContext(ctx);
+    await this.manejaClientes(m);
+    return this.arreglos.unir(m.businessId, m.memberId, dto);
   }
 
   /**
@@ -485,12 +521,60 @@ export class ReservasPanelController {
     return this.ver(m, await this.reservas.reprogramar(m.businessId, { id }, dto, { actor: 'NEGOCIO', memberId: m.memberId }), a);
   }
 
+  @Post(':id/servicio')
+  @RequirePermission('reservas.manage')
+  async servicioDelTurno(@CurrentBusiness() ctx: AuthContext, @Param('id') id: string, @Body() dto: CambiarServicioDto) {
+    const m = assertMemberContext(ctx);
+    const a = await this.alcance.enReserva(m, id, 'agenda.editar');
+    return this.ver(m, await this.reservas.cambiarServicio(m.businessId, id, dto, m.memberId), a);
+  }
+
   @Post(':id/pago')
   @RequirePermission('reservas.manage')
   async pago(@CurrentBusiness() ctx: AuthContext, @Param('id') id: string, @Body() dto: RegistrarPagoDto) {
     const m = assertMemberContext(ctx);
     const a = await this.alcance.enReserva(m, id, 'caja.cobrar');
     return this.ver(m, await this.reservas.registrarPago(m.businessId, id, m.memberId, dto), a);
+  }
+
+  /** Un cobro cargado por error. */
+  @Post(':id/pago/anular')
+  @RequirePermission('reservas.manage')
+  async anularPago(@CurrentBusiness() ctx: AuthContext, @Param('id') id: string, @Body() dto: AnularPagoDto) {
+    const m = assertMemberContext(ctx);
+    const a = await this.alcance.enReserva(m, id, 'caja.cobrar');
+    return this.ver(m, await this.arreglos.anularPago(m.businessId, id, dto.pagoId, m.memberId), a);
+  }
+
+  /** Turnos: un descuento o un recargo para este turno. Tocar la plata pide lo mismo que cambiar los precios. */
+  @Post(':id/precio')
+  @RequirePermission('reservas.manage')
+  async precio(@CurrentBusiness() ctx: AuthContext, @Param('id') id: string, @Body() dto: PrecioDelTurnoDto) {
+    const m = assertMemberContext(ctx);
+    if (m.roleName !== 'owner' && !m.permissions.includes('reservas.config')) throw new ForbiddenException('Permiso requerido: reservas.config');
+    const a = await this.alcance.enReserva(m, id, 'agenda.editar');
+    this.alcance.exige(a, 'servicios.editar');
+    return this.ver(m, await this.arreglos.precio(m.businessId, id, dto.precio, m.memberId), a);
+  }
+
+  /** Turnos: deshacer un «Atendido» o un «Ausente». */
+  @Post(':id/reabrir')
+  @RequirePermission('reservas.manage')
+  async reabrir(@CurrentBusiness() ctx: AuthContext, @Param('id') id: string) {
+    const m = assertMemberContext(ctx);
+    const a = await this.alcance.enReserva(m, id, 'agenda.editar');
+    return this.ver(m, await this.arreglos.reabrir(m.businessId, id, m.memberId), a);
+  }
+
+  /** El enlace personal del turno, para que el negocio se lo mande a quien lo perdió. Quien lo tiene puede cancelarlo: solo para quien maneja la agenda y ve el contacto. */
+  @Get(':id/enlace')
+  @RequirePermission('reservas.manage')
+  async enlace(@CurrentBusiness() ctx: AuthContext, @Param('id') id: string) {
+    const m = assertMemberContext(ctx);
+    const a = await this.alcance.enReserva(m, id, 'agenda.editar');
+    this.alcance.exigeTodos(a, 'clientes.contacto');
+    const r = await this.reservas.porIdOFalla(m.businessId, id);
+    return { ruta: `${RUTA_MI_RESERVA[r.modulo]}/${r.tokenAcceso}` };
   }
 
   @Patch(':id/nota')

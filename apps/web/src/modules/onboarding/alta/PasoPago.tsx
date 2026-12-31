@@ -54,6 +54,18 @@ function Resumen({ d, rubro, servicios, sena, filas }: { d: DatosAlta; rubro: Ru
       </dl>
     )
   }
+  if (d.modulo === 'traslados') {
+    return (
+      <dl className="tuob-resumen">
+        <div><dt>Negocio</dt><dd>{d.negocio.trim() || 'Sin nombre'}</dd></div>
+        <div><dt>Módulo</dt><dd>Traslados</dd></div>
+        <div><dt>Ciudad base</dt><dd>{d.ciudad.trim() || 'Sin ciudad'}</dd></div>
+        <div><dt>Destinos</dt><dd>{d.destinos.map(x => x.nombre.trim()).filter(Boolean).join(', ') || 'Ninguno'}</dd></div>
+        <div><dt>Vehículos</dt><dd>{d.flota.map(x => x.nombre.trim()).filter(Boolean).join(', ') || 'Los cargás después'}</dd></div>
+        <div><dt>Tu página</dt>{link}</div>
+      </dl>
+    )
+  }
   if (!rubro) return null
   const beneficios = beneficiosTxt(d.cuentas, rubro)
   return (

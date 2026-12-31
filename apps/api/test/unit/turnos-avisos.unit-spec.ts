@@ -80,6 +80,43 @@ describe('un turno', () => {
     expect(apagado.para()).toEqual([]);
   });
 
+  it('el dueño apaga los que entran confirmados y sigue recibiendo los que tiene que atender', async () => {
+    const sin = () => armar({ datos: datosCon({ avisos: { duenoTurnos: true, duenoConfirmados: false } }) });
+    const confirmado = sin();
+    await confirmado.svc.turno('reserva_nueva', reserva(), 'Juan');
+    expect(confirmado.para()).toEqual(['juan']);
+    const pendiente = sin();
+    await pendiente.svc.turno('reserva_nueva', reserva({ estado: 'PENDIENTE' }), 'Juan');
+    expect(pendiente.para()).toEqual(['gaby', 'juan']);
+    const cancelado = sin();
+    await cancelado.svc.turno('reserva_cancelada', reserva({ estado: 'CANCELADA' }), 'Juan');
+    expect(cancelado.para()).toEqual(['gaby', 'juan']);
+    const alReves = armar({ datos: datosCon({ avisos: { duenoTurnos: false, duenoConfirmados: true } }) });
+    await alReves.svc.turno('reserva_nueva', reserva(), 'Juan');
+    expect(alReves.para()).toEqual(['gaby', 'juan']);
+  });
+
+  it('los que siguen sin confirmar: un correo con todos al dueño, y a cada uno los de su agenda', async () => {
+    const { svc, correos } = armar();
+    await svc.sinConfirmar('b1', [reserva({ estado: 'PENDIENTE' }), reserva({ id: 'r2', estado: 'PENDIENTE', recursoId: 'a3', clienteNombre: 'Beto', recurso: { nombre: 'Leo' } })]);
+    const de = (quien: string) => correos().filter((c) => c.para === quien);
+    expect(correos()).toHaveLength(3);
+    expect(de('gaby')[0].asunto).toBe('2 turnos siguen sin confirmar');
+    expect(de('gaby')[0].html).toMatch(/Ana Paz · Corte · Juan.*Beto · Corte · Leo/s);
+    expect(de('juan')[0].asunto).toBe('Un turno sigue sin confirmar');
+    expect(de('juan')[0].html).not.toContain('Beto');
+  });
+
+  it('sin confirmar: apagado no llega, y en psicología no dice quién', async () => {
+    const apagado = armar({ datos: datosCon({ avisos: { duenoTurnos: false, equipoTurnos: false } }) });
+    await apagado.svc.sinConfirmar('b1', [reserva({ estado: 'PENDIENTE' })]);
+    expect(apagado.para()).toEqual([]);
+    const psico = armar({ negocio: { subrubros: ['psico'] } });
+    await psico.svc.sinConfirmar('b1', [reserva({ estado: 'PENDIENTE' })]);
+    expect(psico.correos().length).toBeGreaterThan(0);
+    expect(JSON.stringify(psico.correos())).not.toMatch(/Ana|Corte/);
+  });
+
   it('lo que carga alguien del negocio le llega solo a quien atiende, y no a quien lo hizo', async () => {
     const recepcion = armar();
     await recepcion.svc.turno('reserva_nueva', reserva(), 'Juan', { hizo: 'm4' });

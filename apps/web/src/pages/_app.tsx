@@ -39,7 +39,7 @@ iniciarDemo(queryClient)
 // Páginas públicas de orbita.site donde se muestra el aviso de cookies. Las
 // demás (login, alta de negocio, panel, superadmin) son de quien ya usa la
 // plataforma y no llevan más que las cookies necesarias.
-const PAGINAS_PUBLICAS_ORBITA = new Set(['/', '/nosotros', '/planes', '/terminos', '/privacidad', '/cookies', '/eliminacion-de-datos'])
+const PAGINAS_PUBLICAS_ORBITA = new Set(['/', '/nosotros', '/planes', '/traslados', '/terminos', '/privacidad', '/cookies', '/eliminacion-de-datos'])
 
 // La temática vigente de orbita.site (Superadmin → Sitio web) fuera de la portada: en las pantallas
 // de Órbita que no arma PaginaV2 (la entrada, el alta y sus pasos, recuperar la contraseña) queda solo
@@ -48,6 +48,8 @@ const PAGINAS_PUBLICAS_ORBITA = new Set(['/', '/nosotros', '/planes', '/terminos
 // dinámico y sin SSR: ni las tiendas ni los paneles cargan ese código, y no hay HTML servido con el
 // que tenga que coincidir. Ver modules/landing/components/v2/tematica/EfectoEnOtrasPantallas.tsx.
 const EfectoEnOtrasPantallas = dynamic(() => import('@/modules/landing/components/v2/tematica/EfectoEnOtrasPantallas'), { ssr: false })
+// Y en la portada de las tiendas, si el equipo lo prende: unos segundos al entrar (EfectoEnTiendas.tsx).
+const EfectoEnTiendas = dynamic(() => import('@/modules/landing/components/v2/tematica/EfectoEnTiendas'), { ssr: false })
 const RUTAS_CON_EFECTO_DEL_SITIO = new Set(['/login', '/forgot-password', '/restablecer-contrasena', '/aceptar-invitacion', '/activar/[token]', '/demo'])
 const llevaElEfectoDelSitio = (ruta: string) => RUTAS_CON_EFECTO_DEL_SITIO.has(ruta) || ruta.startsWith('/onboarding/')
 
@@ -423,7 +425,7 @@ export default function App({ Component, pageProps }: AppProps) {
       <AuthProvider>
         <CartProvider>
           {storePausada ? (
-            <TiendaPausada status={storeStatus as Exclude<StoreStatusSSR, 'ok'>} nombre={storeMeta?.nombre} logo={storeMeta?.logo} />
+            <TiendaPausada status={storeStatus as Exclude<StoreStatusSSR, 'ok'>} nombre={storeMeta?.nombre} logo={storeMeta?.logo} traslados={(pageProps as { __industry?: string | null }).__industry === 'turismo'} contacto={(pageProps as { __storeMeta?: StoreMetaSSR | null }).__storeMeta?.contacto} />
           ) : (
             <>
               {/* En el storefront, la marca del loader es la TIENDA, no
@@ -443,8 +445,9 @@ export default function App({ Component, pageProps }: AppProps) {
               <MovilSSR.Provider value={!!(pageProps as { __movil?: boolean }).__movil}>
                 <Component {...pageProps} />
               </MovilSSR.Provider>
-              {avisoCookies && <BannerCookies variante={avisoCookies.variante} hrefPolitica={avisoCookies.href} reservas={(pageProps as { __industry?: string | null }).__industry === 'alquileres'} />}
+              {avisoCookies && <BannerCookies variante={avisoCookies.variante} hrefPolitica={avisoCookies.href} reservas={['alquileres', 'turismo'].includes((pageProps as { __industry?: string | null }).__industry ?? '')} idioma={(pageProps as { __idioma?: 'es' | 'en' | 'pt' }).__idioma} />}
               {!isStorefront && llevaElEfectoDelSitio(router.pathname) && <EfectoEnOtrasPantallas />}
+              {isStorefront && router.pathname === '/tienda/[slug]' && <EfectoEnTiendas />}
               {/* Dentro de la app de celular (la del equipo de Órbita): le dice que
                   hay una sesión del equipo, para que pida la huella o el patrón del
                   teléfono, y cierra la sesión cuando la app lo pide (lib/app/cuenta.ts). */}

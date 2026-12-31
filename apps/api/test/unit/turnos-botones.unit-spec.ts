@@ -27,6 +27,7 @@ function armar(o: { agendas?: { id: string; nombre: string }[]; libres?: number[
   const servicios = o.servicios ?? [{ id: S1, nombre: 'Corte', duracionMinutos: 30, precio: 12000, recursoIds: [] }];
   const turnos = o.turnos ?? [turno()];
   const prisma = {
+    business: { findUnique: jest.fn().mockResolvedValue({ operatesPhysical: true, operatesOnline: false }) },
     reservaServicio: {
       findMany: jest.fn().mockResolvedValue(servicios),
       findFirst: jest.fn(async ({ where }: { where: { id: string } }) => servicios.find((s) => (s as { id: string }).id === where.id) ?? null),
@@ -159,6 +160,15 @@ describe('sacar un turno con botones', () => {
     expect(r!.texto).toMatch(/^Pasó un rato/);
   });
 
+  it('si atiende solo a domicilio, el turno queda marcado y se le pide la dirección', async () => {
+    const { b, prisma, reservas } = armar();
+    prisma.business.findUnique.mockResolvedValue({ operatesPhysical: false, operatesOnline: true });
+    await b.sacarTurno(Q, { servicioId: S1, recursoId: A1, fecha: '2026-12-04', minutos: 570, nombre: 'Ana Pérez' }, 'wab:x', AHORA);
+    expect(reservas.reservar.mock.calls[0][4]).toMatch(/^A domicilio: /);
+    const r = await b.resumenDelTurnoSacado(Q, { ...(await reservas.reservar.mock.results[0].value), notas: reservas.reservar.mock.calls[0][4] }, 'Corte', 'Martín');
+    expect(r).toMatch(/contestá este mensaje con tu dirección/);
+  });
+
   it('si el motor no deja (tope de reservas, horario tomado), se le dice por qué y qué puede hacer', async () => {
     const { b } = armar({ reservar: jest.fn().mockRejectedValue(new BadRequestException('Ya tenés 3 reservas activas.')) });
     const r = await b.atender(`t:ok:${S1}:${A1}:20261204:540:${AHORA.getTime().toString(36)}`, Q, AHORA);
@@ -248,7 +258,7 @@ describe('las respuestas al recordatorio', () => {
   it('"Mis turnos" lista los suyos y cada uno ofrece lo que sus reglas permiten', async () => {
     const { b, prisma } = armar();
     const lista = await b.atender('t:mis', Q, AHORA);
-    expect(prisma.reserva.findMany.mock.calls[0][0].where.OR).toEqual([{ datos: { path: ['waId'], equals: WA } }, { clienteTelefono: { endsWith: '1122334455' } }]);
+    expect(prisma.reserva.findMany.mock.calls[0][0].where.OR).toEqual([{ datos: { path: ['waId'], equals: WA } }, { clienteTelefono: { endsWith: '55' } }]);
     expect(filas(lista!.interactivo)).toEqual([{ id: `t:v:${R1}`, title: 'Jue 10/12 10:00', description: 'Corte · confirmada' }]);
     const uno = await b.atender(`t:v:${R1}`, Q, AHORA);
     expect(ids(uno!.interactivo)).toEqual([`t:r:${R1}`, `t:c:${R1}`, 't:fin']);

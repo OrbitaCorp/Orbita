@@ -23,6 +23,10 @@ export class PedidoReservaDto {
   @IsOptional() @IsUUID('4')
   servicioId?: string;
 
+  /** Turnos: otros servicios que se hacen seguidos, en el mismo turno. */
+  @IsOptional() @IsArray() @ArrayMaxSize(2) @IsUUID('4', { each: true })
+  tambien?: string[];
+
   @Matches(RE_FECHA, { message: MENSAJE_FECHA })
   fecha!: string;
 
@@ -124,6 +128,24 @@ export class CancelarDto {
   version?: number;
 }
 
+/** Panel, Turnos: el mismo turno con otro servicio. El precio y la duración salen del servicio. */
+/** Sitio: la persona cambia el servicio de su turno, a la misma hora. */
+export class CambiarMiServicioDto {
+  @IsUUID('4', { message: 'Elegí un servicio.' })
+  servicioId!: string;
+
+  @IsOptional() @IsInt() @Min(1)
+  version?: number;
+}
+
+export class CambiarServicioDto {
+  @IsUUID('4')
+  servicioId!: string;
+
+  @IsOptional() @IsInt() @Min(1)
+  version?: number;
+}
+
 export class ReprogramarDto {
   @Matches(RE_FECHA, { message: MENSAJE_FECHA })
   fecha!: string;
@@ -168,6 +190,40 @@ export class RegistrarPagoDto {
 
   @Transform(recortar) @IsOptional() @IsString() @MaxLength(120)
   referencia?: string;
+}
+
+/** Sacar un cobro cargado por error: `pagoId` es su renglón del historial del turno. */
+export class AnularPagoDto {
+  @IsUUID('4')
+  pagoId!: string;
+}
+
+/** Turnos: otro precio para un turno ya dado. */
+export class PrecioDelTurnoDto {
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100_000_000)
+  precio!: number;
+}
+
+/** Turnos: alguien nuevo en Clientes, o sus datos corregidos. El teléfono y el email pueden faltar. */
+export class EditarClienteDto extends ClienteDto {
+  /** La clave de Clientes: el id de la ficha, o `tel:…`, `mail:…` y `reserva:…` de quien no tiene. */
+  @IsString() @MaxLength(240)
+  clave!: string;
+}
+
+/** Juntar dos fichas de la misma persona. Sin `a`, se separa. */
+export class UnirClientesDto {
+  @IsString() @MaxLength(240)
+  clave!: string;
+
+  @IsOptional() @IsString() @MaxLength(240)
+  a?: string;
+
+  @Transform(recortar) @IsOptional() @IsString() @MaxLength(120)
+  nombre?: string;
+
+  @Transform(recortar) @IsOptional() @IsString() @MaxLength(40)
+  telefono?: string;
 }
 
 export class NotaInternaDto {
@@ -218,6 +274,16 @@ export class DisponibilidadQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(5) @Max(1440)
   duracionMinutos?: number;
 
+  /** Turnos: otros servicios seguidos, separados por coma. */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.split(',').map((x) => x.trim()).filter(Boolean) : value))
+  @IsArray() @ArrayMaxSize(2) @IsUUID('4', { each: true })
+  tambien?: string[];
+
+  /** Sitio: el token del turno que la persona está cambiando, para que el suyo no le tape los horarios de al lado. */
+  @IsOptional() @IsString() @MaxLength(100)
+  mi?: string;
+
   /** Panel: la reserva que se está moviendo no cuenta como ocupada. */
   @IsOptional() @IsUUID('4')
   salvo?: string;
@@ -241,6 +307,16 @@ export class DisponibilidadRangoQueryDto {
 
   @IsOptional() @Type(() => Number) @IsInt() @Min(5) @Max(1440)
   duracionMinutos?: number;
+
+  /** Turnos: otros servicios seguidos, separados por coma. */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.split(',').map((x) => x.trim()).filter(Boolean) : value))
+  @IsArray() @ArrayMaxSize(2) @IsUUID('4', { each: true })
+  tambien?: string[];
+
+  /** Sitio: el token del turno que la persona está cambiando, para que el suyo no le tape los horarios de al lado. */
+  @IsOptional() @IsString() @MaxLength(100)
+  mi?: string;
 }
 
 export class AnotarseEnEsperaDto {

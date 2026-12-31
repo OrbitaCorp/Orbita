@@ -49,6 +49,11 @@ export class ReservasAlcanceService {
     if (recursoId === undefined ? alcance === 'no' : !llega(alcance, a, recursoId)) throw new ForbiddenException(NO_PUEDE[permiso] ?? 'Tu rol no te deja hacer eso.');
   }
 
+  /** Lo mismo con varios: hacen falta todos. */
+  exigeTodos(a: AlcanceTurnos | null, ...permisos: PermisoTurnos[]): void {
+    for (const p of permisos) this.exige(a, p);
+  }
+
   /** Lo mismo con varios: alcanza con tener uno. */
   exigeAlguno(a: AlcanceTurnos | null, ...permisos: PermisoTurnos[]): void {
     if (a && permisos.every((p) => a.permisos[p] === 'no')) this.exige(a, permisos[0]);

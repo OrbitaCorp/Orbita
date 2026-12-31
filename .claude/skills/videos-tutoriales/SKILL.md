@@ -7,7 +7,7 @@ description: "Usar cuando haya que producir un video de Órbita con pantallas re
 
 Videos de 1080p60 que muestran una operación **real** del panel: el panel aparece dentro
 de una **ventana de navegador simulada que flota como en un escritorio** sobre el fondo
-azul de marca con anillos orbitales; arranca y cierra con el **logo del loader**; la
+azul de marca con anillos orbitales; arranca y cierra con el **logo del home** (`OrbitaLogo`, el único); la
 cámara hace **zoom suave** a cada campo; un **cursor** dibujado con anillo en cada clic;
 **carteles numerados** por paso que no tapan los clics; **resaltados** para explicar
 bloques; **efectos de sonido** sintetizados; y opcionalmente **voz en off rioplatense**

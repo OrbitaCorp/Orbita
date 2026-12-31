@@ -10,8 +10,8 @@ const dia = (iso: string) => iso.split('-').reverse().join('/')
 export default function Facturas({ puedeAnular }: { puedeAnular: boolean }) {
   return (
     <div className="rv-pagina rv-pagina--form">
-      <Encabezado rotulo="Negocio" titulo="Facturas" bajada="Factura electrónica de ARCA con tu CUIT. Es opcional." />
-      <div className="rv-pila">
+      <Encabezado titulo="Facturas" bajada="Factura electrónica de ARCA con tu CUIT." />
+      <div className="tuc-cols">
         <PantallaFacturas
           api={arcaTurnos}
           puedeConfigurar

@@ -53,6 +53,10 @@ import { NotificacionesAppModule } from './notificaciones-app/notificaciones-app
 import { SistemaModule } from './notificaciones-app/sistema/sistema.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { TestimonialsModule } from './testimonials/testimonials.module';
+import { BlogModule } from './blog/blog.module';
+import { ContactosModule } from './contactos/contactos.module';
+import { IdiomasModule } from './idiomas/idiomas.module';
+import { GoogleAdsModule } from './google-ads/google-ads.module';
 import { AuditModule } from './audit/audit.module';
 import { ReportsModule } from './reports/reports.module';
 import { SearchModule } from './search/search.module';
@@ -128,6 +132,10 @@ import { AlquileresModule } from './alquileres/alquileres.module';
     SistemaModule,
     ReviewsModule,
     TestimonialsModule,
+    BlogModule,
+    ContactosModule,
+    IdiomasModule,
+    GoogleAdsModule,
     AuditModule,
     ReportsModule,
     SearchModule,

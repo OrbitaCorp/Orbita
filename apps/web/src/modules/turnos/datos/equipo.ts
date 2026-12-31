@@ -12,7 +12,7 @@
 // invitaciones de verdad.
 import { esSalud, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
 import { diasEntre, esISO, iso, type ISO } from '@/lib/reservas/fechas'
-import { fechaDe, fechaLarga, lunesDe, type TurnoAgenda } from './agenda'
+import { fechaDe, fechaCorta, fechaLarga, lunesDe, type TurnoAgenda } from './agenda'
 
 // ─── Permisos ────────────────────────────────────────────────────────────────
 
@@ -279,6 +279,8 @@ export interface Persona {
   pendiente?: boolean
   /** En un negocio real: su cuenta (el miembro del negocio con el que entra al panel). */
   memberId?: string
+  /** El día en que se la sumó (AAAA-MM-DD): desde ahí se le debe, hasta el primer pago. */
+  desde?: ISO
 }
 
 export const COLORES_EQUIPO = ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#EF4444']
@@ -347,7 +349,7 @@ export const periodoTxt = (p: Periodo) => entreTxt(...rangoDe(p))
 /** Los días que tiene el mes en el que cae ese día: un sueldo mensual se reparte entre todos. */
 function diasDelMes(dia: number) { const f = fechaDe(dia); return new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate() }
 
-export interface Renglon { dia: number; inicio: number; clienteId: string; servicio: string; precio: number; /** Lo que le toca a la persona de ese turno. */ parte: number }
+export interface Renglon { dia: number; inicio: number; clienteId: string; servicio: string; precio: number; /** Lo que le toca a la persona de ese turno. */ parte: number; /** Lo cubrió una membresía: no se cobró en el momento. */ incluido?: boolean }
 
 export interface Liquidacion {
   desde: number
@@ -388,7 +390,7 @@ export function liquidarEntre(persona: Persona, desde: number, hasta: number, tu
     if (persona.recursoId) {
       for (const t of turnosDelDia(d)) {
         if (t.recursoId !== persona.recursoId || t.estado !== 'completado') continue
-        renglones.push({ dia: d, inicio: t.inicio, clienteId: t.clienteId, servicio: t.servicio, precio: t.precio, parte: Math.round(t.precio * pct / 100) })
+        renglones.push({ dia: d, inicio: t.inicio, clienteId: t.clienteId, servicio: t.servicio, precio: t.precio, parte: Math.round((t.baseComision ?? t.precio) * pct / 100), ...(t.membresia === 'incluido' ? { incluido: true } : {}) })
       }
     }
   }
@@ -397,7 +399,7 @@ export function liquidarEntre(persona: Persona, desde: number, hasta: number, tu
   alquiler = Math.round(alquiler)
   const facturado = renglones.reduce((s, x) => s + x.precio, 0)
   const comision = p && (p.forma === 'comision' || p.forma === 'mixto') ? renglones.reduce((s, x) => s + x.parte, 0) : 0
-  const paraLaPersona = !p ? 0 : p.forma === 'alquiler' ? facturado - alquiler : comision + fijo
+  const paraLaPersona = !p ? 0 : p.forma === 'alquiler' ? renglones.reduce((s, x) => s + x.parte, 0) - alquiler : comision + fijo
   return { desde, hasta, turnos: renglones.length, facturado, comision, fijo, alquiler, paraLaPersona, paraElNegocio: facturado - paraLaPersona, renglones }
 }
 
@@ -417,6 +419,20 @@ export function pagadoHastaInicial(p: Persona): number {
     case 'quincena': return dia > 15 ? 15 - dia : -dia
     default: return -dia
   }
+}
+
+/**
+ * Hasta qué día está pago alguien de un negocio real de quien no se registró ningún pago: hasta el
+ * anterior al que empezó. Es el día en que se lo sumó o, si atendió desde antes, el de su primer turno
+ * (mira los dos meses que trae la agenda). Sin ninguno de los dos, el último cierre.
+ */
+export function sinPagosHasta(p: Persona, turnosDelDia: (dia: number) => TurnoAgenda[]): number {
+  const alta = p.desde ? diasEntre(hoyISO(), p.desde) : null
+  for (let d = -62; d <= 0 && p.recursoId; d++) {
+    if (alta !== null && d >= alta) break
+    if (turnosDelDia(d).some(t => t.recursoId === p.recursoId && t.estado === 'completado')) return d - 1
+  }
+  return alta !== null ? Math.min(0, alta) - 1 : pagadoHastaInicial(p)
 }
 
 /** Un pago (o un cobro de alquiler) registrado desde Ganancias: deja a la persona al día hasta `hasta`. */
@@ -473,6 +489,20 @@ export function facturadoEntre(desde: number, hasta: number, turnosDelDia: (dia:
   let total = 0, turnos = 0
   for (let d = desde; d <= hasta; d++) for (const t of turnosDelDia(d)) if (t.estado === 'completado') { total += t.precio; turnos++ }
   return { total, turnos }
+}
+
+export interface Entrada { desde: number; label: string; /** Para el eje de un gráfico. */ corto: string; valor: number }
+
+/** Lo que entró, día por día; en períodos de más de una semana, por semana (de lunes a domingo). */
+export function entradasDe(desde: number, hasta: number, turnosDelDia: (dia: number) => TurnoAgenda[]): Entrada[] {
+  const porDia = hasta - desde < 7
+  const out: Entrada[] = []
+  for (let d = desde; d <= hasta;) {
+    const fin = porDia ? d : Math.min(lunesDe(d) + 6, hasta)
+    out.push({ desde: d, label: d === 0 && porDia ? 'Hoy' : entreTxt(d, fin), corto: fechaCorta(d), valor: facturadoEntre(d, fin, turnosDelDia).total })
+    d = fin + 1
+  }
+  return out
 }
 
 /**

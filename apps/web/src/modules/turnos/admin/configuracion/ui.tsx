@@ -6,20 +6,66 @@
 // el kit no trae va con prefijo tuc- en CSS_UI_CONFIG, que PanelTurnos monta
 // una sola vez.
 //
+// El panel va liviano a propósito: sin rótulos en mayúscula, sin íconos en
+// cajitas y sin recuadros adentro de recuadros. Una pantalla o una tarjeta
+// lleva una explicación solo si sin ella no se entiende qué hace.
+//
 // Lo visual que cambia con hover, foco o selección vive en clases y no en
 // estilos inline a propósito: un estilo inline le gana a cualquier :hover.
-import { useId, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
+import { useId, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { Check } from 'lucide-react'
+import { ChevronDown, Check } from 'lucide-react'
 import { Encabezado as EncabezadoKit } from '@/design-system/reservas/piezas'
 
 export const CSS_UI_CONFIG = `
-  /* ── Tarjeta de sección: la del kit, con un ícono en chip al lado del título ── */
+  /* ── El kit, más callado: los rótulos se leen como texto y no como etiquetas (.rvp es el panel; este CSS solo lo monta Turnos) ── */
+  .rvp .rv-rotulo { font-family: inherit; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .rvp .rv-tabla th { font-family: inherit; font-size: 12.5px; letter-spacing: 0; text-transform: none; }
+  .rvp .rv-kpi-rotulo { font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+  .rvp .rv-kpi-cab { margin-bottom: 10px; }
+
+  /* ── El lugar que ocupa cada pantalla ──
+     El mismo en todas, también en configuración (el kit la corta en 880 px): 1280 y centrado. A todo el monitor
+     los datos quedaban lejos entre sí. Se saca la variable en vez de pisarla porque los modales heredan --rv-ancho. */
+  .rvp .rv-pagina { --rv-ancho: initial; }
+  @media (min-width: 769px) {
+    /* tu-llena: la pantalla llega hasta abajo aunque haya poco para mostrar. */
+    .rvp-vista:has(> .tu-llena) { min-height: 100%; display: flex; flex-direction: column; }
+    .rvp-vista > .tu-llena { flex: 1 0 auto; display: flex; flex-direction: column; padding-bottom: 28px; }
+    /* Los números de arriba, en una sola tira partida por líneas y no en cuatro cajas. El borde transparente
+       queda a propósito: es lo que el tutorial reconoce como la caja de cada número. */
+    .rvp .rv-kpis { gap: 1px; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
+    .rvp .rv-kpis > .rv-card { border-color: transparent; border-radius: 0; box-shadow: 1px 0 0 var(--color-border), 0 1px 0 var(--color-border); }
+  }
+
+  /* ── La hoja: los apartados de una pantalla, uno abajo del otro en una sola superficie partida por líneas.
+     Con --lado y lugar, el título de cada uno queda a la izquierda y sus campos a la derecha. En el celular, una tarjeta por apartado. ── */
+  .tuc-hoja { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  @media (min-width: 769px) {
+    .tuc-hoja { gap: 0; border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
+    .tuc-hoja > .tuc-card { padding: 24px 28px; background: none; border: 0 solid var(--color-border); border-top-width: 1px; border-radius: 0; }
+    .tuc-hoja > .tuc-card:first-child { border-top-color: transparent; }
+    .tuc-hoja > :not(.tuc-card) { padding: 20px 28px; }
+  }
+  @media (min-width: 1600px) {
+    .tuc-hoja--lado > .tuc-card { display: grid; grid-template-columns: minmax(170px, 240px) minmax(0, 1fr); gap: 0 36px; align-items: start; }
+    .tuc-hoja--lado > .tuc-card > .tuc-card-cuerpo { margin-top: 0; }
+    .tuc-hoja--lado > .tuc-card > .tuc-card-cab { flex-wrap: wrap; }
+  }
+  /* Dos columnas: parejas, o con lo que se mira cada tanto en una angosta a la izquierda (--izq). */
+  .tuc-cols { display: grid; gap: 14px; align-items: start; }
+  .tuc-cols > * { min-width: 0; }
+  .tuc-cols > :only-child { grid-column: 1 / -1; }
+  @media (min-width: 1200px) {
+    .tuc-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+    .tuc-cols--izq { grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); }
+  }
+
+  /* ── Tarjeta de sección ── */
   .tuc-card { scroll-margin-top: 24px; }
   .tuc-card-cab { display: flex; align-items: center; gap: 12px; }
-  .tuc-card-ico { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0; color: var(--color-primary); background: var(--color-primary-bg); }
   .tuc-card-bajada { font-size: 13px; line-height: 1.5; color: var(--color-muted); margin: 2px 0 0; }
-  .tuc-card-cuerpo { margin-top: 18px; }
+  .tuc-card-cuerpo { margin-top: 16px; }
 
   /* ── Rótulos y campos (las medidas de rv-input: 42 px, radio 8, 16 px en celular) ── */
   .tuc-rotulo { display: block; font-size: 13px; font-weight: 600; color: var(--color-text); }
@@ -39,10 +85,8 @@ export const CSS_UI_CONFIG = `
   .tuc-fila { padding: 12px 0; border-top: 1px solid var(--color-border); }
   .tuc-fila:first-child { border-top: none; padding-top: 0; }
   .tuc-fila-cab { display: flex; align-items: flex-start; gap: 12px; }
-  .tuc-fila-ico { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0; background: var(--color-surface-alt); color: var(--color-subtle); }
-  .tuc-fila[data-on='true'] .tuc-fila-ico { background: var(--color-primary-bg); color: var(--color-primary); }
-  .tuc-fila-titulo { font-size: 14px; font-weight: 600; color: var(--color-text); }
-  .tuc-fila-hijos { margin-top: 14px; padding: 14px; border-radius: var(--rv-r-sm); background: var(--color-surface); border: 1px solid var(--color-border); }
+  .tuc-fila-titulo { font-size: 14px; font-weight: 500; color: var(--color-text); }
+  .tuc-fila-hijos { margin-top: 14px; }
   .tuc-fila-hijos > .tuc-fila:first-child { padding-top: 0; }
 
   /* ── Segmentado: el del kit, pero si las opciones no entran bajan de renglón en vez de scrollear ── */
@@ -72,6 +116,22 @@ export const CSS_UI_CONFIG = `
   /* ── Renglón de lista dentro de una tarjeta ── */
   .tuc-renglon { border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-bg); }
 
+  /* ── Lo que casi nadie necesita leer, plegado ── */
+  .tuc-mas > button { min-height: 40px; display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 0; border: none; background: none; cursor: pointer; border-radius: 6px; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--color-text); text-align: left; }
+  .tuc-mas > button > small { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--color-muted); }
+  .tuc-mas > button > svg { flex-shrink: 0; color: var(--color-muted); transition: transform 240ms cubic-bezier(0.4, 0, 0.2, 1); }
+  .tuc-mas > button[aria-expanded='true'] > svg { transform: rotate(180deg); }
+  .tuc-mas > button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .tuc-mas-dentro { padding: 2px 0 8px; }
+  @media (max-width: 768px) { .tuc-mas > button { min-height: 44px; } }
+  /* Todo lo que se abre y se cierra en estas pantallas crece y se achica, no aparece de golpe. */
+  .tuc-plegable { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 240ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease, visibility 240ms; }
+  .tuc-plegable[data-abierto='true'] { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+  /* El margen deja ver el anillo de foco de lo que toca el borde. */
+  .tuc-plegable > div { min-width: 0; min-height: 0; overflow: hidden; overflow: clip; overflow-clip-margin: 5px; }
+  /* 1 ms y no "none": al terminar la transición se saca lo que quedó plegado. */
+  @media (prefers-reduced-motion: reduce) { .tuc-plegable { transition-duration: 1ms; } .tuc-mas > button > svg { transition: none; } }
+
   /* ── Vista previa a pantalla completa (Apariencia en celular): un velo oscuro, como el de un modal ── */
   .tuc-velo { position: fixed; inset: var(--rv-tope, 0px) 0 0 0; z-index: 300; background: rgba(3,6,14,0.62); display: flex; flex-direction: column; padding: 12px; }
 
@@ -88,9 +148,9 @@ export const CSS_UI_CONFIG = `
 
 // ─── Encabezado de pantalla ──────────────────────────────────────────────────
 
-/** El encabezado del kit (h1 de 26 px), con "Configuración" como rótulo salvo que se diga otro. */
-export function Encabezado({ titulo, bajada, acciones, rotulo = 'Configuración' }: { titulo: string; bajada: ReactNode; acciones?: ReactNode; rotulo?: string }) {
-  return <EncabezadoKit rotulo={rotulo} titulo={titulo} bajada={bajada} acciones={acciones} />
+/** El encabezado del kit (h1 de 26 px). */
+export function Encabezado({ titulo, bajada, acciones }: { titulo: string; bajada?: ReactNode; acciones?: ReactNode }) {
+  return <EncabezadoKit titulo={titulo} bajada={bajada} acciones={acciones} />
 }
 
 // ─── Botón ───────────────────────────────────────────────────────────────────
@@ -120,13 +180,12 @@ export function BotonBorde({ children, onClick, Icon, label, style, pressed }: {
 
 // ─── Tarjeta de sección ──────────────────────────────────────────────────────
 
-export function SecCard({ id, titulo, Icon, badge, bajada, children, style }: {
-  id?: string; titulo: string; Icon: LucideIcon; badge?: ReactNode; bajada?: ReactNode; children: ReactNode; style?: CSSProperties
+export function SecCard({ id, titulo, badge, bajada, children, style }: {
+  id?: string; titulo: string; badge?: ReactNode; bajada?: ReactNode; children: ReactNode; style?: CSSProperties
 }) {
   return (
     <section id={id} aria-label={titulo} className="rv-card rv-card--pad tuc-card" style={style}>
       <div className="tuc-card-cab">
-        <span className="tuc-card-ico" aria-hidden><Icon size={16} strokeWidth={1.7} /></span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2 className="rv-h2">{titulo}</h2>
           {bajada && <p className="tuc-card-bajada">{bajada}</p>}
@@ -147,6 +206,29 @@ export function Rotulo({ children, ayuda, htmlFor }: { children: ReactNode; ayud
   )
 }
 
+/** Lo que se lee una vez, o nunca: queda plegado con su título a la vista. */
+export function Mas({ titulo, dato, children }: { titulo: string; /** Corto, a la derecha: qué hay adentro sin abrirlo. */ dato?: string; children: ReactNode }) {
+  const [abierto, setAbierto] = useState(false)
+  const id = useId()
+  return (
+    <div className="tuc-mas">
+      <button type="button" aria-expanded={abierto} aria-controls={id} onClick={() => setAbierto(x => !x)}>{titulo}{dato && <small>{dato}</small>}<ChevronDown size={15} aria-hidden /></button>
+      <Desplegable id={id} abierto={abierto} siempre><div className="tuc-mas-dentro">{children}</div></Desplegable>
+    </div>
+  )
+}
+
+/** Lo que se abre y se cierra con una transición. Cerrado no está en la página, salvo mientras termina de cerrarse o con `siempre`. */
+export function Desplegable({ id, abierto, siempre = false, children }: { id?: string; abierto: boolean; siempre?: boolean; children: ReactNode }) {
+  const [queda, setQueda] = useState(abierto)
+  if (abierto && !queda) setQueda(true)
+  return (
+    <div id={id} className="tuc-plegable" data-abierto={abierto} inert={!abierto} onTransitionEnd={e => { if (e.target === e.currentTarget && !abierto) setQueda(false) }}>
+      <div>{(siempre || abierto || queda) && children}</div>
+    </div>
+  )
+}
+
 export function Divisor() {
   return <div role="presentation" style={{ height: 1, background: 'var(--color-border)', margin: '16px 0' }} />
 }
@@ -158,20 +240,19 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
 }
 
 /** Fila con título, explicación y llave a la derecha. `children` se muestra solo si está prendida. */
-export function FilaSwitch({ titulo, ayuda, on, onChange, children, Icon }: {
-  titulo: string; ayuda?: ReactNode; on: boolean; onChange: (v: boolean) => void; children?: ReactNode; Icon?: LucideIcon
+export function FilaSwitch({ titulo, ayuda, on, onChange, children }: {
+  titulo: string; ayuda?: ReactNode; on: boolean; onChange: (v: boolean) => void; children?: ReactNode
 }) {
   return (
     <div className="tuc-fila" data-on={on}>
       <div className="tuc-fila-cab">
-        {Icon && <span className="tuc-fila-ico" aria-hidden><Icon size={16} strokeWidth={1.7} /></span>}
-        <div style={{ flex: 1, minWidth: 0, paddingTop: Icon ? 1 : 0 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
           <div className="tuc-fila-titulo">{titulo}</div>
           {ayuda && <div className="tuc-ayuda">{ayuda}</div>}
         </div>
         <Switch on={on} onChange={onChange} label={titulo} />
       </div>
-      {on && children && <div className="tuc-fila-hijos">{children}</div>}
+      {children && <Desplegable abierto={on}><div className="tuc-fila-hijos">{children}</div></Desplegable>}
     </div>
   )
 }
@@ -190,21 +271,18 @@ export function Segmentado<T extends string | number>({ valor, opciones, onChang
   )
 }
 
-/** Tarjeta grande de opción excluyente: ícono, título y una línea de ayuda. Va dentro de un role="radiogroup". */
-export function OpcionTarjeta({ activa, onClick, Icon, titulo, ayuda, children }: {
-  activa: boolean; onClick: () => void; Icon?: LucideIcon; titulo: string; ayuda?: ReactNode; children?: ReactNode
+/** Tarjeta grande de opción excluyente: título y una línea de ayuda. Va dentro de un role="radiogroup". */
+export function OpcionTarjeta({ activa, onClick, titulo, ayuda, children }: {
+  activa: boolean; onClick: () => void; titulo: string; ayuda?: ReactNode; children?: ReactNode
 }) {
   return (
     <button type="button" role="radio" aria-checked={activa} onClick={onClick} className="tuc-opcion">
       <span className="tuc-opcion-tilde" aria-hidden><Check size={12} strokeWidth={3} /></span>
       {children}
-      <span style={{ display: 'flex', gap: 10, alignItems: 'flex-start', paddingRight: 22 }}>
-        {Icon && <Icon size={18} strokeWidth={1.7} aria-hidden style={{ color: activa ? 'var(--color-primary)' : 'var(--color-subtle)', flexShrink: 0, marginTop: 1 }} />}
-        <span>
-          <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>{titulo}</span>
-          {/* --color-body y no --color-muted: la opción elegida va sobre primary-bg, donde el gris no llega a AA. */}
-          {ayuda && <span style={{ display: 'block', fontSize: 12.5, color: 'var(--color-body)', marginTop: 3, lineHeight: 1.45 }}>{ayuda}</span>}
-        </span>
+      <span style={{ display: 'block', paddingRight: 22 }}>
+        <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>{titulo}</span>
+        {/* --color-body y no --color-muted: la opción elegida va sobre primary-bg, donde el gris no llega a AA. */}
+        {ayuda && <span style={{ display: 'block', fontSize: 12.5, color: 'var(--color-body)', marginTop: 3, lineHeight: 1.45 }}>{ayuda}</span>}
       </span>
     </button>
   )
@@ -218,7 +296,7 @@ export function Campo({ label, ayuda, value, onChange, prefijo, sufijo, placehol
 }) {
   const id = useId()
   return (
-    <div style={{ marginBottom: 16, minWidth: 0, ...style }}>
+    <div data-campo style={{ marginBottom: 16, minWidth: 0, ...style }}>
       <Rotulo htmlFor={id} ayuda={ayuda}>{label}</Rotulo>
       {area ? (
         <textarea id={id} value={value} onChange={e => onChange?.(e.target.value)} readOnly={readOnly} placeholder={placeholder} maxLength={maxLength} rows={3} className="rv-textarea" />
@@ -229,7 +307,8 @@ export function Campo({ label, ayuda, value, onChange, prefijo, sufijo, placehol
           {sufijo && <span className="tuc-field-adorno" style={{ fontSize: 12.5 }}>{sufijo}</span>}
         </div>
       )}
-      {maxLength && <div className="tuc-cuenta" aria-hidden>{value.length}/{maxLength}</div>}
+      {/* La cuenta aparece recién cuando falta poco: antes es un número que nadie necesita. */}
+      {maxLength && value.length >= maxLength * 0.85 && <div className="tuc-cuenta" aria-hidden>{value.length}/{maxLength}</div>}
     </div>
   )
 }
@@ -239,7 +318,7 @@ export function Selector<T extends string | number>({ label, ayuda, valor, opcio
 }) {
   const id = useId()
   return (
-    <div style={{ marginBottom: 16, minWidth: 0, ...style }}>
+    <div data-campo style={{ marginBottom: 16, minWidth: 0, ...style }}>
       <Rotulo htmlFor={id} ayuda={ayuda}>{label}</Rotulo>
       <select id={id} value={String(valor)} className="rv-select"
         onChange={e => { const o = opciones.find(x => String(x.id) === e.target.value); if (o) onChange(o.id) }}>

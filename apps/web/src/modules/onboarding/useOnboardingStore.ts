@@ -31,6 +31,13 @@ const initialWizard: WizardData = {
   logoDataUrl: '',
 }
 
+// Las fotos de destinos y vehículos pesan como el logo: tampoco van a localStorage. Las del catálogo son una dirección: esas sí.
+const sinFotos = (t: WizardData['traslados']): WizardData['traslados'] => t && {
+  plantilla: t.plantilla,
+  destinos: t.destinos.map(d => ({ ...d, foto: d.foto?.startsWith('data:') ? undefined : d.foto })),
+  vehiculos: t.vehiculos.map(v => ({ ...v, foto: undefined })),
+}
+
 interface OnboardingState {
   wizard: WizardData
   setWizard: (patch: Partial<WizardData>) => void
@@ -47,7 +54,7 @@ export const useOnboardingStore = create<OnboardingState>()(
     {
       name: 'orbita_onboarding_wizard',
       partialize: (state) => ({
-        wizard: { ...state.wizard, ownerPassword: '', logoDataUrl: '' },
+        wizard: { ...state.wizard, ownerPassword: '', logoDataUrl: '', traslados: sinFotos(state.wizard.traslados) },
       }),
     },
   ),

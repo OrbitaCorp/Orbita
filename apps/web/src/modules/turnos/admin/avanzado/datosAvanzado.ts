@@ -1,14 +1,13 @@
 // Catálogo del "Avanzado" de Turnos y datos de ejemplo de sus pantallas.
-// Tarjeta de fidelidad, regla para quien falta y "te toca volver" funcionan de
-// verdad (las aplica la API: avanzadoReal.tsx), igual que el catálogo. Paquetes,
-// membresías y precios por horario siguen siendo DEMO: solo visual, nada se
-// guarda; por eso en el panel de un negocio real no aparecen. Los montos de
+// Tarjeta de fidelidad, membresías, QR del mostrador, regla para quien falta y
+// "te toca volver" funcionan de verdad (las aplica la API: avanzadoReal.tsx),
+// igual que el catálogo. Paquetes y precios por horario siguen siendo DEMO: solo
+// visual, nada se guarda; por eso en el panel de un negocio real no aparecen. Los montos de
 // ejemplo están en ARS y se derivan de los servicios del rubro (datos/) para
 // que cada rubro vea precios coherentes con lo que cobra.
-import type { LucideIcon } from 'lucide-react'
-import { Package, Crown, BadgePercent, CalendarPlus, Wallet, Stamp, UserX, BellRing, Repeat, ShoppingBag, Store } from 'lucide-react'
 import { ofreceCatalogo, recomiendaCatalogo } from '@/modules/turnos/datos/catalogo'
 import { ofreceFidelidad, type AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
+import { ofreceMembresias } from '@/modules/turnos/datos/membresias'
 import { ofrecePuntos } from '@/modules/turnos/datos/puntos'
 import { CLIENTES, type RubroTurnos, type ServicioTipo } from '@/modules/turnos/datos'
 
@@ -17,29 +16,13 @@ import { CLIENTES, type RubroTurnos, type ServicioTipo } from '@/modules/turnos/
 // por horario, cobrar por adelantado con packs y abonos, cuidarse de las faltas
 // y que los clientes vuelvan (tarjeta de sellos y aviso de "te toca volver").
 
-export type FuncionId = 'paquetes' | 'membresias' | 'precios-horario' | 'fidelidad' | 'faltas' | 'volver' | 'catalogo'
-
-export type GrupoId = 'llenar' | 'cobrar' | 'volver' | 'vender'
-
-// Cada grupo es un objetivo del negocio, con su ícono: en el hub cada grupo es
-// un bloque con su título, así se lee de qué familia es cada función sin leer
-// la descripción. Un solo color de acento para todos (el estándar del panel).
-export const GRUPOS: { id: GrupoId; label: string; corto: string; desc: string; Icon: LucideIcon }[] = [
-  { id: 'llenar', label: 'Llenar la agenda', corto: 'Llenar', desc: 'Que los horarios flojos se ocupen.', Icon: CalendarPlus },
-  { id: 'cobrar', label: 'Cobrar mejor', corto: 'Cobrar', desc: 'Plata por adelantado y menos turnos perdidos.', Icon: Wallet },
-  { id: 'volver', label: 'Que vuelvan', corto: 'Volver', desc: 'Que cada cliente vuelva, y a tiempo.', Icon: Repeat },
-  { id: 'vender', label: 'Vender productos', corto: 'Vender', desc: 'Lo que vendés en el local, también en tu página.', Icon: Store },
-]
-
-export const grupoPorId = (id: GrupoId) => GRUPOS.find(g => g.id === id) ?? GRUPOS[0]
+export type FuncionId = 'paquetes' | 'membresias' | 'precios-horario' | 'fidelidad' | 'faltas' | 'volver' | 'catalogo' | 'mostrador'
 
 export interface Funcion {
   id: FuncionId
-  grupo: GrupoId
   label: string
-  /** Una línea: qué gana el negocio. */
+  /** Lo que hace, en pocas palabras: se lee debajo del nombre mientras está apagada. */
   desc: string
-  Icon: LucideIcon
   recomendada: (r: RubroTurnos) => boolean
   /** Si se ofrece en el rubro (sin esto, en todos). */
   ofrecida?: (r: RubroTurnos) => boolean
@@ -54,49 +37,40 @@ export interface Funcion {
 const en = (...keys: string[]) => (r: RubroTurnos) => keys.includes(r.key)
 
 export const FUNCIONES: Funcion[] = [
-  // Llenar la agenda
-  { id: 'precios-horario', grupo: 'llenar', label: 'Precios por horario', Icon: BadgePercent, muestra: true,
-    desc: 'Descuento en los horarios flojos para repartir mejor la demanda.',
-    recomendada: en('electro', 'spa', 'depilacion', 'estetica') },
-
-  // Cobrar por adelantado
-  { id: 'paquetes', grupo: 'cobrar', label: 'Paquetes y bonos', Icon: Package, muestra: true,
-    desc: 'Vendé packs de sesiones por adelantado (ej. 10 de kinesio) y descontá cada turno solo.',
-    recomendada: en('kinesio', 'estetica', 'electro', 'depilacion', 'spa', 'pestanas', 'fono', 'medicina-alternativa', 'clases', 'medicina-estetica') },
-  { id: 'membresias', grupo: 'cobrar', label: 'Membresías y abonos', Icon: Crown, muestra: true,
-    desc: 'Planes mensuales con turnos por semana o libre, con renovación automática.',
-    recomendada: en('estetica', 'spa', 'depilacion', 'electro', 'kinesio') },
-  { id: 'faltas', grupo: 'cobrar', label: 'Regla para quien falta', Icon: UserX, real: 'ausencias', enTodos: true,
-    desc: 'Quien faltó sin avisar reserva con seña y a confirmar; con varias faltas, te escribe antes.',
-    recomendada: en('barberia', 'unas', 'pestanas', 'tatuajes', 'consulta', 'centro-medico', 'clinica', 'odonto', 'kinesio', 'psico', 'nutricion', 'podologia', 'fono', 'clases') },
-
-  // Que vuelvan
-  { id: 'fidelidad', grupo: 'volver', label: 'Tarjeta de fidelidad', Icon: Stamp, real: 'fidelidad',
-    desc: 'Una tarjeta de sellos virtual: cada tantos turnos, uno gratis o con descuento.',
+  { id: 'fidelidad', label: 'Tarjeta de fidelidad', real: 'fidelidad', desc: 'Cada tantos turnos, uno de regalo',
     recomendada: en('barberia', 'peluqueria', 'estilista', 'unas', 'depilacion', 'spa', 'estetica', 'electro', 'medicina-alternativa'), ofrecida: ofreceFidelidad },
-  { id: 'volver', grupo: 'volver', label: 'Te toca volver', Icon: BellRing, real: 'mantenimiento',
-    desc: 'Cuando se cumple el tiempo de su próximo turno, le avisa por WhatsApp con el link para reservar.',
+  { id: 'membresias', label: 'Membresías', real: 'membresias', desc: 'Pagan por mes en vez de por turno', ofrecida: ofreceMembresias,
+    recomendada: en('barberia', 'peluqueria', 'estilista', 'unas', 'estetica', 'spa', 'depilacion', 'electro', 'kinesio', 'clases') },
+  { id: 'mostrador', label: 'QR del mostrador', real: 'mostrador', desc: 'Un cartel fijo para puntos, reseñas y turnos',
+    recomendada: en('barberia', 'peluqueria', 'unas', 'estetica', 'spa', 'depilacion') },
+  { id: 'volver', label: 'Te toca volver', real: 'mantenimiento', desc: 'Un WhatsApp cuando les toca volver',
     recomendada: en('pestanas', 'unas', 'depilacion', 'barberia', 'peluqueria', 'estilista', 'estetica', 'podologia', 'odonto', 'medicina-estetica', 'nutricion') },
+  { id: 'faltas', label: 'Regla para quien falta', real: 'ausencias', enTodos: true, desc: 'Quien faltó, reserva con seña',
+    recomendada: en('barberia', 'unas', 'pestanas', 'tatuajes', 'consulta', 'centro-medico', 'clinica', 'odonto', 'kinesio', 'psico', 'nutricion', 'podologia', 'fono', 'clases') },
+  // No en consultas médicas, centros médicos, clínicas, psicología ni fonoaudiología.
+  { id: 'catalogo', label: 'Catálogo online', desc: 'Tus productos, en tu página', recomendada: recomiendaCatalogo, ofrecida: ofreceCatalogo },
 
-  // Vender productos (no en consultas médicas, centros médicos, clínicas, psicología ni fonoaudiología)
-  { id: 'catalogo', grupo: 'vender', label: 'Catálogo online', Icon: ShoppingBag,
-    desc: 'Mostrá en tu página los productos que vendés, con un botón para pedirlos por WhatsApp.',
-    recomendada: recomiendaCatalogo, ofrecida: ofreceCatalogo },
+  { id: 'paquetes', label: 'Paquetes y bonos', muestra: true, desc: 'Varias sesiones en un solo pago',
+    recomendada: en('kinesio', 'estetica', 'electro', 'depilacion', 'spa', 'pestanas', 'fono', 'medicina-alternativa', 'clases', 'medicina-estetica') },
+  { id: 'precios-horario', label: 'Precios por horario', muestra: true, desc: 'Descuento en los horarios flojos', recomendada: en('electro', 'spa', 'depilacion', 'estetica') },
 ]
 
 /** Las funciones que se ofrecen en un rubro. En un negocio real (`deVerdad`), solo las que funcionan. */
 export const funcionesDe = (r: RubroTurnos, deVerdad = false) => FUNCIONES.filter(f => (f.ofrecida?.(r) ?? true) && !(deVerdad && f.muestra))
-  .map(f => (f.id === 'fidelidad' && ofrecePuntos(r) ? { ...f, desc: 'Premiá a quien vuelve: con sellos y un turno de regalo, o con puntos que cambia por premios.' } : f))
+  .map(f => (f.id === 'fidelidad' && ofrecePuntos(r) ? { ...f, desc: 'Un premio por volver, con sellos o puntos' } : f))
 
 export const funcionPorId = (id: string) => FUNCIONES.find(f => f.id === id)
 
 /** Arranque de la demo: una prendida para que el hub no se vea vacío. */
-export const ACTIVAS_INICIALES: Record<FuncionId, boolean> = { paquetes: true, membresias: false, 'precios-horario': false, fidelidad: false, faltas: false, volver: false, catalogo: false }
+export const ACTIVAS_INICIALES: Record<FuncionId, boolean> = { paquetes: true, membresias: false, 'precios-horario': false, fidelidad: false, faltas: false, volver: false, catalogo: false, mostrador: false }
 
 // ─── Formato ──────────────────────────────────────────────────────────────────
 
 /** Pesos sin el "Incluido" de datos/index.ts: acá un 0 es un 0. */
 export const ars = (n: number) => `$${Math.round(n).toLocaleString('es-AR')}`
+
+/** 28 → «4 semanas», 90 → «3 meses». */
+export const tiempoTxt = (d: number) => (d >= 60 && d % 30 === 0 ? `${d / 30} meses` : d === 30 ? '1 mes' : d === 365 ? '1 año' : d % 7 === 0 ? (d === 7 ? '1 semana' : `${d / 7} semanas`) : `${d} días`)
 
 /** Servicio "típico" del rubro: el primero con precio que no sea un pack (una consulta gratis no sirve de base). */
 export function servicioBase(r: RubroTurnos): ServicioTipo {
@@ -145,27 +119,6 @@ export const USOS_PAQUETE = [
   { cliente: CLIENTES[4].nombre, paquete: 'p1', usadas: 2, vence: '20/12' },
   { cliente: CLIENTES[6].nombre, paquete: 'p3', usadas: 5, vence: '30/10' },
 ]
-
-// ─── Membresías ───────────────────────────────────────────────────────────────
-
-export interface PlanMembresia {
-  id: string
-  nombre: string
-  /** Turnos por semana; 0 = libre. */
-  porSemana: number
-  precio: number
-  destacado?: boolean
-}
-
-export function planesDe(r: RubroTurnos): PlanMembresia[] {
-  // El turno suelto del servicio típico marca el piso de precio del abono.
-  const suelta = servicioBase(r).precio
-  return [
-    { id: 'm1', nombre: '2 veces por semana', porSemana: 2, precio: redondear(suelta * 8 * 0.45) },
-    { id: 'm2', nombre: '3 veces por semana', porSemana: 3, precio: redondear(suelta * 12 * 0.38), destacado: true },
-    { id: 'm3', nombre: 'Pase libre', porSemana: 0, precio: redondear(suelta * 20 * 0.3) },
-  ]
-}
 
 // ─── Precios por horario ──────────────────────────────────────────────────────
 

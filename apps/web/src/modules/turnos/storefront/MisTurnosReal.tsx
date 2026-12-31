@@ -13,13 +13,14 @@
 // cuenta y se puede cerrar la sesión acá mismo.
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CalendarCheck, ChevronRight, LogOut } from 'lucide-react'
+import { CalendarCheck, ChevronRight, LogOut, RotateCcw } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { ReservasApiError, sitio } from '@/lib/reservasApi/cliente'
 import type { Estado, MiReservaEnLista } from '@/lib/reservasApi/tipos'
 import { fechaLarga, hhmm, partes } from '@/lib/reservas/fechas'
 import type { RubroTurnos } from '@/modules/turnos/datos'
 import { ahoraArgentina } from '@/modules/turnos/datos/origen/mapear'
+import { TurnosDelEquipo } from './TurnosDelEquipo'
 import { rutaIngresar, tomarPorGuardar, useCuenta, type CuentaCliente } from './cuenta'
 import SitioNegocio from './SitioNegocio'
 import { rutaMiTurno, useRuta } from './piezas'
@@ -73,6 +74,7 @@ function SinCuenta({ slug, t, rubro }: { slug: string; t: TemaNegocio; rubro: Ru
         <a href={rutaIngresar(slug, aca)} className="tur-btn">Ingresar</a>
         <a href={rutaIngresar(slug, aca, 'registro')} className="tur-btn tur-btn--sec">Crear cuenta</a>
       </div>
+      <TurnosDelEquipo slug={slug} conQuitar />
     </div>
   )
 }
@@ -200,6 +202,7 @@ function ConCuenta({ slug, t, cuenta, rubro }: { slug: string; t: TemaNegocio; c
 }
 
 function Lista({ slug, turnos, yaPasaron = false }: { slug: string; turnos: MiReservaEnLista[]; yaPasaron?: boolean }) {
+  const ruta = useRuta()
   const { hoy } = ahoraArgentina()
   return (
     <ul className="tumt-lista">
@@ -216,6 +219,9 @@ function Lista({ slug, turnos, yaPasaron = false }: { slug: string; turnos: MiRe
             </span>
             <ChevronRight size={18} aria-hidden className="tumt-ir" />
           </Link>
+          {yaPasaron && !!x.servicioIds?.length && (
+            <Link href={ruta('reserva', '', { repetir: x.servicioIds.join(','), ...(x.recursoId ? { con: x.recursoId } : {}) })} className="tur-enlace tumt-repetir"><RotateCcw size={15} aria-hidden /> Repetir</Link>
+          )}
         </li>
       ))}
     </ul>
@@ -243,6 +249,7 @@ const CSS = `
   .tumt-que { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
   .tumt-que > span { font-size: 14px; color: var(--color-body); }
   .tumt-ir { color: var(--color-body); }
+  .tumt-repetir { margin-left: 12px; }
   @media (max-width: 600px) {
     .tumt { padding-top: 28px; }
     .tumt-fila { grid-template-columns: minmax(0, 1fr) auto; }

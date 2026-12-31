@@ -539,11 +539,27 @@ charla y 800 por día; pasados, contesta con los botones.
 Tercer rol de `platform_admins.role` (`MARKETING`, migración `20261021010000_platform_admin_rol_marketing`: agrega el valor al enum, no toca datos).
 Es para quien lleva las redes y los videos (por ejemplo, Milagros). A diferencia del OPERATOR, que **lee todo** y no escribe lo sensible, un MARKETING
 solo entra a lo que lo nombra a propósito (`PlatformAdminGuard`: sin `@SuperadminYMarketing()` / `@TodoElEquipo()` lo rechaza, también en lectura).
-Hoy puede: Resumen (sin facturación: `overview` le saca el MRR y las suscripciones), Marketing completo (TikTok, Instagram con mensajes directos y
-contenido, videos, tutoriales, prospección y el conector de Claude), y Correo (ver, vista previa y enviar; las casillas siguen siendo de SUPERADMIN).
-De Negocios ve solo el contacto (dueño/a, email, WhatsApp y redes de la tienda) y la dirección de la tienda (subdominio y dominios
-propios activos), por un endpoint aparte (`GET /platform/business-contacts`, `contactos-negocios.ts`) cuyo `select` no lee nada más: sin ventas,
-pedidos, suscripción, estado ni ficha (desde el 12/11). No ve Soporte, Costos, Admins, Actividad, Auditoría ni campañas. La lista exacta está fijada en `test/unit/platform.rol-marketing.unit-spec.ts`.
+Hoy puede: Resumen (sin facturación: `overview` le saca el MRR y las suscripciones), Marketing (TikTok, Instagram con mensajes directos y
+contenido, videos, tutoriales, prospección, el conector de Claude y la lista de Leads, que solo lee), Plantillas (el recorrido de las plantillas
+de WhatsApp: `captacion/flujo`), Wizard (la analítica del alta; abrir o cerrar un módulo sigue siendo de SUPERADMIN) y Correo (ver, vista previa y
+enviar; las casillas siguen siendo de SUPERADMIN).
+De los negocios ve la **cartera** (en el panel, la sección «Clientes»: `GET /platform/cartera`, `src/platform/cartera.ts`, desde el 29/12; antes, desde el 12/11, solo el contacto):
+los reales, sin los de prueba ni la demo, con su rubro, su plan, si pagan y si renovaron, cómo vienen armando, cómo venden, de qué tamaño son y
+su contacto (dueño/a, email, WhatsApp, redes y la dirección de la tienda). Es una lectura aparte cuyo `select` no lee plata: ni lo que paga cada
+negocio ni lo que vende (de los cobros, cuántos se aprobaron; de los pedidos, solo si ya vendió). La lista de Negocios y la ficha le siguen cerradas.
+La cartera la ven también SUPERADMIN y OPERATOR.
+Desde la cartera se les escribe a los negocios por correo (desde el 29/12; SUPERADMIN y MARKETING, los mismos que mandan un correo suelto;
+`POST /platform/correo/negocios/enviar` y `.../vista-previa`, `GET /platform/correo/cupo`, reglas en `src/platform/correo/a-negocios.ts`):
+a uno o a los que se están viendo. Cada negocio recibe su propio correo, con su nombre, su negocio y su tienda completados; el panel manda
+ids y la dirección la resuelve la API (la cuenta de su dueño/a y, si no tiene, el email de contacto de la tienda), así que no sirve para
+escribirle a una lista cualquiera; el mismo correo no se le repite al mismo negocio en 10 minutos, y cada uno cuenta para el tope de Correo
+(`TOPE_DIARIO` en `correo.service.ts`: 100 correos en 24 horas entre todo el equipo). Van hasta 10 negocios por pedido porque salen de a uno
+con una pausa y el proxy corta a los 60 segundos: el panel manda de a tandas de 5 y muestra el avance. Cada correo queda en Enviados y en Actividad.
+**El WhatsApp de la empresa no lo ve** (desde el 29/12): `WhatsappVentasController` es solo de SUPERADMIN, también para leer, porque el
+estado ya trae quién le escribe al número. Tampoco le llegan al teléfono los avisos de charlas de WhatsApp ni los de la captación (`rolesDelAviso`
+y `sigueALaVista` en `notificaciones-app/avisos-del-equipo.ts`; los de Instagram y los de negocios nuevos, sí), y los leads los lee sin el rastro
+de la captación (`leadParaLeer` en `marketing/leads/leads.service.ts`).
+No ve Soporte, Costos, Admins, Actividad, Auditoría ni campañas. La lista exacta está fijada en `test/unit/platform.rol-marketing.unit-spec.ts`.
 Dar el rol: Super panel → Admins → editar → Rol «Marketing». Ahí mismo se le saca el acceso total a quien lo tenga como SUPERADMIN.
 Sus videos los aprueba la dirección (`politica-aprobacion.ts` sigue mandando por quién subió); los avisos por correo de videos también le llegan.
 
@@ -685,9 +701,9 @@ entrega a Apple y a Google con un solo pedido HTTP. Cómo funciona de punta a pu
   (`apps/mobile/scripts/expo-de-prueba.cjs`): no va en producción ni en staging.
 - **Sin un cron nuevo.** El aviso sale en el mismo pedido que lo dispara (el pedido a Expo va primero, porque con
   `--cpu-throttling` lo que queda para después de responder casi no recibe CPU). Lo que se revisa cada tanto (quién
-  espera una respuesta, las tareas que fallaron, los resúmenes) va en el job de cada 5 minutos. Los teléfonos de sesiones
-  vencidas o revocadas y los de quien se desactivó en Admins se borran en el envío siguiente; los que Expo informa
-  como desinstalados, también.
+  espera una respuesta, las tareas que fallaron, las suscripciones que vencieron, los resúmenes) va en el job de cada 5
+  minutos. Los teléfonos de sesiones vencidas o revocadas y los de quien se desactivó en Admins se borran en el envío
+  siguiente; los que Expo informa como desinstalados, también.
 - **A quién le llega:** a quien puede abrir la pantalla del aviso, según su rol (`EVENTOS_DEL_EQUIPO`), menos los tipos
   que esa persona apagó en «Notificaciones», al pie del menú del superadmin. Lo de cobros, solo a los superadmin. El
   mail a soporte o a `ALERTAS_PLATAFORMA_EMAIL` sigue saliendo igual.
@@ -735,6 +751,35 @@ muestra los datos de todos los negocios. Por eso existe un rol de `platform_admi
   app). Nunca en el repositorio, que es público. Conviene cambiarla cuando termina una revisión.
 - **Si hay que cortarla:** desactivar la cuenta en Admins. Deja de valer en el pedido siguiente.
 
+## Google Ads (Traslados, plan Avanzado)
+
+El dueño conecta SU cuenta de Google Ads desde el panel (`src/google-ads/`) y crea, pausa y cambia anuncios de búsqueda de
+sus destinos. Los anuncios los paga él a Google; Órbita no toca esa plata. API v26 por REST, sin librería.
+
+**Estado al 30/12/2026:** la pantalla de permisos y el cliente OAuth ya están creados; falta que Google dé el nivel de acceso a la
+API. Lo que sus políticas exigen decirle al dueño ya está escrito (panel, `/privacidad#google-ads`, eliminación de datos, página de
+venta y el correo `google-ads-conectado`): si cambia qué datos se leen o se guardan, hay que cambiar también la privacidad.
+
+**Está apagado hasta hacer esto, una sola vez:**
+
+1. En Google Cloud (proyecto `orbita-api-corp`): habilitar **Google Ads API** y pedir el nivel de acceso **Explorer** (2.880
+   operaciones por día entre todos los negocios; si no alcanza, Basic). Sin ese permiso Google contesta
+   `CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`.
+2. En la pantalla de consentimiento OAuth, sumar el permiso `https://www.googleapis.com/auth/adwords` y publicarla. Google
+   puede pedir una verificación: hasta que la apruebe, el dueño ve un aviso de «app no verificada».
+3. Crear un cliente OAuth web nuevo (no el del login) con la vuelta `https://api.orbita.site/api/v1/google-ads/callback`.
+4. En `deploy/env-vars.yaml`: `GOOGLE_ADS_CLIENT_ID` y `GOOGLE_ADS_REDIRECT_URI` (esa misma dirección).
+5. En Secret Manager: `GOOGLE_ADS_CLIENT_SECRET` y `GOOGLE_ADS_TOKEN_KEY` (`openssl rand -hex 32`), con lectura para la cuenta
+   de servicio de Cloud Run. **Recién después** sumarlos a `SECRETS=` en `deploy.sh`: con un secret que no existe, el deploy falla.
+6. Migración `20261229150000_google_ads` (aditiva) y `deploy.sh`.
+7. Probar con una cuenta propia entrando a `/admin/ventas/google-ads`: conectar, crear un anuncio con poco presupuesto, verlo en
+   Google Ads y pausarlo.
+8. Poner `GOOGLE_ADS_ABIERTO = true` en `apps/web/src/modules/turismo/googleAds.ts`: recién ahí aparece en el menú, en los
+   planes y en la página de venta.
+
+- Si la página se cae (falta de pago, pausa o baja), el mantenimiento nocturno pausa sus anuncios. No se prenden solos.
+- Sin el Avanzado, el dueño puede pausar y desconectar, pero no crear ni reanudar.
+
 ## Facturación ARCA (cada negocio factura con su CUIT)
 
 Sirve a Tienda (pedidos) y a Turnos (turnos atendidos), con las migraciones `20261214180000_facturacion_arca` y
@@ -781,6 +826,19 @@ openssl req -new -key arca.key -subj "/C=AR/O=Orbita/CN=orbita/serialNumber=CUIT
 El negocio (lo ve paso a paso en el panel): crea un punto de venta para web services ("Factura Electrónica - Monotributo - Web Services", o "RECE para aplicativo y web services" si es responsable inscripto), delega "Facturación Electrónica" al CUIT representante y carga sus datos.
 
 Órbita: aceptar la delegación en el Administrador de Relaciones, asociar ese CUIT al certificado (computador fiscal) con el servicio `wsfe`, confirmar que el CUIT es de ese negocio y recién entonces **Habilitar CUIT** en el superadmin.
+
+## Punto de venta: los cobros con posnet
+
+Una sola aplicación de Órbita por cada marca; cada negocio vincula su cuenta desde Configuración, en la caja. Lo que falte
+en el entorno hace que esa marca no se ofrezca: no rompe nada.
+
+- **Clover:** `CLOVER_AMBIENTE`, `CLOVER_APP_ID`, `CLOVER_RAID` y `CLOVER_VUELTA` en `deploy/env-vars.yaml`;
+  `CLOVER_APP_SECRET` en Secret Manager (**crearlo antes de desplegar**: `deploy.sh` ya lo nombra y sin él el deploy falla).
+  Sale del panel de Clover → la aplicación → App Settings. Si se cambia ahí: `versions add` y redesplegar.
+- **Payway:** `PAYWAY_AMBIENTE`. **Nave:** `NAVE_AMBIENTE`, `NAVE_CLIENT_ID`, `NAVE_AUDIENCE` y el secreto
+  `NAVE_CLIENT_SECRET`. Todavía sin cargar en producción.
+
+El alta del módulo se abre desde Superadmin → Wizard. Mientras está cerrada, su tarjeta no aparece en el alta.
 
 ## Ver logs
 
@@ -1547,6 +1605,7 @@ anonimiza nada: no quedan filas con "Cliente eliminado" ni mails tipo
 | `audit_logs` | guardan `member_name`, el nombre del empleado que hizo cada cosa |
 | `notifications`, `orbi_conversations` | pueden citar nombres de clientes / conversaciones del panel |
 | `mp_credentials` | secreto que permite operar sobre la cuenta de MP de alguien que ya se fue |
+| `google_ads_connections` | ídem, sobre su cuenta de Google Ads |
 
 **El límite exacto:** si el dato personal vive DENTRO del comprobante fiscal,
 se queda; si es un dato de la cuenta (login, contacto, preferencias,

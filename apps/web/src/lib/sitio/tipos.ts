@@ -142,6 +142,12 @@ export interface Tematica {
      * efecto de fondo ni el anuncio.
      */
     panel: boolean
+    /**
+     * Mostrar el efecto en la portada de las tiendas de los negocios, unos segundos al entrar
+     * (landing/components/v2/tematica/EfectoEnTiendas.tsx). Apagado de fábrica: es el sitio de
+     * ellos, así que prenderlo es una decisión del equipo.
+     */
+    tiendas: boolean
     anuncio: Anuncio
     cuenta: CuentaRegresiva
     /** Textos del hero SOLO mientras dure la temática. Vacío = el del contenido. */

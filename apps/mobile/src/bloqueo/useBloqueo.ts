@@ -64,8 +64,14 @@ async function averiguarMetodo(): Promise<Metodo> {
   }
 }
 
-/** `pedirSalir`: le pide a la página que cierre la sesión (Armazon.tsx). */
-export function useBloqueo({ pedirSalir }: { pedirSalir: () => void }): Bloqueo {
+interface Opciones {
+  /** Le pide a la página que cierre la sesión (Armazon.tsx). */
+  pedirSalir: () => void
+  /** El arranque animado todavía está en camino: tapa todo, así que el pedido espera a que llegue. */
+  arrancando: boolean
+}
+
+export function useBloqueo({ pedirSalir, arrancando }: Opciones): Bloqueo {
   const [guardada] = useState(leerCuenta)
   const [estado, setEstado] = useState<Estado>(() => siguiente(SIN_NADA, { tipo: 'arranque', guardada }))
   const [metodo, setMetodo] = useState<Metodo | null>(null)
@@ -190,19 +196,20 @@ export function useBloqueo({ pedirSalir }: { pedirSalir: () => void }): Bloqueo 
   const puede = metodo !== null && metodo.nivel !== 'ninguno'
 
   // Al trabarse, y cada vez que la app queda en primer plano estando trabada, el pedido sale solo.
+  // Al abrir la app, apenas llega el arranque animado.
   useEffect(() => {
     const conviene = convienePreguntarSola({
-      trabada: estaTrabada, puede, enPrimerPlano: AppState.currentState === 'active', enCurso: enCurso.current,
+      trabada: estaTrabada, puede, arrancando, enPrimerPlano: AppState.currentState === 'active', enCurso: enCurso.current,
       saliendo: salidaRef.current === 'saliendo', milisegundosDesdeElUltimo: Date.now() - finDelUltimo.current,
     })
     if (conviene) desbloquear()
-  }, [estaTrabada, puede, llegadas, desbloquear, salidaRef])
+  }, [estaTrabada, puede, arrancando, llegadas, desbloquear, salidaRef])
 
   useEffect(() => {
-    if (!estaTrabada) return
+    if (!estaTrabada || arrancando) return
     const espera = setTimeout(() => setConBotones(true), ESPERA_DE_LOS_BOTONES_MS)
     return () => clearTimeout(espera)
-  }, [estaTrabada])
+  }, [estaTrabada, arrancando])
 
   // Dejó de hacer falta con el pedido a la vista (la sesión se había vencido): se saca. iOS no deja.
   useEffect(() => {

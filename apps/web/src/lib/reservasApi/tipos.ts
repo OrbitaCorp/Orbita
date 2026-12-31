@@ -3,6 +3,8 @@
 // apps/api/src/reservas/reservas.types.ts y de los DTOs: si cambia algo allá,
 // cambia acá. Ningún módulo importa de otro; los tres importan de acá.
 
+import type { MiMembresia, PlanPublico } from './turnos'
+
 export type Modulo = 'TURNOS' | 'ALQUILERES' | 'GIMNASIO'
 export type TipoRecurso = 'PROFESIONAL' | 'ESPACIO' | 'CANCHA' | 'SALON' | 'ALOJAMIENTO' | 'CLASE'
 export type Estado = 'RETENIDA' | 'PENDIENTE' | 'CONFIRMADA' | 'COMPLETADA' | 'CANCELADA' | 'VENCIDA' | 'AUSENTE'
@@ -69,7 +71,11 @@ export type ConfigPublica = Pick<Config,
   'modulo' | 'confirmacion' | 'retencionMinutos' | 'anticipacionMinimaMinutos' | 'anticipacionMaximaDias' | 'cancelacionHastaHoras'
   | 'reprogramacionHastaHoras' | 'reprogramacionesMaximas' | 'senaPorcentaje' | 'senaMonto' | 'senaReembolsable' | 'senaOnline' | 'listaDeEspera' | 'horario'>
   /** Lo que el módulo puso en `datos.publico` de la config (el alias para transferir, el WhatsApp…). */
-  & { publico?: Record<string, unknown> | null }
+  & {
+    publico?: Record<string, unknown> | null
+    /** Turnos: las membresías que se pueden pedir desde el sitio. */
+    membresias?: PlanPublico[] | null
+  }
 
 export interface Recurso {
   id: string
@@ -104,7 +110,11 @@ export interface Servicio {
   activo: boolean
 }
 
-export interface ServicioFoto { id: string; nombre: string; duracionMinutos: number; precio: number }
+export interface ServicioFoto {
+  id: string; nombre: string; duracionMinutos: number; precio: number
+  /** Turnos: si se hacen varios servicios seguidos en el mismo turno, cada uno (el principal primero). Lo de arriba es la suma. */
+  partes?: { id: string; nombre: string; duracionMinutos: number; precio: number }[]
+}
 
 export interface Reserva {
   id: string
@@ -175,6 +185,8 @@ export interface MiReserva {
   politica: Politica
   recurso: { id: string; nombre: string; tipo: TipoRecurso } | null
   negocio: { nombre: string }
+  /** Turnos: la dirección del local. null si es a domicilio o no la cargó. Opcional: una API anterior no la manda. */
+  direccion?: string | null
   /** Si alguna cuenta la guardó en "Mis turnos" (no dice cuál). Opcional: una API anterior no lo manda. */
   guardada?: boolean
   /** Si la seña que falta se puede pagar online desde acá. Opcional: una API anterior no lo manda. */
@@ -183,6 +195,12 @@ export interface MiReserva {
   fidelidad?: TarjetaDeReserva | null
   /** Sus puntos, si el negocio usa puntos en lugar de sellos. Opcional: una API anterior no lo manda. */
   puntos?: PuntosDeReserva | null
+  /** Su membresía, si tiene. Opcionales: una API anterior no las manda. */
+  membresia?: MiMembresia | null
+  /** Qué hizo la membresía en este turno: lo incluyó o le hizo un descuento sobre `precioLista`. */
+  conMembresia?: { incluido: boolean; descuento: number; precioLista: number } | null
+  /** Dónde dejarle una reseña al negocio en Google, con el turno ya atendido. */
+  resena?: string | null
 }
 
 /** Una tarjeta de sellos: cuántos lleva (de 0 a `meta`) y si el próximo turno que sume es el de premio. */
@@ -234,6 +252,9 @@ export interface MiReservaEnLista {
   servicio: string | null
   recurso: string
   precio: number
+  /** Para repetirlo. Opcionales: una API anterior no los manda. */
+  recursoId?: string
+  servicioIds?: string[]
 }
 
 /** Las reservas guardadas en la cuenta: las próximas (todas) y las anteriores (por página). */
@@ -386,6 +407,8 @@ export interface ClienteReservas {
   clave: string
   nombre: string
   telefono: string | null
+  /** Solo en Turnos, y solo a quien ve los datos de contacto. */
+  email?: string | null
   visitas: number
   ausencias: number
   /** AAAA-MM-DD de la última atendida. */
@@ -414,6 +437,8 @@ export interface Pedido {
   modulo: Modulo
   recursoId: string
   servicioId?: string
+  /** Turnos: otros servicios seguidos, en el mismo turno (hasta 2). */
+  tambien?: string[]
   fecha: string
   /** Minutos de Argentina. Un alojamiento lo ignora. */
   inicioMinutos?: number

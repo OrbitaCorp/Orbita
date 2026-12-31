@@ -1,25 +1,28 @@
-// El modo "Puntos y premios" de la tarjeta de fidelidad: cuántos puntos da cada
+// El modo "con puntos" de la tarjeta de fidelidad: cuántos puntos da cada
 // turno, los premios por los que se cambian, la bienvenida y el vencimiento, y
 // cómo lo ve el cliente en "Mi turno". Las reglas (y lo que se valida al
 // guardar) están en datos/puntos.ts; lo aplica la API.
 import { useState } from 'react'
-import { Clock, Gift, Coins, Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
 import type { ServicioBase } from '@/modules/turnos/datos/agenda'
 import type { RubroTurnos } from '@/modules/turnos/datos'
 import { ofreceCatalogo } from '@/modules/turnos/datos/catalogo'
-import { LIMITES_PUNTOS, diaTxt, puntosTxt, turnosPara, type BorradorPuntos, type ConfigPuntos } from '@/modules/turnos/datos/puntos'
-import { Boton, BotonIcono, BotonVista, CampoLibre, FilaSwitch, SecCard, Segmentado, VistaCliente } from './ui'
+import { LIMITES_PUNTOS, diaTxt, puntosTxt, turnosPara, type BorradorPuntos } from '@/modules/turnos/datos/puntos'
+import { Elegir, SiNo, Valor, con } from '../configuracion/opciones'
+import { Desplegable } from '../configuracion/ui'
+import { BotonDibujado } from './dibujos'
+import { Bloque, Boton, BotonIcono, VistaCliente } from './ui'
 
-const VENCE: { id: ConfigPuntos['venceMeses']; label: string }[] = [{ id: 6, label: 'A los 6 meses' }, { id: 12, label: 'Al año' }, { id: 0, label: 'No vencen' }]
 const soloNumeros = (t: string) => t.replace(/\D/g, '').slice(0, 7)
 const num = (t: string) => Number(t) || 0
+const PUNTOS = [{ id: 1, label: 'puntos' }]
 let vuelta = 0
 /** Un id corto, único en la lista: `crypto.randomUUID` no existe en un subdominio por http (desarrollo). */
 const idNuevo = () => `p${Date.now().toString(36)}${(vuelta++).toString(36)}`
 
-function CampoPuntos({ id, value, onChange, placeholder, label, ancho = 130 }: { id?: string; value: string; onChange: (v: string) => void; placeholder?: string; label?: string; ancho?: number }) {
-  return <input id={id} aria-label={label} className="rv-input rv-num" inputMode="numeric" value={value} placeholder={placeholder} onChange={e => onChange(soloNumeros(e.target.value))} style={{ width: ancho, maxWidth: '100%' }} />
+function CampoPuntos({ value, onChange, placeholder, label }: { value: string; onChange: (v: string) => void; placeholder?: string; label: string }) {
+  return <input aria-label={label} className="rv-input rv-num" inputMode="numeric" value={value} placeholder={placeholder} onChange={e => onChange(soloNumeros(e.target.value))} style={{ width: 104, flex: 'none' }} />
 }
 
 export function PuntosConfig({ b, poner, servicios, rubro, avisar }: {
@@ -45,62 +48,57 @@ export function PuntosConfig({ b, poner, servicios, rubro, avisar }: {
 
   return (
     <>
-      <SecCard titulo="Cuántos puntos da un turno" Icon={Coins} bajada="Se suman solos cuando marcás el turno como atendido. Una falta o un turno cancelado no suman.">
-        <CampoLibre label="Puntos por turno" htmlFor="tua-pts-turno" style={{ marginBottom: 12 }}>
-          <CampoPuntos id="tua-pts-turno" value={b.porTurno} onChange={v => poner({ porTurno: v })} placeholder="100" />
-        </CampoLibre>
-        <FilaSwitch titulo="Algunos servicios dan otra cantidad" ayuda="Por ejemplo, más puntos por un servicio más caro. Con 0, ese servicio no suma."
-          on={b.servicios !== null} onChange={v => poner({ servicios: v ? {} : null })}>
-          <div style={{ display: 'grid', gap: 8 }}>
-            {servicios.map(s => (
-              <label key={s.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 13.5, minHeight: 44 }}>
-                <span style={{ minWidth: 0 }}>{s.nombre}</span>
-                <CampoPuntos value={b.servicios?.[s.id] ?? ''} onChange={v => poner({ servicios: { ...b.servicios, [s.id]: v } })} placeholder={b.porTurno || '0'} ancho={110} />
-              </label>
-            ))}
-            {servicios.length === 0 && <p className="rv-ayuda" style={{ margin: 0 }}>Todavía no cargaste servicios.</p>}
-          </div>
-        </FilaSwitch>
-      </SecCard>
+      <Bloque>
+        <Valor nombre="¿Cuántos puntos da un turno?" valor={num(b.porTurno)} opciones={con([50, 100, 200], String)} unidades={PUNTOS} min={0} max={LIMITES_PUNTOS.porTurno[1]} onChange={n => poner({ porTurno: String(n) })} />
+        {servicios.length > 0 && <>
+          <SiNo nombre="¿Algún servicio da otra cantidad?" on={b.servicios !== null} onChange={v => poner({ servicios: v ? {} : null })} ayuda={b.servicios !== null ? 'Con 0, ese servicio no suma.' : undefined} />
+          <Desplegable abierto={b.servicios !== null}>
+            <ul className="tua-lista">
+              {servicios.map(s => (
+                <li key={s.id} className="tua-item">
+                  <b className="tua-crece">{s.nombre}</b>
+                  <CampoPuntos label={`Puntos de ${s.nombre}`} value={b.servicios?.[s.id] ?? ''} onChange={v => poner({ servicios: { ...b.servicios, [s.id]: v } })} placeholder={b.porTurno || '0'} />
+                </li>
+              ))}
+            </ul>
+          </Desplegable>
+        </>}
+      </Bloque>
 
-      <SecCard titulo="Los premios" Icon={Gift} bajada="Los cambia tu equipo desde la ficha de cada cliente, cuando se los lleva.">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {b.premios.map((p, i) => {
-            const turnos = turnosPara(num(p.puntos), num(b.porTurno))
-            return (
-              <div key={p.id} className="tua-item">
-                <input className="rv-input" aria-label={`Nombre del premio ${i + 1}`} value={p.nombre} maxLength={LIMITES_PUNTOS.nombre} placeholder="Ej.: una pomada, un corte" onChange={e => cambiar(p.id, { nombre: e.target.value })} style={{ flex: '1 1 180px', width: 'auto', minWidth: 0 }} />
-                <CampoPuntos label={`Puntos que cuesta el premio ${i + 1}`} value={p.puntos} onChange={v => cambiar(p.id, { puntos: v })} placeholder="Puntos" ancho={96} />
-                <small className="rv-num" style={{ flex: '0 0 72px', fontSize: 12, color: 'var(--color-muted)' }}>{turnos ? `${turnos} ${turnos === 1 ? 'turno' : 'turnos'}` : ''}</small>
-                <BotonIcono Icon={Trash2} peligro label={`Borrar el premio ${p.nombre || i + 1}`} onClick={() => poner({ premios: b.premios.filter(x => x.id !== p.id) })} />
-              </div>
-            )
-          })}
-          {b.premios.length === 0 && <p className="rv-ayuda" style={{ margin: 0 }}>Todavía no cargaste premios.</p>}
-        </div>
-        <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+      <Bloque titulo="¿Por qué los cambian?">
+        {b.premios.length > 0 && (
+          <ul className="tua-lista">
+            {b.premios.map((p, i) => {
+              const turnos = turnosPara(num(p.puntos), num(b.porTurno))
+              return (
+                <li key={p.id} className="tua-item" style={{ paddingLeft: 10 }}>
+                  <input className="rv-input tua-crece" aria-label={`Nombre del premio ${i + 1}`} value={p.nombre} maxLength={LIMITES_PUNTOS.nombre} placeholder="Ej.: una pomada, un corte" onChange={e => cambiar(p.id, { nombre: e.target.value })} style={{ width: 'auto' }} />
+                  <CampoPuntos label={`Puntos que cuesta el premio ${i + 1}`} value={p.puntos} onChange={v => cambiar(p.id, { puntos: v })} placeholder="Puntos" />
+                  <span style={{ minWidth: 62 }}>{turnos ? `${turnos} ${turnos === 1 ? 'turno' : 'turnos'}` : ''}</span>
+                  <BotonIcono Icon={Trash2} peligro label={`Borrar el premio ${p.nombre || i + 1}`} onClick={() => poner({ premios: b.premios.filter(x => x.id !== p.id) })} />
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {productos && !lleno && (libres.length > 0
+          ? <div className="tur-ops" role="group" aria-label="Elegir un producto del catálogo">{libres.map(n => <button key={n} type="button" className="tur-op" onClick={() => agregar(n)}>{n}</button>)}</div>
+          : <p>Ya está todo tu catálogo en la lista.</p>)}
+        <div className="tua-acciones">
           <Boton variant="outline" icon={<Plus size={15} aria-hidden />} disabled={lleno} onClick={() => agregar()}>Agregar premio</Boton>
           {catalogo && !productos && <Boton variant="ghost" disabled={lleno} onClick={() => void traer()}>Traer del catálogo</Boton>}
-          {productos && (libres.length > 0
-            ? (
-              <select className="rv-select" aria-label="Elegir un producto del catálogo" value="" disabled={lleno} onChange={e => { if (e.target.value) agregar(e.target.value) }} style={{ width: 'auto', maxWidth: '100%' }}>
-                <option value="">Elegí un producto…</option>
-                {libres.map(n => <option key={n} value={n}>{n}</option>)}
-              </select>
-            ) : <span className="rv-ayuda">Ya está todo tu catálogo en la lista.</span>)}
         </div>
-        {lleno && <p className="rv-ayuda" style={{ margin: '10px 0 0' }}>Hasta {LIMITES_PUNTOS.premios} premios.</p>}
-      </SecCard>
+        <p>{lleno ? `Hasta ${LIMITES_PUNTOS.premios} premios.` : 'Los canjeás vos, desde la ficha de cada persona.'}</p>
+      </Bloque>
 
-      <SecCard titulo="Bienvenida y vencimiento" Icon={Clock}>
-        <CampoLibre label="Puntos de bienvenida" htmlFor="tua-pts-bienvenida" ayuda="De regalo, una sola vez, con el primer turno atendido. Dejalo vacío si no querés dar.">
-          <CampoPuntos id="tua-pts-bienvenida" value={b.bienvenida} onChange={v => poner({ bienvenida: v })} placeholder="0" />
-        </CampoLibre>
-        <CampoLibre label="Cuándo vencen" style={{ marginBottom: 0 }}
-          ayuda={b.venceMeses ? 'Un mes antes le avisamos por correo, si dejó su email. Un cambio acá vale para los puntos que se sumen de ahora en más.' : 'Quedan guardados hasta que los use.'}>
-          <Segmentado label="Cuándo vencen los puntos" valor={b.venceMeses} onChange={v => poner({ venceMeses: v })} opciones={VENCE} />
-        </CampoLibre>
-      </SecCard>
+      <Bloque>
+        <Valor nombre="¿Les regalás puntos de bienvenida?" valor={num(b.bienvenida)} opciones={con([0, 50, 100], n => (n ? String(n) : 'No'))} unidades={PUNTOS} min={1} max={LIMITES_PUNTOS.bienvenida[1]} onChange={n => poner({ bienvenida: n ? String(n) : '' })}
+          ayuda={num(b.bienvenida) ? 'Una sola vez, con el primer turno atendido.' : undefined} />
+      </Bloque>
+      <Bloque>
+        <Elegir nombre="¿Cuándo vencen?" valor={b.venceMeses} opciones={[{ id: 6, label: 'A los 6 meses' }, { id: 12, label: 'Al año' }, { id: 0, label: 'Nunca' }]} onChange={v => poner({ venceMeses: v })}
+          ayuda={b.venceMeses ? 'Un mes antes le avisamos por correo.' : undefined} />
+      </Bloque>
     </>
   )
 }
@@ -110,28 +108,20 @@ export function PreviewPuntos({ b, rubro }: { b: BorradorPuntos; rubro: RubroTur
   const porTurno = num(b.porTurno)
   const saldo = porTurno * 3
   const premios = b.premios.filter(p => p.nombre.trim() && num(p.puntos) > 0).map(p => ({ ...p, n: num(p.puntos) })).sort((x, y) => x.n - y.n).slice(0, 4)
-  const anio = new Date().getFullYear() + 1
   return (
-    <VistaCliente rubro={rubro} nota="Así se ve en el link de su turno. El saldo es de ejemplo.">
-      <div>
-        <div style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>Tus puntos</div>
-        <div className="tua-titulo rv-num" style={{ fontSize: 30, marginTop: 2 }}>{saldo.toLocaleString('es-AR')}</div>
-        <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 6, lineHeight: 1.5 }}>
-          Con este turno sumás {puntosTxt(porTurno)}.{b.venceMeses > 0 && <> Los primeros vencen el {diaTxt(`${anio}-06-15`)}.</>}
-        </div>
-      </div>
-      <div className="tua-tarjeta" style={{ display: 'grid', gap: 10 }}>
-        {premios.length === 0 && <span style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>Acá aparecen tus premios.</span>}
+    <VistaCliente rubro={rubro} titulo={<span className="rv-num">Tenés {saldo.toLocaleString('es-AR')} puntos</span>}
+      bajada={<>Con este turno sumás {puntosTxt(porTurno)}.{b.venceMeses > 0 && <> Los primeros vencen el {diaTxt(`${new Date().getFullYear() + 1}-06-15`)}.</>}</>}
+      nota="Lo ven en el link de su turno, con su saldo. Suman los que marcás como atendidos.">
+      <span style={{ display: 'grid', gap: 8 }}>
+        {premios.length === 0 && <span className="tua-caja">Acá aparecen tus premios.</span>}
         {premios.map(p => (
-          <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13, color: 'var(--color-text)' }}>
-            <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{p.nombre}</span>
-            <span className="rv-num" style={{ flexShrink: 0, fontWeight: saldo >= p.n ? 700 : 400, color: saldo >= p.n ? 'var(--color-primary)' : 'var(--color-muted)' }}>
-              {saldo >= p.n ? 'Te alcanza' : `Te faltan ${(p.n - saldo).toLocaleString('es-AR')}`}
-            </span>
-          </div>
+          <span key={p.id} className="tua-caja">
+            <span className="tua-entre"><b style={{ overflowWrap: 'anywhere' }}>{p.nombre}</b>
+              {saldo >= p.n ? <span style={{ fontWeight: 600, color: 'var(--chip-primary-fg)' }}>Te alcanza</span> : <span className="rv-num">Te faltan {(p.n - saldo).toLocaleString('es-AR')}</span>}</span>
+          </span>
         ))}
-      </div>
-      <BotonVista aviso="Demo: abre la página de reservas.">Reservar mi próximo turno</BotonVista>
+      </span>
+      <span style={{ display: 'block', marginTop: 20 }}><BotonDibujado>Reservar mi próximo turno</BotonDibujado></span>
     </VistaCliente>
   )
 }

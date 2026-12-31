@@ -18,6 +18,7 @@ import {
   marcarAvisadas, porAvisar, type Anotadas, type CorridaEsperada, type Falla, type Grupo,
 } from './tareas';
 import { DIA, HORA, type AvisoConClave } from './textos';
+import { avisoDeVencida, avisoDeVencidas, claveDeLaVencida, DE_A_UNA, esHoraDeLasVencidas } from './vencidas';
 
 const DESDE = 'vigilancia:desde';
 /** Lo más que se manda en una corrida. Lo que queda sale en la siguiente, a los 5 minutos. */
@@ -44,7 +45,7 @@ export const tiendasDelReporte = (empresa: string | null) =>
 
 /**
  * Los avisos al equipo que salen de controlar algo cada tanto: alguien espera una respuesta (14 a 16, esperas.ts), falló una
- * tarea automática (24, tareas.ts) y los resúmenes (28 a 32, resumenes.service.ts).
+ * tarea automática (24, tareas.ts), se venció una suscripción (vencidas.ts) y los resúmenes (28 a 32, resumenes.service.ts).
  *
  * Lo llama InternalCronController cada 5 minutos, después de todo lo que ya hace ese disparo. Nunca tira, y lo que falla no
  * frena lo demás. Cada aviso lleva su clave (`unaVez`): aunque se lo encuentre de nuevo en la corrida siguiente, o en dos a la
@@ -68,6 +69,7 @@ export class VigilanciaService {
     await this.sinTirar('las tareas automáticas', () => this.revisarPasos(fallas, ahora));
     await this.sinTirar('las corridas programadas', () => this.revisarCorridas(ahora));
     await this.sinTirar('quién espera respuesta', () => this.revisarEsperas(ahora));
+    await this.sinTirar('las suscripciones vencidas', () => this.revisarVencidas(ahora));
     await this.sinTirar('los resúmenes', () => this.resumenes.mandar(ahora));
   }
 
@@ -217,6 +219,32 @@ export class VigilanciaService {
     return consultas.flatMap(
       (c) => avisoDeConsulta({ number: c.number, quien: c.business?.name ?? c.contactName, mensajes: c.messages }, ahora, desde) ?? [],
     );
+  }
+
+  // ── Aparte del PDF. Se venció una suscripción ─────────────────────────────
+
+  /**
+   * Las que están en los días de gracia (SubscriptionsService.reconcileOverdueSubscriptions). Acá sale también lo que ya venía
+   * de antes de controlarlo: todavía está a tiempo de pagar.
+   */
+  private async revisarVencidas(ahora: Date): Promise<void> {
+    if (!esHoraDeLasVencidas(ahora)) return;
+    const vencidas = await this.prisma.subscription.findMany({
+      where: { status: 'PAST_DUE', business: SOLO_REALES },
+      orderBy: { currentPeriodEnd: 'desc' },
+      select: { id: true, origin: true, esPrueba: true, gracePeriodDays: true, currentPeriodEnd: true, business: { select: { id: true, name: true } } },
+    });
+    const yaSalieron = await this.yaSalieron(vencidas.map(claveDeLaVencida));
+    const nuevas = vencidas.filter((v) => !yaSalieron.has(claveDeLaVencida(v)));
+    if (nuevas.length <= DE_A_UNA) {
+      for (const vencida of nuevas) await this.equipo?.avisar(avisoDeVencida(vencida, ahora));
+      return;
+    }
+    const juntas = avisoDeVencidas(nuevas);
+    await this.equipo?.avisar(juntas);
+    // Si Expo falló no quedan marcadas, y salen en la corrida siguiente.
+    if ((await this.yaSalieron([juntas.unaVez])).size === 0) return;
+    await this.prisma.avisoEquipoEnviado.createMany({ data: nuevas.map((v) => ({ asunto: claveDeLaVencida(v), enviadoEn: ahora })), skipDuplicates: true });
   }
 
   // ── Lo que comparten ──────────────────────────────────────────────────────

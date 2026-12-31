@@ -19,7 +19,8 @@ import type { RubroTurnos } from '@/modules/turnos/datos'
 import { Campo, OpcionTarjeta } from './configuracion/ui'
 import { ErrorCampo } from './piezasPanel'
 import { Modal } from '@/design-system/reservas/piezas'
-import { pagoTxt, resumenRol, type Pago, type Persona, type Rol } from '../datos/equipo'
+import { VerTutorial } from './TutorialTurnos'
+import { pagoTxt, type Pago, type Persona, type Rol } from '../datos/equipo'
 
 const LETRAS = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 /** Contraseña temporal de la demo. Se llama solo desde el envío (nunca en render). */
@@ -32,8 +33,6 @@ function claveTemporal(): string {
 const CSS = `
   .tu-inv-roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .tu-inv-roles > .tuc-opcion { padding: 12px; }
-  .tu-inv-permisos { margin-top: 10px; padding: 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--rv-r-sm); }
-  .tu-inv-permisos > div { display: flex; flex-wrap: wrap; gap: 6px; }
   .tu-inv-clave { display: flex; gap: 8px; align-items: center; }
   .tu-inv-clave > code { flex: 1; min-width: 0; padding: 10px 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--rv-r-sm); font-size: 14px; font-family: var(--rv-mono); color: var(--color-text); letter-spacing: 0.04em; overflow-wrap: anywhere; }
   @media (max-width: 560px) { .tu-inv-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -63,7 +62,6 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
   const [copiada, setCopiada] = useState(false)
 
   const rol = elegibles.find(r => r.id === rolId) ?? elegibles[0]
-  const permisos = rol ? resumenRol(rol, rubro) : []
 
   const enviar = async () => {
     if (enviando) return
@@ -100,24 +98,18 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
 
   if (resultado?.yaTenia) {
     return (
-      <Modal rotulo="Equipo" titulo="Sumado al equipo" ancho={480} onCerrar={onCerrar}
+      <Modal titulo="Sumado al equipo" ancho={480} onCerrar={onCerrar}
         pie={<><button type="button" className="rv-btn" onClick={onConfigurar}>Agenda y pago</button><button type="button" className="rv-btn rv-btn--primario" onClick={onCerrar}>Listo</button></>}>
-        <div className="rv-nota tu-nota--ok">
-          <Check size={16} aria-hidden />
-          <span><b>{resultado.nombre}</b> ya tenía su cuenta con {resultado.email}: entra con la misma, con el rol que elegiste. No se le mandó otra invitación.</span>
-        </div>
+        <p style={{ margin: '0 0 12px', fontSize: 13.5, lineHeight: 1.5, color: 'var(--color-body)' }}><b>{resultado.nombre}</b> ya tenía su cuenta con {resultado.email}: entra con la misma, con el rol que elegiste. No se le mandó otra invitación.</p>
       </Modal>
     )
   }
 
   if (resultado?.error) {
     return (
-      <Modal rotulo="Equipo" titulo="Sumado al equipo" ancho={480} onCerrar={onCerrar}
+      <Modal titulo="Sumado al equipo" ancho={480} onCerrar={onCerrar}
         pie={<><button type="button" className="rv-btn" onClick={onConfigurar}>Agenda y pago</button><button type="button" className="rv-btn rv-btn--primario" onClick={onCerrar}>Listo</button></>}>
-        <div className="rv-nota tu-nota--ok" style={{ marginBottom: 12 }}>
-          <Check size={16} aria-hidden />
-          <span><b>{resultado.nombre}</b> quedó en tu equipo, con su rol y su agenda.</span>
-        </div>
+        <p style={{ margin: '0 0 12px', fontSize: 13.5, lineHeight: 1.5, color: 'var(--color-body)' }}><b>{resultado.nombre}</b> quedó en tu equipo, con su rol y su agenda.</p>
         <p className="rv-ayuda" role="alert" style={{ margin: 0 }}>
           No le pudimos mandar la invitación: {resultado.error} Probá de nuevo desde su ficha, guardándola otra vez.
         </p>
@@ -127,29 +119,26 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
 
   if (resultado) {
     return (
-      <Modal rotulo="Equipo" titulo="Invitación enviada" ancho={480} onCerrar={onCerrar}
+      <Modal titulo="Invitación enviada" ancho={480} onCerrar={onCerrar}
         pie={<><button type="button" className="rv-btn" onClick={onConfigurar}>Agenda y pago</button><button type="button" className="rv-btn rv-btn--primario" onClick={onCerrar}>Listo</button></>}>
         <style>{CSS}</style>
-        <div className="rv-nota tu-nota--ok" style={{ marginBottom: 16 }}>
-          <Check size={16} aria-hidden />
-          <span>Le mandamos a <b>{resultado.email}</b> un email con el acceso al panel y su contraseña temporal.</span>
-        </div>
+        <p style={{ margin: '0 0 12px', fontSize: 13.5, lineHeight: 1.5, color: 'var(--color-body)' }}>Le mandamos a <b>{resultado.email}</b> un email con el acceso al panel y su contraseña temporal.</p>
         <div className="tuc-rotulo" style={{ marginBottom: 4 }}>Contraseña temporal</div>
-        <div className="tuc-ayuda" style={{ marginBottom: 8 }}>Por si el email no le llega, pasásela por otro canal.</div>
         {resultado.clave && <div className="tu-inv-clave">
           <code>{resultado.clave}</code>
           <button type="button" className="rv-btn" onClick={() => void copiar()}>{copiada ? <Check size={14} /> : <Copy size={14} />} {copiada ? 'Copiada' : 'Copiar'}</button>
         </div>}
         <p className="rv-ayuda" style={{ margin: '12px 0 0' }}>
-          Deberá cambiarla en su primer acceso. {resultado.nombre.split(' ')[0]} entra con la agenda del negocio y cobra así: <b style={{ color: 'var(--color-body)' }}>{pagoTxt(pago, rubro).toLowerCase()}</b>. Lo cambiás en “Agenda y pago”.
+          La cambia la primera vez que entra. Por ahora cobra así: {pagoTxt(pago, rubro).toLowerCase()}.
         </p>
       </Modal>
     )
   }
 
   return (
-    <Modal rotulo="Equipo" titulo="Invitar nuevo miembro" ancho={560} onCerrar={onCerrar} onEnviar={() => void enviar()}
-      bajada="Le llega un mail con el acceso a su panel. Después ajustás su agenda y cómo cobra."
+    <Modal titulo="Invitar nuevo miembro" ancho={560} onCerrar={onCerrar} onEnviar={() => void enviar()}
+      bajada="Le llega un mail con el acceso y una contraseña temporal."
+      accion={<VerTutorial clave="equipo/invitar" />}
       pie={<><button type="button" className="rv-btn" onClick={onCerrar}>Cancelar</button><button type="submit" className="rv-btn rv-btn--primario" disabled={enviando}>{enviando ? 'Enviando…' : 'Enviar invitación'}</button></>}>
       <style>{CSS}</style>
       <Campo label="Nombre completo" value={nombre} onChange={v => { setNombre(v); setErr(e => ({ ...e, nombre: undefined })) }} placeholder="Julián Acosta" maxLength={40} />
@@ -158,17 +147,10 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
       {err.email && <ErrorCampo>{err.email}</ErrorCampo>}
 
       <div className="tuc-rotulo" style={{ marginBottom: 8 }}>Rol asignado</div>
-      <div role="radiogroup" aria-label="Rol asignado" className="tu-inv-roles">
-        {elegibles.map(r => <OpcionTarjeta key={r.id} activa={r.id === rol?.id} onClick={() => setRolId(r.id)} titulo={r.nombre} ayuda={r.descripcion} />)}
+      <div role="radiogroup" aria-label="Rol asignado" className="tu-inv-roles" data-ayuda="turnos-inv-roles">
+        {elegibles.map(r => <OpcionTarjeta key={r.id} activa={r.id === rol?.id} onClick={() => setRolId(r.id)} titulo={r.nombre} />)}
       </div>
-      {permisos.length > 0 && (
-        <div className="tu-inv-permisos">
-          <div className="rv-rotulo" style={{ marginBottom: 8 }}>Qué puede hacer</div>
-          <div>{permisos.map(p => <span key={p} className="rv-chip rv-chip--primario" style={{ height: 24, fontSize: 11.5 }}>{p}</span>)}</div>
-        </div>
-      )}
-
-      {<p className="rv-ayuda" style={{ margin: '16px 0 0' }}>El miembro recibe un email con el acceso y una contraseña temporal generada automáticamente, que deberá cambiar en su primer ingreso. Al enviarla, la vas a poder copiar desde acá también.</p>}
+      {rol?.descripcion && <p className="rv-ayuda" style={{ margin: '10px 0 0' }}>{rol.descripcion}</p>}
     </Modal>
   )
 }

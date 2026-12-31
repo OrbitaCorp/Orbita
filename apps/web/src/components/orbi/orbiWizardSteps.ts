@@ -44,7 +44,8 @@ function campoLleno(form: WizardFormState, key: string): boolean {
 export function deriveStepChips(
   stepName: string,
   form: WizardFormState,
-  opts: { conModoVenta?: boolean } = {},
+  /** soloCiudad: el alta de Traslados no pregunta por un local, solo desde qué ciudad sale. */
+  opts: { conModoVenta?: boolean; soloCiudad?: boolean } = {},
 ): { chips: OrbiStepChip[]; quickChips: string[] } {
   switch (stepName) {
     case 'elegir-rubro':
@@ -91,6 +92,9 @@ export function deriveStepChips(
     }
 
     case 'ubicacion':
+      if (opts.soloCiudad) {
+        return { chips: [prompt('¿Para qué piden la ciudad?', '¿Para qué necesitan la ciudad?')], quickChips: ['¿Qué pongo si salgo de varias ciudades?'] }
+      }
       return {
         chips: [
           prompt('Vendo solo online', 'Vendo solo online'),

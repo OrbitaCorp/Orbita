@@ -10,11 +10,13 @@
 //
 // Un solo canvas y un solo requestAnimationFrame para todos los efectos: cada
 // uno es una función que crea sus partículas y otra que las mueve y las pinta.
+// Los fuegos artificiales no son una lluvia pareja y tienen su archivo: fuegos.ts.
 
 import { useEffect, useRef } from 'react';
 import type { Efecto, Intensidad } from '@/lib/sitio/tipos';
+import { crearFuegos, EVENTO_FINALE } from './fuegos';
 
-interface Mundo { W: number; H: number; colores: string[]; oscuro: boolean }
+interface Mundo { W: number; H: number; colores: string[]; oscuro: boolean; sobreFotos: boolean }
 
 interface Particula {
     x: number; y: number; vx: number; vy: number;
@@ -161,37 +163,8 @@ const SISTEMAS: Record<Exclude<Efecto, 'ninguno' | 'fuegos'>, Sistema> = {
     },
 };
 
-// Los fuegos no son una lluvia pareja: son estallidos sueltos, cada tanto, en la
-// mitad de arriba. Cada chispa sale del centro, frena y cae mientras se apaga.
-const CADA_CUANTO: Record<Intensidad, [number, number]> = { suave: [2.6, 4.4], media: [1.4, 2.8], fuerte: [0.7, 1.5] };
-
-function estallido(m: Mundo): Particula[] {
-    const x = azar(m.W * 0.1, m.W * 0.9), y = azar(m.H * 0.1, m.H * 0.46);
-    const color = elegir(m.colores);
-    const cantidad = Math.round(azar(26, 40));
-    return Array.from({ length: cantidad }, (_, i) => {
-        const angulo = (i / cantidad) * Math.PI * 2 + azar(-0.1, 0.1);
-        const velocidad = azar(70, 190);
-        return nueva(m, { x, y, vx: Math.cos(angulo) * velocidad, vy: Math.sin(angulo) * velocidad, r: azar(1.2, 2.2), color, total: azar(1.1, 1.8), alfa: 1 });
-    });
-}
-
-function pasoDeChispa(ctx: CanvasRenderingContext2D, p: Particula, dt: number): boolean {
-    p.vida += dt;
-    if (p.vida > p.total) return false;
-    const freno = 0.985 ** (dt * 60);
-    p.vx *= freno; p.vy = p.vy * freno + 62 * dt;
-    const antesX = p.x, antesY = p.y;
-    p.x += p.vx * dt; p.y += p.vy * dt;
-    const k = 1 - p.vida / p.total;
-    ctx.globalAlpha = k;
-    ctx.strokeStyle = p.color; ctx.lineWidth = p.r; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(antesX - p.vx * dt * 2, antesY - p.vy * dt * 2); ctx.lineTo(p.x, p.y); ctx.stroke();
-    ctx.globalAlpha = 1;
-    return true;
-}
-
-export function EfectoTematica({ efecto, intensidad, colores, oscuro }: { efecto: Efecto; intensidad: Intensidad; colores: string[]; oscuro: boolean }) {
+/** `sobreFotos`: va por encima de las fotos de una tienda y no detrás del texto (EfectoEnTiendas.tsx). */
+export function EfectoTematica({ efecto, intensidad, colores, oscuro, sobreFotos = false }: { efecto: Efecto; intensidad: Intensidad; colores: string[]; oscuro: boolean; sobreFotos?: boolean }) {
     const ref = useRef<HTMLCanvasElement>(null);
     // Los colores llegan como una lista nueva en cada render: se compara por valor.
     const claveColores = colores.join(',');
@@ -202,10 +175,12 @@ export function EfectoTematica({ efecto, intensidad, colores, oscuro }: { efecto
         if (!canvas || !ctx || efecto === 'ninguno') return;
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-        const mundo: Mundo = { W: 0, H: 0, colores: claveColores.split(','), oscuro };
-        let particulas: Particula[] = [];
-        let proximoEstallido = 0.6;
+        const mundo: Mundo = { W: 0, H: 0, colores: claveColores.split(','), oscuro, sobreFotos };
+        const particulas: Particula[] = [];
         const sistema = efecto === 'fuegos' ? null : SISTEMAS[efecto];
+        const fuegos = efecto === 'fuegos' ? crearFuegos(mundo, intensidad) : null;
+        const finale = () => fuegos?.finale();
+        window.addEventListener(EVENTO_FINALE, finale);
 
         const cantidad = () => {
             if (!sistema) return 0;
@@ -243,12 +218,7 @@ export function EfectoTematica({ efecto, intensidad, colores, oscuro }: { efecto
                     if (!sistema.paso(ctx, particulas[i], dt, t, mundo)) particulas[i] = sistema.crear(mundo, false);
                 }
             } else {
-                proximoEstallido -= dt;
-                if (proximoEstallido <= 0 && particulas.length < 260) {
-                    particulas.push(...estallido(mundo));
-                    proximoEstallido = azar(...CADA_CUANTO[intensidad]);
-                }
-                particulas = particulas.filter(p => pasoDeChispa(ctx, p, dt));
+                fuegos?.paso(ctx, dt);
             }
             raf = requestAnimationFrame(cuadro);
         };
@@ -261,10 +231,11 @@ export function EfectoTematica({ efecto, intensidad, colores, oscuro }: { efecto
         return () => {
             cancelAnimationFrame(raf);
             window.removeEventListener('resize', medir);
+            window.removeEventListener(EVENTO_FINALE, finale);
             document.removeEventListener('visibilitychange', alCambiarVisibilidad);
             ctx.clearRect(0, 0, mundo.W, mundo.H);
         };
-    }, [efecto, intensidad, claveColores, oscuro]);
+    }, [efecto, intensidad, claveColores, oscuro, sobreFotos]);
 
     if (efecto === 'ninguno') return null;
     return <canvas ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0" style={{ zIndex: 5, width: '100%', height: '100%' }} />;

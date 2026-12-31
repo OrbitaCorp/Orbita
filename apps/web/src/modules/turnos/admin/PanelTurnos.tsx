@@ -36,21 +36,24 @@
 // su rol le permite. Es la forma de ver, sin cuentas de verdad, que cada
 // persona tiene su propio panel.
 import type { ResultadoCuenta } from '../datos/origen/cuentasApi'
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
-import { LayoutDashboard, CalendarDays, Users, Contact, Settings, Sparkles, BellRing, UserX, Ban, CalendarClock, HandCoins, LayoutGrid, Eye, CalendarCog, Bell, Wallet, Receipt } from 'lucide-react'
+import { LayoutDashboard, CalendarDays, Users, Contact, Settings, Sparkles, BellRing, UserX, Ban, CalendarClock, HandCoins, LayoutGrid, Eye, CalendarCog, CalendarPlus, Menu, Bell, Wallet, Receipt, UserPlus, type LucideIcon } from 'lucide-react'
 import { EspaciosDelNegocio } from '@/components/cuenta/EspaciosDelNegocio'
 import type { Espacio } from '@/lib/auth/espacios'
-import LayoutPanel, { type ItemNav, type AvisoNav, type ItemBusqueda } from '@/design-system/reservas/LayoutPanel'
+import type { PedidoMostrador } from '@/lib/reservasApi/turnos'
+import { useEsCelular } from '@/design-system/app/barraApp'
+import LayoutPanel, { type AppPanel, type ItemNav, type AvisoNav, type ItemBusqueda } from '@/design-system/reservas/LayoutPanel'
 import { useAviso, Vacio } from '@/design-system/reservas/piezas'
 import { SkeletonVista, useCargaSimulada, type FormaSkeleton } from '@/design-system/reservas/skeleton'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { useRubroDemo } from '@/modules/turnos/demo/BarraDemo'
 import { useNegocioDemo } from '@/modules/turnos/datos/negocio'
 import { ESTADO_TURNO, RUBROS_TURNOS, espaciosTxt, rubroPorKey, semanaDe, tramosDeRecurso, esSalud, horaTxt, duracionTxt, pesos, pideSena, senaDe, type EstadoTurno, type Turno, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
-import { AHORA, HOY_DIA, extremos, fijarReloj, restar, tramosDelDia, type Semana, type Tramo } from '@/modules/turnos/horario'
+import { AHORA, fijarReloj, restar, type Semana, type Tramo } from '@/modules/turnos/horario'
 import ResumenDia from './KPIs'
 import ListaEspera from './ListaEspera'
+import PedidosMostrador, { quePide, usePedidosMostrador } from './PedidosMostrador'
 import Agenda from './Agenda'
 import DetalleTurno from './Turnos'
 import Facturas from './Facturas'
@@ -61,7 +64,10 @@ import Espacios, { CSS_ESPACIOS } from './Espacios'
 import Ganancias from './Ganancias'
 import { CSS_PAGO } from './PagoPersona'
 import Clientes, { pluralCliente } from './Clientes'
-import NuevoTurno from './NuevoTurno'
+import NuevoTurno, { type ClienteNuevo } from './NuevoTurno'
+import type { AccionesDeCobro } from './CobrosTurno'
+import PorConfirmar from './PorConfirmar'
+import CerrarRato from './CerrarRato'
 import Apariencia from './configuracion/Apariencia'
 import Negocio from './configuracion/Negocio'
 import Horarios from './configuracion/Horarios'
@@ -72,24 +78,31 @@ import { Dominio, Suscripcion } from './configuracion/Cuenta'
 import AvanzadoTurnos from './avanzado/AvanzadoTurnos'
 import AvisoPlan from './AvisoPlan'
 import NovedadesTurnos from './NovedadesTurnos'
+import ComentariosPiloto from './ComentariosPiloto'
+import MasTurnos from './MasTurnos'
+import { altasDe, conBarra, pestanaActiva, pestanasDe, SECCION_DE_ALTA, volverA, type Alta, type PantallaApp } from './appMovil'
 import { usePrimerosPasosTurnos } from './PrimerosPasosTurnos'
-import { avisoDeFinDePrueba, type PlanDelPanel } from '../datos/planes'
+import { TutorialTurnosProvider, useTutorialTurnos } from './TutorialTurnos'
+import { funcionesDe } from './avanzado/datosAvanzado'
+import { avisoDeAgendas, avisoDeEquipo, avisoDeFinDePrueba, type PlanDelPanel } from '../datos/planes'
 import { CSS_UI_CONFIG } from './configuracion/ui'
+import { claveDeFormas } from './formas'
+import { CSS_FORMAS, ClaveFormas } from './VerComo'
 import { SUBS_CONFIG, TABS_VIEJAS, type TabConfig } from './configuracion/datos'
 import { CSS_PIEZAS_PANEL, MensajeWhatsApp } from './piezasPanel'
-import { aEstaHora, ahoraCorto, cuandoTxt, fechaLarga, indiceDia, libresPorTramo, tieneTelefono, type MensajeWA, type NuevoTurnoPre, type ServicioBase, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
-import { clientesDeLaAgenda, hoyISO, sumarPago, pagadoHastaDe, pagadoHastaInicial, plata, puedeDe, taparTelefono, type Pago, type PagoEquipo, type Persona, type Rol, type VerComo } from '../datos/equipo'
-import { cubiertosHoy, type Movimiento, type MovimientoNuevo } from '../datos/movimientos'
+import { aEstaHora, ahoraCorto, cuandoTxt, entraEnSuLugar, fechaLarga, horariosLibres, indiceDia, libresPorTramo, loHace, tieneTelefono, type MensajeWA, type NuevoTurnoPre, type ServicioBase, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
+import { clientesDeLaAgenda, hoyISO, sumarPago, pagadoHastaDe, pagadoHastaInicial, sinPagosHasta, plata, puedeDe, taparTelefono, type Pago, type PagoEquipo, type Persona, type Rol, type VerComo } from '../datos/equipo'
+import { cubiertosHoy, pendienteDe, type Movimiento, type MovimientoNuevo } from '../datos/movimientos'
 import type { AvisosGuardados } from '../datos/avisos'
 import { armarMensaje, plantillaDe, plantillasDeFabrica, type Plantillas } from '../datos/mensajes'
-import { mismosTurnos, pedirResumenes, resumenesDeAgenda, type AgendaLocal, type Resumenes } from '../datos/resumen'
+import { mismosEntre, mismosTurnos, pedirResumenes, resumenesDeAgenda, type AgendaLocal, type PorAgenda, type Resumenes } from '../datos/resumen'
 import { useDatosPanel, useOrigenTurnos, type DatosPanel, type FuenteAgenda, type Recordatorio } from '../datos/origen'
 import { ahoraArgentina, principalDe, unidasA, type EnEspera, type Unidos } from '../datos/origen/mapear'
 import { seccionesVisibles, type Vista } from './secciones'
 import { useEnApp } from '@/lib/app/enApp'
 
 // Las hojas que comparten varias pantallas se montan una sola vez acá; lo propio de cada pantalla lo monta ella.
-const CSS_PANEL = CSS_UI_CONFIG + CSS_PIEZAS_PANEL + CSS_ESPACIOS + CSS_PAGO + `
+const CSS_PANEL = CSS_UI_CONFIG + CSS_FORMAS + CSS_PIEZAS_PANEL + CSS_ESPACIOS + CSS_PAGO + `
   /* La franja de "estás viendo el panel de otra persona". */
   .tu-como { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; padding: 8px 16px; font-size: 13px; line-height: 1.4; color: var(--chip-primary-fg); background: var(--color-primary-bg); border-bottom: 1px solid var(--color-border); }
   .tu-como > svg { flex-shrink: 0; }
@@ -131,7 +144,14 @@ export default function PanelTurnos({ real }: { real?: NegocioReal }) {
   // key: cada rubro arranca con sus propios datos de ejemplo, sin arrastrar lo
   // que se cargó en otro. Y si para este rubro se hizo el alta, el panel se arma
   // de nuevo con ese negocio (nombre, servicios, horarios) en lugar del de muestra.
-  return <PanelDeRubro key={rubro.alta ? `${rubro.key}:alta` : rubro.key} rubro={rubro} real={real} />
+  // Los tutoriales de cada módulo son del panel de verdad: la demo pública no los ofrece.
+  return (
+    <TutorialTurnosProvider activo={!!real}>
+      <ClaveFormas.Provider value={claveDeFormas(real?.cuenta?.memberId)}>
+        <PanelDeRubro key={rubro.alta ? `${rubro.key}:alta` : rubro.key} rubro={rubro} real={real} />
+      </ClaveFormas.Provider>
+    </TutorialTurnosProvider>
+  )
 }
 
 function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: NegocioReal }) {
@@ -261,8 +281,6 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     const r = recursos.find(x => x.id === recursoId)
     return r ? restar(tramosDeRecurso(r, semana, indiceDia(dia)), agenda?.cerrado?.(recursoId, dia) ?? []) : []
   }
-  const tramosHoy = tramosDelDia(semana, HOY_DIA)
-  const rangoHoy: Tramo = tramosHoy.length ? [tramosHoy[0][0], tramosHoy[tramosHoy.length - 1][1]] : extremos(semana)
 
   // ── Quién mira ──
   const rolDe = (id: string) => roles.find(r => r.id === id)
@@ -317,7 +335,11 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   // Sube con cada cambio en los turnos o en el horario: los indicadores y la agenda se piden de nuevo.
   const [vueltaTurnos, setVueltaTurnos] = useState(0)
 
-  const pendientes = turnos.filter(t => t.estado === 'pendiente').length
+  // Lo que falta confirmar: en un negocio real, de hoy en adelante; en la demo, lo de hoy.
+  const enOrden = (d: number) => [...delDiaVista(d)].sort((a, b) => a.inicio - b.inicio)
+  const loQueViene = origen.tipo === 'demo' ? enOrden(0) : Array.from({ length: DIAS_ARMADOS + 1 }, (_, d) => enOrden(d)).flat()
+  const porConfirmar = loQueViene.filter(t => t.estado === 'pendiente')
+  const pendientes = porConfirmar.length
   // Señas por cobrar: los turnos de las próximas dos semanas que todavía no la pagaron. Solo si el
   // negocio pide seña; es lo que Pagos lista para cobrar y lo que cuenta el badge del menú.
   const senasPendientes: TurnoAgenda[] = pideSena(rubro)
@@ -363,33 +385,72 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const pedida = redirigida ?? vistaQuery
   // Una vista que este rol no tiene (?vista=ganancias para quien no las ve) cae en el resumen.
   const vista: Vista = esVista(pedida) && items.some(i => i.id === pedida) ? pedida : 'resumen'
+  // "Más" (MasTurnos.tsx): del celular, donde hace de menú.
+  const enMas = pedida === 'mas'
+  const pantallaApp: PantallaApp = enMas ? 'mas' : vista
   const tab: TabConfig = SUBS_CONFIG.some(s => s.id === tabQuery) ? (tabQuery as TabConfig) : 'negocio'
+  // Cómo se llama lo que está mirando, para las notas de un negocio piloto.
+  const subPantalla = vista === 'configuracion' ? SUBS_CONFIG.find(s => s.id === tab)?.label : undefined
+  const nombrePantalla = enMas ? 'Más' : subPantalla ? `Configuración: ${subPantalla}` : ITEM[vista].label
 
   // Cambia la URL (y nada más). La sub-sección de Configuración y la función abierta de Avanzado son
   // de esa sección: al cambiar de sección se van. Si no, "Avanzado" en el menú no volvía al hub desde
   // una función, y al volver más tarde se abría la última función en vez del hub.
-  const navegar = (v: string, t?: string) => {
-    const { tab: _t, funcion: _f, ...resto } = router.query
-    void _t; void _f
-    void router.replace({ pathname: router.pathname, query: { ...resto, vista: v, ...(t ? { tab: t } : {}) } }, undefined, { shallow: true })
+  // En el celular cada pantalla queda en el historial: el botón atrás del teléfono vuelve a la anterior, como en una app.
+  const celular = useEsCelular()
+  const navegar = (v: string, t?: string, enHistorial = celular) => {
+    const { tab: _t, funcion: _f, ver: _v, ...resto } = router.query
+    void _t; void _f; void _v
+    const destino = { pathname: router.pathname, query: { ...resto, vista: v, ...(t ? { tab: t } : {}) } }
+    void (enHistorial ? router.push : router.replace)(destino, undefined, { shallow: true })
   }
   const ir = (v: string, t?: string) => { setClienteSel(null); navegar(v, t) }
   // Un link viejo se corrige en la barra apenas carga. Solo toca la URL: cambiar estado acá adentro
   // encadenaría otro render (y no hay ficha abierta todavía que cerrar).
-  const redirigir = useEffectEvent((v: string) => navegar(v))
+  const redirigir = useEffectEvent((v: string) => navegar(v, undefined, false))
   useEffect(() => { if (redirigida) redirigir(redirigida) }, [redirigida])
+
+  // Lo que se eligió en el "+": la sección entra con ese formulario abierto (`n` la monta de nuevo si ya se estaba ahí).
+  const [alta, setAlta] = useState<{ que: Alta; n: number; pendiente: boolean } | null>(null)
+  // Una vez abierto se consume: volver a esa sección más tarde no lo abre otra vez.
+  const altaALaVista = !!alta?.pendiente && !enMas && vista === SECCION_DE_ALTA[alta.que]
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (altaALaVista) setAlta(a => a && { ...a, pendiente: false }) }, [altaALaVista])
+  // Qué día y qué agenda se miran en la Agenda: el "+" da el turno ahí.
+  const mirando = useRef<NuevoTurnoPre>({})
+  const alMirar = useCallback((pre: NuevoTurnoPre) => { mirando.current = pre }, [])
 
   const nombreDe = (id: string) => clientes.find(c => c.id === id)?.nombre ?? '—'
   const pila = (id: string) => nombreDe(id).split(' ')[0]
   const abrir = (t: TurnoAgenda) => setAbiertoEn({ id: t.id, dia: t.dia ?? 0 })
+  // Cerrar un rato: quien arma los horarios, cualquier agenda; el resto, las que maneja.
+  const [cierre, setCierre] = useState<{ dia: number; recursoId?: string } | null>(null)
+  const recursosCerrables = puede('config.editar') !== 'no' ? recursos : recursosAgendables
   const agendar = (pre: NuevoTurnoPre = {}) => { setAbiertoEn(null); setClienteSel(null); setNuevo(pre) }
 
   // ── Los primeros pasos de quien recién crea su negocio (PrimerosPasosTurnos.tsx) ──
   const guia = usePrimerosPasosTurnos({
-    activa: !!real?.cuenta?.completo && !como && !!cargados && !cargando && (!!plan || planFallo),
+    activa: !!real?.cuenta?.completo && !como && !enMas && !!cargados && !cargando && (!!plan || planFallo),
     rubro, elegido: plan?.elegido ?? null, vista, tab: vista === 'configuracion' ? tab : undefined,
     agendas: recursos.length, hayTurnos: [...porDia.dias.values()].some(l => l.length > 0), hayClientes: clientes.length > 0,
     onIr: ir, onAgendar: () => agendar(), enlaceReserva: () => enlaceReserva(),
+  })
+
+  // ── El tutorial de cada módulo y de cada formulario (TutorialTurnos.tsx) ──
+  const sinInvitar = avisoDeEquipo(plan)?.tipo === 'frena'
+  const soloEnGanancias = sinEquipo && personas.length <= 1
+  const propiasGanancias = puede('ganancias.ver') === 'propio'
+  const puedeLiquidar = puede('ganancias.liquidar') !== 'no'
+  const quienMira = useMemo(
+    () => ({ sinInvitar, solo: soloEnGanancias, puedeAgendar, propiaAgenda: soloMiAgenda, propiasGanancias, puedeLiquidar }),
+    [sinInvitar, soloEnGanancias, puedeAgendar, soloMiAgenda, propiasGanancias, puedeLiquidar],
+  )
+  // Una función del Avanzado abre su pantalla solo si el plan la incluye (lo mismo que decide AvanzadoTurnos).
+  const funcion = funcionesDe(rubro, !!real).find(f => f.id === router.query.funcion && (f.enTodos || !plan || plan.avanzado.vigente))
+  const tutorial = useTutorialTurnos({
+    rubro, quien: quienMira,
+    pantalla: enMas ? 'mas' : vista === 'configuracion' ? `configuracion/${tab}` : vista === 'avanzado' && funcion ? `avanzado/${funcion.id}` : vista,
+    libre: !!cargados && !cargando && !carga.error && !guia.enCurso && !comoElegido && (!cuentaEquipo || !!miPersona),
   })
 
   // ── Turnos ──
@@ -402,10 +463,10 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   /** Qué se le dice al dueño sobre el aviso al cliente: en la demo, que se le avisó; con la API, si le llega por email o no. */
   const avisoA = (t: Pick<TurnoAgenda, 'conEmail'> | null | undefined, quien: string) =>
     !quien ? undefined : origen.tipo === 'demo' ? `Le avisamos a ${quien}.` : t?.conEmail ? `Le avisamos a ${quien} por email.` : `${quien} no dejó email: avisale vos.`
-  const cambiarEstado = async (id: string, estado: EstadoTurno) => {
+  const cambiarEstado = async (id: string, estado: EstadoTurno, turno = abierto, opciones?: { quedaSena?: boolean }) => {
     if (origen.turnos) {
       let r: Awaited<ReturnType<typeof origen.turnos.estado>>
-      try { r = await origen.turnos.estado(id, estado) } catch (e) { noSePudo('No se cambió el turno', e); return }
+      try { r = await origen.turnos.estado(id, estado, opciones) } catch (e) { noSePudo('No se cambió el turno', e); return }
       aplicar(r.turno)
       if (r.promovido) {
         // Alguien esperaba ese horario y la API le dio el lugar: su turno aparece y sale de la lista.
@@ -415,33 +476,99 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
         return
       }
     } else setCambios(c => ({ ...c, [id]: { ...c[id], estado } }))
-    const quien = abierto ? pila(abierto.clienteId) : ''
-    if (estado === 'confirmado') avisar('Turno confirmado', avisoA(abierto, quien))
+    const quien = turno ? pila(turno.clienteId) : ''
+    if (estado === 'confirmado') avisar('Turno confirmado', avisoA(turno, quien))
     else if (estado === 'completado') avisar('Turno atendido', 'Quedó en el historial.')
     else if (estado === 'ausente') avisar('Marcado como ausente', quien ? `Queda anotado en la ficha de ${quien}.` : undefined)
-    else if (estado === 'cancelado') avisar('Turno cancelado', 'El horario volvió a quedar libre.')
+    else if (estado === 'cancelado') avisar('Turno cancelado', !turno?.pagado ? 'El horario volvió a quedar libre.' : opciones?.quedaSena ? `Te quedás con los ${pesos(turno.pagado)} que ya pagó.` : `Acordate de devolverle ${pesos(turno.pagado)}.`)
   }
-  /** Mover un turno: a otro horario del mismo día, o a otro día (ahí deja el suyo y aparece en el nuevo). */
-  const moverTurno = async (t: TurnoAgenda, aDia: number, inicio: number) => {
+  /** Un «Atendido» o un «Ausente» marcado por error vuelve a estar confirmado. */
+  const reabrirTurno = async (t: TurnoAgenda) => {
+    if (origen.turnos) {
+      try { aplicar(await origen.turnos.reabrir(t.id)) } catch (e) { noSePudo('No se pudo deshacer', e); return }
+    } else setCambios(c => ({ ...c, [t.id]: { ...c[t.id], estado: 'confirmado' } }))
+    avisar('Deshecho', 'El turno vuelve a estar confirmado.')
+  }
+  /** Una corrección del turno en el origen: lo deja como volvió y avisa. Dice si se pudo. */
+  const corregir = async (hacer: () => Promise<TurnoAgenda>, listo: string, detalle: string | undefined, fallo: string): Promise<boolean> => {
+    try { aplicar(await hacer()) } catch (e) { noSePudo(fallo, e); return false }
+    avisar(listo, detalle)
+    return true
+  }
+  const cobroDe = (t: TurnoAgenda): AccionesDeCobro | undefined => {
+    const o = origen.turnos
+    return o && {
+      cobrar: (monto, metodo) => corregir(() => o.cobrar(t.id, monto, metodo), 'Cobro registrado', `${pesos(monto)} de ${nombreDe(t.clienteId)}`, 'No se registró el cobro'),
+      cobros: o.cobros,
+      anular: c => corregir(() => o.anularCobro(t.id, c.id), 'Cobro deshecho', `${pesos(c.monto)} · ${c.metodo}`, 'No se deshizo el cobro'),
+    }
+  }
+  const cambiarPrecio = async (t: TurnoAgenda, precio: number): Promise<boolean> => {
+    const o = origen.turnos
+    if (o) return corregir(() => o.precio(t.id, precio), 'Precio cambiado', `Ahora sale ${pesos(precio)}.`, 'No se cambió el precio')
+    setCambios(c => ({ ...c, [t.id]: { ...c[t.id], precio } }))
+    avisar('Precio cambiado', `Ahora sale ${pesos(precio)}.`)
+    return true
+  }
+  /** El mismo cambio para varios. Van de a uno, y si la API corta uno, los que ya pasaron quedan. */
+  const cambiarVarios = async (ts: TurnoAgenda[], estado: EstadoTurno) => {
+    const hechos: TurnoAgenda[] = []
+    let fallo: unknown = null
+    if (origen.turnos) {
+      for (const t of ts) {
+        try { hechos.push((await origen.turnos.estado(t.id, estado)).turno) } catch (e) { fallo = e; break }
+      }
+      hechos.forEach(aplicar)
+    } else {
+      setCambios(c => ({ ...c, ...Object.fromEntries(ts.map(t => [t.id, { ...c[t.id], estado }])) }))
+      hechos.push(...ts)
+    }
+    const que = estado === 'confirmado' ? 'confirmados' : 'atendidos'
+    if (fallo) noSePudo(`Quedaron ${que} ${hechos.length} de ${ts.length}`, fallo)
+    else avisar(`${hechos.length} turnos ${que}`)
+  }
+  /**
+   * Mover un turno: a otro horario del mismo día, o a otro día (ahí deja el suyo y aparece en el nuevo).
+   * Arrastrándolo en la agenda puede pasar a otra agenda (`recursoId`) y su detalle no se abre.
+   */
+  const moverTurno = async (t: TurnoAgenda, aDia: number, inicio: number, { recursoId = t.recursoId, abrirlo = true }: { recursoId?: string; abrirlo?: boolean } = {}) => {
     const quien = pila(t.clienteId)
+    const cambiaAgenda = recursoId !== t.recursoId
+    const conQuien = cambiaAgenda ? `, ${rubro.modo === 'profesional' ? 'con' : 'en'} ${recursos.find(r => r.id === recursoId)?.nombre ?? ''}` : ''
     if (origen.turnos) {
       let movido: TurnoAgenda
-      try { movido = await origen.turnos.mover(t.id, aDia, inicio) } catch (e) { noSePudo('No se movió el turno', e); return }
+      try { movido = await origen.turnos.mover(t.id, aDia, inicio, cambiaAgenda ? recursoId : undefined) } catch (e) { noSePudo('No se movió el turno', e); return }
       aplicar(movido)
-      setAbiertoEn({ id: movido.id, dia: movido.dia ?? aDia })
-      avisar('Turno reprogramado', `Pasó ${aDia === 0 ? 'a hoy' : aDia === 1 ? 'a mañana' : `al ${fechaLarga(aDia).toLowerCase()}`}, ${horaTxt(inicio)}. ${avisoA(movido, quien)}`)
+      if (abrirlo) setAbiertoEn({ id: movido.id, dia: movido.dia ?? aDia })
+      avisar('Turno reprogramado', `Pasó ${aDia === 0 ? 'a hoy' : aDia === 1 ? 'a mañana' : `al ${fechaLarga(aDia).toLowerCase()}`}, ${horaTxt(inicio)}${conQuien}. ${avisoA(movido, quien)}`)
       return
     }
     if (aDia === (t.dia ?? 0)) {
-      setCambios(c => ({ ...c, [t.id]: { ...c[t.id], inicio, estado: 'confirmado' } }))
-      avisar('Turno reprogramado', `Pasó a las ${horaTxt(inicio)}. Le avisamos a ${quien}.`)
+      setCambios(c => ({ ...c, [t.id]: { ...c[t.id], recursoId, inicio, estado: 'confirmado' } }))
+      avisar('Turno reprogramado', `Pasó a las ${horaTxt(inicio)}${conQuien}. Le avisamos a ${quien}.`)
       return
     }
     const id = `n${++serie.current}`
     setOcultos(o => [...o, t.id])
-    setAgregados(a => [...a.filter(x => x.id !== t.id), { ...t, id, dia: aDia, inicio, estado: 'confirmado' }])
-    setAbiertoEn({ id, dia: aDia })
-    avisar('Turno reprogramado', `Pasó ${aDia === 0 ? 'a hoy' : aDia === 1 ? 'a mañana' : `al ${fechaLarga(aDia).toLowerCase()}`}, ${horaTxt(inicio)}. Le avisamos a ${quien}.`)
+    setAgregados(a => [...a.filter(x => x.id !== t.id), { ...t, id, recursoId, dia: aDia, inicio, estado: 'confirmado' }])
+    if (abrirlo) setAbiertoEn({ id, dia: aDia })
+    avisar('Turno reprogramado', `Pasó ${aDia === 0 ? 'a hoy' : aDia === 1 ? 'a mañana' : `al ${fechaLarga(aDia).toLowerCase()}`}, ${horaTxt(inicio)}${conQuien}. Le avisamos a ${quien}.`)
+  }
+  /** El mismo turno con otro servicio: cambian lo que dura y lo que sale. Devuelve si se pudo. */
+  const cambiarServicio = async (t: TurnoAgenda, s: ServicioPanel): Promise<boolean> => {
+    if (origen.turnos) {
+      let r: Awaited<ReturnType<typeof origen.turnos.servicio>>
+      try { r = await origen.turnos.servicio(t.id, s.id) } catch (e) { noSePudo('No se cambió el servicio', e); return false }
+      aplicar(r.turno)
+      const cuanto = r.turno.membresia === 'incluido' ? 'Incluido en su membresía.' : `Sale ${pesos(r.turno.precio)}.`
+      const pagoDeMas = r.deMas > 0 ? ` Ya había pagado ${pesos(r.deMas)} de más: arreglalo con ${pila(t.clienteId) || 'la persona'}.` : ''
+      const porVenir = (t.dia ?? 0) > 0 || ((t.dia ?? 0) === 0 && t.inicio > AHORA)
+      avisar(`Ahora es ${s.nombre}`, [`${cuanto}${pagoDeMas}`, porVenir ? avisoA(r.turno, pila(t.clienteId)) : ''].filter(Boolean).join(' '))
+      return true
+    }
+    setCambios(c => ({ ...c, [t.id]: { ...c[t.id], servicio: s.nombre, duracion: s.duracion, precio: s.precio } }))
+    avisar(`Ahora es ${s.nombre}`, `Sale ${pesos(s.precio)}.`)
+    return true
   }
   const registrarSena = async (t: TurnoAgenda) => {
     if (origen.turnos) {
@@ -449,23 +576,36 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     } else setCambios(c => ({ ...c, [t.id]: { ...c[t.id], senaPagada: true } }))
     avisar('Seña registrada', `${pesos(t.sena ?? senaDe(t.precio, rubro))} de ${nombreDe(t.clienteId)}`)
   }
-  const crearTurno = async (t: Omit<TurnoAgenda, 'id'>, clienteNuevo?: { nombre: string; telefono: string }) => {
+  const crearTurno = async (t: Omit<TurnoAgenda, 'id'>, clienteNuevo?: ClienteNuevo) => {
+    // Alguien que vino sin turno: queda atendido y se abre su detalle, para cobrarle.
+    const yaVino = (t.dia ?? 0) < 0 || ((t.dia ?? 0) === 0 && t.inicio + t.duracion <= AHORA)
     if (origen.turnos) {
       const existente = clientes.find(c => c.id === t.clienteId)
       const quien = clienteNuevo ?? existente
       if (!quien) { avisar('Falta a quién', 'Elegí a alguien de la lista o cargá uno nuevo.'); return }
-      const servicioId = servicios.find(s => s.nombre === t.servicio)?.id
+      const servicioId = t.servicioId ?? servicios.find(s => s.nombre === t.servicio)?.id
+      const email = clienteNuevo ? clienteNuevo.email : existente?.email
       let creado: TurnoAgenda
       try {
-        creado = await origen.turnos.crear(t, { ...(existente && !clienteNuevo ? { id: existente.id } : {}), nombre: quien.nombre, telefono: tieneTelefono(quien.telefono) ? quien.telefono : undefined }, servicioId)
+        creado = await origen.turnos.crear(t, { ...(existente && !clienteNuevo ? { id: existente.id } : {}), nombre: quien.nombre, telefono: tieneTelefono(quien.telefono) ? quien.telefono : undefined, ...(email ? { email } : {}) }, servicioId)
       } catch (e) { noSePudo('No se dio el turno', e); return }
       if (clienteNuevo && !clientes.some(c => c.id === creado.clienteId)) {
-        setClientes(cs => [...cs, { id: creado.clienteId, nombre: clienteNuevo.nombre, telefono: clienteNuevo.telefono || 'Sin teléfono', visitas: 0, ultima: '—', gastado: 0 }])
+        setClientes(cs => [...cs, { id: creado.clienteId, nombre: clienteNuevo.nombre, telefono: clienteNuevo.telefono || 'Sin teléfono', ...(clienteNuevo.email ? { email: clienteNuevo.email } : {}), visitas: 0, ultima: '—', gastado: 0 }])
       }
+      let sinMarcar = false
+      if (yaVino) try { creado = (await origen.turnos.estado(creado.id, 'completado')).turno } catch { sinMarcar = true }
       aplicar(creado)
-      setNuevos(n => [...n, creado.id])
+      if (!yaVino) setNuevos(n => [...n, creado.id])
+      // Era alguien que vino sin turno: su pedido queda respondido y en su celular lo ve.
+      const pedidoId = nuevo?.pedidoId
+      if (pedidoId) origen.avanzado?.responderPedido(pedidoId, 'aceptar').then(() => mostrador.sacar(pedidoId), () => mostrador.releer())
       setNuevo(null)
       guia.hizo('turno')
+      if (yaVino) {
+        setAbiertoEn({ id: creado.id, dia: creado.dia ?? 0 })
+        avisar('Quedó anotado', sinMarcar ? 'Falta marcarlo atendido.' : `${quien.nombre} · ${cuandoTxt(creado.dia ?? 0)} a las ${horaTxt(creado.inicio)}`)
+        return
+      }
       avisar('Turno agendado', `${quien.nombre} · ${cuandoTxt(creado.dia ?? 0)} a las ${horaTxt(creado.inicio)}`)
       return
     }
@@ -474,16 +614,17 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     if (clienteNuevo) {
       setClientes(cs => [...cs, { id: clienteId, nombre: clienteNuevo.nombre, telefono: clienteNuevo.telefono || 'Sin teléfono', visitas: 0, ultima: '—', gastado: 0, ...(esSalud(rubro) ? { obraSocial: 'Particular' } : {}) }])
     }
-    setAgregados(a => [...a, { ...t, id: `n${sello}`, clienteId }])
-    setNuevos(n => [...n, `n${sello}`])
+    setAgregados(a => [...a, { ...t, id: `n${sello}`, clienteId, ...(yaVino ? { estado: 'completado' as const } : {}) }])
+    if (!yaVino) setNuevos(n => [...n, `n${sello}`])
     setNuevo(null)
+    if (yaVino) setAbiertoEn({ id: `n${sello}`, dia: t.dia ?? 0 })
     avisar('Turno agendado', `${clienteNuevo?.nombre ?? nombreDe(clienteId)} · ${cuandoTxt(t.dia ?? 0)} a las ${horaTxt(t.inicio)}`)
   }
   /** Dónde reserva un cliente: en un negocio real, en su sitio (<slug>.orbita.site/reserva). */
   const enlaceReserva = () => `${window.location.origin}${real ? '/reserva' : `/turnos-demo/reserva?rubro=${encodeURIComponent(rubro.key)}`}`
   // WhatsApp a un cliente: el texto sale del estado del turno. El envío es
   // simulado (MensajeWhatsApp): la demo nunca le escribe a un teléfono.
-  const escribirPorTurno = (t: TurnoAgenda) => {
+  const escribirPorTurno = async (t: TurnoAgenda) => {
     const c = clientes.find(x => x.id === t.clienteId)
     if (!c) return
     const pila = c.nombre.split(' ')[0]
@@ -491,7 +632,11 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     const cuando = `${d === 0 ? 'hoy' : d === 1 ? 'mañana' : d === -1 ? 'ayer' : `el ${fechaLarga(d).toLowerCase()}`} a las ${horaTxt(t.inicio)}`
     // El texto es la plantilla del estado del turno (Recordatorios y mensajes), con sus datos.
     const id = plantillaDe(t.estado)
-    const texto = armarMensaje(plantillas[id] ?? plantillasDeFabrica()[id], { nombre: pila, servicio: t.servicio, cuando, negocio, link: enlaceReserva() })
+    // A un turno que sigue en pie se le manda su dirección: ahí lo ve, lo mueve o lo cancela.
+    let link = enlaceReserva()
+    const enPie = (t.estado === 'confirmado' || t.estado === 'pendiente') && (d > 0 || (d === 0 && t.inicio > AHORA))
+    if (enPie && origen.turnos) try { link = await origen.turnos.enlace(t.id) } catch { /* el de reservar sirve igual */ }
+    const texto = armarMensaje(plantillas[id] ?? plantillasDeFabrica()[id], { nombre: pila, servicio: t.servicio, cuando, negocio, link })
     setMensaje({ titulo: `Escribirle a ${pila}`, para: c.nombre, telefono: tieneTelefono(c.telefono) ? c.telefono : undefined, texto })
   }
   /** Guarda las plantillas en el origen (la config); si falla, el error trae su mensaje y quedan las de antes. */
@@ -520,6 +665,16 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       if (t) return t
     }
     return null
+  }
+  /** El próximo turno de cada uno, de una sola pasada por las tres semanas que vienen: la columna de la lista de Clientes. */
+  const proximosDeTodos = () => {
+    const out = new Map<string, TurnoAgenda>()
+    for (let d = 0; d <= 21; d++) {
+      for (const t of delDiaVista(d).filter(x => (x.estado === 'confirmado' || x.estado === 'pendiente') && (d > 0 || x.inicio > AHORA)).sort((a, b) => a.inicio - b.inicio)) {
+        if (!out.has(t.clienteId)) out.set(t.clienteId, t)
+      }
+    }
+    return out
   }
   /** Lo que alguien ya tuvo: sus turnos atendidos (o a los que faltó) de los últimos dos meses, del más reciente al más viejo. Es la misma agenda, no una lista aparte. */
   const historialDe = (clienteId: string): TurnoAgenda[] => {
@@ -560,7 +715,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const enDemo = origen.tipo === 'demo'
   const setPausados = (nombres: string[]) => { if (enDemo) guardarDemo({ pausados: { rubro: rubro.key, nombres: [...new Set(nombres)] } }) }
   const aBase = (s: ServicioPanel, pausado = s.estado === 'pausado'): ServicioBase =>
-    ({ id: s.id, nombre: s.nombre, duracion: s.duracion, precio: s.precio, online: s.online, ...(pausado ? { pausado: true } : {}) })
+    ({ id: s.id, nombre: s.nombre, duracion: s.duracion, precio: s.precio, online: s.online, ...(s.recursoIds?.length ? { recursoIds: s.recursoIds } : {}), ...(pausado ? { pausado: true } : {}) })
   const noSePudo = (titulo: string, e: unknown) => avisar(titulo, e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.')
 
   // La lista de espera: solo con un origen que la tenga (la API). Se vuelve a traer después de cada
@@ -583,6 +738,12 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setVueltaEspera(n => n + 1)
     avisar('Lugar asignado', `${e.nombre} · ${cuandoTxt(t.dia ?? 0)} a las ${horaTxt(t.inicio)}. ${e.conEmail ? 'Le avisamos por email.' : 'No dejó email: avisale vos.'}`)
   }
+  // Lo que se pidió con el QR del mostrador: solo en un negocio real con el Avanzado, y para quien puede dar turnos.
+  const mostrador = usePedidosMostrador(origen.avanzado, !!cargados && puedeAgendar && !!plan?.avanzado.vigente, vista === 'avanzado')
+  const darTurnoA = (p: PedidoMostrador) => {
+    const ficha = p.cliente && clientes.find(c => c.id === principalDe(unidos, p.cliente?.id ?? ''))
+    agendar({ dia: 0, servicioId: p.datos.servicioId, pedidoId: p.id, ...(ficha ? { clienteId: ficha.id } : { nuevo: { nombre: p.nombre, telefono: verContacto ? p.telefono ?? '' : '' } }) })
+  }
   const quitarDeEspera = async (e: EnEspera) => {
     if (!origen.turnos) return
     try { await origen.turnos.quitarDeEspera(e.id) } catch (err) { noSePudo('No se lo sacó de la lista', err); return }
@@ -601,16 +762,16 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const hoyReal = reloj?.hoy
   const agendaLocal: AgendaLocal = { agendas: recursos.map(r => r.id), turnosDelDia: delDia, jornada }
   const compararAgenda = useEffectEvent((datos: Resumenes) => { if (!mismosTurnos(datos, agendaLocal)) setAgendaVieja(true) })
-  // Con el Resumen abierto y sin tocar nada, se vuelve a pedir cada 2 minutos mientras la pestaña está
+  // Con el Resumen o la Agenda abiertos y sin tocar nada, se vuelve a pedir cada 2 minutos mientras la pestaña está
   // a la vista, y apenas se vuelve a ella: así entra lo que se reservó desde el sitio o desde otra computadora.
   const [pulsoResumen, setPulsoResumen] = useState(0)
   useEffect(() => {
-    if (!origen.resumen || !enResumen || !cargados) return
+    if (!origen.resumen || !(enResumen || vista === 'agenda') || !cargados) return
     const latir = () => { if (document.visibilityState === 'visible') setPulsoResumen(n => n + 1) }
     const id = setInterval(latir, RESUMEN_CADA_MS)
     document.addEventListener('visibilitychange', latir)
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', latir) }
-  }, [origen, enResumen, cargados])
+  }, [origen, enResumen, vista, cargados])
   useEffect(() => {
     const pedir = origen.resumen
     if (!pedir || !enResumen || !cargados) return
@@ -621,10 +782,26 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     )
     return () => { vivo = false }
   }, [origen, enResumen, cargados, hoyReal, vueltaTurnos, pulsoResumen])
+  // La Agenda abierta mira todo lo que viene con un solo pedido: si no coincide, se trae de nuevo.
+  const enAgenda = vista === 'agenda'
+  const compararLoQueViene = useEffectEvent((datos: PorAgenda) => { if (!mismosEntre(datos, agendaLocal, [0, DIAS_ARMADOS])) setAgendaVieja(true) })
+  useEffect(() => {
+    const pedir = origen.resumen
+    if (!pedir || !enAgenda || !cargados) return
+    let vivo = true
+    pedir(0, DIAS_ARMADOS).then(datos => { if (vivo) compararLoQueViene(datos) }, () => { /* sin aviso: se vuelve a mirar en el próximo pulso */ })
+    return () => { vivo = false }
+  }, [origen, enAgenda, cargados, hoyReal, vueltaTurnos, pulsoResumen])
   const traerAgenda = useEffectEvent(() => origen.cargar(rubroBase))
   const ponerAlDia = useEffectEvent((d: DatosPanel) => {
     // Justo cambió el día: los turnos se contarían desde otro hoy. El reloj del panel vuelve a cargar todo.
     if (d.reloj?.hoy !== hoyReal) return
+    // Lo que entró mientras estaba abierto (del sitio, de WhatsApp, de otra computadora) se avisa.
+    const tenia = new Set(Array.from({ length: DIAS_ARMADOS + 1 }, (_, dia) => delDia(dia)).flat().map(t => t.id))
+    const entraron = Array.from({ length: DIAS_ARMADOS + 1 }, (_, dia) => d.agenda.delDia(dia, recursosVista, semana)).flat()
+      .filter(t => !tenia.has(t.id) && (t.estado === 'confirmado' || t.estado === 'pendiente'))
+    if (entraron.length === 1) avisar('Entró un turno', `${d.clientes.find(c => c.id === entraron[0].clienteId)?.nombre ?? entraron[0].servicio} · ${cuandoTxt(entraron[0].dia ?? 0)} a las ${horaTxt(entraron[0].inicio)}`)
+    else if (entraron.length > 1) avisar(`Entraron ${entraron.length} turnos`, 'Ya están en la agenda.')
     setAgendaNueva(d.agenda)
     setSemanaGuardada(null)
     // La agenda nueva ya trae lo que se hizo acá; queda solo lo que está más lejos de lo que abarca.
@@ -681,6 +858,18 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     // Un servicio pausado que cambia de nombre sigue pausado.
     if (antes?.estado === 'pausado' && antes.nombre !== s.nombre) setPausados(nombresPausados.map(n => (n === antes.nombre ? s.nombre : n)))
     if (!silencio) avisar(antes ? 'Cambios guardados' : 'Servicio creado', `${guardado.nombre} · ${duracionTxt(guardado.duracion)}`)
+  }
+  /** Varios precios juntos, de a uno: si uno falla, los demás quedan guardados y se dice cuántos faltaron. */
+  const cambiarPrecios = async (precios: { id: string; precio: number }[]) => {
+    const guardados: ServicioBase[] = []
+    for (const { id, precio } of precios) {
+      const s = servicios.find(x => x.id === id)
+      if (!s) continue
+      try { guardados.push(await origen.servicios.editar(aBase({ ...s, precio }))) } catch { /* se cuenta abajo */ }
+    }
+    setServicios(l => l.map(x => guardados.find(g => g.id === x.id) ?? x))
+    const faltan = precios.length - guardados.length
+    avisar(guardados.length ? 'Precios guardados' : 'No se guardaron los precios', faltan ? `${faltan} no se ${faltan === 1 ? 'pudo' : 'pudieron'} cambiar: probá de nuevo.` : `${guardados.length} servicio${guardados.length === 1 ? '' : 's'}`)
   }
   const borrarServicio = async (id: string) => {
     const s = servicios.find(x => x.id === id)
@@ -743,9 +932,33 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     } catch (e) { noSePudo('No se separó la ficha', e) }
   }
 
-  const agregarCliente = (c: Cliente) => {
-    setClientes(l => [...l, c])
-    avisar(`Agregado a tus ${pluralCliente(rubro).toLowerCase()}`, c.nombre)
+  const fichaDe = (c: Cliente) => ({ nombre: c.nombre, ...(tieneTelefono(c.telefono) ? { telefono: c.telefono } : {}), ...(c.email ? { email: c.email } : {}) })
+  /** Suma a alguien a la lista. Devuelve su ficha como quedó guardada, o null si no se pudo. */
+  const agregarCliente = async (c: Cliente): Promise<Cliente | null> => {
+    let nuevo = c
+    if (origen.clientes) {
+      try { nuevo = await origen.clientes.crear(fichaDe(c)) } catch (e) { noSePudo('No se pudo agregar', e); return null }
+    }
+    // Si ese teléfono o ese email ya era de alguien de la lista, vuelve su misma ficha.
+    setClientes(l => (l.some(x => x.id === nuevo.id) ? l.map(x => (x.id === nuevo.id ? nuevo : x)) : [...l, nuevo]))
+    avisar(`Agregado a tus ${pluralCliente(rubro).toLowerCase()}`, nuevo.nombre)
+    return nuevo
+  }
+  /** Corrige el nombre, el teléfono o el email de alguien. */
+  const editarCliente = async (c: Cliente): Promise<Cliente | null> => {
+    if (origen.clientes) {
+      try {
+        const r = await origen.clientes.editar(c.id, fichaDe(c))
+        setUnidos(r.unidos); setClientes(r.clientes); setClienteSel(r.clave)
+        // Sus turnos también cambian de nombre (y de ficha, si cambió de teléfono).
+        setAgendaVieja(true); setVueltaTurnos(n => n + 1)
+        avisar('Datos guardados', c.nombre)
+        return r.clientes.find(x => x.id === r.clave) ?? { ...c, id: r.clave }
+      } catch (e) { noSePudo('No se guardaron los datos', e); return null }
+    }
+    setClientes(l => l.map(x => (x.id === c.id ? c : x)))
+    avisar('Datos guardados', c.nombre)
+    return c
   }
 
   // ── Equipo: personas, roles y pagos ──
@@ -795,7 +1008,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
         const sinAgenda = p.recursoId
         try { await origen.agendas.borrar(sinAgenda) } catch (e) { noSePudo('No se le sacó la agenda', e); return fallo(e) }
         setRecursos(l => l.filter(x => x.id !== sinAgenda))
-        persona = { id: p.id, nombre: p.nombre, rolId: p.rolId, email: p.email, telefono: p.telefono, color: p.color, pago: p.pago, ...(p.pendiente ? { pendiente: true } : {}), ...(p.memberId ? { memberId: p.memberId } : {}) }
+        persona = { id: p.id, nombre: p.nombre, rolId: p.rolId, email: p.email, telefono: p.telefono, color: p.color, pago: p.pago, ...(p.pendiente ? { pendiente: true } : {}), ...(p.memberId ? { memberId: p.memberId } : {}), ...(p.desde ? { desde: p.desde } : {}) }
       }
     }
     // La cuenta va después de la agenda: si la invitación falla, la persona igual queda en el equipo.
@@ -831,18 +1044,44 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   }
   const borrarPersona = async (id: string) => {
     const p = personas.find(x => x.id === id)
-    // Primero la cuenta: si no se puede sacar, sigue en el equipo (y con acceso) y se avisa.
-    if (p?.memberId && origen.equipo?.cuentas) {
-      try { await origen.equipo.cuentas.quitar(p.memberId) } catch (e) { noSePudo(`No se le sacó el acceso a ${p.nombre}`, e); return }
-    }
+    // Primero la agenda: con turnos por delante la API dice que no, y así no pierde el acceso quien sigue en el equipo.
     if (rubro.modo === 'profesional' && p?.recursoId) {
       const suAgenda = p.recursoId
       try { await origen.agendas.borrar(suAgenda) } catch (e) { noSePudo(`No se sacó a ${p.nombre} del equipo`, e); return }
       setRecursos(l => l.filter(x => x.id !== suAgenda))
     }
+    if (p?.memberId && origen.equipo?.cuentas) {
+      try { await origen.equipo.cuentas.quitar(p.memberId) } catch (e) {
+        // Su agenda ya no está: queda en la lista, sin ella, para volver a intentarlo.
+        if (rubro.modo === 'profesional') setPersonas(l => l.map(x => (x.id === id ? { ...x, recursoId: undefined } : x)))
+        noSePudo(`No se le sacó el acceso a ${p.nombre}`, e)
+        return
+      }
+    }
     setPersonas(l => l.filter(x => x.id !== id))
     avisar('Ya no está en el equipo', p?.nombre)
   }
+  /** Los turnos que una agenda tiene por delante. */
+  const porDelante = (recursoId: string) => Array.from({ length: DIAS_ARMADOS + 1 }, (_, d) => delDia(d)).flat()
+    .filter(t => t.recursoId === recursoId && (t.estado === 'confirmado' || t.estado === 'pendiente' || t.estado === 'en-curso'))
+  /** Le pasa a otra persona los turnos que alguien tiene por delante, a la misma hora. Los que no entran quedan donde estaban. */
+  const pasarTurnos = async (deId: string, aId: string) => {
+    const ts = porDelante(deId).filter(t => t.estado !== 'en-curso')
+    const a = recursos.find(r => r.id === aId)
+    let pasados = 0
+    for (const t of ts) {
+      const dia = t.dia ?? 0
+      if (origen.turnos) {
+        try { aplicar(await origen.turnos.mover(t.id, dia, t.inicio, aId)); pasados++ } catch { /* no entra: sigue donde estaba */ }
+      } else if (horariosLibres(delDia(dia), jornada(aId, dia), aId, t.duracion, dia).includes(t.inicio)) {
+        setCambios(c => ({ ...c, [t.id]: { ...c[t.id], recursoId: aId } })); pasados++
+      }
+    }
+    const quedan = ts.length - pasados
+    avisar(pasados ? `${pasados} turno${pasados === 1 ? '' : 's'} para ${a?.nombre ?? ''}` : 'No se pasó ninguno', quedan ? `${quedan} no entra${quedan === 1 ? '' : 'n'} en su agenda: movelo${quedan === 1 ? '' : 's'} a otra hora.` : undefined)
+  }
+  // Hasta cuándo está pago cada uno. En un negocio real, a quien todavía no se le registró ninguno se le debe desde que empezó.
+  const pagadoHasta = ((hasta: Record<string, number>) => Object.fromEntries(personas.map(p => [p.id, hasta[p.id] ?? (enDemo ? pagadoHastaInicial(p) : sinPagosHasta(p, delDia))])))(pagadoHastaDe(pagosEquipo, hoyISO()))
   const guardarRol = async (nuevo: Rol) => {
     const antes = roles.find(x => x.id === nuevo.id)
     const era = !!antes
@@ -900,7 +1139,8 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const [movimientos, setMovimientos] = useState<Movimiento[] | null>(null)
   const [errorMovimientos, setErrorMovimientos] = useState<string | null>(null)
   const [vueltaMovimientos, setVueltaMovimientos] = useState(0)
-  const enGanancias = vista === 'ganancias'
+  // En Equipo, para decir cuánto se le debe a alguien antes de sacarlo de la lista.
+  const enGanancias = vista === 'ganancias' || (vista === 'equipo' && puede('ganancias.ver') === 'todo')
   useEffect(() => {
     if (!enGanancias || !origen.movimientos) return
     let vivo = true
@@ -942,11 +1182,14 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const usuario = como
     ? { id: yo?.id ?? 'rol', nombre: yo?.nombre ?? `Rol ${rolComo?.nombre ?? ''}`, rol: rolComo?.nombre ?? '', color: yo?.color ?? '#3B82F6' }
     : { id: dueno?.id ?? 'dueno', nombre: dueno?.nombre ?? negocio, rol: rolDe(dueno?.rolId ?? 'dueno')?.nombre ?? 'Dueño/a', color: dueno?.color ?? '#3B82F6' }
+  const cambiarCuenta = (id: string | null) => { const p = id ? personas.find(x => x.id === id) : null; if (p) verComo({ rolId: p.rolId, personaId: p.id }); else volverAMiPanel() }
+  const sitio = real ? '/' : `/turnos-demo/negocio?rubro=${encodeURIComponent(rubro.key)}`
   const cuentas = personas.filter(p => !rolDe(p.rolId)?.fijo).map(p => ({ id: p.id, nombre: p.nombre, rol: rolDe(p.rolId)?.nombre ?? 'Sin rol', color: p.color }))
 
   // ── Campanita y buscador del header ──
   const avisos: AvisoNav[] = [
-    ...turnos.filter(t => t.estado === 'pendiente').map(t => ({ id: `p-${t.id}`, Icon: BellRing, tono: 'aviso' as const, titulo: `${nombreDe(t.clienteId)} todavía no confirmó`, detalle: `${horaTxt(t.inicio)} · ${t.servicio}`, cuando: 'Hoy', nueva: true, onAbrir: () => abrir(t) })),
+    ...mostrador.pedidos.map(p => ({ id: `m-${p.id}`, Icon: BellRing, tono: 'aviso' as const, titulo: p.nombre, detalle: quePide(p), cuando: 'Ahora', nueva: true, onAbrir: () => ir('resumen') })),
+    ...porConfirmar.slice(0, 20).map(t => ({ id: `p-${t.id}`, Icon: BellRing, tono: 'aviso' as const, titulo: `${nombreDe(t.clienteId)} todavía no confirmó`, detalle: `${horaTxt(t.inicio)} · ${t.servicio}`, cuando: cuandoTxt(t.dia ?? 0), nueva: true, onAbrir: () => abrir(t) })),
     ...agregados.filter(t => nuevos.includes(t.id) && !ocultos.includes(t.id) && recursosVista.some(r => r.id === t.recursoId)).map(t => ({ id: `n-${t.id}`, Icon: CalendarClock, tono: 'primario' as const, titulo: `Turno nuevo de ${nombreDe(t.clienteId)}`, detalle: `${horaTxt(t.inicio)} · ${t.servicio}`, cuando: cuandoTxt(t.dia ?? 0), onAbrir: () => abrir(t) })),
     ...turnos.filter(t => t.estado === 'ausente').map(t => ({ id: `a-${t.id}`, Icon: UserX, tono: 'error' as const, titulo: `${nombreDe(t.clienteId)} no vino a su turno`, detalle: `${horaTxt(t.inicio)} · ${t.servicio}`, cuando: 'Hoy', onAbrir: () => abrir(t) })),
     ...turnos.filter(t => t.estado === 'cancelado').map(t => ({ id: `c-${t.id}`, Icon: Ban, tono: 'primario' as const, titulo: `Se canceló el turno de ${nombreDe(t.clienteId)}`, detalle: `${horaTxt(t.inicio)} · quedó libre`, cuando: 'Hoy', onAbrir: () => abrir(t) })),
@@ -956,41 +1199,93 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       ? i.subs.map(s => ({ id: `ir-${i.id}-${s.id}`, grupo: 'Ir a', titulo: s.label, detalle: i.label, Icon: i.Icon, onElegir: () => ir(i.id, s.id) }))
       : [{ id: `ir-${i.id}`, grupo: 'Ir a', titulo: i.label, detalle: i.grupo, Icon: i.Icon, onElegir: () => ir(i.id) }])),
     ...turnos.map(t => ({ id: `t-${t.id}`, grupo: 'Turnos de hoy', titulo: `${horaTxt(t.inicio)} · ${nombreDe(t.clienteId)}`, detalle: `${t.servicio} · ${recursos.find(r => r.id === t.recursoId)?.nombre ?? ''} · ${ESTADO_TURNO[t.estado].label}`, Icon: CalendarDays, onElegir: () => abrir(t) })),
+    ...loQueViene.filter(t => (t.dia ?? 0) > 0 && t.estado !== 'cancelado').map(t => ({ id: `t-${t.id}`, grupo: 'Próximos turnos', titulo: `${cuandoTxt(t.dia ?? 0)} ${horaTxt(t.inicio)} · ${nombreDe(t.clienteId)}`, detalle: `${t.servicio} · ${recursos.find(r => r.id === t.recursoId)?.nombre ?? ''}`, Icon: CalendarDays, onElegir: () => abrir(t) })),
     ...(puede('clientes.ver') !== 'no' ? clientesVista.map(c => ({ id: `c-${c.id}`, grupo: pluralCliente(rubro), titulo: c.nombre, detalle: `${telefonoDe(c)} · ${c.visitas} visita${c.visitas === 1 ? '' : 's'}`, Icon: Contact, onElegir: () => { ir('clientes'); setClienteSel(c.id) } })) : []),
     ...(veSeccion('servicios') ? servicios.map(s => ({ id: `s-${s.id}`, grupo: 'Servicios', titulo: s.nombre, detalle: `${duracionTxt(s.duracion)}${s.estado === 'pausado' ? ' · pausado' : ''}`, Icon: rubro.Icon, onElegir: () => ir('servicios') })) : []),
     ...(veSeccion('equipo') ? personas.map(p => ({ id: `e-${p.id}`, grupo: 'Equipo', titulo: p.nombre, detalle: rolDe(p.rolId)?.nombre, Icon: Users, onElegir: () => ir('equipo') })) : []),
   ]
 
   // Mover el turno abierto: los próximos días de su agenda y lo que tiene libre cada uno.
-  const diasMover = abierto ? Array.from({ length: 14 }, (_, d) => ({ dia: d, cerrado: jornada(abierto.recursoId, d).length === 0 })) : []
-  const libresMover = (d: number) => {
+  const diasMover = (recursoId: string) => Array.from({ length: DIAS_ARMADOS }, (_, d) => ({ dia: d, cerrado: jornada(recursoId, d).length === 0 }))
+  const libresMover = (d: number, recursoId: string) => {
     if (!abierto) return []
-    return libresPorTramo(delDia(d), jornada(abierto.recursoId, d), abierto.recursoId, abierto.duracion, d, abierto.id)
-      .map(g => ({ ...g, libres: g.libres.filter(m => !(d === (abierto.dia ?? 0) && m === abierto.inicio)) }))
+    return libresPorTramo(delDia(d), jornada(recursoId, d), recursoId, abierto.duracion, d, abierto.id)
+      .map(g => ({ ...g, libres: g.libres.filter(m => !(d === (abierto.dia ?? 0) && m === abierto.inicio && recursoId === abierto.recursoId)) }))
   }
+  const servicioDe = (t: TurnoAgenda) => servicios.find(s => (t.servicioId ? s.id === t.servicioId : s.nombre === t.servicio))
+  const recursosMover = abierto ? recursosAgendables.filter(r => r.id === abierto.recursoId || loHace(servicioDe(abierto) ?? {}, r.id)) : []
 
   const config = { rubro, avisar }
+
+  const bandeja = mostrador.pedidos.length > 0 && origen.avanzado ? (
+    <PedidosMostrador rubro={rubro} pedidos={mostrador.pedidos} planes={mostrador.planes} avanzado={origen.avanzado} recursos={recursosAgendables} servicios={serviciosActivos} verContacto={verContacto}
+      onListo={mostrador.sacar} onReleer={mostrador.releer} onAtendido={() => { setAgendaVieja(true); setVueltaTurnos(n => n + 1) }}
+      onDarTurno={darTurnoA} onVerTurno={id => setAbiertoEn({ id, dia: 0 })} avisar={avisar} />
+  ) : null
+
+  // ── El panel como app en el celular (appMovil.ts): la barra de abajo, el "+" y la flecha de volver ──
+  const puedeAlta: Record<Alta, boolean> = {
+    cliente: puedeAgendar,
+    servicio: true,
+    gasto: !!origen.movimientos && (propiasGanancias ? enDemo || !!comoFijo : puedeLiquidar),
+    persona: !sinInvitar,
+    espacio: avisoDeAgendas(plan, recursos.length)?.tipo !== 'frena',
+  }
+  const ALTA: Record<Alta, { label: string; Icon: LucideIcon }> = {
+    cliente: { label: esSalud(rubro) ? 'Paciente' : 'Cliente', Icon: UserPlus },
+    servicio: { label: 'Servicio', Icon: rubro.Icon },
+    gasto: { label: 'Gasto', Icon: Wallet },
+    persona: { label: 'Alguien del equipo', Icon: Users },
+    espacio: { label: rubro.familia === 'salud' ? 'Consultorio' : rubro.familia === 'deporte' ? 'Equipo' : 'Cabina', Icon: LayoutGrid },
+  }
+  const altas = altasDe(visibles, puedeAlta)
+  const enFuncion = vista === 'avanzado' && !!funcion
+  const vuelve = volverA(pantallaApp, visibles, enFuncion)
+  const app: AppPanel = {
+    pestanas: pestanasDe(visibles).map(p => ({
+      id: p, label: p === 'mas' ? 'Más' : ITEM[p].label, Icon: p === 'mas' ? Menu : ITEM[p].Icon,
+      badge: p === 'agenda' ? pendientes : 0, badgeTxt: 'por confirmar',
+    })),
+    activa: pestanaActiva(pantallaApp, visibles),
+    onIr: id => ir(id),
+    conBarra: conBarra(pantallaApp, enFuncion),
+    entrada: pantallaApp === 'resumen',
+    titulo: enMas ? 'Más' : vista === 'resumen' ? negocio : enFuncion && funcion ? funcion.label : vista === 'configuracion' ? SUBS_CONFIG.find(s => s.id === tab)?.label ?? 'Configuración' : ITEM[vista].label,
+    onVolver: vuelve ? () => ir(vuelve) : undefined,
+    crear: !cargando && !carga.error && (puedeAgendar || altas.length > 0) ? {
+      principal: puedeAgendar ? { id: 'turno', label: 'Turno', detalle: 'Elegís para quién, el día y la hora', Icon: CalendarPlus, onElegir: () => agendar(vista === 'agenda' && !enMas ? mirando.current : {}) } : undefined,
+      opciones: altas.map(a => ({ id: a, ...ALTA[a], onElegir: () => { setAlta({ que: a, n: (alta?.n ?? 0) + 1, pendiente: true }); ir(SECCION_DE_ALTA[a]) } })),
+      ayuda: 'turnos-nuevo',
+    } : undefined,
+  }
+  const abreAlta = (a: Alta) => !!alta?.pendiente && alta.que === a
+  const claveAlta = alta?.n ?? 0
 
   return (
     <LayoutPanel
       producto="Turnos"
+      sinTira={!!real}
       negocio={negocio}
       rubro={rubro.label}
       menuNegocio={real ? <EspaciosDelNegocio negocio={negocio} rubro={rubro.label} rubroDe={rubroDeEspacio} /> : undefined}
       fecha={real && !reloj ? undefined : ahoraCorto()}
       items={items}
-      activo={vista}
-      tab={vista === 'configuracion' ? tab : undefined}
+      activo={pantallaApp}
+      app={app}
+      tab={!enMas && vista === 'configuracion' ? tab : undefined}
       onIr={ir}
-      sitio={real ? '/' : `/turnos-demo/negocio?rubro=${encodeURIComponent(rubro.key)}`}
-      accion={real?.cuenta?.completo && !como ? <NovedadesTurnos enInicio={vista === 'resumen'} abrirSolo={!!cargados && clientes.length > 0 && !guia.enCurso} onIr={ir} /> : undefined}
+      sitio={sitio}
+      accion={<>
+        {!cargando && !carga.error && tutorial.boton}
+        {real?.cuenta?.completo && !como && <NovedadesTurnos enInicio={vista === 'resumen'} abrirSolo={!!cargados && clientes.length > 0 && !guia.enCurso} onIr={ir} />}
+      </>}
       avisos={avisos}
       busqueda={busqueda}
       buscar="Buscar turno o cliente"
       usuario={usuario}
       cuentas={cuentaEquipo ? [] : cuentas}
       viendoComo={comoElegido ? usuario.id : null}
-      onCuenta={id => { const p = id ? personas.find(x => x.id === id) : null; if (p) verComo({ rolId: p.rolId, personaId: p.id }); else volverAMiPanel() }}
+      onCuenta={cambiarCuenta}
       franja={cuentaEquipo && !miPersona && cargados ? (
         <div className="tu-como" role="status">
           <Eye size={15} aria-hidden />
@@ -1008,13 +1303,21 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       <style>{CSS_PANEL}</style>
 
       {/* Mientras llegan los datos, la silueta de la sección; las secciones recién se montan con ellos. */}
-      {carga.error ? (
+      {enMas && (carga.error || !cargando) ? (
+        <MasTurnos
+          negocio={negocio} usuario={usuario} items={items.filter(i => !pestanasDe(visibles).some(p => p === i.id))} busqueda={busqueda} onIr={ir}
+          sitio={sitio} real={!!real} rubroDe={rubroDeEspacio}
+          cuentas={cuentaEquipo ? [] : cuentas} viendoComo={!!comoElegido && !cuentaEquipo} onCuenta={cambiarCuenta}
+        />
+      ) : carga.error ? (
         <Vacio titulo="No pudimos abrir el panel" texto={carga.error} accion={<button type="button" className="rv-btn rv-btn--primario" onClick={carga.reintentar}>Reintentar</button>} />
       ) : cargando ? (
         <SkeletonVista forma={FORMAS[vista]} nombre={vista === 'configuracion' ? SUBS_CONFIG.find(s => s.id === tab)?.label : items.find(i => i.id === vista)?.label} />
       ) : (
         <>
+          {tutorial.fila}
           {vista === 'resumen' && finDePrueba && <AvisoPlan aviso={verPlanes ? finDePrueba : { ...finDePrueba, texto: '' }} onVerPlanes={verPlanes} />}
+          {vista === 'resumen' && bandeja}
           {vista === 'resumen' && (
             <ResumenDia
               negocio={negocio} saludo={como ? (yo?.nombre.split(' ')[0] ?? rolComo?.nombre ?? negocio) : negocio} rubro={rubro} turnos={turnos} clientes={clientes} recursos={recursosVista}
@@ -1026,36 +1329,40 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'agenda' && (
             <Agenda
               rubro={rubro} semana={semana} recursos={recursosVista} turnosDelDia={delDiaVista} jornada={jornada} clientes={clientes} puedeAgendar={puedeAgendar} onAbrir={abrir} onNuevo={agendar}
-              arriba={esperas.length > 0 ? <ListaEspera esperas={esperas} recursos={recursos} puedeEditar={puedeAgendar} verContacto={verContacto} onDarLugar={darLugar} onQuitar={quitarDeEspera} /> : undefined}
+              onMirar={alMirar} editables={puedeAgendar ? recursosAgendables.map(r => r.id) : []} onMover={(t, d, inicio, recursoId) => moverTurno(t, d, inicio, { recursoId, abrirlo: false })} onEstado={(t, estado) => cambiarEstado(t.id, estado, t)} onVarios={cambiarVarios}
+              onCerrarRato={origen.cierres && recursosCerrables.length > 0 ? setCierre : undefined}
+              arriba={bandeja || esperas.length > 0 || (!enDemo && pendientes > 0) ? <>{bandeja}{!enDemo && pendientes > 0 && <PorConfirmar turnos={porConfirmar} recursos={recursosVista} nombreDe={nombreDe} puedeConfirmar={t => editaTurno(t) && ((t.dia ?? 0) > 0 || t.inicio > AHORA)} onAbrir={abrir} onConfirmar={t => cambiarEstado(t.id, 'confirmado', t)} />}{esperas.length > 0 && <ListaEspera esperas={esperas} recursos={recursos} puedeEditar={puedeAgendar} verContacto={verContacto} onDarLugar={darLugar} onQuitar={quitarDeEspera} />}</> : undefined}
             />
           )}
           {vista === 'clientes' && (
-            <Clientes
+            <Clientes key={claveAlta} alta={abreAlta('cliente')}
               rubro={rubro} clientes={clientesVista} selId={clienteSel} onSel={setClienteSel}
-              proximo={proximoDe} historial={historialFicha} deSiempre={historialDeSiempre} abrible={enLaAgenda}
+              proximo={proximoDe} proximos={proximosDeTodos()} historial={historialFicha} deSiempre={historialDeSiempre} abrible={enLaAgenda}
               unidas={id => unidasA(unidos, id).map(clave => ({ clave, nombre: unidos[clave].nombre, telefono: unidos[clave].telefono }))}
               onUnir={origen.clientes && puede('clientes.ver') === 'todo' && verContacto && puedeAgendar ? unirClientes : undefined}
               onSeparar={origen.clientes && puede('clientes.ver') === 'todo' && verContacto && puedeAgendar ? separarCliente : undefined}
               onAbrirTurno={t => { setClienteSel(null); abrir(t) }}
-              onAgregar={agregarCliente} onAgendar={c => agendar({ clienteId: c.id })} onWhatsApp={escribirACliente}
+              onAgregar={agregarCliente} onEditar={puedeAgendar && verContacto ? editarCliente : undefined} real={!enDemo} onAgendar={c => agendar({ clienteId: c.id })} onWhatsApp={escribirACliente}
               verContacto={verContacto} verNumeros={verNumeros} puedeAgendar={puedeAgendar} soloLosSuyos={puede('clientes.ver') === 'propio'}
+              servicios={serviciosBase} principal={id => principalDe(unidos, id)}
             />
           )}
-          {vista === 'servicios' && veSeccion('servicios') && <Servicios rubro={rubro} servicios={servicios} onGuardar={guardarServicio} onBorrar={borrarServicio} onPausar={pausarServicio} />}
+          {vista === 'servicios' && veSeccion('servicios') && <Servicios key={claveAlta} alta={abreAlta('servicio')} rubro={rubro} servicios={servicios} recursos={recursos} onPrecios={cambiarPrecios} onGuardar={guardarServicio} onBorrar={borrarServicio} onPausar={pausarServicio} />}
           {vista === 'equipo' && veSeccion('equipo') && (
-            <Equipo
-              rubro={rubro} semana={semana} personas={personas} roles={roles} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)} rango={rangoHoy}
-              onGuardar={guardarPersona} onBorrar={borrarPersona} onGuardarRol={guardarRol} onBorrarRol={borrarRol} onVerComo={verComo} real={!enDemo} verPago={puede('ganancias.ver') === 'todo'}
+            <Equipo key={claveAlta} alta={abreAlta('persona')}
+              rubro={rubro} semana={semana} personas={personas} roles={roles} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)}
+              onGuardar={guardarPersona} onBorrar={borrarPersona} porDelante={id => porDelante(id).length} onPasarTurnos={pasarTurnos}
+              debeA={puede('ganancias.ver') === 'todo' && (movimientos || !origen.movimientos) ? p => pendienteDe(p, pagadoHasta[p.id], pagosEquipo, movimientos ?? [], delDia).neto : undefined} onGuardarRol={guardarRol} onBorrarRol={borrarRol} onVerComo={verComo} real={!enDemo} verPago={puede('ganancias.ver') === 'todo'}
               plan={plan} onVerPlanes={verPlanes}
             />
           )}
           {vista === 'espacios' && veSeccion('espacios') && (
-            <Espacios rubro={rubro} semana={semana} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)} rango={rangoHoy} personas={personas} onGuardar={guardarRecurso} onBorrar={borrarRecurso} plan={plan} onVerPlanes={verPlanes} />
+            <Espacios key={claveAlta} alta={abreAlta('espacio')} rubro={rubro} semana={semana} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)} personas={personas} onGuardar={guardarRecurso} onBorrar={borrarRecurso} plan={plan} onVerPlanes={verPlanes} />
           )}
           {vista === 'ganancias' && veSeccion('ganancias') && (
-            <Ganancias
+            <Ganancias key={claveAlta} alta={abreAlta('gasto')}
               rubro={rubro} personas={puede('ganancias.ver') === 'propio' ? (yo ? [yo] : []) : personas} roles={roles} clientes={clientes} turnosDelDia={delDia}
-              pagadoHasta={((hasta: Record<string, number>) => Object.fromEntries(personas.map(p => [p.id, hasta[p.id] ?? pagadoHastaInicial(p)])))(pagadoHastaDe(pagosEquipo, hoyISO()))}
+              pagadoHasta={pagadoHasta}
               pagos={pagosEquipo} onDeshacer={deshacerPago}
               alcance={puede('ganancias.ver') === 'propio' ? 'propio' : 'todo'} puedeLiquidar={puede('ganancias.liquidar') !== 'no'}
               onPagar={registrarPago} onPago={guardarPago} onAvisar={setMensaje}
@@ -1076,7 +1383,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'configuracion' && tab === 'apariencia' && <Apariencia {...config} onGuardada={() => guia.hizo('pagina')} />}
           {vista === 'configuracion' && tab === 'dominio' && <Dominio {...config} />}
           {vista === 'configuracion' && tab === 'suscripcion' && <Suscripcion {...config} onPlanCambiado={() => setVueltaPlan(n => n + 1)} />}
-          {vista === 'avanzado' && <AvanzadoTurnos rubro={rubro} avisar={avisar} servicios={serviciosBase} plan={plan} onVerPlanes={verPlanes} />}
+          {vista === 'avanzado' && <AvanzadoTurnos rubro={rubro} avisar={avisar} servicios={serviciosBase} recursos={recursos} plan={plan} onVerPlanes={verPlanes} />}
         </>
       )}
 
@@ -1096,17 +1403,30 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           conFactura={!enDemo && puede('caja.cobrar') !== 'no'}
           verContacto={verContacto}
           onCerrar={() => setAbiertoEn(null)}
-          onEstado={cambiarEstado}
-          onMover={(d, inicio) => moverTurno(abierto, d, inicio)}
+          onEstado={(id, estado, opciones) => cambiarEstado(id, estado, abierto, opciones)}
+          onReabrir={() => reabrirTurno(abierto)}
+          cobro={cobroDe(abierto)}
+          onPrecio={puede('servicios.editar') !== 'no' && editaTurno(abierto) ? precio => cambiarPrecio(abierto, precio) : undefined}
+          onNota={origen.turnos && editaTurno(abierto) ? nota => corregir(() => origen.turnos!.nota(abierto.id, nota), nota ? 'Nota guardada' : 'Nota borrada', undefined, 'No se guardó la nota') : undefined}
+          recursosMover={recursosMover}
+          onMover={(d, inicio, recursoId) => moverTurno(abierto, d, inicio, { recursoId })}
+          servicios={serviciosActivos.filter(s => s.id !== servicioDe(abierto)?.id && loHace(s, abierto.recursoId)).map(s => ({ ...s, entra: entraEnSuLugar(delDia(abierto.dia ?? 0), jornada(abierto.recursoId, abierto.dia ?? 0), abierto, s.duracion) }))}
+          onServicio={s => cambiarServicio(abierto, s)}
           onSena={() => registrarSena(abierto)}
           onAgendarOtro={() => agendar({ clienteId: abierto.clienteId, recursoId: abierto.recursoId })}
-          onWhatsApp={() => escribirPorTurno(abierto)}
+          onWhatsApp={() => void escribirPorTurno(abierto)}
         />
       )}
 
       {nuevo && <NuevoTurno rubro={rubro} pre={nuevo} clientes={clientesVista.length ? clientesVista : clientes} recursos={recursosAgendables} servicios={serviciosActivos} turnosDelDia={delDia} jornada={jornada} verContacto={verContacto} onCerrar={() => setNuevo(null)} onCrear={crearTurno} />}
+      {cierre && origen.cierres && (
+        <CerrarRato recursos={recursosCerrables} puedeTodos={puede('config.editar') !== 'no' || puede('agenda.editar') === 'todo'} dia={cierre.dia} recursoId={cierre.recursoId} cierres={origen.cierres}
+          onCerrar={() => setCierre(null)} onHecho={(titulo, detalle) => { setAgendaVieja(true); setVueltaTurnos(n => n + 1); avisar(titulo, detalle) }} />
+      )}
       {mensaje && <MensajeWhatsApp key={mensaje.texto} mensaje={mensaje} real={!enDemo} onCerrar={() => setMensaje(null)} avisar={avisar} />}
       {guia.encima}
+      {tutorial.encima}
+      {real?.cuenta && <ComentariosPiloto cuentaId={real.cuenta.memberId} pantalla={nombrePantalla} />}
       {aviso}
     </LayoutPanel>
   )

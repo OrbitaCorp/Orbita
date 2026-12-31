@@ -36,6 +36,8 @@ import {
 import { estadoCortesiaDe, notificarSuscripcionActualizada } from '@/lib/cortesia'
 import { cadaCuanto, fmtMonto, precioPorMes, resumenCobro, textosOpcion, type DescuentoAplicado } from './montoSuscripcion'
 import { useEnApp } from '@/lib/app/enApp'
+import { AVANZADO_TRASLADOS, BASE_TRASLADOS, SUMA_AVANZADO_TRASLADOS } from '@/modules/turismo/planes'
+import { esRubroTurismo } from '@/modules/turismo/tipos'
 
 // Todo lo que el add-on ADVANCED habilita de verdad en el backend (cada una de
 // estas funciones está detrás de AddonGuard / hasActiveAddon). Si se suma o se
@@ -172,7 +174,14 @@ function formatFecha(iso: string | null): string {
     return new Date(iso).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
+/** Traslados paga los mismos planes, pero no tiene carrito, stock ni cupones: cambian lo que se lista y las palabras. */
+function useEsTraslados(): boolean {
+    const { user } = useAuth()
+    return user?.type === 'member' && esRubroTurismo(user.business.industry)
+}
+
 function ModalDetallePlanes({ abierto, onCerrar }: { abierto: boolean; onCerrar: () => void }) {
+    const traslados = useEsTraslados()
     return (
         <Modal
             isOpen={abierto}
@@ -188,7 +197,7 @@ function ModalDetallePlanes({ abierto, onCerrar }: { abierto: boolean; onCerrar:
                         {fmtMonto(PLANES.mensual.monto)}/mes · o desde {porMesYTotal('anual')} en plan anual
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        {DETALLE_BASE.map(item => (
+                        {(traslados ? BASE_TRASLADOS : DETALLE_BASE).map(item => (
                             <div key={item.titulo} style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                                 <Check size={14} strokeWidth={2.3} color="var(--color-success)" style={{ flexShrink: 0, marginTop: 3 }} />
                                 <div style={{ fontSize: 12.5, lineHeight: 1.45 }}>
@@ -211,7 +220,7 @@ function ModalDetallePlanes({ abierto, onCerrar }: { abierto: boolean; onCerrar:
                         {fmtMonto(PLANES.mensualAvanzado.monto)}/mes · o desde {porMesYTotal('anualAvanzado')} en plan anual
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        {DETALLE_SOLO_AVANZADO.map(item => (
+                        {(traslados ? AVANZADO_TRASLADOS : DETALLE_SOLO_AVANZADO).map(item => (
                             <div key={item.titulo} style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                                 <Crown size={14} strokeWidth={2.1} color="var(--color-primary)" style={{ flexShrink: 0, marginTop: 3 }} />
                                 <div style={{ fontSize: 12.5, lineHeight: 1.45 }}>
@@ -240,11 +249,12 @@ function SelectorPlan({ valor, onElegir, disabled, congelado }: {
     congelado?: { base: number; avanzado: number } | null
 }) {
     const [verDetalle, setVerDetalle] = useState(false)
+    const traslados = useEsTraslados()
     // Dos grupos, para que se entienda qué cambia entre uno y otro: Base, o Base
     // más el paquete Avanzado. Cada grupo arranca con su título.
     const TITULOS: Partial<Record<PlanKey, string>> = {
         mensual: 'Base',
-        mensualAvanzado: 'Base + Avanzado — suma juegos, modales, 2x1, fondo con IA y más',
+        mensualAvanzado: traslados ? `Base + Avanzado — suma ${SUMA_AVANZADO_TRASLADOS}` : 'Base + Avanzado — suma juegos, modales, 2x1, fondo con IA y más',
     }
     return (
         <>
@@ -409,6 +419,8 @@ export default function Suscripcion() {
     // Cancelación: la ventana de 60 días vive en el negocio, no en la suscripción.
     const { user } = useAuth()
     const esOwner = user?.type === 'member' && user.role === 'owner'
+    const traslados = useEsTraslados()
+    const sitio = traslados ? 'página' : 'tienda'
     const [cancelledAt, setCancelledAt] = useState<string | null>(null)
     const [scheduledDeletionAt, setScheduledDeletionAt] = useState<string | null>(null)
     const [modalCancelar, setModalCancelar] = useState(false)
@@ -666,7 +678,7 @@ export default function Suscripcion() {
                             <div style={{ marginTop: 16, padding: 14, borderRadius: 12, background: 'var(--color-error-bg)', border: '1px solid var(--color-error)' }}>
                                 <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>Tu suscripción está cancelada</div>
                                 <p style={{ fontSize: 12.5, color: 'var(--color-muted)', margin: '6px 0 12px', lineHeight: 1.5 }}>
-                                    Tu tienda está pausada y se elimina de forma definitiva el <strong style={{ color: 'var(--color-text)' }}>{formatFecha(scheduledDeletionAt)}</strong>.
+                                    Tu {sitio} está pausada y se elimina de forma definitiva el <strong style={{ color: 'var(--color-text)' }}>{formatFecha(scheduledDeletionAt)}</strong>.
                                     {esOwner ? ' Si la reactivás antes, vuelve a estar como la dejaste.' : ' El dueño de la cuenta puede reactivarla antes de esa fecha.'}
                                 </p>
                                 {errorCancelar && <p style={{ fontSize: 12.5, color: 'var(--color-error)', margin: '0 0 10px' }}>{errorCancelar}</p>}
@@ -687,7 +699,7 @@ export default function Suscripcion() {
                             }}>
                                 <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>
                                     {suspendida
-                                        ? 'Tu tienda está pausada'
+                                        ? `Tu ${sitio} está pausada`
                                         : cortesiaPorVencer
                                             ? 'Tu cortesía está a punto de vencer'
                                             : esCortesia
@@ -724,7 +736,7 @@ export default function Suscripcion() {
                                     <Gift size={16} strokeWidth={1.8} color={suspendida ? 'var(--color-error)' : cortesiaPorVencer ? 'var(--color-warning, #d97706)' : 'var(--color-primary)'} style={{ flexShrink: 0 }} />
                                     <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>
                                         {suspendida
-                                            ? 'Tu tienda está pausada'
+                                            ? `Tu ${sitio} está pausada`
                                             : cortesiaPorVencer
                                                 ? 'Tu cortesía está a punto de vencer'
                                                 : esCortesia
@@ -738,7 +750,7 @@ export default function Suscripcion() {
                                 </div>
                                 <p style={{ fontSize: 12.5, color: 'var(--color-muted)', margin: '6px 0 12px' }}>
                                     {suspendida
-                                        ? 'Tu panel sigue funcionando en modo solo lectura — podés ver todo, pero para volver a editar y que tu tienda sea visible de nuevo hay que activar tu plan.'
+                                        ? `Tu panel sigue funcionando en modo solo lectura — podés ver todo, pero para volver a editar y que tu ${sitio} sea visible de nuevo hay que activar tu plan.`
                                         : cortesiaPorVencer
                                             ? `Te quedan ${cortesia.tiempoRestante} de cortesía. Ya podés elegir tu plan y ejecutar el pago para seguir sin cortes (si pagás ahora, tu primer ciclo pago empieza hoy).`
                                             : 'Para seguir usando Órbita sin cortes, elegí tu plan y pagalo.'}
@@ -878,7 +890,7 @@ export default function Suscripcion() {
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '16px 0' }}>
-                        {INCLUYE.map(label => (
+                        {(traslados ? AVANZADO_TRASLADOS.map(d => d.texto) : INCLUYE).map(label => (
                             <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, color: 'var(--color-body)' }}>
                                 <Check size={14} strokeWidth={2.2} color="var(--color-success)" style={{ flexShrink: 0 }} />
                                 {label}
@@ -910,7 +922,7 @@ export default function Suscripcion() {
                         <div style={{ flex: 1, minWidth: 220 }}>
                             <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>Cancelar suscripción</div>
                             <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 2, lineHeight: 1.5 }}>
-                                Se corta el cobro y tu tienda se pausa al instante. Tenés 60 días para reactivarla y recuperar todo.
+                                Se corta el cobro y tu {sitio} se pausa al instante. Tenés 60 días para reactivarla y recuperar todo.
                             </div>
                             {errorCancelar && <p role="alert" style={{ fontSize: 12.5, color: 'var(--color-error)', margin: '8px 0 0' }}>{errorCancelar}</p>}
                         </div>
@@ -938,9 +950,9 @@ export default function Suscripcion() {
                 <div style={{ fontSize: 14, color: 'var(--color-body)', lineHeight: 1.6 }}>
                     {cancelada
                         ? enLaApp
-                            ? 'Tu tienda vuelve a estar visible para tus clientes, tal cual la dejaste.'
-                            : 'Tu tienda vuelve a estar visible para tus clientes, tal cual la dejaste. Si tu plan ya había vencido, vas a poder activarlo de nuevo desde esta misma pantalla.'
-                        : 'Se corta el cobro de tu suscripción y tu tienda se pausa al instante: tus clientes dejan de verla. Vas a poder reactivarla y recuperar todo durante los próximos 60 días; pasado ese plazo, se elimina de forma definitiva.'}
+                            ? `Tu ${sitio} vuelve a estar visible para tus clientes, tal cual la dejaste.`
+                            : `Tu ${sitio} vuelve a estar visible para tus clientes, tal cual la dejaste. Si tu plan ya había vencido, vas a poder activarlo de nuevo desde esta misma pantalla.`
+                        : `Se corta el cobro de tu suscripción y tu ${sitio} se pausa al instante: tus clientes dejan de verla. Vas a poder reactivarla y recuperar todo durante los próximos 60 días; pasado ese plazo, se elimina de forma definitiva.`}
                 </div>
             </Modal>
         </div>

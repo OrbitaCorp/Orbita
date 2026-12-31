@@ -44,7 +44,7 @@ import { SABE_DE_TURISMO, TURISMO_CON_TIENDA, fechaCorta, otroRubro as textosDeO
 import { OTROS_RUBROS, clasificacionPorPalabras, elEquipoDiceTurismo, esMarcaDeTurismo, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, vendeProductos, type OtroRubro } from './alta/rubros';
 import { PEDIDO_AL_ACTIVAR, diceArmar, DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoConTiendaPropia, textoParaRetomar, tocaRetomar, tocaSeguirLosPasos } from './seguimiento';
 import {
-  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
+  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PAGAR_PLAN, NOMBRE_PRUEBA_VENCIDA, NOMBRE_PRUEBA_VENCIDA_TRASLADOS, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
   plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
 } from '../../whatsapp/plantillas';
 import { SOLO_TIENDAS } from '../../platform/modulos-negocio';
@@ -450,9 +450,14 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     if (!this.alta) return nada;
     const businessId = await this.negocioId();
     const cfg = businessId ? await this.leer(businessId) : null;
+    // Desde que Meta aprueba la de "Pagar ahora", a todos les llega esa el día antes (aviso-pago.service): esta no sale más.
+    if (businessId && (await this.whatsapp.estadoPlantilla(businessId, NOMBRE_PAGAR_PLAN))?.estado === 'APPROVED') return nada;
     // Con el bot apagado nadie contestaría los botones.
     if (!businessId || !cfg?.activo || !cfg.numero || cfg.numero !== (await this.numeroConectado(businessId))) return nada;
     const plantilla = (await this.whatsapp.estadoPlantilla(businessId, NOMBRE_PRUEBA_VENCIDA)) ?? (await this.whatsapp.asegurarPlantilla(businessId, plantillaPruebaVencida([BOTON_PAGAR, BOTON_NO_PAGAR])));
+    if (!(await this.whatsapp.estadoPlantilla(businessId, NOMBRE_PRUEBA_VENCIDA_TRASLADOS))) {
+      await this.whatsapp.asegurarPlantilla(businessId, plantillaPruebaVencida([BOTON_PAGAR, BOTON_NO_PAGAR], true)).catch((e) => this.logger.warn(`Plantilla de prueba vencida de Traslados: ${describeError(e)}`));
+    }
     const r = { enviados: 0, plantilla: plantilla.estado };
     const { hhmm } = diaYHoraArgentina(ahora);
     if (plantilla.estado !== 'APPROVED' || hhmm < '09:00' || hhmm >= '21:00') return r;
@@ -469,10 +474,12 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
         const p = await this.suscripciones.comoPagar(tiendaId);
         if (!p?.esPrueba || p.vence.getTime() !== vence.getTime()) continue;
         if (!(await this.alta.tomarAviso(alta, vence))) continue;
-        const { componentes, texto } = mensajePruebaVencida({ negocio: p.nombre, hasta: fechaCorta(p.hasta) });
+        // Traslados tiene la suya; mientras Meta no la apruebe, sale la de siempre.
+        const traslados = p.traslados && (await this.whatsapp.estadoPlantilla(businessId, NOMBRE_PRUEBA_VENCIDA_TRASLADOS))?.estado === 'APPROVED';
+        const { componentes, texto } = mensajePruebaVencida({ negocio: p.nombre, hasta: fechaCorta(p.hasta), traslados });
         let externalId: string;
         try {
-          externalId = await this.whatsapp.enviarPlantilla(businessId, alta.waId, NOMBRE_PRUEBA_VENCIDA, componentes);
+          externalId = await this.whatsapp.enviarPlantilla(businessId, alta.waId, traslados ? NOMBRE_PRUEBA_VENCIDA_TRASLADOS : NOMBRE_PRUEBA_VENCIDA, componentes);
         } catch (e) {
           await this.alta.soltarAviso(alta);
           throw e;
@@ -1719,7 +1726,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const corte = AbortSignal.timeout(ESPERA_IA_MS);
     let texto = '';
     try {
-      const ventas = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp', altaPorChat, await this.preciosTurnos());
+      const ventas = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp', altaPorChat, await this.preciosTurnos(), await this.trasladosAbierto());
       // Pasó el link de su tienda, en este mensaje o antes en la charla.
       const suTienda = previos.filter((x) => x.sender === 'CUSTOMER').map((x) => tiendaPropiaEn(x.text)).find((x) => x !== undefined);
       const sobreLaPersona = turismo ? SABE_DE_TURISMO : muestra ? muestra.contexto : suTienda !== undefined ? sabeQueTieneTienda(suTienda) : null;
@@ -1748,6 +1755,15 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       avanzado: o.list.avanzado,
       campania: o.campaign ? { base: o.campaign.priceBase, avanzado: o.campaign.priceAdvanced, meses: o.campaign.months } : null,
     };
+  }
+
+  /** Traslados, con el mismo interruptor del alta web: cerrado (o si algo falla), la IA no cuenta sus planes. */
+  private async trasladosAbierto(): Promise<boolean> {
+    try {
+      return (await leerModulosAlta(this.prisma)).traslados;
+    } catch {
+      return false;
+    }
   }
 
   /**
