@@ -36,11 +36,7 @@ import { tenantUrl } from '@/lib/tenant';
 import { useSitio } from '@/lib/sitio/SitioContext';
 import { SECCION_DE_ANCLA } from '@/lib/sitio/defaults';
 
-export interface LinkDelMenu { label: string; href: string }
-/** El menú de una página con sus propias secciones: sus links y qué dice el botón de crear. */
-export interface MenuPropio { links: LinkDelMenu[]; crear: string }
-
-const TODOS_LOS_LINKS: LinkDelMenu[] = [
+const TODOS_LOS_LINKS: { label: string; href: string }[] = [
     // "Cómo funciona" salió del menú (pedido 29/09): la sección sigue en la
     // página, pero el menú quedó más corto y centrado.
     { label: 'Qué incluye',   href: '#modulos'       },
@@ -52,8 +48,7 @@ const TODOS_LOS_LINKS: LinkDelMenu[] = [
     { label: 'Nosotros',      href: '/nosotros'      },
 ];
 
-// `menu`: el de una página con sus propias secciones; sus anclas son de esa misma página, no de la portada.
-export function NavbarV2({ menu }: { menu?: MenuPropio }) {
+export function NavbarV2() {
     const { status, user } = useAuth();
     const { isDark, toggleTheme } = useTheme();
     const router = useRouter();
@@ -65,7 +60,7 @@ export function NavbarV2({ menu }: { menu?: MenuPropio }) {
     // un ancla a nada: se saca del menú junto con la sección.
     const { contenido } = useSitio();
     const ocultas = contenido.ocultas.join(',');
-    const LINKS = menu?.links ?? TODOS_LOS_LINKS.filter(l => {
+    const LINKS = TODOS_LOS_LINKS.filter(l => {
         const seccion = SECCION_DE_ANCLA[l.href];
         return !seccion || !ocultas.split(',').includes(seccion);
     });
@@ -104,7 +99,7 @@ export function NavbarV2({ menu }: { menu?: MenuPropio }) {
     const esActivo = (href: string) => (href.startsWith('#') ? activa === href.slice(1) : router.pathname === href);
 
     const enHome = router.pathname === '/';
-    const hrefReal = (href: string) => (href.startsWith('#') && !enHome && !menu ? `/${href}` : href);
+    const hrefReal = (href: string) => (href.startsWith('#') && !enHome ? `/${href}` : href);
 
     return (
         <header
@@ -195,7 +190,7 @@ export function NavbarV2({ menu }: { menu?: MenuPropio }) {
                                 className="oc-cta hidden cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl px-4 text-[13.5px] font-bold transition-colors duration-200 sm:inline-flex"
                                 style={{ minHeight: 40 }}
                             >
-                                {menu?.crear ?? 'Crear tu espacio'}
+                                Crear tu espacio
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                     <path d="M5 12h14M12 5l7 7-7 7" />
                                 </svg>
@@ -281,7 +276,7 @@ export function NavbarV2({ menu }: { menu?: MenuPropio }) {
                                 className="flex cursor-pointer items-center gap-2 rounded-lg px-3 text-[14.5px] font-bold transition-colors duration-200 hover:bg-white/[0.06]"
                                 style={{ minHeight: 46, color: 'var(--oc-accent)' }}
                             >
-                                {menu?.crear ?? 'Crear tu espacio'}
+                                Crear tu espacio
                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                     <path d="M5 12h14M12 5l7 7-7 7" />
                                 </svg>
