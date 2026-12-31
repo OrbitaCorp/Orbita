@@ -15,7 +15,8 @@ import { PosCuponesService } from './pos-cupones.service';
 import { PosDevolucionesService } from './pos-devoluciones.service';
 import { PosImportarService } from './pos-importar.service';
 import { PosSucursalesService } from './pos-sucursales.service';
-import { DevolverCompraDto, DevolverVentaDto, GuardarCuponDto, GuardarSucursalDto, ImportarProductosDto, PaseDto, AbrirBolsaDto, AgregarVariantesDto, AjustarStockDto, CambiarClienteDto, CambiarPreciosDto, CompraDto, DesposteDto, LoteDto, MermaDto, PagarCompraDto, PonerCodigosDto, PuestoDto, ReporteDto, GuardarConfigDto, GuardarGastoDto, GuardarNegocioDto, GuardarProductoDto, GuardarPromoDto, GuardarProveedorDto, SincronizarDto, VerVentasDto } from './dto/pos.dto';
+import { PosAvisosService } from './pos-avisos.service';
+import { ElegirAvisosDto, DevolverCompraDto, DevolverVentaDto, GuardarCuponDto, GuardarSucursalDto, ImportarProductosDto, PaseDto, AbrirBolsaDto, AgregarVariantesDto, AjustarStockDto, CambiarClienteDto, CambiarPreciosDto, CompraDto, DesposteDto, LoteDto, MermaDto, PagarCompraDto, PonerCodigosDto, PuestoDto, ReporteDto, GuardarConfigDto, GuardarGastoDto, GuardarNegocioDto, GuardarProductoDto, GuardarPromoDto, GuardarProveedorDto, SincronizarDto, VerVentasDto } from './dto/pos.dto';
 
 // El punto de venta. Los permisos:
 // - pos.sell: vender y manejar la caja (cualquiera del equipo).
@@ -39,6 +40,7 @@ export class PosController {
     private readonly devoluciones: PosDevolucionesService,
     private readonly importador: PosImportarService,
     private readonly sucursales: PosSucursalesService,
+    private readonly avisos: PosAvisosService,
   ) {}
 
   @Get('arranque')
@@ -447,6 +449,19 @@ export class PosController {
   @RequirePermission('pos.manage')
   guardarNegocio(@Miembro() m: MiembroPos, @Body() dto: GuardarNegocioDto) {
     return this.pos.guardarNegocio(m, dto);
+  }
+
+  /** Los correos que recibe cada persona, para apagarlos desde «Mi cuenta». Los de todos se apagan en la configuración. */
+  @Get('mis-avisos')
+  @RequirePermission('pos.sell')
+  misAvisos(@Miembro() m: MiembroPos) {
+    return this.avisos.mios(m);
+  }
+
+  @Put('mis-avisos')
+  @RequirePermission('pos.sell')
+  elegirAvisos(@Miembro() m: MiembroPos, @Body() dto: ElegirAvisosDto) {
+    return this.avisos.elegir(m, dto.apagados);
   }
 
   @Put('config')

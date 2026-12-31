@@ -5,10 +5,10 @@
 <div style="margin-top:20px; background:#f6f8fa; border:1px solid #e3e8ee; border-radius:8px; padding:14px 16px;">
   <p style="margin:0; color:#4f566b; font-size:13px; line-height:1.6;">
     <strong style="color:#1a1f36;">¿Cómo verificarlo?</strong><br>
-    1. Entrá a tu panel en <strong style="color:#1a1f36;">Mi perfil</strong>.<br>
+    1. Entrá a tu panel en <strong style="color:#1a1f36;">{{#if esPos}}Mi cuenta{{else}}Mi perfil{{/if}}</strong>.<br>
     2. En la sección de confirmación, presioná <strong style="color:#1a1f36;">"Enviar código"</strong>.<br>
     3. Pegá los 6 dígitos que te enviamos y tu cuenta quedará asegurada.
   </p>
 </div>
-{{> cta-button this url=perfilUrl label="Ir a Mi perfil para verificar"}}
+{{#if esPos}}{{> cta-button this url=perfilUrl label="Ir a Mi cuenta para verificar"}}{{else}}{{> cta-button this url=perfilUrl label="Ir a Mi perfil para verificar"}}{{/if}}
 <p style="margin:20px 0 0; color:#8792a2; font-size:11.5px; line-height:1.65;">Si ya confirmaste tu correo o no reconocés esta {{sitio}}, podés ignorar este aviso de manera segura.</p>

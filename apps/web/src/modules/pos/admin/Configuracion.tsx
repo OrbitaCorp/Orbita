@@ -4,6 +4,7 @@ import { panelGetSubscription } from '@/lib/api'
 import { estadoCortesiaDe } from '@/lib/cortesia'
 import { Area, BarraGuardar, Campo, Encabezado, FilaSwitch, Seccion, Segmentado, useBorrador } from '@/design-system/reservas/piezas'
 import { posApi } from '../datos/api'
+import { AVISOS, AVISO_SEMANA } from '../datos/avisos'
 import type { FormatoBalanza } from '../datos/balanza'
 import { puedeAbrirSinInternet } from '../datos/sinInternet'
 import { CLAVES_SUBRUBROS, CONSTRUIDAS, MODULOS, MODULOS_ORDEN, SUBRUBROS, cambiarSubrubros, vistaDe, type Modulo, type Vista } from '../datos/subrubros'
@@ -18,14 +19,14 @@ import { Sucursales } from './Sucursales'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
 
-interface Borrador { nombre: string; direccion: string; telefono: string; subrubros: string[]; modulos: Modulo[]; vista: Vista; anchoTicket: number; leyendaTicket: string; balanza: FormatoBalanza[]; puestos: string[] }
+interface Borrador { nombre: string; direccion: string; telefono: string; subrubros: string[]; modulos: Modulo[]; vista: Vista; anchoTicket: number; leyendaTicket: string; balanza: FormatoBalanza[]; puestos: string[]; avisosApagados: string[] }
 
 export default function Configuracion() {
   const { base, quien, modulos, motor, avisar } = usePos()
   const { negocio, config } = base
   const { v, set, cambiado, descartar } = useBorrador<Borrador>({
     nombre: negocio.nombre, direccion: negocio.direccion ?? '', telefono: negocio.telefono ?? '', subrubros: negocio.subrubros, modulos,
-    vista: config.vista ?? vistaDe(negocio.subrubros), anchoTicket: config.anchoTicket, leyendaTicket: config.leyendaTicket ?? '', balanza: config.balanza ?? [], puestos: config.puestos ?? [],
+    vista: config.vista ?? vistaDe(negocio.subrubros), anchoTicket: config.anchoTicket, leyendaTicket: config.leyendaTicket ?? '', balanza: config.balanza ?? [], puestos: config.puestos ?? [], avisosApagados: config.avisosApagados ?? [],
   })
   const [guardando, setGuardando] = useState(false)
   const papel = useRef<PapelRef>(null)
@@ -36,7 +37,7 @@ export default function Configuracion() {
     try {
       await posApi.guardarNegocio({ nombre: v.nombre.trim(), direccion: v.direccion.trim() || null, telefono: v.telefono.trim() || null })
       await posApi.guardarConfig({
-        anchoTicket: v.anchoTicket, leyendaTicket: v.leyendaTicket.trim() || null, subrubros: v.subrubros, modulos: v.modulos, balanza: v.balanza, puestos: v.puestos,
+        anchoTicket: v.anchoTicket, leyendaTicket: v.leyendaTicket.trim() || null, subrubros: v.subrubros, modulos: v.modulos, balanza: v.balanza, puestos: v.puestos, avisosApagados: v.avisosApagados,
         // Si es la típica de su rubro no se guarda: así acompaña al rubro si después lo cambia.
         vista: v.vista === vistaDe(v.subrubros) ? null : v.vista,
       })
@@ -106,6 +107,7 @@ export default function Configuracion() {
             <Papel ref={papel} config={paraElTicket} datos={EJEMPLO} />
           </div>
         </Seccion>
+        <Avisos apagados={v.avisosApagados} modulos={v.modulos} telefono={v.telefono} onCambio={a => set('avisosApagados', a)} />
         <Seccion titulo="Vender sin internet">
           <p className="rv-bajada" style={{ margin: 0 }}>{!motor.durable
             ? 'Este navegador no deja guardar datos (puede ser una ventana de incógnito). Con internet se vende igual, pero si se corta no cierres la página.'
@@ -117,6 +119,19 @@ export default function Configuracion() {
         <BarraGuardar cambiado={cambiado} onGuardar={() => void guardar()} onDescartar={descartar} motivo={guardando ? 'Guardando…' : falta ?? undefined} />
       </div>
     </div>
+  )
+}
+
+/** Lo que el negocio no quiere recibir. Cada persona elige además lo suyo, en «Mi cuenta». */
+function Avisos({ apagados, modulos, telefono, onCambio }: { apagados: string[]; modulos: Modulo[]; telefono: string; onCambio: (a: string[]) => void }) {
+  const fila = (id: string, titulo: string, ayuda: string) => (
+    <FilaSwitch key={id} titulo={titulo} ayuda={ayuda} on={!apagados.includes(id)} onChange={on => onCambio(on ? apagados.filter(x => x !== id) : [...apagados, id])} />
+  )
+  return (
+    <Seccion titulo="Avisos" bajada="A cada persona le llega un correo a la mañana con lo que su rol puede ver, si hay algo nuevo. Acá lo apagás para todos.">
+      {fila(AVISO_SEMANA, 'Reporte de la semana por WhatsApp', telefono.trim() ? `Los lunes, al ${telefono.trim()}: cuánto vendiste y cuánto ganaste.` : 'Los lunes, cuánto vendiste y cuánto ganaste. Para recibirlo, cargá el teléfono del negocio.')}
+      {AVISOS.filter(a => !a.con || modulos.includes(a.con)).map(a => fila(a.id, a.titulo, a.ayuda))}
+    </Seccion>
   )
 }
 

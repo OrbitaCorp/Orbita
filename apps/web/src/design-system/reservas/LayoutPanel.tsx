@@ -19,7 +19,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as TeclaReact, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowLeft, ArrowUpRight, Bell, BellOff, CheckCheck, ChevronDown, ChevronsUpDown, Eye, LogOut, Menu, Moon, Search, SearchX, Sun, Undo2, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Bell, BellOff, CheckCheck, ChevronDown, ChevronsUpDown, Eye, LogOut, Menu, Moon, Search, SearchX, Sun, Undo2, UserRound, X } from 'lucide-react'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { EscenaEspacial } from '@/design-system/EscenaEspacial'
 import { conFundidoDeTema, useDarkMode } from '@/hooks/useDarkMode'
@@ -323,6 +323,8 @@ interface Props {
   onCuenta?: (id: string | null) => void
   /** Al pie del menú de la cuenta: en un negocio real, sus otros espacios (components/cuenta/EspaciosEnReservas). */
   pieCuenta?: ReactNode
+  /** «Mi cuenta», en el menú de quien usa el panel. */
+  onMiCuenta?: () => void
   /** Franja entre el header y la pantalla (avisa que se está mirando el panel de otro). */
   franja?: ReactNode
   /**
@@ -342,7 +344,7 @@ interface Props {
   children: ReactNode
 }
 
-export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio, fecha, items, activo, tab, onIr, sitio, sitioDetalle, accion, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, pieCuenta, franja, cargando = false, sinTira = false, mostrador = false, antesDeSalir, app, children }: Props) {
+export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio, fecha, items, activo, tab, onIr, sitio, sitioDetalle, accion, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, onMiCuenta, pieCuenta, franja, cargando = false, sinTira = false, mostrador = false, antesDeSalir, app, children }: Props) {
   // ── El panel como app ──
   const celular = useEsCelular()
   const escribiendo = useEscribiendo()
@@ -749,6 +751,12 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
                   <span><span className="rvp-flota-t">{c.nombre}</span><span className="rvp-flota-d">{c.rol}</span></span>
                 </button>
               ))}
+              {onMiCuenta && (
+                <button type="button" className="ds-hover rvp-flota-item" onClick={() => { setVerCuentas(false); onMiCuenta() }}>
+                  <span aria-hidden className="rvp-flota-ico" style={{ color: 'var(--color-body)', background: 'var(--color-surface-alt)' }}><UserRound size={16} strokeWidth={1.7} /></span>
+                  <span><span className="rvp-flota-t">Mi cuenta</span></span>
+                </button>
+              )}
               {pieCuenta}
               {conSesion && (
                 // La línea separa la salida de lo de arriba (el equipo, los otros espacios); sin nada arriba ya la separa

@@ -281,7 +281,7 @@ export class OnboardingService {
   // `sumarA`: el espacio se suma a una cuenta que ya existe, de quien ya demostró
   // que sabe la contraseña (startCheckoutPending). Nace con el MISMO hash que esa
   // cuenta, que es lo que los deja como espacios de una sola (auth/espacios.ts).
-  // `rubro`: lo pasan las altas que ya lo saben (hoy, Traslados). Sin él, el negocio nace sin rubro y se completa después
+  // `rubro`: lo pasan las altas que ya lo saben (hoy, Traslados y el punto de venta). Sin él, el negocio nace sin rubro y se completa después
   // con updateDraft; pero la bienvenida sale desde acá, y tiene que saber si le habla a una tienda o a una página.
   async registerBusiness(dto: RegisterBusinessDto, passwordHashPrevio?: string, sumarA?: { memberId: string; pendiente: string }, rubro?: string) {
     const cuenta = sumarA
@@ -438,7 +438,7 @@ export class OnboardingService {
         ownerName: dto.ownerName,
         businessName: result.business.name,
         subdomain: result.business.subdomain,
-        panelUrl: `${frontend}/admin/${result.business.id}/ventas/dashboard`,
+        panelUrl: rubro === 'pos' ? `https://${result.business.subdomain}.orbita.site/panel` : `${frontend}/admin/${result.business.id}/ventas/dashboard`,
       }, { businessId: result.business.id, memberId: result.member.id })
       .catch((e) => this.logger.warn(`No se pudo mandar la bienvenida al dueño de ${result.business.id}: ${e}`));
 

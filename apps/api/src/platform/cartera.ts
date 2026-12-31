@@ -31,7 +31,7 @@ export const SELECT_CARTERA = {
   // Quienes entran al panel, del más antiguo al más nuevo (la dueña o el dueño es el primero con ese rol). El estado se
   // lee para no contar como equipo una invitación que nadie aceptó.
   members: {
-    where: { readOnly: false },
+    where: { readOnly: false, bajaEn: null },
     select: { name: true, email: true, status: true, lastAccessAt: true, role: { select: { name: true } } },
     orderBy: { createdAt: 'asc' },
   },

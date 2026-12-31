@@ -1,0 +1,13 @@
+{{!-- Estilo "Transaccional sobrio" v2 (equipo 19/08) — ver email-layout.hbs --}}
+<h2 style="margin:0; font-size:20px; font-weight:700; color:#1a1f36; line-height:1.35; letter-spacing:-0.01em;">{{#if falta}}Faltan{{else}}Sobran{{/if}} {{monto}} en la caja</h2>
+<p style="margin:12px 0 0; color:#4f566b; font-size:13.5px; line-height:1.7;"><strong style="color:#1a1f36;">{{caja}}</strong> de <strong style="color:#1a1f36;">{{negocio}}</strong> se cerró el {{cuando}}{{#if cerro}}. La cerró <strong style="color:#1a1f36;">{{cerro}}</strong>{{/if}}.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:18px; border-collapse:collapse; font-size:13.5px; color:#4f566b;">
+<tr><td style="padding:9px 0; border-top:1px solid #e3e8ee;">Tenía que haber</td><td style="padding:9px 0; border-top:1px solid #e3e8ee; text-align:right; color:#1a1f36;">{{esperado}}</td></tr>
+<tr><td style="padding:9px 0; border-top:1px solid #e3e8ee;">Se contó</td><td style="padding:9px 0; border-top:1px solid #e3e8ee; text-align:right; color:#1a1f36;">{{contado}}</td></tr>
+<tr><td style="padding:9px 0; border-top:1px solid #e3e8ee; border-bottom:1px solid #e3e8ee; font-weight:700; color:#1a1f36;">{{#if falta}}Falta{{else}}Sobra{{/if}}</td><td style="padding:9px 0; border-top:1px solid #e3e8ee; border-bottom:1px solid #e3e8ee; text-align:right; font-weight:700; color:#1a1f36;">{{monto}}</td></tr>
+</table>
+{{#if nota}}
+<p style="margin:12px 0 0; color:#4f566b; font-size:13.5px; line-height:1.7;">Dejó anotado: «{{nota}}»</p>
+{{/if}}
+{{> cta-button this url=url label="Ver el cierre"}}
+<p style="margin:20px 0 0; color:#8792a2; font-size:11.5px; line-height:1.65;">Si una caja vendió sin internet y sus ventas llegan después, esta cuenta cambia sola en el panel. Podés elegir qué te avisamos en <a href="{{cuentaUrl}}" style="color:#8792a2; text-decoration:underline;">Mi cuenta</a>.</p>

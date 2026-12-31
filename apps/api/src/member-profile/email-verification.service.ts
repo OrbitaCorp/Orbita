@@ -199,6 +199,7 @@ export class EmailVerificationService {
             id: true,
             name: true,
             subdomain: true,
+            posConfig: { select: { businessId: true } },
           },
         },
       },
@@ -243,7 +244,7 @@ export class EmailVerificationService {
         }
 
         const diasTexto = hito === 1 ? '1 día' : `${hito} días`;
-        const perfilUrl = `https://${m.business.subdomain}.orbita.site/admin/ventas/perfil`;
+        const perfilUrl = `https://${m.business.subdomain}.orbita.site/${m.business.posConfig ? 'panel/pos?vista=cuenta' : 'admin/ventas/perfil'}`;
 
         if (this.mail) {
           await this.mail.sendMemberEmailVerificationReminder(

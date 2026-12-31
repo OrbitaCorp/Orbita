@@ -78,6 +78,8 @@ export interface ConfigPos {
   balanza?: FormatoBalanza[]
   /** Los nombres de las otras cajas del local, además de la principal. */
   puestos?: string[]
+  /** Los avisos que el dueño apagó para todos (datos/avisos.ts). */
+  avisosApagados?: string[]
 }
 
 /** Lo que se le puede dar a un empleado de a una tarea. */

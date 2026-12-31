@@ -39,11 +39,13 @@ import { EnDeposito, FormSucursal, PaseNuevo } from '../Sucursales'
 import Reportes, { VistaCajas, VistaClientes, VistaProductos, VistaProveedores, VistaReporte, VistaStock, barrasDe, fechasDe, loQueQueda } from '../Reportes'
 import Vender from '../Vender'
 import Ventas from '../VentasHechas'
-import Equipo, { FormRol, nombreRol } from '../Equipo'
+import Equipo, { Clave, FormRol, nombreRol } from '../Equipo'
+import { Avisos, Contrasena, Datos } from '../MiCuenta'
 import Inicio from '../Inicio'
 import { Contexto, funcionesDe, puedeEn, sucursalEn, type Pos } from '../usePos'
 
 vi.stubGlobal('navigator', { onLine: true })
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ status: 'authenticated', user: null, login: vi.fn(), logout: vi.fn() }) }))
 const caja: TipoCaja = {
   id: 'c1', estado: 'ABIERTA', abiertaEn: '2026-12-28T11:00:00.000Z', cerradaEn: null, abiertaPor: 'Ana', cerradaPor: null, montoInicial: 5000,
   ventas: { cantidad: 3, total: 9000, fiado: 1000, anuladas: 0 }, porMedio: [{ metodo: 'CASH', monto: 6000 }, { metodo: 'QR', monto: 2000 }], efectivoVentas: 6000, efectivoFiado: 0, ingresos: 0, retiros: 1500,
@@ -502,6 +504,31 @@ describe('lo del dueño', () => {
     const h = dibujar(<Configuracion />)
     for (const t of ['Verdulería', 'Ferretería', 'En lista', 'Fiado', 'Desposte', 'Vencimientos', 'Promociones', 'Suscripción']) expect(h, t).toContain(t)
     expect(h).not.toContain('En camino')
+  })
+  it('configuración: los avisos de las funciones prendidas, y el reporte por WhatsApp', () => {
+    const h = dibujar(<Configuracion />)
+    for (const t of ['Avisos', 'Reporte de la semana por WhatsApp', 'Cajas sin cerrar', 'Productos para reponer']) expect(h, t).toContain(t)
+    // Un kiosco no toma encargos.
+    expect(h).not.toContain('Encargos para hoy')
+  })
+  it('mi cuenta: tus datos, y solo los avisos que esa persona puede recibir', () => {
+    const datos = dibujar(<Datos perfil={{ name: 'Ana', email: 'ana@kiosco.test' } as never} onCambio={nada} />)
+    expect(datos).toContain('ana@kiosco.test')
+    // La contraseña se pide recién al cambiar el email.
+    expect(datos).not.toContain('Tu contraseña')
+    const cajero = { permisos: { gestiona: false } as Base['permisos'] }
+    const suyos = dibujar(<Avisos avisos={[{ id: 'caja', prendido: true }]} />, cajero)
+    expect(suyos).toContain('Si te quedó abierta la que abriste vos.')
+    expect(suyos).not.toContain('Productos para reponer')
+    // Con la función apagada no hay nada que avisar.
+    expect(dibujar(<Avisos avisos={[{ id: 'encargos', prendido: true }]} />)).toBe('')
+    expect(dibujar(<Contrasena email="ana@kiosco.test" />)).toContain('Cambiar contraseña')
+  })
+  it('al sumar a alguien dice si el correo salió', () => {
+    const c = { nombre: 'Ana', email: 'ana@kiosco.test', clave: 'x', onCerrar: nada }
+    expect(dibujar(<Clave {...c} mandado nueva />)).toMatch(/Le mandamos un correo para entrar.*24 horas/)
+    expect(dibujar(<Clave {...c} mandado={false} nueva />)).toContain('El correo no salió')
+    expect(dibujar(<Clave {...c} mandado nueva={false} />)).toContain('Sirve por 3 días')
   })
   it('equipo se dibuja mientras busca, y los roles tienen nombre', () => {
     expect(dibujar(<Equipo />)).toContain('Buscando el equipo')

@@ -3215,7 +3215,7 @@ export function panelListAuditLogs(filtros: AuditLogsFiltros = {}) {
 }
 
 export function inviteMember(input: { name: string; email: string; roleId: string }) {
-  return panelRequest<{ id: string; name: string; email: string; status: string; hasTempPassword: boolean; tempPassword: string }>(
+  return panelRequest<{ id: string; name: string; email: string; status: string; hasTempPassword: boolean; tempPassword: string; emailSent?: boolean }>(
     '/members/invite',
     { method: 'POST', body: JSON.stringify(input) },
   )

@@ -328,6 +328,20 @@ En staging y producción, recién cuando estén las credenciales (el despliegue 
 Para ver el cobro en una pantalla de posnet (simulada, con su cartel), abrir `http://localhost:3143/aparato/C030UQ71040001` en un celular o
 en un emulador de Android con `adb reverse tcp:3143 tcp:3143`: desde ahí se aprueba, se rechaza o se cancela.
 
+## Avisos y correos
+
+`dominio/avisos.ts` dice qué avisos hay y qué permiso hace falta para cada uno; `pos-avisos.service.ts` los arma. Sale **un**
+correo por persona a la mañana (tarea `pos-manana`, desde las 7), solo si hay algo nuevo, y uno al momento cuando una caja
+cierra con $500 o más de diferencia. Cada persona apaga lo suyo (`Member.posAvisosApagados`, `/pos/mis-avisos`) y el dueño
+lo de todos (`PosConfig.avisosApagados`). Los textos del panel están en `apps/web/src/modules/pos/datos/avisos.ts`; un test
+compara las dos listas. Las notificaciones de Tienda no corren en un negocio con `PosConfig`.
+
+El reporte de la semana va **solo por WhatsApp**, con su plantilla (`orbita_reporte_semanal_pos`): hasta que Meta la aprueba
+no sale, y no cae al correo.
+
+Sacar a alguien que ya entró no borra su fila: queda con su nombre (para las ventas), sin email ni claves y con `bajaEn`.
+Toda consulta que liste o cuente el equipo tiene que filtrar `bajaEn: null`.
+
 ## Negocios de prueba
 
 `pnpm seed:pos-prueba` arma en **dev** un negocio por subrubro (`pos-kiosco`, `pos-carniceria`…) con seis semanas de uso, todos del

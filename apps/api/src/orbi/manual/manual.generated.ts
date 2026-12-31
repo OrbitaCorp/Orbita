@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "ae9f8034613aa009",
+  "version": "a10a3245ac9b1d04",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -2015,7 +2015,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Equipo",
           "titulo": "Sumar a un cajero",
           "pista": "empleado, contraseña, que otro use la caja",
-          "texto": "En Equipo, tocá \"Sumar a alguien\" y poné su nombre y su email. Aparece su contraseña para pasársela: sirve por 24 horas y al entrar elige la suya.\n\nUn cajero vende, fía y maneja la caja. No cambia precios, no ve costos y no anula ventas, salvo que se lo permitas. Tocando su nombre se le cambia el rol, se le puede dar otra contraseña con \"Darle otra contraseña\" o \"Sacar\" del equipo."
+          "texto": "En Equipo, tocá \"Sumar a alguien\" y poné su nombre y su email. Le llega un correo para entrar, y además te aparece su contraseña por si no lo ve: sirve por 24 horas y al entrar elige la suya.\n\nUn cajero vende, fía y maneja la caja. No cambia precios, no ve costos y no anula ventas, salvo que se lo permitas. Tocando su nombre se le cambia el rol, se le puede dar otra contraseña con \"Darle otra contraseña\" o \"Sacar\" del equipo. De cada cambio se entera por correo, y lo que vendió queda a su nombre."
         },
         {
           "id": "pos.permisos",
@@ -2023,6 +2023,20 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "titulo": "Elegir qué puede hacer cada uno",
           "pista": "que el cajero pueda hacer descuentos, que no vea la ganancia, encargado, roles",
           "texto": "En Equipo, en Qué puede hacer cada rol, tocá un rol y prendé lo que le permitís: hacer descuentos, anular y devolver, cambiar productos y precios, cargar compras, cambiar clientes o ver los reportes. Con Puede todo entra también a la configuración.\n\nPara que dos personas puedan cosas distintas, tocá \"Rol nuevo\", por ejemplo Encargado, y después elegilo al tocar el nombre de cada una."
+        },
+        {
+          "id": "pos.mi-cuenta",
+          "capitulo": "Tu cuenta y los avisos",
+          "titulo": "Cambiar tu nombre, tu email o tu contraseña",
+          "pista": "mi cuenta, perfil, cambiar clave, cambiar mail",
+          "texto": "Tocá tu inicial, arriba a la derecha, y entrá a \"Mi cuenta\". Ahí cambiás tu nombre, que queda en cada venta que hacés, y tu email, que es con el que entrás. Para la contraseña, tocá \"Cambiar contraseña\": se cierra la sesión en los otros dispositivos."
+        },
+        {
+          "id": "pos.avisos",
+          "capitulo": "Tu cuenta y los avisos",
+          "titulo": "Qué avisos llegan y cómo apagarlos",
+          "pista": "correos, notificaciones, vencimientos, falta stock, caja sin cerrar, reporte semanal",
+          "texto": "A la mañana te llega un solo correo con lo nuevo: cajas sin cerrar, cobros para revisar, ventas anuladas, encargos para hoy, productos por vencer y productos para reponer. Los lunes suma el fiado y lo que les debés a los proveedores. Si no hay nada nuevo, no llega.\n\nSi una caja cierra con una diferencia de $500 o más, el correo sale en el momento a quienes ven los reportes. Cada persona recibe solo lo que su rol le deja ver.\n\nPara apagar los tuyos, entrá a \"Mi cuenta\", en Qué te avisamos. Para apagarlos en todo el equipo, en Configuración, en Avisos.\n\nDato: El reporte de la semana es aparte: llega los lunes por WhatsApp al teléfono del negocio, el que está cargado en Configuración."
         }
       ]
     }

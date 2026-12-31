@@ -641,6 +641,11 @@ model Member {
   // Preferencia de tema del panel (RBT-646) — por usuario, no por navegador
   // (antes vivía solo en localStorage, se perdía al cambiar de dispositivo).
   themePreference          ThemePreference @default(SYSTEM) @map("theme_preference")
+  /// Los correos del punto de venta que esta persona apagó para sí (src/pos/dominio/avisos.ts).
+  posAvisosApagados        String[]        @default([]) @map("pos_avisos_apagados")
+  /// Dejó el equipo de un punto de venta: la fila queda por el nombre de lo que vendió, sin su email ni su contraseña.
+  /// No entra más (auth.guard.ts) y no va en ninguna lista. En los demás módulos se borra (members.service.ts).
+  bajaEn                   DateTime?       @map("baja_en")
   createdAt                DateTime        @default(now()) @map("created_at")
   updatedAt                DateTime        @updatedAt @map("updated_at")
 
@@ -5807,6 +5812,8 @@ model PosConfig {
   balanza         Json     @default("[]")
   /// Las cajas además de la principal, por su nombre ("Caja 2"). En PosCaja.puesto, la principal es ''.
   puestos         String[] @default([])
+  /// Los correos que el dueño apagó para todo el equipo (src/pos/dominio/avisos.ts).
+  avisosApagados  String[] @default([]) @map("avisos_apagados")
   /// La variante escondida que usan los renglones de importe libre (OrderItem pide una). Se crea con la primera.
   varianteLibreId String?  @map("variante_libre_id")
   /// El QR de Mercado Pago con el importe: de qué cuenta y en qué sucursal de ahí se cobra, y las cajas (puestos) ya creadas

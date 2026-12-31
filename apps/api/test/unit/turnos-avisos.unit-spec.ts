@@ -263,7 +263,7 @@ describe('a qué hora salen', () => {
     ctrl.corridas = { correrUnaVez: async (job: string, _c: string, f: () => Promise<unknown>) => { corridos.push(job); await f(); } };
     ctrl.turnosAvisos = { delDia: jest.fn(), deLaSemana: jest.fn() };
     ctrl.reservasAvisos = { despuesDelTurno: jest.fn() };
-    await (ctrl.correosDeTurnos as (d: Date) => Promise<void>)(new Date(iso));
+    await (ctrl.correosDeLaManana as (d: Date) => Promise<void>)(new Date(iso));
     return corridos;
   };
   it('a las 7 el día, el lunes a las 8 la semana, a las 10 los del cliente; de noche y a la tarde, nada', async () => {

@@ -12,7 +12,8 @@ import { EVENTOS_AL_EQUIPO } from '../notifications/notification-events';
 
 const roleInclude = {
   rolePermissions: { include: { permission: true } },
-  _count: { select: { members: true } },
+  // Sin quienes dejaron el equipo (Member.bajaEn).
+  _count: { select: { members: { where: { bajaEn: null } } } },
 } satisfies Prisma.RoleInclude;
 
 type RoleWithRelations = Prisma.RoleGetPayload<{ include: typeof roleInclude }>;
@@ -161,8 +162,13 @@ export class RolesService {
     }
 
     let result: Prisma.BatchPayload;
+    const borrar = () => this.prisma.role.deleteMany({ where: { id, businessId } });
     try {
-      result = await this.prisma.role.deleteMany({ where: { id, businessId } });
+      // Si solo lo tiene gente que ya dejó el equipo, no traba: pasan al rol de fábrica, que no usan.
+      result = await borrar().catch(async (err: unknown) => {
+        if (!(await this.soltarBajas(businessId, id, err))) throw err;
+        return borrar();
+      });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') {
         throw new UnprocessableEntityException(
@@ -178,6 +184,15 @@ export class RolesService {
       changes: [{ field: 'name', before: role.name, after: null }],
     });
     return { ok: true };
+  }
+
+  private async soltarBajas(businessId: string, roleId: string, err: unknown): Promise<boolean> {
+    if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003')) return false;
+    const bajas = await this.prisma.member?.count({ where: { businessId, roleId, bajaEn: { not: null } } });
+    const otro = bajas ? await this.prisma.role.findFirst({ where: { businessId, name: 'empleado', id: { not: roleId } }, select: { id: true } }) : null;
+    if (!otro) return false;
+    await this.prisma.member.updateMany({ where: { businessId, roleId, bajaEn: { not: null } }, data: { roleId: otro.id } });
+    return true;
   }
 
   // ── Permissions (catálogo global) ───────────────────────────────────────

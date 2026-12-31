@@ -1,5 +1,6 @@
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { APAGABLES, CLAVES_AVISOS, type AvisoPos } from '../dominio/avisos';
 import { METODOS, type Metodo } from '../dominio/operaciones';
 import { UNIDADES, type Unidad } from '../dominio/medida';
 import { CLAVES_SUBRUBROS, MODULOS_POS, type ModuloPos, type SubrubroPos } from '../dominio/subrubros';
@@ -247,6 +248,12 @@ export class GuardarConfigDto {
   @IsOptional() @IsArray() @ArrayMaxSize(10) @ArrayUnique((b: FormatoBalanzaDto) => b?.prefijo) @ValidateNested({ each: true }) @Type(() => FormatoBalanzaDto) balanza?: FormatoBalanzaDto[];
   /** Las cajas además de la principal. */
   @IsOptional() @IsArray() @ArrayMaxSize(20) @ArrayUnique() @IsString({ each: true }) @MaxLength(30, { each: true }) puestos?: string[];
+  /** Los avisos que el dueño apagó para todos. */
+  @IsOptional() @IsArray() @ArrayUnique() @IsIn(APAGABLES, { each: true }) avisosApagados?: string[];
+}
+
+export class ElegirAvisosDto {
+  @IsArray() @ArrayUnique() @IsIn(CLAVES_AVISOS, { each: true }) apagados!: AvisoPos[];
 }
 
 export class VerVentasDto {

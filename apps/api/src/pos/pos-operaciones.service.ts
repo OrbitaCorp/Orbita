@@ -10,6 +10,7 @@ import { aplicarPromos, estaVigente } from './dominio/promos';
 import { escalasDe } from './dominio/producto';
 import { leerOperacion, OperacionInvalida, type OpAbrirCaja, type OpCancelarDocumento, type OpCerrarCaja, type OpCliente, type OpCobroFiado, type OpDocumento, type OpMovimiento, type OpVenta, type Operacion } from './dominio/operaciones';
 import type { MiembroPos } from './dominio/sucursal';
+import { PosAvisosService } from './pos-avisos.service';
 import { PosService } from './pos.service';
 
 export interface ResultadoOperacion {
@@ -24,7 +25,8 @@ export interface ResultadoOperacion {
   avisos?: string[];
 }
 
-type Contexto = { m: MiembroPos; branchId: string; miembros: Set<string> };
+/** `cerradas`: las cajas que cerró este envío, con quién. */
+type Contexto = { m: MiembroPos; branchId: string; miembros: Set<string>; cerradas: { cajaId: string; quien: string | null }[] };
 const esUnico = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 const INTENTOS_NUMERO = 4;
 
@@ -42,6 +44,7 @@ export class PosOperacionesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly pos: PosService,
+    private readonly avisos: PosAvisosService,
   ) {}
 
   async sincronizar(m: MiembroPos, crudas: unknown[]): Promise<{ resultados: ResultadoOperacion[] }> {
@@ -50,7 +53,7 @@ export class PosOperacionesService {
       this.prisma.member.findMany({ where: { businessId: m.businessId }, select: { id: true } }),
       this.prisma.branch.findMany({ where: { businessId: m.businessId }, select: { id: true } }),
     ]);
-    const c: Contexto = { m, branchId, miembros: new Set(miembros.map((x) => x.id)) };
+    const c: Contexto = { m, branchId, miembros: new Set(miembros.map((x) => x.id)), cerradas: [] };
     const resultados: ResultadoOperacion[] = [];
     for (const cruda of crudas) {
       const id = typeof (cruda as { id?: unknown })?.id === 'string' ? (cruda as { id: string }).id : null;
@@ -67,6 +70,8 @@ export class PosOperacionesService {
         break;
       }
     }
+    // Al final: las ventas que vinieron en el mismo envío ya cuentan. No tira.
+    for (const { cajaId, quien } of c.cerradas) await this.avisos.cierre(m.businessId, cajaId, quien);
     return { resultados };
   }
 
@@ -145,10 +150,12 @@ export class PosOperacionesService {
     const { businessId } = c.m;
     const caja = await this.prisma.posCaja.findFirst({ where: { id: op.cajaId, businessId }, select: { abiertaEn: true } });
     if (!caja) throw new OperacionInvalida('Esa caja no llegó a abrirse: había otra abierta. Contá y cerrá la que está en pantalla.');
-    await this.prisma.posCaja.updateMany({
+    const quien = this.quien(c, op);
+    const { count } = await this.prisma.posCaja.updateMany({
       where: { id: op.cajaId, businessId, cerradaEn: null },
-      data: { cerradaEn: op.fecha < caja.abiertaEn ? caja.abiertaEn : op.fecha, cerradaPorId: this.quien(c, op), contado: op.contado, nota: op.nota },
+      data: { cerradaEn: op.fecha < caja.abiertaEn ? caja.abiertaEn : op.fecha, cerradaPorId: quien, contado: op.contado, nota: op.nota },
     });
+    if (count) c.cerradas.push({ cajaId: op.cajaId, quien });
     return {};
   }
 

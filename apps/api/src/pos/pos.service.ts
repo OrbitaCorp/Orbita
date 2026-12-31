@@ -435,7 +435,7 @@ export class PosService {
       return tx.posConfig.update({
         where: { businessId },
         // Un campo que no vino queda como estaba (undefined).
-        data: { anchoTicket: dto.anchoTicket, leyendaTicket: dto.leyendaTicket?.trim() || null, modulos: dto.modulos, vista: dto.vista, balanza: dto.balanza?.map((b) => ({ ...b })), puestos },
+        data: { anchoTicket: dto.anchoTicket, leyendaTicket: dto.leyendaTicket?.trim() || null, modulos: dto.modulos, vista: dto.vista, balanza: dto.balanza?.map((b) => ({ ...b })), puestos, avisosApagados: dto.avisosApagados },
       });
     });
     return this.config(c);
@@ -456,6 +456,6 @@ export class PosService {
   }
 
   private config(c: PosConfig) {
-    return { anchoTicket: c.anchoTicket, leyendaTicket: c.leyendaTicket, modulos: c.modulos, vista: c.vista, balanza: c.balanza, puestos: c.puestos };
+    return { anchoTicket: c.anchoTicket, leyendaTicket: c.leyendaTicket, modulos: c.modulos, vista: c.vista, balanza: c.balanza, puestos: c.puestos, avisosApagados: c.avisosApagados };
   }
 }

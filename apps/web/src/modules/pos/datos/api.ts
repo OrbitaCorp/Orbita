@@ -1,5 +1,6 @@
 import { authedFetch } from '@/lib/auth/authClient'
 import { mensajeDeError } from '@/lib/api'
+import type { Aviso } from './avisos'
 import type { Cupon } from './cupones'
 import type { Unidad } from './medida'
 import type { Promo } from './promos'
@@ -37,6 +38,8 @@ async function llamar<T>(ruta: string, method = 'GET', cuerpo?: unknown, raiz = 
   }
 }
 
+/** Un correo que esta persona puede recibir. */
+export interface MiAviso { id: Aviso; prendido: boolean }
 export interface DatosProducto { nombre: string; marca?: string | null; precio: number; costo: number | null; codigo: string | null; categoria: string | null; unidad?: Unidad | null; stockMin: number; stock?: number | null
   /** Sin esto, lo de cada función queda como estaba. */
   extra?: { mayor: number | null; docena: number | null; bultoUnidades: number | null; bultoPrecio: number | null; envase: number | null; pideSerie: boolean; sueltoId: string | null; sueltoTrae: number | null }
@@ -194,6 +197,8 @@ export const posApi = {
   pasar: (d: { desde: string; hasta: string; nota: string | null; renglones: { varianteId: string; cantidad: number }[] }) => llamar<{ id: string }>('/pases', 'POST', d),
   deshacerPase: (id: string) => llamar<{ id: string }>(`/pases/${id}/deshacer`, 'POST'),
   guardarNegocio: (d: { nombre: string; direccion: string | null; telefono: string | null }) => llamar<{ ok: true }>('/negocio', 'PUT', d),
+  misAvisos: () => llamar<MiAviso[]>('/mis-avisos'),
+  elegirAvisos: (apagados: Aviso[]) => llamar<MiAviso[]>('/mis-avisos', 'PUT', { apagados }),
   guardarConfig: (d: ConfigPos & { subrubros: string[] }) => llamar<ConfigPos>('/config', 'PUT', d),
 }
 export type PosApi = typeof posApi

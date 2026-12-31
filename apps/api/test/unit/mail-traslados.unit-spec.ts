@@ -53,6 +53,11 @@ describe('Correos automáticos en Traslados', () => {
     expect(texto).not.toMatch(/tienda|vender|tus productos|un pedido en/i);
   });
 
+  // Google Ads es solo de Tienda, Turnos y Traslados.
+  it.each(plantillas.filter((p) => !p.startsWith('google-ads')))('%s en el punto de venta no dice «tienda» ni habla de pedidos o de vender por internet', async (plantilla) => {
+    expect(await mandar('pos', plantilla)).not.toMatch(/tienda|vender online|pedido|página|destinos/i);
+  });
+
   it.each(plantillas.filter((p) => /sitio|esTraslados/.test(readFileSync(join(__dirname, `../../src/mail/templates/${p}.hbs`), 'utf8'))))(
     '%s en una tienda no habla de «página» ni de destinos',
     async (plantilla) => {
@@ -70,6 +75,7 @@ describe('Correos automáticos en Traslados', () => {
       return send.mock.calls.map(([m]) => m.subject);
     };
     expect(await asunto('turismo')).toEqual(['Tu página en Orbita fue suspendida', '¡Tu página en Orbita está activa de nuevo!']);
+    expect(await asunto('pos')).toEqual(['Tu caja en Orbita fue suspendida', '¡Tu caja en Orbita está activa de nuevo!']);
     expect(await asunto('tienda')).toEqual(['Tu tienda en Orbita fue suspendida', '¡Tu tienda en Orbita está activa de nuevo!']);
   });
 });

@@ -1140,7 +1140,7 @@ export interface BusinessReviewRow {
 export interface MailTemplateRow {
   id: string
   label: string
-  group: 'Cuenta' | 'Equipo' | 'Pedidos' | 'Plataforma'
+  group: 'Cuenta' | 'Equipo' | 'Pedidos' | 'Plataforma' | 'Punto de venta'
   subject: string
 }
 

@@ -14,7 +14,7 @@ import Clientes from './Clientes'
 import Configuracion from './Configuracion'
 import Cupones from './Cupones'
 import { Encargos, Presupuestos, paraHoy } from './Documentos'
-import Equipo from './Equipo'
+import Equipo, { nombreRol } from './Equipo'
 import { ESTILO_POS } from './estilo'
 import Facturas from './Facturas'
 import Gastos from './Gastos'
@@ -22,6 +22,7 @@ import Inicio from './Inicio'
 import { Compras, Despostes, Mermas, Vencimientos } from './Mercaderia'
 import Productos, { leFalta } from './Productos'
 import Promociones from './Promociones'
+import MiCuenta from './MiCuenta'
 import Proveedores from './Proveedores'
 import Reportes from './Reportes'
 import Stock from './Stock'
@@ -30,7 +31,7 @@ import Vender from './Vender'
 import Ventas from './VentasHechas'
 import { puedeEn, sucursalEn, usePos } from './usePos'
 
-const VISTAS = { inicio: Inicio, vender: Vender, ventas: Ventas, caja: Caja, encargos: Encargos, presupuestos: Presupuestos, clientes: Clientes, productos: Productos, stock: Stock, pases: Pases, promos: Promociones, cupones: Cupones, vencimientos: Vencimientos, merma: Mermas, desposte: Despostes, compras: Compras, proveedores: Proveedores, gastos: Gastos, reportes: Reportes, facturas: Facturas, equipo: Equipo, configuracion: Configuracion }
+const VISTAS = { inicio: Inicio, vender: Vender, ventas: Ventas, caja: Caja, encargos: Encargos, presupuestos: Presupuestos, clientes: Clientes, productos: Productos, stock: Stock, pases: Pases, promos: Promociones, cupones: Cupones, vencimientos: Vencimientos, merma: Mermas, desposte: Despostes, compras: Compras, proveedores: Proveedores, gastos: Gastos, reportes: Reportes, facturas: Facturas, equipo: Equipo, configuracion: Configuracion, cuenta: MiCuenta }
 type Vista = keyof typeof VISTAS
 /** La de la dirección, o null: la primera de quien entra. */
 const vistaDe = (search: string): Vista | null => { const v = new URLSearchParams(search).get('vista'); return v && Object.hasOwn(VISTAS, v) ? (v as Vista) : null }
@@ -87,7 +88,8 @@ export default function Panel({ alSalir }: { alSalir: () => Promise<void> }) {
   const [verEstado, setVerEstado] = useState(false)
   const items = seccionesDe({ base, tiene, rol: quien.rol })
   const primera = items[0].id as Vista
-  const vista = pedida && items.some(i => i.id === pedida) ? pedida : primera
+  // «Mi cuenta» no está en el menú: se entra desde el de la cuenta, y desde los correos.
+  const vista = pedida && (pedida === 'cuenta' || items.some(i => i.id === pedida)) ? pedida : primera
 
   // Con el historial del navegador y no con el router de Next: su navegación le pregunta algo al servidor, y sin internet
   // termina recargando la página. Las entradas van sin la marca de Next (__N), así él no las toma como suyas.
@@ -126,7 +128,7 @@ export default function Panel({ alSalir }: { alSalir: () => Promise<void> }) {
 
   return (
     <LayoutPanel producto="Punto de venta" negocio={base.negocio.nombre || quien.negocio} rubro={sucursal?.nombre ?? nombreDe(base.negocio.subrubros)} items={items} activo={vista} onIr={ir} sinTira mostrador antesDeSalir={antesDeSalir}
-      usuario={{ id: quien.miembroId, nombre: quien.nombre, rol: quien.rol === 'owner' ? 'Propietario' : quien.rol, color: 'var(--color-primary)' }} pieCuenta={estado.conexion === 'conectada' ? <EspaciosEnReservas /> : undefined}
+      usuario={{ id: quien.miembroId, nombre: quien.nombre, rol: nombreRol(quien.rol), color: 'var(--color-primary)' }} onMiCuenta={() => ir('cuenta')} pieCuenta={estado.conexion === 'conectada' ? <EspaciosEnReservas /> : undefined}
       accion={<button type="button" className="pos-estado" data-tono={tono} onClick={() => setVerEstado(true)} aria-label={`Estado: ${rotulo}`}><span role="status">{rotulo}</span></button>}>
       <style>{ESTILO_POS}</style>
       {sucursal?.deposito && (vista === 'vender' || vista === 'caja') && !base.caja ? <EnDeposito><CualEs /></EnDeposito> : <Pantalla ir={ir} />}
