@@ -1,9 +1,9 @@
 // El complejo de canchas visto desde arriba, con las luces prendidas. Mide 300 × 190 en sus propias unidades.
-import type { KeyboardEvent } from 'react'
 import { CANCHAS, type Cancha } from './datos'
 import type { Encuadre } from './camara'
+import { Toca, type PropsDibujo } from './piezas'
 
-export const ENCUADRES_CANCHAS = {
+export const encuadresCanchas = {
     adentro: { x: -6, y: -6, w: 312, h: 202 } as Encuadre,
     detalle: (i: number): Encuadre => { const c = CANCHAS[i]; const m = c.tipo === 'futbol' ? 12 : 9; return { x: c.x - m, y: c.y - m - 6, w: c.w + 2 * m, h: c.h + 2 * m + 6 } },
 }
@@ -35,11 +35,10 @@ function Lineas({ c: { tipo, w, h } }: { c: Cancha }) {
     )
 }
 
-function Pista({ c, i, alTocar, mira, abierto }: { c: Cancha; i: number; alTocar: (i: number) => void; mira: boolean; abierto: boolean }) {
-    const conTecla = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alTocar(i) } }
+function Pista({ c, i, ...p }: PropsDibujo & { c: Cancha; i: number }) {
     const jugadores = c.tipo === 'futbol' ? EQUIPO : [[0.22, 0.3], [0.3, 0.74], [0.72, 0.28], [0.8, 0.7]]
     return (
-        <g className="ac-toca" data-mira={mira} role="button" tabIndex={abierto ? 0 : -1} aria-label={`${c.titulo}: ${c.ahora}`} onClick={() => alTocar(i)} onKeyDown={conTecla} transform={`translate(${c.x} ${c.y})`}>
+        <Toca i={i} etiqueta={`${c.titulo}: ${c.ahora}`} x={c.x} y={c.y} {...p}>
             <rect x={-5} y={-5} width={c.w + 10} height={c.h + 10} rx={3} fill="#0d2050" />
             <rect className="ac-borde" width={c.w} height={c.h} rx={1.5} fill={PISO[c.tipo]} stroke="#5b8def" strokeWidth={0.6} />
             <Lineas c={c} />
@@ -48,22 +47,21 @@ function Pista({ c, i, alTocar, mira, abierto }: { c: Cancha; i: number; alTocar
             {c.techada && <g stroke="#93c5fd" strokeOpacity=".4" strokeWidth={0.6}><rect x={-4} y={-4} width={c.w + 8} height={c.h + 8} rx={2} fill="#93c5fd" fillOpacity=".07" />{[1, 2, 3, 4, 5].map(k => <path key={k} d={`M${k * c.w / 6} -4 v${c.h + 8}`} />)}</g>}
             {/* Las torres de luz */}
             {[[-4, -4], [c.w + 4, -4], [-4, c.h + 4], [c.w + 4, c.h + 4]].map(([x, y]) => <g key={`${x},${y}`}>{c.jugando && <circle cx={x} cy={y} r={15} fill="url(#ac-foco)" />}<circle cx={x} cy={y} r={1.5} fill={c.jugando ? '#fff' : '#3b5fae'} /></g>)}
-            <text x={0} y={-7.4} className="ac-num">{c.corto}</text>
-        </g>
+            <text x={0} y={-7.4} className="ac-num">{c.titulo}</text>
+        </Toca>
     )
 }
 
-export function Canchas({ alTocar, cual, abierto }: { alTocar: (i: number) => void; cual: number | null; abierto: boolean }) {
+export function Canchas(p: PropsDibujo) {
     return (
         <g>
-            <defs><radialGradient id="ac-foco"><stop offset="0" stopColor="#dbeafe" stopOpacity=".5" /><stop offset="1" stopColor="#93c5fd" stopOpacity="0" /></radialGradient></defs>
             <rect width={300} height={190} rx={6} fill="#0a1839" stroke="#2f5fd0" strokeWidth={1} />
             <path d="M150 0 v104 M0 106 h300 M212 106 v84" stroke="#16306f" strokeWidth={7} />
             {[[150, 14], [150, 40], [150, 66], [103, 150], [103, 174], [22, 180], [60, 180], [190, 181]].map(([x, y]) => <circle key={`${x},${y}`} cx={x} cy={y} r={4} fill="#12295f" stroke="#2f5fd0" strokeWidth={0.6} />)}
             {/* El buffet y el estacionamiento */}
             <g transform="translate(224 116)"><rect width={64} height={26} rx={2} fill="#17336f" stroke="#5b8def" strokeWidth={0.7} /><path d="M0 9 h64 M0 17 h64" stroke="#5b8def" strokeOpacity=".4" strokeWidth={0.6} /><text x={32} y={16} textAnchor="middle" className="ac-num">Buffet</text></g>
             <g transform="translate(224 152)" stroke="#5b8def" strokeWidth={0.6}>{[0, 1, 2, 3, 4, 5].map(k => <g key={k} transform={`translate(${k * 11} 0)`}><path d="M0 0 v24" />{k % 3 !== 2 && k < 5 && <rect x={2.4} y={4} width={6.2} height={14} rx={2} fill={k % 2 ? '#2f5fd0' : '#bfdbfe'} stroke="none" />}</g>)}</g>
-            <g aria-hidden={!abierto} pointerEvents={abierto ? undefined : 'none'}>{CANCHAS.map((c, i) => <Pista key={c.corto} c={c} i={i} alTocar={alTocar} mira={cual === i} abierto={abierto} />)}</g>
+            <g aria-hidden={!p.abierto}>{CANCHAS.map((c, i) => <Pista key={c.titulo} c={c} i={i} {...p} />)}</g>
         </g>
     )
 }

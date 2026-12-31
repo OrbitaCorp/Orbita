@@ -31,7 +31,10 @@ export function useCamara(caja: RefObject<HTMLDivElement | null>, mundo: RefObje
         cancelAnimationFrame(pedido.current)
         const mover = (c: Camara) => { ahora.current = c; poner(caja.current, mundo.current, c) }
         const desde = ahora.current, hasta = calcular(caja.current, e, libreDerecha)
-        if (!desde || ms <= 0) { mover(hasta); return }
+        if (!desde || ms <= 0) { mover(hasta); caja.current?.removeAttribute('data-viaja'); return }
+        // Lo que se mueve solo (los jugadores, la van) se congela durante el viaje: el navegador guarda esas piezas como imagen y, al
+        // llegar, quedaban borrosas. Arrancan de nuevo, nítidas, cuando la cámara se frena.
+        caja.current?.setAttribute('data-viaja', '')
         const t0 = performance.now()
         const cuadro = (t: number) => {
             const u = suave(Math.min(1, (t - t0) / ms))
@@ -40,6 +43,7 @@ export function useCamara(caja: RefObject<HTMLDivElement | null>, mundo: RefObje
             const k = Math.abs(hasta.s / desde.s - 1) < 0.01 ? u : (1 / desde.s - 1 / s) / (1 / desde.s - 1 / hasta.s)
             mover({ x: desde.x + (hasta.x - desde.x) * k, y: desde.y + (hasta.y - desde.y) * k, s })
             if (t - t0 < ms) pedido.current = requestAnimationFrame(cuadro)
+            else caja.current?.removeAttribute('data-viaja')
         }
         pedido.current = requestAnimationFrame(cuadro)
     }, [caja, mundo])
@@ -52,6 +56,7 @@ export function useCamara(caja: RefObject<HTMLDivElement | null>, mundo: RefObje
             cancelAnimationFrame(pedido.current)
             ahora.current = calcular(el, meta.current.e, meta.current.libreDerecha)
             poner(el, mundo.current, ahora.current)
+            el.removeAttribute('data-viaja')
         })
         ro.observe(el)
         return () => { ro.disconnect(); cancelAnimationFrame(pedido.current) }
