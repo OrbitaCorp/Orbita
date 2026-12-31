@@ -1,7 +1,7 @@
 // La vidriera de Nébula Moda: seis productos con su precio. Mide 270 × 170.
 import type { Encuadre } from './camara'
-import { LUGARES, PRODUCTOS, type Prenda } from './datos'
-import { Local, Toca, type PropsDibujo } from './piezas'
+import { LUGARES, urge, type Prenda, type Producto } from './datos'
+import { Aviso, Local, Toca, type PropsDibujo } from './piezas'
 
 const AN = 82, AL = 72
 const lugarDe = (i: number) => ({ x: 9 + (i % 3) * (AN + 3), y: 13 + Math.floor(i / 3) * (AL + 4) })
@@ -26,7 +26,7 @@ export function Tienda(p: PropsDibujo) {
     return (
         <Local w={270} h={170} piso={160} nombre={LUGARES.tienda.cartel}>
             <g aria-hidden={!p.abierto}>
-                {PRODUCTOS.map((x, i) => {
+                {(p.datos as Producto[]).map((x, i) => {
                     const l = lugarDe(i), colgada = x.prenda !== 'zapatilla' && x.prenda !== 'gorra'
                     return (
                         <Toca key={x.titulo} i={i} etiqueta={`${x.titulo}, ${x.precio}: ${x.ahora}`} x={l.x} y={l.y} {...p}>
@@ -37,6 +37,7 @@ export function Tienda(p: PropsDibujo) {
                             <rect x={0.4} y={AL - 13} width={AN - 0.8} height={12.6} fill="#050a1c" fillOpacity=".8" />
                             <text x={5} y={AL - 4.6} className="ac-num">{x.precio}</text>
                             {x.estado && <text x={AN - 5} y={AL - 4.6} textAnchor="end" className="ac-estado">{x.estado}</text>}
+                            {urge(x) && <Aviso x={AN - 8} y={12} r={4.4} />}
                         </Toca>
                     )
                 })}

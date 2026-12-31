@@ -1,7 +1,7 @@
 // Estudio Norte: tres sillones contra el espejo y el banco de espera. Mide 280 × 170.
 import type { Encuadre } from './camara'
-import { LUGARES, SILLONES } from './datos'
-import { Local, Persona, Toca, type PropsDibujo } from './piezas'
+import { LUGARES, urge, type Sillon as DatosSillon } from './datos'
+import { Aviso, Local, Persona, Toca, type PropsDibujo } from './piezas'
 
 const AN = 64
 const lugarDe = (i: number) => ({ x: 9 + i * (AN + 2.6), y: 14 })
@@ -34,12 +34,13 @@ export function Peluqueria(p: PropsDibujo) {
     return (
         <Local w={280} h={170} piso={126} nombre={LUGARES.peluqueria.cartel}>
             <g aria-hidden={!p.abierto}>
-                {SILLONES.map((s, i) => {
+                {(p.datos as DatosSillon[]).map((s, i) => {
                     const { x, y } = lugarDe(i)
                     return (
                         <Toca key={s.con} i={i} etiqueta={`${s.titulo}: ${s.ahora}`} x={x} y={y} {...p}>
                             <rect className="ac-borde" width={AN} height={145} rx={3} fill="#fff" fillOpacity={0} stroke="#fff" strokeOpacity={0} strokeWidth={0.9} />
                             <text x={AN / 2} y={9} textAnchor="middle" className="ac-num">{s.con}</text>
+                            {urge(s) && <Aviso x={AN - 7} y={7} r={4.4} />}
                             {i < 3 ? (
                                 <>
                                     {/* El espejo con sus luces y la repisa */}

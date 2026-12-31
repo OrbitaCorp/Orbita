@@ -5,7 +5,7 @@ import {
     ordenEfectivo, podar, resolver, resolverCrudo, seccionesVisibles,
 } from '../normalizar'
 import { ANUNCIOS_RETIRADOS, TEMATICAS_DE_FABRICA, TEMATICA_ORIGINAL, tematicaDeFabrica } from '../tematicas'
-import { SECCIONES, SECCIONES_CON_ENCABEZADO, type Tematica } from '../tipos'
+import { SECCIONES, SECCIONES_CON_ENCABEZADO, SECCIONES_EN_PRUEBA, type Tematica } from '../tipos'
 
 // La API guarda la config del sitio como un documento sin conocer los campos
 // (apps/api/src/sitio/documento.ts): el esquema de verdad es normalizar.ts. Lo
@@ -56,7 +56,8 @@ describe('normalizarContenido y podar', () => {
             secciones: { modulos: { ...CONTENIDO_POR_DEFECTO.secciones.modulos, bajada: 'Otra bajada.' } },
             faq: CONTENIDO_POR_DEFECTO.faq,
             orden: ORDEN_POR_DEFECTO,
-            ocultas: [],
+            ocultas: [...SECCIONES_EN_PRUEBA],
+            prendidas: [],
         })
         expect(guardado).toEqual({ hero: { resalte: 'en Navidad.' }, secciones: { modulos: { bajada: 'Otra bajada.' } } })
     })
@@ -123,11 +124,25 @@ describe('orden y visibilidad de las secciones', () => {
         expect(ordenEfectivo(['cierre', 'faq'])[0]).toBe(ORDEN_POR_DEFECTO[0])
     })
 
+    it('una sección en prueba viene apagada, aunque lo guardado sea de antes de que existiera', () => {
+        for (const guardado of [null, {}, { contenido: { ocultas: ['faq'] } }, { contenido: { orden: ['modulos', 'acercate', 'faq'] } }]) {
+            expect(seccionesVisibles(resolverCrudo(guardado).contenido)).not.toContain('acercate')
+        }
+        // Una guardada a mano como «prendida» que no está en prueba no cuenta.
+        expect(normalizarContenido({ prendidas: ['faq'], ocultas: ['acercate'] })).toEqual({})
+    })
+
+    it('prenderla la muestra, y sobrevive a guardar y volver a leer', () => {
+        const sitio = resolverCrudo({ contenido: { prendidas: ['acercate'] } })
+        expect(seccionesVisibles(sitio.contenido)).toContain('acercate')
+        expect(podar(sitio.contenido)).toEqual({ prendidas: ['acercate'] })
+    })
+
     it('las ocultas no se dibujan y el resto conserva su orden', () => {
         const guardado = [...ORDEN_POR_DEFECTO].reverse()
         const sitio = resolverCrudo({ contenido: { orden: guardado, ocultas: ['faq', 'demo', 'no-existe'] } })
-        expect(sitio.contenido.ocultas).toEqual(['faq', 'demo'])
-        expect(seccionesVisibles(sitio.contenido)).toEqual(guardado.filter(id => id !== 'faq' && id !== 'demo'))
+        expect(sitio.contenido.ocultas).toEqual(['faq', 'demo', ...SECCIONES_EN_PRUEBA])
+        expect(seccionesVisibles(sitio.contenido)).toEqual(guardado.filter(id => id !== 'faq' && id !== 'demo' && !SECCIONES_EN_PRUEBA.includes(id)))
     })
 })
 

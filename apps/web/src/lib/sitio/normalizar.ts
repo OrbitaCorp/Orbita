@@ -13,6 +13,7 @@ import { ANUNCIOS_RETIRADOS, TEMATICA_ORIGINAL, tematicaDeFabrica } from './tema
 import {
     ADORNOS, EFECTOS, ESTILOS_ANUNCIO, INTENSIDADES, SECCIONES, SECCIONES_CON_ENCABEZADO,
     type Contenido, type ContenidoGuardado, type IdSeccion, type Pregunta, type Sitio, type SitioGuardado, type Tematica, type TextoHero,
+    SECCIONES_EN_PRUEBA,
 } from './tipos'
 
 type Dic = Record<string, unknown>
@@ -174,7 +175,9 @@ export function normalizarContenido(crudo: unknown): ContenidoGuardado {
         if (limpia) secciones[id] = limpia
     }
 
-    const ocultas = idsDeSeccion(c.ocultas)
+    // Una en prueba ya viene apagada: lo que se guarda es que la prendieron, no que está oculta.
+    const ocultas = idsDeSeccion(c.ocultas)?.filter(id => !SECCIONES_EN_PRUEBA.includes(id))
+    const prendidas = idsDeSeccion(c.prendidas)?.filter(id => SECCIONES_EN_PRUEBA.includes(id))
     const salida: ContenidoGuardado = {
         hero: sinVacios({
             insignia: texto(h.insignia, LIMITES.insignia),
@@ -199,6 +202,7 @@ export function normalizarContenido(crudo: unknown): ContenidoGuardado {
         }),
         orden: idsDeSeccion(c.orden),
         ocultas: ocultas && ocultas.length > 0 ? ocultas : undefined,
+        prendidas: prendidas && prendidas.length > 0 ? prendidas : undefined,
     }
     return sinVacios(salida) ?? {}
 }
@@ -221,6 +225,11 @@ export function ordenEfectivo(guardado: IdSeccion[] | undefined): IdSeccion[] {
     return orden
 }
 
+/** Las que no se ven: las que ocultó el equipo, más las que están en prueba y nadie prendió. */
+export function ocultasEfectivas(guardado: ContenidoGuardado): IdSeccion[] {
+    return [...(guardado.ocultas ?? []), ...SECCIONES_EN_PRUEBA.filter(id => !guardado.prendidas?.includes(id))]
+}
+
 /** Contenido guardado + lo de fábrica = el contenido completo que dibuja la landing. */
 export function resolverContenido(guardado: ContenidoGuardado): Contenido {
     const d = CONTENIDO_POR_DEFECTO
@@ -234,7 +243,8 @@ export function resolverContenido(guardado: ContenidoGuardado): Contenido {
         faq: guardado.faq && guardado.faq.length > 0 ? guardado.faq : d.faq,
         seo: { ...d.seo, ...guardado.seo },
         orden: ordenEfectivo(guardado.orden),
-        ocultas: guardado.ocultas ?? [],
+        ocultas: ocultasEfectivas(guardado),
+        prendidas: guardado.prendidas ?? [],
     }
 }
 
@@ -265,6 +275,7 @@ export function podar(contenido: ContenidoGuardado | Contenido): ContenidoGuarda
         seo: distintos(limpio.seo, d.seo),
         orden: orden && !mismaLista(orden, ORDEN_POR_DEFECTO) ? orden : undefined,
         ocultas: limpio.ocultas,
+        prendidas: limpio.prendidas,
     }
     return sinVacios(salida) ?? {}
 }

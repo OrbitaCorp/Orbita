@@ -1,7 +1,7 @@
 // El complejo de canchas visto desde arriba, con las luces prendidas. Mide 300 × 190 en sus propias unidades.
-import { CANCHAS, type Cancha } from './datos'
+import { CANCHAS, urge, type Cancha } from './datos'
 import type { Encuadre } from './camara'
-import { Toca, type PropsDibujo } from './piezas'
+import { Aviso, Toca, type PropsDibujo } from './piezas'
 
 export const encuadresCanchas = {
     adentro: { x: -6, y: -6, w: 312, h: 202 } as Encuadre,
@@ -48,6 +48,7 @@ function Pista({ c, i, ...p }: PropsDibujo & { c: Cancha; i: number }) {
             {/* Las torres de luz */}
             {[[-4, -4], [c.w + 4, -4], [-4, c.h + 4], [c.w + 4, c.h + 4]].map(([x, y]) => <g key={`${x},${y}`}>{c.jugando && <circle cx={x} cy={y} r={15} fill="url(#ac-foco)" />}<circle cx={x} cy={y} r={1.5} fill={c.jugando ? '#fff' : '#3b5fae'} /></g>)}
             <text x={0} y={-7.4} className="ac-num">{c.titulo}</text>
+            {urge(c) && <Aviso x={c.w / 2} y={-3} r={4.4} />}
         </Toca>
     )
 }
@@ -61,7 +62,7 @@ export function Canchas(p: PropsDibujo) {
             {/* El buffet y el estacionamiento */}
             <g transform="translate(224 116)"><rect width={64} height={26} rx={2} fill="#17336f" stroke="#5b8def" strokeWidth={0.7} /><path d="M0 9 h64 M0 17 h64" stroke="#5b8def" strokeOpacity=".4" strokeWidth={0.6} /><text x={32} y={16} textAnchor="middle" className="ac-num">Buffet</text></g>
             <g transform="translate(224 152)" stroke="#5b8def" strokeWidth={0.6}>{[0, 1, 2, 3, 4, 5].map(k => <g key={k} transform={`translate(${k * 11} 0)`}><path d="M0 0 v24" />{k % 3 !== 2 && k < 5 && <rect x={2.4} y={4} width={6.2} height={14} rx={2} fill={k % 2 ? '#2f5fd0' : '#bfdbfe'} stroke="none" />}</g>)}</g>
-            <g aria-hidden={!p.abierto}>{CANCHAS.map((c, i) => <Pista key={c.titulo} c={c} i={i} {...p} />)}</g>
+            <g aria-hidden={!p.abierto}>{(p.datos as Cancha[]).map((c, i) => <Pista key={c.titulo} c={c} i={i} {...p} />)}</g>
         </g>
     )
 }

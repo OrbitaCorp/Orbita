@@ -1,7 +1,7 @@
 // El recorrido visto desde arriba: el aeropuerto, la ruta y los destinos, con la van yendo y viniendo. Mide 320 × 196.
 import type { Encuadre } from './camara'
-import { DESTINOS, type Destino } from './datos'
-import { Toca, type PropsDibujo } from './piezas'
+import { DESTINOS, urge, type Destino } from './datos'
+import { Aviso, Toca, type PropsDibujo } from './piezas'
 
 const AN = 78, AL = 50
 const RUTA = 'M66 78 C104 78 104 92 150 92 S196 96 226 108'
@@ -46,12 +46,13 @@ export function Traslados(p: PropsDibujo) {
             <path d={`${RUTA} ${DESVIO}`} fill="none" stroke="#1e3a8a" strokeWidth={9} strokeLinecap="round" /><path d={`${RUTA} ${DESVIO}`} fill="none" stroke="#bfdbfe" strokeWidth={0.9} strokeDasharray="5 4" />
             <g className="ac-van" style={{ offsetPath: `path('${RUTA}')` }}><rect x={-9} y={-5} width={18} height={10} rx={2.6} fill="#fff" /><rect x={3} y={-3.8} width={3.4} height={7.6} rx={1} fill="#1d4ed8" /><path d="M-6 -3.8 h6 M-6 3.8 h6" stroke="#93c5fd" strokeWidth={1.2} /></g>
             <g aria-hidden={!p.abierto}>
-                {DESTINOS.map((d, i) => (
+                {(p.datos as Destino[]).map((d, i) => (
                     <Toca key={d.titulo} i={i} etiqueta={`${d.titulo}: ${d.estado}`} x={d.x} y={d.y} {...p}>
                         <clipPath id={`ac-foto-${i}`}><rect width={AN} height={AL} rx={4} /></clipPath>
                         <g clipPath={`url(#ac-foto-${i})`}><Foto de={d.dibujo} /></g>
                         <rect className="ac-borde" width={AN} height={AL} rx={4} fill="none" stroke="#93c5fd" strokeWidth={0.9} />
                         <text x={0} y={-3.4} className="ac-num">{d.corto}</text>
+                        {urge(d) ? <Aviso x={AN - 8} y={8} r={4.4} /> : <g transform={`translate(${AN - 34} ${AL - 13})`}><rect width={31} height={10} rx={2} fill="#050a1c" fillOpacity=".86" /><text x={15.5} y={7} textAnchor="middle" className="ac-estado">{d.estado}</text></g>}
                     </Toca>
                 ))}
             </g>

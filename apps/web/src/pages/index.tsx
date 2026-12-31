@@ -33,6 +33,8 @@ import { useSitio } from '@/lib/sitio/SitioContext';
 import { seccionesVisibles } from '@/lib/sitio/normalizar';
 import type { IdSeccion, SitioPublico } from '@/lib/sitio/tipos';
 
+// En prueba: viene apagada (SECCIONES_EN_PRUEBA en lib/sitio/tipos.ts) y no se descarga si no se ve.
+const Acercate = dynamic(() => import('@/modules/landing/acercate/Acercate').then(m => m.Acercate));
 const PlanetaInteractivo = dynamic(() => import('@/modules/landing/components/v2/PlanetaInteractivo').then(m => m.PlanetaInteractivo), { ssr: false });
 const Comparativa = dynamic(() => import('@/modules/landing/components/v2/Comparativa').then(m => m.Comparativa));
 const Rubros = dynamic(() => import('@/modules/landing/components/v2/Rubros').then(m => m.Rubros));
@@ -46,6 +48,7 @@ const CierreCta = dynamic(() => import('@/modules/landing/components/v2/Cierre')
 // nueva se suma a SECCIONES en lib/sitio/tipos.ts y TypeScript obliga a
 // declararla acá.
 const SECCION: Record<IdSeccion, ComponentType> = {
+    acercate: Acercate,
     whatsapp: PorWhatsapp,
     modulos: Modulos,
     'como-funciona': ComoFunciona,

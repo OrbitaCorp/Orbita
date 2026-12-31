@@ -72,6 +72,14 @@ describe('las secciones', () => {
         expect(moverSeccion({}, 'cierre', 1)).toEqual({})
     })
 
+    it('una en prueba empieza apagada; se prende y se vuelve a apagar', () => {
+        expect(estaOculta({}, 'acercate')).toBe(true)
+        const prendida = alternarSeccion({}, 'acercate')
+        expect(prendida).toEqual({ prendidas: ['acercate'] })
+        expect(estaOculta(prendida, 'acercate')).toBe(false)
+        expect(alternarSeccion(prendida, 'acercate')).toEqual({})
+    })
+
     it('ocultar y volver a mostrar', () => {
         const oculta = alternarSeccion({}, 'faq')
         expect(estaOculta(oculta, 'faq')).toBe(true)

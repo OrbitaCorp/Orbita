@@ -16,11 +16,17 @@
 
 // ── Secciones de la portada ──────────────────────────────────────────────────
 // El hero no está: es siempre lo primero y no se oculta (lleva el <h1>).
-export const SECCIONES = ['whatsapp', 'modulos', 'como-funciona', 'demo', 'orbita', 'comparativa', 'rubros', 'avanzado', 'precios', 'faq', 'cierre'] as const
+export const SECCIONES = ['acercate', 'whatsapp', 'modulos', 'como-funciona', 'demo', 'orbita', 'comparativa', 'rubros', 'avanzado', 'precios', 'faq', 'cierre'] as const
 export type IdSeccion = typeof SECCIONES[number]
 
+/**
+ * Las que todavía se están probando: vienen APAGADAS. Aunque el código esté publicado no se ven en el sitio hasta que alguien
+ * las prende en Superadmin → Sitio web → Secciones. Cuando una queda aprobada para siempre, se saca de acá.
+ */
+export const SECCIONES_EN_PRUEBA: readonly IdSeccion[] = ['acercate']
+
 /** Las que llevan el encabezado común (etiqueta, título en dos partes y bajada). */
-export const SECCIONES_CON_ENCABEZADO = ['whatsapp', 'modulos', 'como-funciona', 'demo', 'orbita', 'comparativa', 'rubros', 'avanzado', 'precios', 'faq'] as const
+export const SECCIONES_CON_ENCABEZADO = ['acercate', 'whatsapp', 'modulos', 'como-funciona', 'demo', 'orbita', 'comparativa', 'rubros', 'avanzado', 'precios', 'faq'] as const
 export type IdSeccionConEncabezado = typeof SECCIONES_CON_ENCABEZADO[number]
 
 export interface TextoSeccion {
@@ -72,7 +78,10 @@ export interface Contenido {
     seo: TextoSeo
     /** Todas las secciones, en el orden en que se ven. */
     orden: IdSeccion[]
+    /** Las que no se ven: las que ocultó el equipo y las que están en prueba y nadie prendió. */
     ocultas: IdSeccion[]
+    /** Las que están en prueba y el equipo prendió. */
+    prendidas: IdSeccion[]
 }
 
 /**
@@ -88,6 +97,7 @@ export interface ContenidoGuardado {
     seo?: Partial<TextoSeo>
     orden?: IdSeccion[]
     ocultas?: IdSeccion[]
+    prendidas?: IdSeccion[]
 }
 
 // ── Temática ─────────────────────────────────────────────────────────────────

@@ -8,8 +8,9 @@
 // el contenido, y lo que se muestra en su casilla es el texto de fábrica.
 
 import { CONTENIDO_POR_DEFECTO, NOMBRE_DE_SECCION } from '@/lib/sitio/defaults'
-import { mismoGuardado, normalizarGuardado, normalizarTematica, ordenEfectivo } from '@/lib/sitio/normalizar'
+import { mismoGuardado, normalizarGuardado, normalizarTematica, ocultasEfectivas, ordenEfectivo } from '@/lib/sitio/normalizar'
 import { TEMATICA_ORIGINAL, tematicaDeFabrica } from '@/lib/sitio/tematicas'
+import { SECCIONES_EN_PRUEBA } from '@/lib/sitio/tipos'
 import type { ContenidoGuardado, IdSeccion, IdSeccionConEncabezado, Pregunta, SitioGuardado, Tematica, TextoCierre, TextoHero, TextoSeccion, TextoSeo } from '@/lib/sitio/tipos'
 
 export const SITIO_DE_FABRICA: SitioGuardado = { v: 1, contenido: {}, tematica: TEMATICA_ORIGINAL }
@@ -72,7 +73,7 @@ export function ordenDe(c: ContenidoGuardado): IdSeccion[] {
 }
 
 export function estaOculta(c: ContenidoGuardado, id: IdSeccion): boolean {
-    return c.ocultas?.includes(id) ?? false
+    return ocultasEfectivas(c).includes(id)
 }
 
 /** Sube (-1) o baja (+1) una sección un lugar. En el borde no hace nada. */
@@ -86,6 +87,10 @@ export function moverSeccion(c: ContenidoGuardado, id: IdSeccion, hacia: -1 | 1)
 }
 
 export function alternarSeccion(c: ContenidoGuardado, id: IdSeccion): ContenidoGuardado {
+    if (SECCIONES_EN_PRUEBA.includes(id)) {
+        const prendidas = estaOculta(c, id) ? [...(c.prendidas ?? []), id] : (c.prendidas ?? []).filter(x => x !== id)
+        return sinIndefinidos({ ...c, prendidas: prendidas.length > 0 ? prendidas : undefined })
+    }
     const ocultas = estaOculta(c, id) ? (c.ocultas ?? []).filter(x => x !== id) : [...(c.ocultas ?? []), id]
     return sinIndefinidos({ ...c, ocultas: ocultas.length > 0 ? ocultas : undefined })
 }
@@ -171,8 +176,8 @@ export function resumenDeCambios(enPantalla: SitioGuardado, publicado: SitioGuar
         id === 'cierre' ? !igual(ca.cierre, cb.cierre) : !igual(ca.secciones?.[id as IdSeccionConEncabezado], cb.secciones?.[id as IdSeccionConEncabezado]))
     if (tocadas.length > 0) cambios.push(`Textos de ${tocadas.map(id => `«${NOMBRE_DE_SECCION[id].nombre}»`).join(', ')}`)
     if (!igual(ordenEfectivo(ca.orden), ordenEfectivo(cb.orden))) cambios.push('Orden de las secciones')
-    if (!igual([...(ca.ocultas ?? [])].sort(), [...(cb.ocultas ?? [])].sort())) {
-        const ahora = ca.ocultas ?? [], antes = cb.ocultas ?? []
+    const ahora = ocultasEfectivas(ca), antes = ocultasEfectivas(cb)
+    if (!igual([...ahora].sort(), [...antes].sort())) {
         const seOcultan = ahora.filter(id => !antes.includes(id)), vuelven = antes.filter(id => !ahora.includes(id))
         if (seOcultan.length > 0) cambios.push(`Se ${seOcultan.length === 1 ? 'oculta' : 'ocultan'}: ${seOcultan.map(id => NOMBRE_DE_SECCION[id].nombre).join(', ')}`)
         if (vuelven.length > 0) cambios.push(`${vuelven.length === 1 ? 'Vuelve' : 'Vuelven'} a verse: ${vuelven.map(id => NOMBRE_DE_SECCION[id].nombre).join(', ')}`)

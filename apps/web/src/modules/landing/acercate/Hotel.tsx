@@ -1,8 +1,8 @@
 // La posada: de frente, con las ventanas prendidas donde hay gente; y abierta como una casa de muñecas, con lo que pasa en cada
 // habitación. Mide 240 × 170 en sus propias unidades.
-import { HABITACIONES, LUGARES, type EstadoHab, type Habitacion } from './datos'
+import { HABITACIONES, LUGARES, urge, type EstadoHab, type Habitacion } from './datos'
 import type { Encuadre } from './camara'
-import { Letrero, Persona, Toca, type PropsDibujo } from './piezas'
+import { Aviso, Letrero, Persona, Toca, type PropsDibujo } from './piezas'
 
 const COL = 57, PISO = 50, AN = 53, AL = 46
 const lugarDe = (h: { col: number; piso: number }) => ({ x: 8 + h.col * COL, y: 12 + h.piso * PISO })
@@ -40,12 +40,13 @@ function Cuarto({ h, i, ...p }: PropsDibujo & { h: Habitacion; i: number }) {
             <path d={`M0 40 h${AN}`} stroke="#5b8def" strokeWidth={0.5} />
             <text x={3.4} y={8.6} className="ac-num">{h.numero}</text>
             <text x={3.4} y={15} className="ac-estado">{h.estado}</text>
+            {urge(h) && <Aviso x={30} y={6.4} />}
         </Toca>
     )
 }
 
 export function Hotel(p: PropsDibujo) {
-    const { abierto } = p
+    const { abierto } = p, habitaciones = p.datos as Habitacion[]
     return (
         <g>
             {/* El terreno */}
@@ -53,7 +54,7 @@ export function Hotel(p: PropsDibujo) {
             {[-30, -14, 258, 276].map((x, i) => <g key={x} transform={`translate(${x} 164)`}><path d="M0 0 v-18" stroke="#5b8def" strokeWidth={1.4} /><circle cy={-28} r={i % 2 ? 13 : 10} fill="#12295f" stroke="#2f5fd0" strokeWidth={0.8} /></g>)}
             <rect x={3} y={6} width={234} height={158} rx={2} fill="#050b20" stroke="#93c5fd" strokeWidth={1.4} />
             <g aria-hidden={!abierto}>
-                {HABITACIONES.map((h, i) => <Cuarto key={h.numero} h={h} i={i} {...p} />)}
+                {habitaciones.map((h, i) => <Cuarto key={h.numero} h={h} i={i} {...p} />)}
                 {/* La recepción */}
                 <g transform={`translate(8 ${12 + 2 * PISO})`}>
                     <rect width={AN + COL} height={AL} rx={1.5} fill="#132c66" stroke="#5b8def" strokeWidth={0.6} />
@@ -68,7 +69,7 @@ export function Hotel(p: PropsDibujo) {
             <g className="ac-fachada" data-abierto={abierto}>
                 <rect x={3} y={6} width={234} height={158} rx={2} fill="url(#ac-pared)" stroke="#93c5fd" strokeWidth={1.4} />
                 <path d="M3 58 h234 M3 108 h234" stroke="#5b8def" strokeOpacity=".5" strokeWidth={0.8} />
-                {HABITACIONES.map(h => {
+                {habitaciones.map(h => {
                     const { x, y } = lugarDe(h), luz = h.como === 'ocupada' || h.como === 'llega' || h.como === 'seva'
                     return <g key={h.numero} transform={`translate(${x + 13} ${y + 9})`}><rect width={27} height={25} rx={1} fill={luz ? '#cfe2ff' : '#071130'} stroke="#7fa8f5" strokeWidth={0.8} /><path d="M13.5 0 v25" stroke="#7fa8f5" strokeWidth={0.7} />{luz && <path d="M0 0 h6 q1 14 -6 20 z M27 0 h-6 q-1 14 6 20 z" fill="#7fb0ff" />}<path d="M-3 27 h33" stroke="#93c5fd" strokeWidth={1} /></g>
                 })}

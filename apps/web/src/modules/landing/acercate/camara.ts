@@ -31,6 +31,8 @@ export function useCamara(caja: RefObject<HTMLDivElement | null>, mundo: RefObje
         cancelAnimationFrame(pedido.current)
         const mover = (c: Camara) => { ahora.current = c; poner(caja.current, mundo.current, c) }
         const desde = ahora.current, hasta = calcular(caja.current, e, libreDerecha)
+        // Los carteles del mapa se leen igual de cerca que de lejos: se agrandan lo que la cámara se aleja. Una vez por viaje.
+        caja.current?.style.setProperty('--ac-pin', (1 / hasta.s).toFixed(3))
         if (!desde || ms <= 0) { mover(hasta); caja.current?.removeAttribute('data-viaja'); return }
         // Lo que se mueve solo (los jugadores, la van) se congela durante el viaje: el navegador guarda esas piezas como imagen y, al
         // llegar, quedaban borrosas. Arrancan de nuevo, nítidas, cuando la cámara se frena.
@@ -55,6 +57,7 @@ export function useCamara(caja: RefObject<HTMLDivElement | null>, mundo: RefObje
             if (!meta.current) return
             cancelAnimationFrame(pedido.current)
             ahora.current = calcular(el, meta.current.e, meta.current.libreDerecha)
+            el.style.setProperty('--ac-pin', (1 / ahora.current.s).toFixed(3))
             poner(el, mundo.current, ahora.current)
             el.removeAttribute('data-viaja')
         })

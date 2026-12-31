@@ -8,11 +8,19 @@
 // los rubros, los planes) sigue en cada componente: depende del producto y de
 // archivos del repo (videos, precios), no es texto suelto.
 
+import { SECCIONES_EN_PRUEBA } from './tipos'
 import type { Contenido, IdSeccion, IdSeccionConEncabezado, TextoSeccion } from './tipos'
 
-export const ORDEN_POR_DEFECTO: IdSeccion[] = ['whatsapp', 'modulos', 'como-funciona', 'demo', 'orbita', 'comparativa', 'rubros', 'avanzado', 'precios', 'faq', 'cierre']
+export const ORDEN_POR_DEFECTO: IdSeccion[] = ['acercate', 'whatsapp', 'modulos', 'como-funciona', 'demo', 'orbita', 'comparativa', 'rubros', 'avanzado', 'precios', 'faq', 'cierre']
 
 const SECCIONES_POR_DEFECTO: Record<IdSeccionConEncabezado, TextoSeccion> = {
+    // En prueba (SECCIONES_EN_PRUEBA): siete negocios por dentro (landing/acercate).
+    acercate: {
+        eyebrow: 'Tu negocio, de cerca',
+        titulo: 'Acercate',
+        resalte: 'y manejalo un rato.',
+        bajada: 'Siete negocios de una misma ciudad. Entrá al que se parece al tuyo y resolvé lo que tiene pendiente.',
+    },
     // La otra puerta para crear la tienda: charlando con Orbi (v2/PorWhatsapp.tsx).
     whatsapp: {
         eyebrow: 'También por WhatsApp',
@@ -132,13 +140,15 @@ export const CONTENIDO_POR_DEFECTO: Contenido = {
         descripcion: 'Tu tienda online con catálogo, stock y pedidos, sin comisiones por venta y con tu propio dominio. Todo en un solo lugar.',
     },
     orden: ORDEN_POR_DEFECTO,
-    ocultas: [],
+    ocultas: [...SECCIONES_EN_PRUEBA],
+    prendidas: [],
 }
 
 // ── Para el editor ───────────────────────────────────────────────────────────
 
 /** Cómo se llama cada sección en el editor y qué es, para quien no la ubica por el nombre. */
 export const NOMBRE_DE_SECCION: Record<IdSeccion, { nombre: string; que: string }> = {
+    acercate: { nombre: 'Acercate', que: 'En prueba: una ciudad con siete negocios que se manejan por dentro' },
     whatsapp: { nombre: 'Por WhatsApp', que: 'Crear la tienda charlando con Orbi, con ejemplos de la charla' },
     modulos: { nombre: 'Qué incluye', que: 'Las funciones, con sus videos cortos' },
     'como-funciona': { nombre: 'Cómo funciona', que: 'Los cuatro pasos del alta' },

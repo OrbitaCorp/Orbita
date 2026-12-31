@@ -1,16 +1,23 @@
 // Lo que comparten los dibujos de «Acercate»: lo que se toca, la gente y el cartel de cada negocio. Todo en azul y blanco.
 import type { KeyboardEvent, ReactNode } from 'react'
+import type { Detalle } from './datos'
 
-export interface PropsDibujo { alTocar: (i: number) => void; cual: number | null; abierto: boolean }
+/** `datos`: los detalles de ese negocio con lo que ya se hizo. */
+export interface PropsDibujo { datos: readonly Detalle[]; alTocar: (i: number) => void; cual: number | null; abierto: boolean }
 
 /** Algo que se puede tocar o elegir con el teclado. Cerrado (todavía de lejos) no recibe ni el dedo ni el foco. */
-export function Toca({ i, etiqueta, x, y, cual, abierto, alTocar, children }: PropsDibujo & { i: number; etiqueta: string; x: number; y: number; children: ReactNode }) {
+export function Toca({ i, etiqueta, x, y, cual, abierto, alTocar, children }: Omit<PropsDibujo, 'datos'> & { i: number; etiqueta: string; x: number; y: number; children: ReactNode }) {
     const conTecla = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alTocar(i) } }
     return (
         <g className="ac-toca" data-mira={cual === i} role="button" tabIndex={abierto ? 0 : -1} aria-label={etiqueta} onClick={() => alTocar(i)} onKeyDown={conTecla} transform={`translate(${x} ${y})`} pointerEvents={abierto ? undefined : 'none'}>
             {children}
         </g>
     )
+}
+
+/** El «!» de lo que está esperando. */
+export function Aviso({ x, y, r = 3.4 }: { x: number; y: number; r?: number }) {
+    return <g transform={`translate(${x} ${y}) scale(${r / 3.4})`} className="ac-aviso"><circle r={3.4} fill="#fff" stroke="#1d4ed8" strokeWidth={0.7} /><path d="M0 -1.8 v2 M0 1.5 v.1" stroke="#1d4ed8" strokeWidth={1} strokeLinecap="round" /></g>
 }
 
 /** Una persona de frente. Los pies en (0, 0); mide 20 de alto. */
