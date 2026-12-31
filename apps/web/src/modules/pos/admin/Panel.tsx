@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, ChartColumn, FileCheck, FileText, House, NotebookPen, Package, PackagePlus, Tag, Receipt, ScanBarcode, Settings, Users, Wallet } from 'lucide-react'
+import { ArrowLeftRight, Beef, Boxes, CalendarClock, ChartColumn, Contact, FileCheck, FileText, HandCoins, Hourglass, House, Package, PackagePlus, Receipt, ScanBarcode, Settings, Tag, TicketPercent, Trash2, Truck, Users, Wallet } from 'lucide-react'
 import LayoutPanel, { type ItemNav } from '@/design-system/reservas/LayoutPanel'
 import { Modal } from '@/design-system/reservas/piezas'
 import { EspaciosEnReservas } from '@/components/cuenta/EspaciosEnReservas'
@@ -9,57 +9,83 @@ import { pesos, sumar } from '../datos/plata'
 import { nombreDe } from '../datos/subrubros'
 import type { Modulo } from '../datos/subrubros'
 import type { Base, Operacion } from '../datos/tipos'
-import Caja from './Caja'
-import Fiado from './Clientes'
+import Caja, { CualEs } from './Caja'
+import Clientes from './Clientes'
 import Configuracion from './Configuracion'
+import Cupones from './Cupones'
 import { Encargos, Presupuestos, paraHoy } from './Documentos'
 import Equipo from './Equipo'
 import { ESTILO_POS } from './estilo'
 import Facturas from './Facturas'
+import Gastos from './Gastos'
 import Inicio from './Inicio'
-import Mercaderia, { hayMercaderia, nombreMercaderia } from './Mercaderia'
+import { Compras, Despostes, Mermas, Vencimientos } from './Mercaderia'
 import Productos, { leFalta } from './Productos'
 import Promociones from './Promociones'
+import Proveedores from './Proveedores'
 import Reportes from './Reportes'
+import Stock from './Stock'
+import Pases, { EnDeposito } from './Sucursales'
 import Vender from './Vender'
 import Ventas from './VentasHechas'
-import { usePos } from './usePos'
+import { puedeEn, sucursalEn, usePos } from './usePos'
 
-const VISTAS = { inicio: Inicio, vender: Vender, ventas: Ventas, caja: Caja, encargos: Encargos, presupuestos: Presupuestos, productos: Productos, mercaderia: Mercaderia, promos: Promociones, fiado: Fiado, reportes: Reportes, facturas: Facturas, equipo: Equipo, configuracion: Configuracion }
+const VISTAS = { inicio: Inicio, vender: Vender, ventas: Ventas, caja: Caja, encargos: Encargos, presupuestos: Presupuestos, clientes: Clientes, productos: Productos, stock: Stock, pases: Pases, promos: Promociones, cupones: Cupones, vencimientos: Vencimientos, merma: Mermas, desposte: Despostes, compras: Compras, proveedores: Proveedores, gastos: Gastos, reportes: Reportes, facturas: Facturas, equipo: Equipo, configuracion: Configuracion }
 type Vista = keyof typeof VISTAS
 /** La de la dirección, o null: la primera de quien entra. */
 const vistaDe = (search: string): Vista | null => { const v = new URLSearchParams(search).get('vista'); return v && Object.hasOwn(VISTAS, v) ? (v as Vista) : null }
 
 /**
- * Las secciones de cada quien: dependen de si administra y de las funciones de su rubro. Una función nueva con pantalla
+ * Las secciones de cada quien: dependen de lo que puede hacer y de las funciones de su rubro. Una función nueva con pantalla
  * propia se suma acá, con su `tiene('…')`. Lo que quedó sin terminar (alguien que debe, un encargo sin entregar) se sigue
- * viendo aunque la función esté apagada.
+ * viendo aunque la función esté apagada. Van agrupadas por tema: con todo prendido son veinte.
  */
-export function seccionesDe({ base, gestiona, tiene, rol }: { base: Base; gestiona: boolean; tiene: (m: Modulo) => boolean; rol: string }): ItemNav[] {
+export function seccionesDe({ base, tiene, rol }: { base: Base; tiene: (m: Modulo) => boolean; rol: string }): ItemNav[] {
+  const puede = puedeEn(base)
+  const { gestiona } = base.permisos
   const faltan = base.productos.filter(leFalta).length
   const quedan = (clase: string) => base.documentos?.some(d => d.clase === clase) ?? false
+  const fia = tiene('fiado') || base.clientes.some(c => c.saldo > 0)
+  const de = (grupo: string, items: (ItemNav | false)[]): ItemNav[] => items.filter(i => i !== false).map(i => ({ ...i, grupo }))
   return [
-    ...(gestiona ? [{ id: 'inicio', label: 'Inicio', Icon: House }] : []),
-    { id: 'vender', label: 'Vender', Icon: ScanBarcode },
-    { id: 'ventas', label: 'Ventas', Icon: Receipt },
-    { id: 'caja', label: 'Caja', Icon: Wallet },
-    ...(tiene('encargos') || quedan('ENCARGO') ? [{ id: 'encargos', label: 'Encargos', Icon: CalendarClock, badge: paraHoy(base.documentos) || undefined }] : []),
-    ...(tiene('presup') || quedan('PRESUPUESTO') ? [{ id: 'presupuestos', label: 'Presupuestos', Icon: FileText }] : []),
-    { id: 'productos', label: 'Productos', Icon: Package, badge: gestiona && faltan ? faltan : undefined },
-    ...(gestiona && hayMercaderia(tiene) ? [{ id: 'mercaderia', label: nombreMercaderia(tiene), Icon: PackagePlus }] : []),
-    ...(gestiona && tiene('promos') ? [{ id: 'promos', label: 'Promociones', Icon: Tag }] : []),
-    ...(tiene('fiado') || base.clientes.some(c => c.saldo > 0) ? [{ id: 'fiado', label: 'Fiado', Icon: NotebookPen }] : []),
-    ...(gestiona ? [{ id: 'reportes', label: 'Reportes', Icon: ChartColumn }, { id: 'facturas', label: 'Facturas', Icon: FileCheck }] : []),
-    ...(rol === 'owner' || rol === 'admin' ? [{ id: 'equipo', label: 'Equipo', Icon: Users }] : []),
-    ...(gestiona ? [{ id: 'configuracion', label: 'Configuración', Icon: Settings }] : []),
+    ...(puede('reportes') ? [{ id: 'inicio', label: 'Inicio', Icon: House }] : []),
+    ...de('Mostrador', [
+      { id: 'vender', label: 'Vender', Icon: ScanBarcode },
+      { id: 'ventas', label: 'Ventas', Icon: Receipt },
+      { id: 'caja', label: 'Caja', Icon: Wallet },
+      (tiene('encargos') || quedan('ENCARGO')) && { id: 'encargos', label: 'Encargos', Icon: CalendarClock, badge: paraHoy(base.documentos) || undefined },
+      (tiene('presup') || quedan('PRESUPUESTO')) && { id: 'presupuestos', label: 'Presupuestos', Icon: FileText },
+      (puede('clientes') || fia) && { id: 'clientes', label: fia ? 'Clientes y fiado' : 'Clientes', Icon: Contact },
+    ]),
+    ...de('Mercadería', [
+      { id: 'productos', label: 'Productos', Icon: Package },
+      puede('productos') && { id: 'stock', label: 'Stock', Icon: Boxes, badge: faltan || undefined },
+      puede('productos') && sucursalEn(base) !== null && { id: 'pases', label: 'Pases', Icon: ArrowLeftRight },
+      puede('productos') && tiene('promos') && { id: 'promos', label: 'Promociones', Icon: Tag },
+      puede('productos') && { id: 'cupones', label: 'Cupones', Icon: TicketPercent },
+      puede('productos') && tiene('venc') && { id: 'vencimientos', label: 'Vencimientos', Icon: Hourglass },
+      puede('productos') && tiene('merma') && { id: 'merma', label: 'Merma', Icon: Trash2 },
+      puede('compras') && tiene('desposte') && { id: 'desposte', label: 'Desposte', Icon: Beef },
+    ]),
+    ...de('Compras y gastos', [
+      puede('compras') && tiene('prov') && { id: 'compras', label: 'Compras', Icon: PackagePlus },
+      puede('compras') && tiene('prov') && { id: 'proveedores', label: 'Proveedores', Icon: Truck },
+      puede('compras') && { id: 'gastos', label: 'Gastos', Icon: HandCoins },
+    ]),
+    ...de('Negocio', [
+      puede('reportes') && { id: 'reportes', label: 'Reportes', Icon: ChartColumn },
+      gestiona && { id: 'facturas', label: 'Facturas', Icon: FileCheck },
+      (rol === 'owner' || rol === 'admin') && { id: 'equipo', label: 'Equipo', Icon: Users },
+      gestiona && { id: 'configuracion', label: 'Configuración', Icon: Settings },
+    ]),
   ]
 }
 
 export default function Panel({ alSalir }: { alSalir: () => Promise<void> }) {
-  const { base, quien, gestiona, tiene, estado, avisar } = usePos()
+  const { base, quien, sucursal, tiene, estado, avisar } = usePos()
   const [pedida, setVista] = useState<Vista | null>(() => vistaDe(window.location.search))
   const [verEstado, setVerEstado] = useState(false)
-  const items = seccionesDe({ base, gestiona, tiene, rol: quien.rol })
+  const items = seccionesDe({ base, tiene, rol: quien.rol })
   const primera = items[0].id as Vista
   const vista = pedida && items.some(i => i.id === pedida) ? pedida : primera
 
@@ -99,11 +125,11 @@ export default function Panel({ alSalir }: { alSalir: () => Promise<void> }) {
         : sinMandar ? ['ok', 'Guardando…'] as const : ['ok', 'Todo guardado'] as const
 
   return (
-    <LayoutPanel producto="Punto de venta" negocio={base.negocio.nombre || quien.negocio} rubro={nombreDe(base.negocio.subrubros)} items={items} activo={vista} onIr={ir} sinTira mostrador antesDeSalir={antesDeSalir}
+    <LayoutPanel producto="Punto de venta" negocio={base.negocio.nombre || quien.negocio} rubro={sucursal?.nombre ?? nombreDe(base.negocio.subrubros)} items={items} activo={vista} onIr={ir} sinTira mostrador antesDeSalir={antesDeSalir}
       usuario={{ id: quien.miembroId, nombre: quien.nombre, rol: quien.rol === 'owner' ? 'Propietario' : quien.rol, color: 'var(--color-primary)' }} pieCuenta={estado.conexion === 'conectada' ? <EspaciosEnReservas /> : undefined}
       accion={<button type="button" className="pos-estado" data-tono={tono} onClick={() => setVerEstado(true)} aria-label={`Estado: ${rotulo}`}><span role="status">{rotulo}</span></button>}>
       <style>{ESTILO_POS}</style>
-      <Pantalla ir={ir} />
+      {sucursal?.deposito && (vista === 'vender' || vista === 'caja') && !base.caja ? <EnDeposito><CualEs /></EnDeposito> : <Pantalla ir={ir} />}
       {verEstado && <EstadoDeLaCaja onCerrar={() => setVerEstado(false)} />}
     </LayoutPanel>
   )

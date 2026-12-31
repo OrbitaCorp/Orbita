@@ -1,11 +1,18 @@
 import { useState } from 'react'
-import { Barras, Campo, Encabezado, Nota, Seccion, Segmentado, Vacio } from '@/design-system/reservas/piezas'
+import { Banknote, Boxes, Download, HandCoins, Receipt, Tag, TrendingUp } from 'lucide-react'
+import { Barras, Campo, Chip, Encabezado, Kpi, Nota, Seccion, Segmentado, Selector, Vacio } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
-import { posApi, type Reporte } from '../datos/api'
+import { posApi, type CierreDeCaja, type Reporte, type ReporteDeStock } from '../datos/api'
+import { armarExcel, bajar, type Hoja } from '../datos/excel'
+import { hojaDeCajas, hojasDeStock, hojasDeVentas } from '../datos/hojas'
 import { stockEnTexto } from '../datos/medida'
-import { nombreMedio, pesos } from '../datos/plata'
+import { nombreMedio, pesos, sumar } from '../datos/plata'
 import { nombreCompleto } from '../datos/producto'
 import { diaDeHoy } from '../datos/promos'
+import { nombreCaja } from './Caja'
+import { cuando } from './Mercaderia'
+import { Filtro, Partes, Tabla } from './Tabla'
+import { usePos } from './usePos'
 import { useTraer } from './useTraer'
 
 type Periodo = 'hoy' | 'semana' | 'mes' | 'otro'
@@ -30,67 +37,237 @@ export function barrasDe(r: Pick<Reporte, 'desde' | 'hasta' | 'dias'>): { rotulo
 }
 
 const TOPE = 12
+type Ver = 'resumen' | 'productos' | 'clientes' | 'proveedores' | 'cajas' | 'stock'
+const VER: { id: Ver; label: string }[] = [{ id: 'resumen', label: 'Resumen' }, { id: 'productos', label: 'Productos' }, { id: 'clientes', label: 'Clientes' }, { id: 'proveedores', label: 'Proveedores' }, { id: 'cajas', label: 'Cajas' }, { id: 'stock', label: 'Stock' }]
 
 export default function Reportes() {
-  const [periodo, setPeriodo] = useState<Periodo>('hoy')
+  const [periodo, setPeriodo] = useState<Periodo>('semana')
   const [rango, setRango] = useState(() => fechasDe('semana'))
   const { desde, hasta } = periodo === 'otro' ? rango : fechasDe(periodo)
+  const { base } = usePos()
+  const lugares = (base.sucursales?.length ?? 0) > 1 ? base.sucursales! : []
+  const [ver, setVer] = useState<Ver>('resumen')
+  const [elegida, setLugar] = useState('')
+  const lugar = lugares.some(s => s.id === elegida) ? elegida : ''
   const mal = !desde || !hasta ? 'Elegí las dos fechas.' : desde > hasta ? 'La primera fecha tiene que ser anterior a la segunda.' : null
   return (
-    <div className="rv-pagina rv-pagina--form">
-      <Encabezado titulo="Reportes" />
+    <div className="rv-pagina">
+      <Encabezado titulo="Reportes" bajada="Cuánto se vendió y cuánto te quedó." />
       <div className="rv-pila">
-        <Segmentado label="Período" valor={periodo} onChange={setPeriodo} lleno opciones={PERIODOS} />
-        {periodo === 'otro' && <div className="pos-form">
+        <div className="pos-periodo">
+        <Segmentado label="Período" valor={periodo} onChange={setPeriodo} opciones={PERIODOS} />
+        {periodo === 'otro' && <>
           <Campo label="Desde" type="date" value={rango.desde} onChange={d => setRango(r => ({ ...r, desde: d }))} max={diaDeHoy().fecha} />
           <Campo label="Hasta" type="date" value={rango.hasta} onChange={h => setRango(r => ({ ...r, hasta: h }))} max={diaDeHoy().fecha} />
-        </div>}
-        {mal ? <Nota tono="aviso">{mal}</Nota> : <Resultado key={`${desde}:${hasta}`} desde={desde} hasta={hasta} />}
+        </>}
+        {lugares.length > 0 && <Selector label="Sucursal" valor={lugar} onChange={setLugar} opciones={[{ id: '', label: 'Todas' }, ...lugares.map(s => ({ id: s.id, label: s.nombre }))]} />}
+        </div>
+        <Filtro label="Qué ver" valor={ver} onCambio={setVer} opciones={VER} />
+        {mal ? <Nota tono="aviso">{mal}</Nota> : <Resultado key={`${desde}:${hasta}:${lugar}:${ver === 'cajas' || ver === 'stock' ? ver : ''}`} desde={desde} hasta={hasta} lugar={lugar} ver={ver} />}
       </div>
     </div>
   )
 }
 
-function Resultado({ desde, hasta }: { desde: string; hasta: string }) {
-  const { datos: r, error, recargar } = useTraer(() => posApi.reporte(desde, hasta), `${desde}:${hasta}`)
-  if (error && !r) return <Vacio titulo="No pudimos armar el reporte" texto={error} accion={<button type="button" className="rv-btn" onClick={recargar}>Probar de nuevo</button>} />
-  if (!r) return <Cargando texto="Sumando las ventas…" forma="pagina" />
-  return <VistaReporte r={r} />
+type Traido = { ver: 'cajas'; r: CierreDeCaja[] } | { ver: 'stock'; r: ReporteDeStock } | { ver: 'ventas'; r: Reporte }
+async function traer(ver: Ver, desde: string, hasta: string, lugar: string): Promise<Traido> {
+  if (ver === 'cajas') return { ver, r: await posApi.reporteDeCajas(desde, hasta, lugar) }
+  if (ver === 'stock') return { ver, r: await posApi.reporteDeStock(desde, hasta, lugar) }
+  return { ver: 'ventas', r: await posApi.reporte(desde, hasta, lugar) }
 }
 
-export function VistaReporte({ r }: { r: Reporte }) {
-  const [todos, setTodos] = useState(false)
-  if (!r.ventas && !r.merma) return <Vacio titulo="Sin ventas en esas fechas" />
-  const barras = barrasDe(r)
-  const filas = (l: { nombre: string; total: number; ventas?: number }[]) => <dl className="pos-cuenta">{l.map(x => <div key={x.nombre}><dt>{x.nombre}{x.ventas !== undefined && <small className="rv-muted"> · {x.ventas} {x.ventas === 1 ? 'venta' : 'ventas'}</small>}</dt><dd className="pos-n">{pesos(x.total)}</dd></div>)}</dl>
+function Resultado({ desde, hasta, lugar, ver }: { desde: string; hasta: string; lugar: string; ver: Ver }) {
+  const { datos: d, error, recargar } = useTraer(() => traer(ver, desde, hasta, lugar))
+  if (error && !d) return <Vacio titulo="No pudimos armar el reporte" texto={error} accion={<button type="button" className="rv-btn" onClick={recargar}>Probar de nuevo</button>} />
+  if (!d) return <Cargando texto={ver === 'stock' ? 'Sumando el stock…' : ver === 'cajas' ? 'Buscando las cajas…' : 'Sumando las ventas…'} forma="pagina" />
+  if (d.ver === 'cajas') return <VistaCajas cajas={d.r} />
+  if (d.ver === 'stock') return <VistaStock r={d.r} />
+  return ver === 'productos' ? <VistaProductos r={d.r} /> : ver === 'clientes' ? <VistaClientes r={d.r} /> : ver === 'proveedores' ? <VistaProveedores r={d.r} /> : <VistaReporte r={d.r} porSucursal={!!lugar} />
+}
+
+function BajarExcel({ hojas, nombre }: { hojas: () => Hoja[]; nombre: string }) {
+  const { avisar } = usePos()
+  const [armando, setArmando] = useState(false)
+  const ir = async () => {
+    setArmando(true)
+    try { bajar(await armarExcel(hojas()), `${nombre}.xlsx`) } catch { avisar('No se pudo armar la planilla', 'Probá de nuevo.', 'error') }
+    setArmando(false)
+  }
+  return <div><button type="button" className="rv-btn" disabled={armando} onClick={() => void ir()}><Download size={16} aria-hidden /> {armando ? 'Armando la planilla…' : 'Bajar en Excel'}</button></div>
+}
+const deVentas = (r: Reporte) => <BajarExcel hojas={() => hojasDeVentas(r, loQueQueda(r))} nombre={`reporte-${r.desde}-a-${r.hasta}`} />
+
+/** Lo que queda del período: la ganancia de lo vendido, menos lo que se perdió y lo que se gastó. */
+export const loQueQueda = (r: Pick<Reporte, 'ganancia' | 'merma' | 'gastos'>): number | null => (r.ganancia === null ? null : sumar(r.ganancia, -r.merma, -r.gastos))
+
+/** Con `tope`, solo los primeros: el resto está en la solapa Productos. */
+function ListaDeProductos({ r, tope }: { r: Reporte; tope?: number }) {
+  const [cuantos, setCuantos] = useState(tope ?? TOPE)
+  const filas = r.productos.slice(0, cuantos).map((p, i) => ({ ...p, i }))
+  return (
+    <section className="rv-card pos-caja-lista">
+      <h2 className="rv-h3 pos-barra">Lo que más se vendió</h2>
+      <Tabla label="Lo que más se vendió" filas={filas} clave={p => `${p.i}`} bajo={p => (p.unidad ? stockEnTexto(p.cantidad, p.unidad) : `${p.cantidad} u.`)} columnas={[
+        { titulo: 'Producto', de: p => <><b>{nombreCompleto(p)}</b>{(p.categoria || p.marca) && <small className="pos-solo-ancha">{[p.categoria, p.marca].filter(Boolean).join(' · ')}</small>}</> },
+        { titulo: 'Cantidad', de: p => (p.unidad ? stockEnTexto(p.cantidad, p.unidad) : p.cantidad), der: true },
+        { titulo: 'Ganaste', de: p => (p.ganancia === null ? '—' : pesos(p.ganancia)), der: true },
+        { titulo: 'Vendido', de: p => <b>{pesos(p.total)}</b>, der: true, movil: 'lado' },
+      ]} />
+      {!tope && r.productos.length > cuantos && <div className="pos-barra"><button type="button" className="rv-btn rv-btn--ancho" onClick={() => setCuantos(c => c + 100)}>Ver más</button></div>}
+    </section>
+  )
+}
+
+const listaDe = (titulo: string, l: { nombre: string; total: number; nota?: string }[]) => l.length > 0 && <Seccion titulo={titulo}><Partes partes={l} formato={pesos} /></Seccion>
+const ventas = (n: number) => `${n} ${n === 1 ? 'venta' : 'ventas'}`
+
+export function VistaProductos({ r }: { r: Reporte }) {
+  if (!r.productos.length) return <Vacio titulo="Sin ventas en esas fechas" texto="Probá con un período más largo." />
   return (
     <>
-      <section className="rv-card rv-card--pad">
-        <dl className="pos-cifras">
-          <div><dt>Vendido</dt><dd className="pos-n">{pesos(r.total)}</dd></div>
-          <div><dt>Ventas</dt><dd className="pos-n">{r.ventas}</dd></div>
-          <div><dt>Por venta</dt><dd className="pos-n">{pesos(r.promedio)}</dd></div>
-          {r.ganancia !== null && <div><dt>Ganancia</dt><dd className="pos-n">{pesos(r.ganancia)}</dd></div>}
-          {r.devuelto > 0 && <div><dt>Vuelto a stock en cambios</dt><dd className="pos-n">{pesos(r.devuelto)}</dd></div>}
-          {r.merma > 0 && <div><dt>Merma, al costo</dt><dd className="pos-n">{pesos(r.merma)}</dd></div>}
-        </dl>
-        {r.sinCosto > 0 && <p className="rv-bajada" style={{ margin: '14px 0 0', fontSize: 13 }}>{r.ganancia === null ? 'Para ver la ganancia, cargá el costo de tus productos.' : `La ganancia no cuenta ${pesos(r.sinCosto)} de productos sin costo cargado.`}</p>}
+      <div className="pos-dos-cols">
+        <ListaDeProductos r={r} />
+        <div className="rv-pila">
+          {listaDe('Por categoría', r.categorias)}
+          {r.marcas.length > 0 ? listaDe('Por marca', r.marcas) : <Seccion titulo="Por marca"><p className="rv-bajada" style={{ margin: 0 }}>Cargale la marca a tus productos y acá vas a ver cuál se vende más.</p></Seccion>}
+        </div>
+      </div>
+      {deVentas(r)}
+    </>
+  )
+}
+
+export function VistaClientes({ r }: { r: Reporte }) {
+  if (!r.clientes.length) return <Vacio titulo="Ninguna venta tuvo cliente" texto="Al vender, elegí el cliente arriba de la venta. Acá vas a ver quiénes compran más." />
+  return (
+    <>
+      <section className="rv-card pos-caja-lista">
+        <h2 className="rv-h3 pos-barra">Quiénes compraron más</h2>
+        <Tabla label="Quiénes compraron más" filas={r.clientes} clave={c => c.id} bajo={c => [ventas(c.ventas), c.fiado > 0 && `${pesos(c.fiado)} fiado`].filter(Boolean).join(' · ')} columnas={[
+          { titulo: 'Cliente', de: c => <b>{c.nombre}</b> },
+          { titulo: 'Ventas', de: c => c.ventas, der: true },
+          { titulo: 'Cada una', de: c => pesos(c.ventas ? c.total / c.ventas : 0), der: true },
+          { titulo: 'De eso, fiado', de: c => (c.fiado > 0 ? pesos(c.fiado) : '—'), der: true },
+          { titulo: 'Compró', de: c => <b>{pesos(c.total)}</b>, der: true, movil: 'lado' },
+        ]} />
       </section>
-      {barras.length > 1 && r.total > 0 && <Seccion titulo="Cómo se fue vendiendo"><Barras datos={barras} formato={pesos} label="Vendido en cada día" /></Seccion>}
-      {r.productos.length > 0 && (
-        <Seccion titulo="Lo que más se vendió">
-          <div className="rv-lista">
-            {(todos ? r.productos : r.productos.slice(0, TOPE)).map((p, i) => (
-              <div key={`${p.id}${p.nombre}${i}`} className="pos-fila"><b>{nombreCompleto(p)}</b><small>{[p.unidad ? stockEnTexto(p.cantidad, p.unidad) : `${p.cantidad} ${p.cantidad === 1 ? 'unidad' : 'unidades'}`, p.categoria].filter(Boolean).join(' · ')}</small>
-                <span className="pos-der"><span className="pos-n">{pesos(p.total)}</span>{p.ganancia !== null && <small className="pos-n">Ganás {pesos(p.ganancia)}</small>}</span></div>
-            ))}
-          </div>
-          {r.productos.length > TOPE && <button type="button" className="rv-btn rv-btn--sm" style={{ marginTop: 12 }} onClick={() => setTodos(t => !t)}>{todos ? 'Ver menos' : `Ver los ${r.productos.length}`}</button>}
-        </Seccion>
-      )}
-      {r.categorias.length > 1 && <Seccion titulo="Por categoría">{filas(r.categorias)}</Seccion>}
-      {r.medios.length > 0 && <Seccion titulo="Cómo pagaron">{filas(r.medios.map(m => ({ nombre: nombreMedio(m.metodo), total: m.monto })))}</Seccion>}
-      {r.vendedores.length > 1 && <Seccion titulo="Quién vendió">{filas(r.vendedores)}</Seccion>}
+      {deVentas(r)}
+    </>
+  )
+}
+
+export function VistaProveedores({ r }: { r: Reporte }) {
+  if (!r.proveedores.length) return <Vacio titulo="Sin compras en esas fechas" texto="Las que anotes en Compras aparecen acá, por proveedor." />
+  return (
+    <>
+      <section className="rv-card pos-caja-lista">
+        <h2 className="rv-h3 pos-barra">A quién le compraste</h2>
+        <Tabla label="A quién le compraste" filas={r.proveedores} clave={p => p.nombre} bajo={p => `${p.compras} ${p.compras === 1 ? 'compra' : 'compras'}`} columnas={[
+          { titulo: 'Proveedor', de: p => <b>{p.nombre}</b> },
+          { titulo: 'Compras', de: p => p.compras, der: true },
+          { titulo: 'Falta pagar', de: p => (p.debe > 0 ? <Chip tono="aviso">{pesos(p.debe)}</Chip> : 'Pagado'), der: true, movil: 'lado2' },
+          { titulo: 'Total', de: p => <b>{pesos(p.total)}</b>, der: true, movil: 'lado' },
+        ]} />
+      </section>
+      {deVentas(r)}
+    </>
+  )
+}
+
+export function VistaCajas({ cajas }: { cajas: CierreDeCaja[] }) {
+  if (!cajas.length) return <Vacio titulo="No se cerró ninguna caja en esas fechas" texto="Probá con un período más largo." />
+  const diferencias = cajas.map(c => c.diferencia ?? 0)
+  const [faltan, sobran] = [sumar(...diferencias.map(d => Math.min(0, d))), sumar(...diferencias.map(d => Math.max(0, d)))]
+  const lugares = new Set(cajas.map(c => c.sucursal)).size > 1
+  return (
+    <>
+      <div className="rv-kpis rv-kpis--3">
+        <Kpi label="Cajas cerradas" valor={cajas.length} Icon={Receipt} />
+        <Kpi label="Faltó" valor={pesos(-faltan)} Icon={HandCoins} tono={faltan < 0 ? 'aviso' : 'ok'} nota={faltan < 0 ? 'sumando los cierres' : 'no faltó nada'} i={1} />
+        <Kpi label="Sobró" valor={pesos(sobran)} Icon={Banknote} nota={sobran > 0 ? 'sumando los cierres' : 'no sobró nada'} i={2} />
+      </div>
+      <section className="rv-card pos-caja-lista">
+        <Tabla label="Cajas" filas={cajas} clave={c => c.id} bajo={c => [cuando(c.abiertaEn), lugares && c.sucursal, c.quien].filter(Boolean).join(' · ')} columnas={[
+          { titulo: 'Caja', de: c => <><b>{nombreCaja(c.puesto)}</b>{lugares && <small className="pos-solo-ancha">{c.sucursal}</small>}</> },
+          { titulo: 'Abrió', de: c => cuando(c.abiertaEn) },
+          { titulo: 'Cerró', de: c => (c.cerradaEn ? cuando(c.cerradaEn) : '—') },
+          { titulo: 'Quién', de: c => c.quien ?? '—' },
+          { titulo: 'Vendido', de: c => <b>{pesos(c.total)}</b>, der: true, movil: 'lado' },
+          { titulo: 'Cómo cerró', de: c => (c.diferencia === null ? '—' : c.diferencia === 0 ? 'Justa' : <Chip tono={c.diferencia < 0 ? 'error' : 'aviso'}>{c.diferencia < 0 ? 'Faltan' : 'Sobran'} {pesos(Math.abs(c.diferencia))}</Chip>), der: true, movil: 'lado2' },
+        ]} />
+      </section>
+      <BajarExcel hojas={() => [hojaDeCajas(cajas)]} nombre="cajas" />
+    </>
+  )
+}
+
+export function VistaStock({ r }: { r: ReporteDeStock }) {
+  const [cuantos, setCuantos] = useState(TOPE)
+  if (!r.productos) return <Vacio titulo="No hay stock cargado" texto="Prendé «Llevar el stock» en tus productos y acá vas a ver cuánto vale lo que tenés." />
+  return (
+    <>
+      <div className="rv-kpis rv-kpis--3">
+        <Kpi label="Productos con stock" valor={r.productos} Icon={Boxes} />
+        <Kpi label="Vale al costo" valor={pesos(r.costo)} Icon={HandCoins} nota={r.sinCosto ? `sin contar ${r.sinCosto} sin costo` : 'lo que pusiste'} i={1} />
+        <Kpi label="Vale vendido" valor={pesos(r.venta)} Icon={Tag} nota="a los precios de hoy" i={2} />
+      </div>
+      <div className="pos-dos-cols">
+        {r.quietos.length ? (
+          <section className="rv-card pos-caja-lista">
+            <div className="pos-barra" style={{ display: 'grid', gap: 2 }}><h2 className="rv-h3" style={{ margin: 0 }}>Hay, y no se vendió en esas fechas</h2><span className="rv-muted" style={{ fontSize: 13.5 }}>Es plata quieta: podés ofrecerlo o dejar de comprarlo.</span></div>
+            <Tabla label="Lo que no se vendió" filas={r.quietos.slice(0, cuantos)} clave={p => p.id} bajo={p => `Hay ${stockEnTexto(p.cantidad, p.unidad)}`} columnas={[
+              { titulo: 'Producto', de: p => <><b>{nombreCompleto(p)}</b>{p.categoria && <small className="pos-solo-ancha">{p.categoria}</small>}</> },
+              { titulo: 'Hay', de: p => stockEnTexto(p.cantidad, p.unidad), der: true },
+              { titulo: 'Al costo', de: p => (p.costo === null ? '—' : pesos(p.costo)), der: true },
+              { titulo: 'Vendido sería', de: p => <b>{pesos(p.venta)}</b>, der: true, movil: 'lado' },
+            ]} />
+            {r.quietos.length > cuantos && <div className="pos-barra"><button type="button" className="rv-btn rv-btn--ancho" onClick={() => setCuantos(c => c + 100)}>Ver más</button></div>}
+          </section>
+        ) : <Vacio titulo="Se vendió de todo" texto="No hay ningún producto quieto en esas fechas." />}
+        {listaDe('Cuánto hay en cada categoría, al costo', r.categorias.map(c => ({ nombre: c.nombre, total: c.costo })))}
+      </div>
+      <BajarExcel hojas={() => hojasDeStock(r)} nombre="stock" />
+    </>
+  )
+}
+
+export function VistaReporte({ r, porSucursal }: { r: Reporte; porSucursal?: boolean }) {
+  if (!r.ventas && !r.merma && !r.gastos) return <Vacio titulo="Sin ventas en esas fechas" texto="Probá con un período más largo." />
+  const barras = barrasDe(r)
+  const queda = loQueQueda(r)
+  return (
+    <>
+      <div className="rv-kpis">
+        <Kpi label="Vendido" valor={pesos(r.total)} Icon={Banknote} nota={r.devuelto > 0 ? `${pesos(r.devuelto)} volvieron en devoluciones y cambios` : undefined} />
+        <Kpi label="Ventas" valor={r.ventas} Icon={Receipt} nota={r.ventas ? `${pesos(r.promedio)} cada una` : undefined} i={1} />
+        {!porSucursal && <Kpi label="Gastos" valor={pesos(r.gastos)} Icon={HandCoins} nota={r.gastos ? undefined : 'nada anotado'} i={2} />}
+        <Kpi label={porSucursal ? 'Ganancia' : 'Te queda'} valor={queda === null ? '—' : pesos(queda)} Icon={TrendingUp} tono={queda === null ? undefined : queda < 0 ? 'error' : 'ok'} nota={queda === null ? 'falta cargar costos' : porSucursal ? 'antes de los gastos' : 'después de costos y gastos'} i={3} />
+      </div>
+      <div className="pos-dos-cols">
+        <div className="rv-pila">
+          {barras.length > 1 && r.total > 0 && <Seccion titulo="Cómo se fue vendiendo"><Barras datos={barras} formato={pesos} label="Vendido en cada día" /></Seccion>}
+          {r.productos.length > 0 && <ListaDeProductos r={r} tope={8} />}
+        </div>
+        <div className="rv-pila">
+          <Seccion titulo="La cuenta">
+            {r.ganancia !== null && <dl className="pos-cuenta">
+              <div><dt>Ganancia de lo vendido</dt><dd className="pos-n">{pesos(r.ganancia)}</dd></div>
+              {r.merma > 0 && <div><dt>Merma, al costo</dt><dd className="pos-n">{pesos(-r.merma)}</dd></div>}
+              {!porSucursal && <div><dt>Gastos</dt><dd className="pos-n">{pesos(-r.gastos)}</dd></div>}
+              <div data-total><dt>{porSucursal ? 'Ganancia' : 'Te queda'}</dt><dd className="pos-n">{pesos(queda!)}</dd></div>
+            </dl>}
+            {r.sinCosto > 0 && <p className="rv-bajada" style={{ margin: r.ganancia === null ? 0 : '12px 0 0', fontSize: 13 }}>{r.ganancia === null ? 'Para ver la ganancia, cargá el costo de tus productos.' : `La ganancia no cuenta ${pesos(r.sinCosto)} de productos sin costo cargado.`}</p>}
+            {porSucursal && <p className="rv-bajada" style={{ margin: '12px 0 0', fontSize: 13 }}>Los gastos son de todo el negocio: se ven con «Todas».</p>}
+            {r.compras > 0 && <p className="rv-bajada" style={{ margin: '12px 0 0', fontSize: 13 }}>Además compraste mercadería por {pesos(r.compras)}. No se resta acá: cada producto descuenta su costo cuando se vende.</p>}
+          </Seccion>
+          {listaDe('En qué se gastó', r.porGasto)}
+          {listaDe('Cómo pagaron', [...r.medios.map(m => ({ nombre: nombreMedio(m.metodo), total: m.monto })), ...(r.fiado > 0 ? [{ nombre: 'Fiado', total: r.fiado }] : [])])}
+          {r.categorias.length > 1 && listaDe('Por categoría', r.categorias)}
+          {r.vendedores.length > 1 && listaDe('Quién vendió', r.vendedores.map(v => ({ nombre: v.nombre, total: v.total, nota: ventas(v.ventas) })))}
+          {r.sucursales.length > 1 && listaDe('Por sucursal', r.sucursales.map(s => ({ nombre: s.nombre, total: s.total, nota: ventas(s.ventas) })))}
+        </div>
+      </div>
+      {deVentas(r)}
     </>
   )
 }

@@ -1,18 +1,21 @@
 // Lo primero que ve quien administra: cómo viene el día y qué hay para hacer. Quien solo vende entra directo a Vender.
 import { useState } from 'react'
-import { Check, ChevronRight } from 'lucide-react'
-import { Encabezado, Seccion } from '@/design-system/reservas/piezas'
-import { posApi } from '../datos/api'
+import { Banknote, CalendarRange, Check, ChevronRight, CircleAlert, NotebookPen, Receipt } from 'lucide-react'
+import { Barras, Encabezado, Kpi, Seccion } from '@/design-system/reservas/piezas'
+import { posApi, type Reporte } from '../datos/api'
 import { nombreMedio, pesos, sumar } from '../datos/plata'
 import type { Base } from '../datos/tipos'
 import { porVencer } from '../datos/mercaderia'
+import { stockEnTexto } from '../datos/medida'
+import { nombreCompleto } from '../datos/producto'
 import { AbrirCaja } from './Caja'
 import { paraHoy } from './Documentos'
 import { leFalta } from './Productos'
+import { barrasDe, fechasDe } from './Reportes'
+import { Partes } from './Tabla'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
 
-const hoy = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const desde = (iso: string) => new Date(iso).toLocaleString('es-AR', { weekday: 'long', hour: '2-digit', minute: '2-digit', hour12: false })
 
 export interface Paso { titulo: string; texto: string; hecho: boolean; a: string }
@@ -26,29 +29,40 @@ export function primerosPasos(base: Base): Paso[] {
   ]
 }
 
+const enBarra = (dia: string) => new Date(`${dia}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', '')
+const cuantos = (p: Reporte['productos'][number]) => (p.unidad ? stockEnTexto(p.cantidad, p.unidad) : `${p.cantidad} u.`)
+
 export default function Inicio({ ir }: { ir: (vista: string) => void }) {
-  const { base, tiene } = usePos()
-  const dia = hoy()
+  const { base, tiene, quien, puede } = usePos()
+  const { desde: primero, hasta: dia } = fechasDe('semana')
   const { datos, error } = useTraer(() => posApi.ventas(dia, 1), `${dia}:${base.servidor}`)
-  const conVencimientos = tiene('venc')
+  const semana = useTraer(() => posApi.reporte(primero, dia), `${primero}:${dia}:${base.servidor}`)
+  const conVencimientos = tiene('venc') && puede('productos')
   const vencen = useTraer(() => (conVencimientos ? posApi.vencimientos() : Promise.resolve([])), `${conVencimientos}:${base.servidor}`).datos
   const pronto = porVencer(vencen ?? []).length
   const encargos = paraHoy(base.documentos)
   const [abrir, setAbrir] = useState(false)
   const pasos = primerosPasos(base)
+  const empezando = pasos.some(p => !p.hecho)
   const faltan = base.productos.filter(leFalta).length
   const deben = base.clientes.filter(c => c.saldo > 0)
+  const r = semana.datos
+  const barras = r ? barrasDe(r) : []
+  const dias = r ? barras.map((b, i) => { const d = new Date(`${r.desde}T12:00:00`); d.setDate(d.getDate() + i); return { ...b, rotulo: i === barras.length - 1 ? 'hoy' : enBarra(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`) } }) : []
+  const ayer = barras.at(-2)?.valor
   const filas = [
-    ...(encargos ? [{ a: 'encargos', titulo: 'Encargos para hoy', texto: encargos === 1 ? 'Hay uno para entregar' : `Hay ${encargos} para entregar`, dato: null }] : []),
-    ...(pronto ? [{ a: 'mercaderia', titulo: 'Vence pronto', texto: pronto === 1 ? 'Un producto está por vencer' : `${pronto} productos están por vencer`, dato: null }] : []),
-    ...(faltan ? [{ a: 'productos', titulo: 'Para reponer', texto: faltan === 1 ? 'Un producto llegó al mínimo' : `${faltan} productos llegaron al mínimo`, dato: null }] : []),
-    ...(deben.length && tiene('fiado') ? [{ a: 'fiado', titulo: 'Te deben', texto: deben.length === 1 ? deben[0].nombre : `${deben.length} clientes`, dato: pesos(sumar(...deben.map(c => c.saldo))) }] : []),
+    ...(encargos ? [{ a: 'encargos', titulo: 'Encargos para hoy', texto: encargos === 1 ? 'Hay uno para entregar' : `Hay ${encargos} para entregar` }] : []),
+    ...(pronto ? [{ a: 'vencimientos', titulo: 'Vence pronto', texto: pronto === 1 ? 'Un producto está por vencer' : `${pronto} productos están por vencer` }] : []),
+    ...(faltan && puede('productos') ? [{ a: 'stock', titulo: 'Para reponer', texto: faltan === 1 ? 'Un producto llegó al mínimo' : `${faltan} productos llegaron al mínimo` }] : []),
+    ...(deben.length ? [{ a: 'clientes', titulo: 'Te deben', texto: `${pesos(sumar(...deben.map(c => c.saldo)))}, ${deben.length === 1 ? deben[0].nombre : `entre ${deben.length} clientes`}` }] : []),
   ]
+  const espera = error ? '—' : '…'
   return (
-    <div className="rv-pagina rv-pagina--form">
-      <Encabezado titulo="Inicio" acciones={<button type="button" className="rv-btn rv-btn--primario" onClick={() => ir('vender')}>Vender</button>} />
+    <div className="rv-pagina">
+      <Encabezado titulo={quien.nombre ? `Hola, ${quien.nombre.split(' ')[0]}` : 'Inicio'} bajada={new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, l => l.toUpperCase())}
+        acciones={<button type="button" className="rv-btn rv-btn--primario" onClick={() => ir('vender')}>Vender</button>} />
       <div className="rv-pila">
-        {pasos.some(p => !p.hecho) && (
+        {empezando && (
           <Seccion titulo="Para empezar">
             <ol className="pos-pasos">
               {pasos.map((p, i) => (
@@ -63,25 +77,43 @@ export default function Inicio({ ir }: { ir: (vista: string) => void }) {
             </ol>
           </Seccion>
         )}
-        <Seccion titulo="Hoy" acciones={<button type="button" className="rv-btn rv-btn--sm" onClick={() => ir('ventas')}>Ver ventas</button>}>
-          {datos ? (
-            <dl className="pos-cifras">
-              <div><dt>Vendido</dt><dd className="pos-n">{pesos(datos.resumen.total)}</dd></div>
-              <div><dt>Ventas</dt><dd className="pos-n">{datos.resumen.ventas}</dd></div>
-              {datos.resumen.porMedio.map(m => <div key={m.metodo}><dt>{nombreMedio(m.metodo)}</dt><dd className="pos-n">{pesos(m.monto)}</dd></div>)}
-              {datos.resumen.fiado > 0 && <div><dt>Fiado</dt><dd className="pos-n">{pesos(datos.resumen.fiado)}</dd></div>}
-            </dl>
-          ) : <p className="rv-bajada" role="status" style={{ margin: 0 }}>{error ? 'Lo de hoy se ve cuando vuelva internet. Mientras, podés vender igual.' : 'Sumando las ventas…'}</p>}
-        </Seccion>
-        <Seccion titulo="Caja" bajada={base.caja ? `Abierta desde el ${desde(base.caja.abiertaEn)}${base.caja.abiertaPor ? `, por ${base.caja.abiertaPor}` : ''}.` : 'Está cerrada.'}
-          acciones={base.caja ? <button type="button" className="rv-btn rv-btn--sm" onClick={() => ir('caja')}>Ver caja</button> : <button type="button" className="rv-btn rv-btn--sm" onClick={() => setAbrir(true)}>Abrir caja</button>}>{null}</Seccion>
-        {filas.length > 0 && (
-          <Seccion titulo="Para mirar">
-            <div className="rv-lista">
-              {filas.map(f => <button key={f.a} type="button" className="pos-fila" onClick={() => ir(f.a)}><b>{f.titulo}</b><small>{f.texto}</small><span className="pos-der pos-n">{f.dato ?? <ChevronRight size={17} aria-hidden />}</span></button>)}
-            </div>
-          </Seccion>
-        )}
+        {error && !datos && <p className="rv-bajada" role="status" style={{ margin: 0 }}>Los números se ven cuando vuelva internet. Mientras, podés vender igual.</p>}
+        <div className="rv-kpis">
+          <Kpi label="Vendido hoy" valor={datos ? pesos(datos.resumen.total) : espera} Icon={Banknote} nota={ayer === undefined ? undefined : `Ayer, ${pesos(ayer)}`} />
+          <Kpi label="Ventas de hoy" valor={datos ? datos.resumen.ventas : espera} Icon={Receipt} nota={datos?.resumen.ventas ? `${pesos(datos.resumen.total / datos.resumen.ventas)} cada una` : undefined} i={1} />
+          <Kpi label="Últimos 7 días" valor={r ? pesos(r.total) : semana.error ? '—' : '…'} Icon={CalendarRange} nota={r?.ganancia ? `Ganaste ${pesos(r.ganancia)}` : undefined} i={2} />
+          {deben.length > 0 ? <Kpi label="Te deben" valor={pesos(sumar(...deben.map(c => c.saldo)))} Icon={NotebookPen} tono="aviso" nota={deben.length === 1 ? deben[0].nombre : `${deben.length} clientes`} i={3} />
+            : <Kpi label="Para reponer" valor={faltan} Icon={CircleAlert} tono={faltan ? 'aviso' : 'ok'} nota={faltan ? 'llegaron al mínimo' : 'no falta nada'} i={3} />}
+        </div>
+        <div className="pos-dos-cols">
+          <div className="rv-pila">
+            <Seccion titulo="Cómo viene la semana" acciones={<button type="button" className="rv-btn rv-btn--sm" onClick={() => ir('reportes')}>Ver reportes</button>}>
+              {r ? r.total > 0 ? <Barras datos={dias} formato={pesos} label="Vendido en cada día" /> : <p className="rv-bajada" style={{ margin: 0 }}>Cuando vendas, acá se ve cuánto entró cada día.</p>
+                : <p className="rv-bajada" role="status" style={{ margin: 0 }}>{semana.error ? 'Se ve con internet.' : 'Sumando las ventas…'}</p>}
+            </Seccion>
+            {r && r.productos.length > 0 && (
+              <Seccion titulo="Lo que más se vende" bajada="En los últimos 7 días.">
+                <Partes formato={pesos} partes={r.productos.slice(0, 6).map(p => ({ nombre: nombreCompleto(p), total: p.total, nota: cuantos(p) }))} />
+              </Seccion>
+            )}
+          </div>
+          <div className="rv-pila">
+            <Seccion titulo="Caja" bajada={base.caja ? `Abierta desde el ${desde(base.caja.abiertaEn)}${base.caja.abiertaPor ? `, por ${base.caja.abiertaPor}` : ''}.` : 'Está cerrada.'}
+              acciones={base.caja ? <button type="button" className="rv-btn rv-btn--sm" onClick={() => ir('caja')}>Ver caja</button> : <button type="button" className="rv-btn rv-btn--sm" onClick={() => setAbrir(true)}>Abrir caja</button>}>{null}</Seccion>
+            {filas.length > 0 && (
+              <Seccion titulo="Para mirar">
+                <div className="rv-lista">
+                  {filas.map(f => <button key={f.a} type="button" className="pos-fila" onClick={() => ir(f.a)}><b>{f.titulo}</b><small>{f.texto}</small><span className="pos-der"><ChevronRight size={17} aria-hidden /></span></button>)}
+                </div>
+              </Seccion>
+            )}
+            {datos && datos.resumen.ventas > 0 && (
+              <Seccion titulo="Cómo pagaron hoy" acciones={<button type="button" className="rv-btn rv-btn--sm" onClick={() => ir('ventas')}>Ver ventas</button>}>
+                <Partes formato={pesos} partes={[...datos.resumen.porMedio.map(m => ({ nombre: nombreMedio(m.metodo), total: m.monto })), ...(datos.resumen.fiado > 0 ? [{ nombre: 'Fiado', total: datos.resumen.fiado }] : [])]} />
+              </Seccion>
+            )}
+          </div>
+        </div>
       </div>
       {abrir && <AbrirCaja onCerrar={() => setAbrir(false)} onAbierta={() => setAbrir(false)} />}
     </div>

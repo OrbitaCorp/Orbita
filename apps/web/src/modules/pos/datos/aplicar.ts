@@ -59,6 +59,7 @@ export function aplicar(b: Base, op: Operacion, quien: string | null = null): Ba
       return {
         ...b,
         documentos: b.documentos?.filter(d => d.id !== op.documentoId),
+        cupones: op.cupon ? b.cupones?.map(c => (c.id === op.cupon!.id ? { ...c, usos: c.usos + 1 } : c)) : b.cupones,
         productos: b.productos.map(p => (p.stock !== null && salen.has(p.id) ? { ...p, stock: alGramo(p.stock - salen.get(p.id)!) } : p)),
         clientes: op.fiado > 0 && op.clienteId ? conSaldo(b, op.clienteId, op.fiado, op.fecha) : b.clientes,
         caja: caja && {

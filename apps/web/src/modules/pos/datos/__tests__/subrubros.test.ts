@@ -20,7 +20,7 @@ describe('subrubros del punto de venta', () => {
     expect(CLAVES_SUBRUBROS).toHaveLength(13)
   })
   it('varios subrubros suman, sin repetir', () => {
-    expect(modulosDe(['kiosco', 'verduleria'])).toEqual(['peso', 'fiado', 'promos', 'venc', 'merma', 'precios'])
+    expect(modulosDe(['kiosco', 'verduleria'])).toEqual(['peso', 'fiado', 'promos', 'venc', 'merma', 'precios', 'prov'])
     expect(nombreDe(['kiosco', 'verduleria', 'panaderia'])).toBe('Kiosco, Verdulería y Panadería')
     expect(vistaDe(['verduleria', 'kiosco'])).toBe('botones')
     expect(categoriasDe(['almacen', 'super']).filter(c => c === 'Lácteos')).toHaveLength(1)

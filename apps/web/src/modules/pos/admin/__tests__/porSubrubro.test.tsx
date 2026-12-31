@@ -8,7 +8,8 @@ import { seccionesDe } from '../Panel'
 import { funcionesDe } from '../usePos'
 
 const de = (subrubros: string[], cambio: Partial<Base> = {}) => { const b = base(cambio); return { ...b, negocio: { ...b.negocio, subrubros } } }
-const secciones = (b: Base, rol = 'owner', gestiona = true) => seccionesDe({ base: b, gestiona, tiene: funcionesDe(b).tiene, rol }).map(i => i.id)
+const puede = (b: Base, permisos: Base['permisos']) => ({ ...b, permisos })
+const secciones = (b: Base, rol = 'owner') => seccionesDe({ base: b, tiene: funcionesDe(b).tiene, rol }).map(i => i.id)
 const sinDeuda = { clientes: [] }
 
 describe('según el subrubro', () => {
@@ -17,8 +18,7 @@ describe('según el subrubro', () => {
     for (const s of CLAVES_SUBRUBROS) {
       const b = de([s], sinDeuda)
       const usa = (m: string) => ((SUBRUBROS[s].modulos as readonly string[]).includes(m) ? [m] : [])
-      const mercaderia = ['prov', 'venc', 'merma', 'desposte'].some(m => usa(m).length) ? ['mercaderia'] : []
-      const esperadas = ['inicio', 'vender', 'ventas', 'caja', ...usa('encargos').map(() => 'encargos'), ...usa('presup').map(() => 'presupuestos'), 'productos', ...mercaderia, ...usa('promos'), ...usa('fiado'), 'reportes', 'facturas', 'equipo', 'configuracion']
+      const esperadas = ['inicio', 'vender', 'ventas', 'caja', ...usa('encargos').map(() => 'encargos'), ...usa('presup').map(() => 'presupuestos'), 'clientes', 'productos', 'stock', ...usa('promos'), 'cupones', ...usa('venc').map(() => 'vencimientos'), ...usa('merma'), ...usa('desposte'), ...usa('prov').flatMap(() => ['compras', 'proveedores']), 'gastos', 'reportes', 'facturas', 'equipo', 'configuracion']
       expect(secciones(b), s).toEqual(esperadas)
       expect(funcionesDe(b).vista, s).toBe(SUBRUBROS[s].vista)
     }
@@ -27,19 +27,38 @@ describe('según el subrubro', () => {
     const f = funcionesDe(de(['kiosco'], { config: { anchoTicket: 80, leyendaTicket: null, modulos: ['venc'], vista: 'botones' } }))
     expect([f.vista, f.tiene('fiado'), f.tiene('venc'), f.modulos]).toEqual(['botones', false, true, ['venc']])
   })
-  it('mercadería se llama como lo único que tiene', () => {
-    const nombre = (s: string) => { const b = de([s]); return seccionesDe({ base: b, gestiona: true, tiene: funcionesDe(b).tiene, rol: 'owner' }).find(i => i.id === 'mercaderia')?.label }
-    expect([nombre('kiosco'), nombre('panaderia'), nombre('super'), nombre('ropa')]).toEqual(['Vencimientos', 'Merma', 'Mercadería', undefined])
+  it('van agrupadas por tema, cada grupo de corrido', () => {
+    for (const s of CLAVES_SUBRUBROS) {
+      const b = de([s])
+      const grupos = seccionesDe({ base: b, tiene: funcionesDe(b).tiene, rol: 'owner' }).map(i => i.grupo ?? '')
+      expect(grupos.filter((g, i) => g !== grupos[i - 1]), s).toEqual(['', 'Mostrador', 'Mercadería', 'Compras y gastos', 'Negocio'])
+    }
   })
-  it('con el fiado apagado, la sección sigue mientras alguien deba', () => {
+  it('los clientes: el dueño siempre; quien vende, si se fía o alguien debe', () => {
     const config = { anchoTicket: 80, leyendaTicket: null, modulos: [] }
-    expect(secciones(de(['kiosco'], { config }))).toContain('fiado')
-    expect(secciones(de(['kiosco'], { config, ...sinDeuda }))).not.toContain('fiado')
+    const nombre = (b: Base, gestiona = true) => seccionesDe({ base: puede(b, { gestiona }), tiene: funcionesDe(b).tiene, rol: 'owner' }).find(i => i.id === 'clientes')?.label
+    const [conDeuda, sin] = [de(['kiosco'], { config }), de(['kiosco'], { config, ...sinDeuda })]
+    expect([nombre(conDeuda), nombre(conDeuda, false), nombre(sin), nombre(sin, false)]).toEqual(['Clientes y fiado', 'Clientes y fiado', 'Clientes', undefined])
   })
   it('quien solo vende entra a Vender y no ve lo del dueño', () => {
-    expect(secciones(de(['ropa'], sinDeuda), 'empleado', false)).toEqual(['vender', 'ventas', 'caja', 'productos'])
-    expect(secciones(de(['kiosco']), 'empleado', false)).not.toContain('promos')
-    expect(secciones(de(['ropa'], sinDeuda), 'encargada', true)).not.toContain('equipo')
+    const ropa = de(['ropa'], sinDeuda)
+    expect(secciones(puede(ropa, { gestiona: false }), 'empleado')).toEqual(['vender', 'ventas', 'caja', 'productos'])
+    expect(secciones(puede(de(['kiosco']), { gestiona: false }), 'empleado')).not.toContain('promos')
+    expect(secciones(ropa, 'encargada')).not.toContain('equipo')
+  })
+  it('con permisos sueltos se ve solo lo de esa tarea', () => {
+    const ropa = (p: Partial<Base['permisos']>) => secciones(puede(de(['ropa'], sinDeuda), { gestiona: false, ...p }), 'empleado').filter(x => !['vender', 'ventas', 'caja', 'productos'].includes(x))
+    expect(ropa({ reportes: true })).toEqual(['inicio', 'reportes'])
+    expect(ropa({ clientes: true })).toEqual(['clientes'])
+    expect(ropa({ productos: true })).toEqual(['stock', 'cupones'])
+    expect(ropa({ compras: true })).toContain('gastos')
+    expect(ropa({ descuentos: true, devoluciones: true })).toEqual([])
+  })
+  it('los pases, solo con más de un lugar', () => {
+    const lugar = (id: string, principal: boolean) => ({ id, nombre: id, direccion: null, deposito: false, principal })
+    expect(secciones(de(['kiosco']))).not.toContain('pases')
+    expect(secciones(de(['kiosco'], { sucursales: [lugar('a', true)], sucursal: 'a' }))).not.toContain('pases')
+    expect(secciones(de(['kiosco'], { sucursales: [lugar('a', true), lugar('b', false)], sucursal: 'b' }))).toContain('pases')
   })
 })
 

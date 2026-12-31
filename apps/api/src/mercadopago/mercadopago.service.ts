@@ -634,17 +634,17 @@ export class MercadopagoService {
   }
 
   /**
-   * A dónde vuelve un negocio de Turnos o de Alquileres después de conectar su cuenta: Pagos de
-   * su panel (<sub>.<dominio>/panel/turnos o /alquileres). null si es de otro rubro, o en local
+   * A dónde vuelve un negocio de Turnos, de Alquileres o de punto de venta después de conectar su cuenta: Pagos de
+   * su panel (<sub>.<dominio>/panel/turnos o /alquileres), o Configuración en el de la caja (/panel/pos). null si es de otro rubro, o en local
    * (localhost no tiene subdominios: vuelve como cualquier negocio).
    */
   async panelDeReservas(businessId: string, subdomain: string): Promise<string | null> {
     const b = await this.prisma.business.findUnique({ where: { id: businessId }, select: { industry: true } });
-    if (b?.industry !== 'turnos' && b?.industry !== 'alquileres') return null;
+    if (b?.industry !== 'turnos' && b?.industry !== 'alquileres' && b?.industry !== 'pos') return null;
     try {
       const u = new URL(this.frontendUrl);
       if (u.hostname === 'localhost' || /^[\d.]+$/.test(u.hostname)) return null;
-      return `${u.protocol}//${subdomain}.${u.hostname.replace(/^www\./, '')}${u.port ? `:${u.port}` : ''}/panel/${b.industry}?vista=pagos&mp=connected`;
+      return `${u.protocol}//${subdomain}.${u.hostname.replace(/^www\./, '')}${u.port ? `:${u.port}` : ''}/panel/${b.industry}?vista=${b.industry === 'pos' ? 'configuracion' : 'pagos'}&mp=connected`;
     } catch {
       return null;
     }

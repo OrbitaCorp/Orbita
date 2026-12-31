@@ -12,6 +12,7 @@ import { VACIO, paraGuardar, ticketDe } from '../datos/ticket'
 import type { ClaseDocumento, Documento, Metodo } from '../datos/tipos'
 import { Importe } from './Importe'
 import { Papel, type PapelRef } from './Papel'
+import { Tabla } from './Tabla'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
 
@@ -65,7 +66,7 @@ export function GuardarDocumento({ clase, onCerrar, onListo }: { clase: ClaseDoc
     const op = await hacer({
       tipo: 'documento', id: nuevoId(), clase, cajaId: base.caja?.id ?? null, clienteId: ticket.clienteId, nombre: nombre.trim(), telefono: telefono.trim() || null, nota: nota.trim() || null,
       // Las promociones de hoy quedan como un descuento fijo: el día que se cobra pueden no estar.
-      renglones: paraGuardar(ticket.renglones, []), descuento: sumar(cuenta.subtotal, -cuenta.conPromos, cuenta.descuento), total: cuenta.total,
+      renglones: paraGuardar(ticket.renglones, []), descuento: sumar(cuenta.subtotal, -cuenta.conPromos, cuenta.descuento, cuenta.cupon?.monto ?? 0), total: cuenta.total,
       sena: encargo && monto ? { metodo: medio, monto } : null, entrega: encargo ? new Date(`${dia}T${hora}`).toISOString() : null, vence: encargo ? null : dia,
     })
     setGuardando(false)
@@ -108,6 +109,8 @@ export function VerDocumento({ documento: d, onCerrar, titulo, pie }: { document
   )
 }
 
+const loQueLleva = (d: Documento) => d.renglones.map(r => r.nombre).join(', ')
+
 function Lista({ clase, ir }: { clase: ClaseDocumento; ir: (vista: string) => void }) {
   const { base } = usePos()
   const p = PALABRAS[clase]
@@ -116,23 +119,21 @@ function Lista({ clase, ir }: { clase: ClaseDocumento; ir: (vista: string) => vo
   const hoy = diaDeHoy().fecha
   const pendientes = (base.documentos ?? []).filter(d => d.clase === clase).sort((a, b) => (clase === 'ENCARGO' ? (a.entrega ?? '').localeCompare(b.entrega ?? '') : b.fecha.localeCompare(a.fecha)))
   return (
-    <div className="rv-pagina rv-pagina--form">
-      <Encabezado titulo={p.varios} acciones={<button type="button" className="rv-btn rv-btn--primario" onClick={() => ir('vender')}>Armar uno</button>} />
+    <div className="rv-pagina">
+      <Encabezado titulo={p.varios} acciones={pendientes.length || ver === 'anteriores' ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => ir('vender')}>Armar uno</button> : undefined} />
       <div className="rv-pila">
         <Segmentado label={p.varios} valor={ver} onChange={setVer} opciones={[{ id: 'pendientes', label: 'Pendientes' }, { id: 'anteriores', label: 'Anteriores' }]} />
-        {ver === 'anteriores' ? <Anteriores clase={clase} onAbrir={setAbierto} /> : !pendientes.length ? <Vacio titulo={p.vacio} texto={p.como} /> : (
-          <section className="rv-card rv-card--pad"><div className="rv-lista">
-            {pendientes.map(d => {
-              const dia = d.entrega ? diaDeHoy(new Date(d.entrega)).fecha : null
-              return (
-                <button key={d.id} type="button" className="pos-fila" onClick={() => setAbierto(d)}>
-                  <b>{d.nombre}</b><small>{[d.entrega ? enFecha(d.entrega) : d.vence && `Vale hasta el ${enDia(d.vence)}`, d.renglones.map(r => r.nombre).join(', ')].filter(Boolean).join(' · ')}</small>
-                  <span className="pos-der"><span className="pos-n">{pesos(d.total)}</span>
-                    {dia && dia < hoy ? <Chip tono="aviso">Atrasado</Chip> : dia === hoy ? <Chip tono="ok">Hoy</Chip> : d.vence && d.vence < hoy ? <Chip tono="gris">Venció</Chip> : d.sena && <small>Seña {pesos(d.sena.monto)}</small>}</span>
-                </button>
-              )
-            })}
-          </div></section>
+        {ver === 'anteriores' ? <Anteriores clase={clase} onAbrir={setAbierto} /> : !pendientes.length ? <Vacio titulo={p.vacio} texto={p.como} accion={<button type="button" className="rv-btn rv-btn--primario" onClick={() => ir('vender')}>Armar uno</button>} /> : (
+          <section className="rv-card pos-caja-lista">
+            <Tabla label={p.varios} filas={pendientes} clave={d => d.id} onAbrir={setAbierto} bajo={d => (d.entrega ? enFecha(d.entrega) : d.vence ? `Vale hasta el ${enDia(d.vence)}` : loQueLleva(d))} columnas={[
+              { titulo: 'A nombre de', de: d => <b>{d.nombre}</b> },
+              { titulo: clase === 'ENCARGO' ? 'Entrega' : 'Vale hasta', de: d => (d.entrega ? enFecha(d.entrega) : d.vence ? enDia(d.vence) : '—') },
+              { titulo: 'Qué lleva', de: loQueLleva },
+              ...(clase === 'ENCARGO' ? [{ titulo: 'Ya pagó', de: (d: Documento) => (d.sena ? `Seña ${pesos(d.sena.monto)}` : '—') }] : []),
+              { titulo: 'Total', de: d => <b>{pesos(d.total)}</b>, der: true, movil: 'lado' },
+              { titulo: 'Estado', movil: 'lado2', de: d => { const dia = d.entrega ? diaDeHoy(new Date(d.entrega)).fecha : null; return dia && dia < hoy ? <Chip tono="aviso">Atrasado</Chip> : dia === hoy ? <Chip tono="ok">Hoy</Chip> : d.vence && d.vence < hoy ? <Chip tono="gris">Venció</Chip> : null } },
+            ]} />
+          </section>
         )}
       </div>
       {abierto && (abierto.estado === 'PENDIENTE' ? <Pendiente d={abierto} ir={ir} onCerrar={() => setAbierto(null)} /> : <VerDocumento documento={abierto} onCerrar={() => setAbierto(null)} />)}
@@ -147,9 +148,15 @@ function Anteriores({ clase, onAbrir }: { clase: ClaseDocumento; onAbrir: (d: Do
   const lista = datos.filter(d => d.clase === clase)
   if (!lista.length) return <Vacio titulo="Todavía no hay anteriores" texto="Acá quedan los que se cobraron o se cancelaron." />
   return (
-    <section className="rv-card rv-card--pad"><div className="rv-lista">
-      {lista.map(d => <button key={d.id} type="button" className="pos-fila" onClick={() => onAbrir(d)}><b>{d.nombre}</b><small>{[enFecha(d.fecha), d.renglones.map(r => r.nombre).join(', ')].join(' · ')}</small><span className="pos-der"><span className="pos-n">{pesos(d.total)}</span><small>{d.estado === 'HECHO' ? `Venta Nº ${d.venta}` : 'Cancelado'}</small></span></button>)}
-    </div></section>
+    <section className="rv-card pos-caja-lista">
+      <Tabla label="Anteriores" filas={lista} clave={d => d.id} onAbrir={onAbrir} bajo={d => enFecha(d.fecha)} columnas={[
+        { titulo: 'A nombre de', de: d => <b>{d.nombre}</b> },
+        { titulo: 'Fecha', de: d => enFecha(d.fecha) },
+        { titulo: 'Qué lleva', de: loQueLleva },
+        { titulo: 'Total', de: d => <b>{pesos(d.total)}</b>, der: true, movil: 'lado' },
+        { titulo: 'Cómo terminó', de: d => (d.estado === 'HECHO' ? `Venta Nº ${d.venta}` : 'Cancelado'), movil: 'lado2' },
+      ]} />
+    </section>
   )
 }
 

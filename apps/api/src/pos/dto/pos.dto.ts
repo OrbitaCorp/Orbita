@@ -1,5 +1,6 @@
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { METODOS, type Metodo } from '../dominio/operaciones';
 import { UNIDADES, type Unidad } from '../dominio/medida';
 import { CLAVES_SUBRUBROS, MODULOS_POS, type ModuloPos, type SubrubroPos } from '../dominio/subrubros';
 
@@ -45,6 +46,8 @@ export class GuardarProductoDto {
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(PRECIO_MAX) costo?: number | null;
   @IsOptional() @Transform(recortar) @IsString() @MaxLength(60) codigo?: string | null;
   @IsOptional() @Transform(recortar) @IsString() @MaxLength(60) categoria?: string | null;
+  /** Sin mandarla (una caja con la versión anterior) queda como estaba. */
+  @IsOptional() @Transform(recortar) @IsString() @MaxLength(60) marca?: string | null;
   /** null: por unidad. Sin mandarla (una caja con la versión anterior) queda como estaba. */
   @IsOptional() @IsIn(UNIDADES) unidad?: Unidad | null;
   /** Solo al crear. null: no se le lleva el stock. Va en kilos o metros si se vende así; si no, entero. */
@@ -64,6 +67,23 @@ export class PrecioDto {
 }
 export class CambiarPreciosDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(2_000) @ArrayUnique((p: PrecioDto) => p?.id) @ValidateNested({ each: true }) @Type(() => PrecioDto) precios!: PrecioDto[];
+}
+
+/** Una fila de la planilla. Lo que no viene, en uno que ya está queda como estaba. */
+export class FilaProductoDto {
+  @Transform(recortar) @IsString() @IsNotEmpty({ message: 'Falta el nombre.' }) @MaxLength(120) nombre!: string;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(PRECIO_MAX) precio?: number | null;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(PRECIO_MAX) costo?: number | null;
+  @IsOptional() @Transform(recortar) @IsString() @MaxLength(60) codigo?: string | null;
+  @IsOptional() @Transform(recortar) @IsString() @MaxLength(60) categoria?: string | null;
+  @IsOptional() @Transform(recortar) @IsString() @MaxLength(60) marca?: string | null;
+  /** Solo para los nuevos. */
+  @IsOptional() @IsIn(UNIDADES) unidad?: Unidad | null;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(999_999) stock?: number | null;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(999_999) stockMin?: number | null;
+}
+export class ImportarProductosDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500, { message: 'Son demasiados juntos: probá con menos.' }) @ValidateNested({ each: true }) @Type(() => FilaProductoDto) filas!: FilaProductoDto[];
 }
 
 export class PonerCodigosDto {
@@ -108,12 +128,72 @@ export class DesposteDto {
   @Matches(DIA, { message: 'Esa fecha no es válida.' }) fecha!: string;
   @IsArray() @ArrayMinSize(1, { message: 'Agregá al menos un corte.' }) @ArrayMaxSize(100) @ArrayUnique((c: CorteDto) => c?.varianteId) @ValidateNested({ each: true }) @Type(() => CorteDto) cortes!: CorteDto[];
 }
+export class RenglonAlProveedorDto {
+  @IsString() @MaxLength(60) varianteId!: string;
+  @IsNumber({ maxDecimalPlaces: 3 }) @Min(0.001) @Max(999_999) cantidad!: number;
+}
+export class DevolverCompraDto {
+  @IsArray() @ArrayMinSize(1, { message: 'Elegí qué se devuelve.' }) @ArrayMaxSize(300) @ArrayUnique((r: RenglonAlProveedorDto) => r?.varianteId) @ValidateNested({ each: true }) @Type(() => RenglonAlProveedorDto) renglones!: RenglonAlProveedorDto[];
+  /** true: devolvió la plata de lo que ya estaba pago. false: queda a favor. */
+  @IsBoolean() reembolso!: boolean;
+}
 export class PagarCompraDto { @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(PRECIO_MAX) monto!: number }
+export class GuardarProveedorDto {
+  @Transform(recortar) @IsString() @IsNotEmpty({ message: 'Escribí el nombre.' }) @MaxLength(80) nombre!: string;
+  /** Con quién se habla ahí. */
+  @IsOptional() @Transform(recortar) @IsString() @MaxLength(80) contacto?: string | null;
+  @IsOptional() @Transform(recortar) @IsString() @MaxLength(30) telefono?: string | null;
+  @IsOptional() @Transform(recortar) @IsString() @MaxLength(120) email?: string | null;
+}
+export class GuardarGastoDto {
+  @Matches(DIA, { message: 'Esa fecha no es válida.' }) fecha!: string;
+  @Transform(recortar) @IsString() @IsNotEmpty({ message: 'Poné en qué se gastó.' }) @MaxLength(40) categoria!: string;
+  @IsOptional() @Transform(recortar) @IsString() @MaxLength(120) detalle?: string | null;
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01, { message: 'Poné cuánto fue.' }) @Max(PRECIO_MAX) monto!: number;
+}
 export class AbrirBolsaDto { @IsInt() @Min(1) @Max(99) cantidad!: number }
+export class GuardarSucursalDto {
+  @Transform(recortar) @IsString() @IsNotEmpty({ message: 'Escribí el nombre.' }) @MaxLength(60) nombre!: string;
+  @IsOptional() @Transform(recortar) @IsString() @MaxLength(200) direccion?: string | null;
+  /** Guarda mercadería, no vende. */
+  @IsBoolean() deposito!: boolean;
+}
+export class PaseDto {
+  @IsUUID() desde!: string;
+  @IsUUID() hasta!: string;
+  @IsOptional() @Transform(recortar) @IsString() @MaxLength(160) nota?: string | null;
+  @IsArray() @ArrayMinSize(1, { message: 'Agregá al menos un producto.' }) @ArrayMaxSize(300) @ArrayUnique((r: RenglonAlProveedorDto) => r?.varianteId) @ValidateNested({ each: true }) @Type(() => RenglonAlProveedorDto) renglones!: RenglonAlProveedorDto[];
+}
+export class RenglonADevolverDto {
+  @IsUUID() itemId!: string;
+  @IsInt() @Min(1) @Max(99_999) cantidad!: number;
+}
+/** Parte de una venta que vuelve. El id lo pone la caja: repetir el pedido no devuelve dos veces. */
+export class DevolverVentaDto {
+  @IsUUID() id!: string;
+  @IsArray() @ArrayMinSize(1, { message: 'Elegí qué se devuelve.' }) @ArrayMaxSize(300) @ArrayUnique((r: RenglonADevolverDto) => r?.itemId) @ValidateNested({ each: true }) @Type(() => RenglonADevolverDto) renglones!: RenglonADevolverDto[];
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(PRECIO_MAX) monto!: number;
+  @IsIn(METODOS) metodo!: Metodo;
+  /** false: volvió roto o vencido, no se puede vender de nuevo. */
+  @IsBoolean() repone!: boolean;
+  @IsOptional() @IsString() @MaxLength(30) puesto?: string;
+}
+export class GuardarCuponDto {
+  @Transform(recortar) @IsString() @Matches(/^[\p{L}\p{N} _-]{2,30}$/u, { message: 'El código lleva letras y números, entre 2 y 30.' }) codigo!: string;
+  @IsOptional() @IsInt() @Min(1, { message: 'El descuento va de 1 a 100.' }) @Max(100, { message: 'El descuento va de 1 a 100.' }) porcentaje?: number | null;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(PRECIO_MAX) monto?: number | null;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(PRECIO_MAX) minimo?: number | null;
+  @IsOptional() @Matches(DIA, { message: 'Esa fecha no es válida.' }) desde?: string | null;
+  @IsOptional() @Matches(DIA, { message: 'Esa fecha no es válida.' }) hasta?: string | null;
+  @IsOptional() @IsInt() @Min(1) @Max(999_999) usosMax?: number | null;
+  @IsBoolean() activo!: boolean;
+}
 export class PuestoDto { @IsOptional() @IsString() @MaxLength(30) puesto?: string }
 export class ReporteDto {
   @Matches(DIA, { message: 'Esa fecha no es válida.' }) desde!: string;
   @Matches(DIA, { message: 'Esa fecha no es válida.' }) hasta!: string;
+  /** Sin ella, todas. */
+  @IsOptional() @IsUUID() sucursal?: string;
 }
 
 export class AjustarStockDto {

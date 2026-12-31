@@ -1,13 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import type { MemberContext } from '../common/types/auth-context.type';
 import { diaYHoraArgentina, fechaArgentina } from '../common/utils/hora-argentina';
+import { descuentoDelCupon, porQueNoVale } from './dominio/cupones';
 import { salidaDeStock } from './dominio/medida';
+import { puede } from './dominio/permisos';
 import { aCentavos, sumar } from './dominio/plata';
 import { aplicarPromos, estaVigente } from './dominio/promos';
 import { escalasDe } from './dominio/producto';
 import { leerOperacion, OperacionInvalida, type OpAbrirCaja, type OpCancelarDocumento, type OpCerrarCaja, type OpCliente, type OpCobroFiado, type OpDocumento, type OpMovimiento, type OpVenta, type Operacion } from './dominio/operaciones';
+import type { MiembroPos } from './dominio/sucursal';
 import { PosService } from './pos.service';
 
 export interface ResultadoOperacion {
@@ -22,7 +24,7 @@ export interface ResultadoOperacion {
   avisos?: string[];
 }
 
-type Contexto = { m: MemberContext; branchId: string; miembros: Set<string> };
+type Contexto = { m: MiembroPos; branchId: string; miembros: Set<string> };
 const esUnico = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 const INTENTOS_NUMERO = 4;
 
@@ -42,16 +44,21 @@ export class PosOperacionesService {
     private readonly pos: PosService,
   ) {}
 
-  async sincronizar(m: MemberContext, crudas: unknown[]): Promise<{ resultados: ResultadoOperacion[] }> {
-    const { branchId } = await this.pos.contexto(m.businessId);
-    const miembros = await this.prisma.member.findMany({ where: { businessId: m.businessId }, select: { id: true } });
+  async sincronizar(m: MiembroPos, crudas: unknown[]): Promise<{ resultados: ResultadoOperacion[] }> {
+    const [{ branchId }, miembros, sucursales] = await Promise.all([
+      this.pos.contexto(m),
+      this.prisma.member.findMany({ where: { businessId: m.businessId }, select: { id: true } }),
+      this.prisma.branch.findMany({ where: { businessId: m.businessId }, select: { id: true } }),
+    ]);
     const c: Contexto = { m, branchId, miembros: new Set(miembros.map((x) => x.id)) };
     const resultados: ResultadoOperacion[] = [];
     for (const cruda of crudas) {
       const id = typeof (cruda as { id?: unknown })?.id === 'string' ? (cruda as { id: string }).id : null;
       try {
         const op = leerOperacion(cruda);
-        resultados.push({ id: op.id, ...(await this.aplicar(c, op)), estado: 'ok' });
+        // Va a donde se hizo, aunque la computadora ya esté puesta en otra sucursal o esa se haya cerrado: la mercadería salió de ahí.
+        const suya = sucursales.some((s) => s.id === op.sucursal) ? op.sucursal! : branchId;
+        resultados.push({ id: op.id, ...(await this.aplicar({ ...c, branchId: suya }, op)), estado: 'ok' });
       } catch (e) {
         if (e instanceof OperacionInvalida) { resultados.push({ id, estado: 'rechazada', motivo: e.message }); continue; }
         // Algo nuestro (la base, un corte): se frena acá, porque lo que sigue puede depender de esta.
@@ -220,13 +227,15 @@ export class PosOperacionesService {
     if (op.clienteId) await this.clientePropio(c, op.clienteId);
 
     const ids = [...new Set([...op.renglones, ...op.devueltos].flatMap((r) => (r.varianteId ? [r.varianteId] : [])))].sort();
-    const [cajaId, variantes, stock, cuenta, promos, doc] = await Promise.all([
+    const [cajaId, variantes, stock, cuenta, promos, doc, cobros, cupon] = await Promise.all([
       this.cajaPara(c, op),
       this.prisma.productVariant.findMany({ where: { id: { in: ids }, product: { businessId } }, select: { id: true, price: true, pos: true, product: { select: { name: true, categoryId: true, unidadMedida: true } } } }),
       this.prisma.variantStock.findMany({ where: { branchId: c.branchId, variantId: { in: ids }, variant: { product: { businessId } } }, select: { variantId: true, quantity: true } }),
       op.fiado > 0 && op.clienteId ? this.cuentaDe(businessId, op.clienteId) : null,
       op.promos.length ? this.pos.promos(businessId) : [],
       op.documentoId ? this.prisma.posDocumento.findFirst({ where: { id: op.documentoId, businessId }, select: { id: true, estado: true, sena: true } }) : null,
+      op.cobros.length ? this.prisma.posCobro.findMany({ where: { id: { in: op.cobros }, businessId }, select: { monto: true, medio: true, estado: true, ventaId: true, devolviendo: true } }) : [],
+      op.cupon ? this.pos.cupones(businessId).then((todos) => todos.find((x) => x.id === op.cupon!.id) ?? null) : null,
     ]);
     const precio = new Map(variantes.map((v) => [v.id, Number(v.price)]));
     const mayor = new Map(variantes.flatMap((v) => (v.pos?.precioMayor ? [[v.id, Number(v.pos.precioMayor)] as const] : [])));
@@ -248,13 +257,20 @@ export class PosOperacionesService {
     if (!doc && op.renglones.some((r) => r.varianteId && precio.has(r.varianteId) && otroPrecio(r.varianteId, r.medida?.precio ?? r.precio))) avisos.add('precio');
     if (op.sena > 0 && (!doc || doc.estado !== 'PENDIENTE' || aCentavos(op.sena) > aCentavos(Number(doc.sena)))) avisos.add('sena');
     if (op.renglones.some((r) => r.varianteId && !precio.has(r.varianteId))) avisos.add('producto');
-    if (!doc && op.descuento > 0 && !this.pos.puede(c.m, 'pos.manage')) avisos.add('descuento');
+    if (!doc && op.descuento > 0 && !puede(c.m, 'descuentos')) avisos.add('descuento');
     if (op.promos.length) {
       const dia = { fecha: fechaArgentina(op.fecha), semana: diaYHoraArgentina(op.fecha).dia };
       const categoria = new Map(variantes.map((v) => [v.id, v.product.categoryId]));
       const daria = aplicarPromos(op.renglones, promos.filter((p) => estaVigente(p, dia)), (id) => categoria.get(id) ?? null, variantes.flatMap((v) => (v.pos ? escalasDe({ id: v.id, nombre: v.product.name, docena: v.pos.precioDocena && Number(v.pos.precioDocena), bulto: v.pos.bultoUnidades && v.pos.bultoPrecio ? { unidades: v.pos.bultoUnidades, precio: Number(v.pos.bultoPrecio) } : null }) : [])));
       if (!doc && sumar(...op.promos.map((p) => p.monto)) > sumar(...daria.promos.map((p) => p.monto))) avisos.add('promo');
     }
+    if (op.cupon) {
+      const base = sumar(op.subtotal, -op.descuento, ...op.promos.map((p) => -p.monto));
+      if (!cupon || porQueNoVale(cupon, { dia: fechaArgentina(op.fecha), base }) || aCentavos(op.cupon.monto) > aCentavos(descuentoDelCupon(cupon, base))) avisos.add('cupon');
+    }
+    // La caja dice que se pagó por Mercado Pago: tiene que estar pago, sin usar en otra venta y no ser más que lo anotado.
+    const pasaDeLoAnotado = [...new Set(cobros.map((x) => x.medio))].some((medio) => aCentavos(sumar(...cobros.filter((x) => x.medio === medio).map((x) => Number(x.monto)))) > aCentavos(sumar(...op.pagos.filter((p) => p.metodo === medio).map((p) => p.monto))));
+    if (cobros.length < op.cobros.length || cobros.some((x) => x.estado !== 'PAGADO' || x.ventaId || x.devolviendo) || pasaDeLoAnotado) avisos.add('cobro');
     if (cuenta && cuenta.limite !== null && aCentavos(cuenta.saldo) + aCentavos(op.fiado) > aCentavos(cuenta.limite)) avisos.add('limite');
 
     // OrderItem necesita una variante: los renglones libres (y los de un producto que ya no está) usan la escondida.
@@ -272,7 +288,7 @@ export class PosOperacionesService {
           const orden = await tx.order.create({
             data: {
               businessId, branchId: c.branchId, customerId: op.clienteId, orderNumber: numero, channel: 'POS', origin: 'MANUAL', status: 'COMPLETED',
-              subtotal: op.subtotal, discountTotal: sumar(op.descuento, ...op.promos.map((p) => p.monto)), total: op.total, createdAt: op.fecha,
+              subtotal: op.subtotal, discountTotal: sumar(op.descuento, op.cupon?.monto ?? 0, ...op.promos.map((p) => p.monto)), total: op.total, createdAt: op.fecha,
               items: {
                 create: op.renglones.map((r) => {
                   const propia = r.varianteId && precio.has(r.varianteId) ? r.varianteId : null;
@@ -281,13 +297,14 @@ export class PosOperacionesService {
               },
               payments: { create: op.pagos.map((p) => ({ businessId, method: p.metodo, status: 'APPROVED' as const, amount: p.monto, channel: 'POS' as const, paidAt: op.fecha, verifiedBy: memberId, verifiedAt: op.fecha })) },
               statusHistory: { create: { status: 'COMPLETED', createdAt: op.fecha } },
-              posVenta: { create: { id: op.id, businessId, cajaId, memberId, fecha: op.fecha, sinConexion: op.sinConexion, recibido: op.recibido, fiado: op.fiado, avisos: [...avisos], promos: op.promos.map((p) => ({ ...p })), sena: op.sena, cambio: op.cambio, devueltos: op.devueltos.map((d) => ({ ...d })) } },
+              posVenta: { create: { id: op.id, businessId, cajaId, memberId, fecha: op.fecha, sinConexion: op.sinConexion, recibido: op.recibido, fiado: op.fiado, avisos: [...avisos], promos: op.promos.map((p) => ({ ...p })), sena: op.sena, cambio: op.cambio, devueltos: op.devueltos.map((d) => ({ ...d })), cuponId: cupon?.id ?? null, cuponCodigo: op.cupon?.codigo ?? null, cuponMonto: op.cupon?.monto ?? 0 } },
             },
             select: { id: true },
           });
           if (op.fiado > 0) {
             await tx.posFiadoMovimiento.create({ data: { id: crypto.randomUUID(), businessId, customerId: op.clienteId!, tipo: 'CARGO', monto: op.fiado, orderId: orden.id, cajaId, fecha: op.fecha, memberId } });
           }
+          if (op.cobros.length) await tx.posCobro.updateMany({ where: { id: { in: op.cobros }, businessId, ventaId: null }, data: { ventaId: op.id } });
           if (doc) await tx.posDocumento.updateMany({ where: { id: doc.id, estado: { not: 'HECHO' } }, data: { estado: 'HECHO', orderId: orden.id } });
           // En orden de id: dos cajas que venden los mismos productos a la vez no se traban entre ellas.
           for (const variantId of [...new Set([...salen.keys(), ...vuelven.keys()])].sort((a, b) => a.localeCompare(b))) {

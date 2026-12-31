@@ -9,7 +9,12 @@ import { puedeAbrirSinInternet } from '../datos/sinInternet'
 import { CLAVES_SUBRUBROS, CONSTRUIDAS, MODULOS, MODULOS_ORDEN, SUBRUBROS, cambiarSubrubros, vistaDe, type Modulo, type Vista } from '../datos/subrubros'
 import type { ConfigPos } from '../datos/tipos'
 import { Balanza } from './Balanza'
+import { ConfigurarClover } from './ConfigurarClover'
+import { ConfigurarMp } from './ConfigurarMp'
+import { ConfigurarNave } from './ConfigurarNave'
+import { ConfigurarPayway } from './ConfigurarPayway'
 import { Papel, type PapelRef } from './Papel'
+import { Sucursales } from './Sucursales'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
 
@@ -83,7 +88,12 @@ export default function Configuracion() {
           </div>
         </Seccion>
         {(v.modulos.includes('cajas') || v.puestos.length > 0) && <Cajas nombres={v.puestos} onCambio={p => set('puestos', p)} />}
+        <Sucursales />
         {v.modulos.includes('balanza') && <Balanza formatos={v.balanza} onCambio={b => set('balanza', b)} />}
+        <ConfigurarMp />
+        <ConfigurarPayway />
+        <ConfigurarNave />
+        <ConfigurarClover />
         <Seccion titulo="Ticket" bajada="Se imprime con la impresora de tickets que tengas instalada en esta computadora.">
           <div className="pos-form">
             <div className="pos-pila" style={{ alignContent: 'start' }}>

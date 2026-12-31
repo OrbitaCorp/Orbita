@@ -23,8 +23,15 @@ export interface Estado {
   falla: string | null
   /** Cuál de las cajas del local es este dispositivo. '' es la principal. */
   puesto: string
+  /** En qué sucursal está este dispositivo. '' es la principal. */
+  sucursal: string
 }
-/** Dónde se acuerda este dispositivo de qué caja es. */
+/**
+ * Cómo se llama esta caja para los cobros con QR y posnet: fuera de la principal lleva adelante cuál es la sucursal, porque
+ * dos pueden tener una «Caja 2». La misma cuenta está en apps/api/src/pos/dominio/sucursal.ts.
+ */
+export const claveDeCaja = ({ puesto, sucursal }: Pick<Estado, 'puesto'> & { sucursal?: string }): string => (sucursal ? `${sucursal.slice(0, 8)}/${puesto}` : puesto)
+/** Dónde se acuerda este dispositivo de qué caja es, o de en qué sucursal está. */
 export interface Puesto { leer: () => string; guardar: (p: string) => void }
 
 const LOTE = 25
@@ -34,7 +41,7 @@ export const pendientes = (cola: EnCola[]): EnCola[] => cola.filter(x => !x.prob
 export const conProblema = (cola: EnCola[]): EnCola[] => cola.filter(x => x.problema)
 
 export class Motor {
-  private estado: Estado = { base: null, cola: [], conexion: 'conectada', enviando: false, numeros: {}, falla: null, puesto: '' }
+  private estado: Estado = { base: null, cola: [], conexion: 'conectada', enviando: false, numeros: {}, falla: null, puesto: '', sucursal: '' }
   private oyentes = new Set<() => void>()
   /** Lo último de la API, sin lo pendiente. */
   private cruda: Base | null = null
@@ -46,7 +53,7 @@ export class Motor {
   private apagado = false
   private ultimoRefresco = 0
 
-  constructor(private readonly local: Local, private readonly api: Pick<PosApi, 'arranque' | 'sincronizar'>, private readonly quien: Quien, private readonly clave = '', private readonly puesto: Puesto = enLaMemoria()) { this.estado.puesto = puesto.leer() }
+  constructor(private readonly local: Local, private readonly api: Pick<PosApi, 'arranque' | 'sincronizar'>, private readonly quien: Quien, private readonly clave = '', private readonly puesto: Puesto = enLaMemoria(), private readonly sucursal: Puesto = enLaMemoria()) { this.estado.puesto = puesto.leer() }
 
   leer = (): Estado => this.estado
   escuchar = (f: () => void): (() => void) => { this.oyentes.add(f); return () => { this.oyentes.delete(f) } }
@@ -76,7 +83,8 @@ export class Motor {
     const g = await this.local.leer()
     if (this.apagado) return
     this.cruda = g.base
-    if (this.estado.puesto !== this.puesto.leer()) this.poner({ puesto: this.puesto.leer() })
+    const [puesto, sucursal] = [this.puesto.leer(), this.sucursal.leer()]
+    if (this.estado.puesto !== puesto || this.estado.sucursal !== sucursal) this.poner({ puesto, sucursal })
     // Lo que se hizo mientras se leía no está en lo leído: se conserva.
     const tope = g.cola.at(-1)?.seq ?? 0
     this.mostrar([...g.cola.filter(x => x.negocioId === this.quien.negocioId), ...this.estado.cola.filter(x => x.seq > tope)])
@@ -89,7 +97,7 @@ export class Motor {
 
   /** Algo que se hizo en el mostrador. Vuelve cuando ya está guardado en este dispositivo. */
   async hacer(nueva: OperacionNueva): Promise<Operacion> {
-    const op = { ...nueva, fecha: new Date().toISOString(), miembroId: this.quien.miembroId, sinConexion: this.estado.conexion !== 'conectada', puesto: this.estado.puesto } as Operacion
+    const op = { ...nueva, fecha: new Date().toISOString(), miembroId: this.quien.miembroId, sinConexion: this.estado.conexion !== 'conectada', puesto: this.estado.puesto, ...(this.estado.sucursal && { sucursal: this.estado.sucursal }) } as Operacion
     const fila = await this.local.encolar(this.quien.negocioId, op)
     this.poner({ cola: [...this.estado.cola, fila], base: this.estado.base && aplicar(this.estado.base, op, this.quien.nombre) })
     this.avisarPestanas()
@@ -168,6 +176,8 @@ export class Motor {
       if (this.apagado) return
       try {
         let base = await this.api.arranque(this.estado.puesto)
+        // Se cerró la sucursal en la que estaba: la API ya contestó con la principal.
+        if (this.estado.sucursal && base.sucursal !== this.estado.sucursal) this.ponerSucursal('')
         // Le sacaron o le cambiaron el nombre a esta caja: vuelve a ser la principal.
         if (this.estado.puesto && !base.config.puestos?.includes(this.estado.puesto)) { this.ponerPuesto(''); base = await this.api.arranque() }
         if (this.apagado) return
@@ -180,17 +190,20 @@ export class Motor {
       } catch (e) { this.sinRespuesta(e) }
     })
   }
-  /** Pasar este dispositivo a otra de las cajas del local. Con todo mandado: lo pendiente es de la caja en la que se hizo. */
-  async cambiarPuesto(puesto: string): Promise<boolean> {
+  /** Pasar este dispositivo a otra caja o a otra sucursal. Con todo mandado: lo pendiente es de donde se hizo. */
+  async cambiarPuesto(puesto: string, sucursal = this.estado.sucursal): Promise<boolean> {
     if (this.estado.cola.length || this.estado.conexion !== 'conectada') return false
-    const antes = this.estado.puesto
+    const antes = this.estado
     this.ponerPuesto(puesto)
+    this.ponerSucursal(sucursal)
     await this.refrescar()
     if (this.leer().conexion === 'conectada') return true
-    this.ponerPuesto(antes)
+    this.ponerPuesto(antes.puesto)
+    this.ponerSucursal(antes.sucursal)
     return false
   }
   private ponerPuesto(puesto: string) { this.puesto.guardar(puesto); this.poner({ puesto }) }
+  private ponerSucursal(sucursal: string) { this.sucursal.guardar(sucursal); this.poner({ sucursal }) }
 
   /** Al volver a la pestaña o cada tanto: solo si hace falta. */
   refrescarSiHaceRato(ms: number) { if (Date.now() - this.ultimoRefresco > ms) void this.refrescar() }
@@ -237,8 +250,9 @@ export const nuevoId = claveDeIntento
 
 function enLaMemoria(): Puesto { let p = ''; return { leer: () => p, guardar: x => { p = x } } }
 /** Se guarda aparte de la base: al cerrar sesión se borra la base, y esta computadora sigue siendo la misma caja. */
-export function puestoDe(negocioId: string): Puesto {
-  const clave = `orbita-pos-puesto:${negocioId}`
+export const puestoDe = (negocioId: string): Puesto => enElNavegador(`orbita-pos-puesto:${negocioId}`)
+export const sucursalDe = (negocioId: string): Puesto => enElNavegador(`orbita-pos-sucursal:${negocioId}`)
+function enElNavegador(clave: string): Puesto {
   const memoria = enLaMemoria()
   return {
     leer: () => { try { return localStorage.getItem(clave) ?? '' } catch { return memoria.leer() } },

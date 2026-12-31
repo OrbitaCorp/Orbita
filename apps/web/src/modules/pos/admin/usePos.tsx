@@ -2,21 +2,25 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useAviso } from '@/design-system/reservas/piezas'
 import type { Local, Mostrador } from '../datos/local'
-import { Motor, pendientes, puestoDe, type Estado } from '../datos/motor'
-import { posApi } from '../datos/api'
+import { Motor, pendientes, puestoDe, sucursalDe, type Estado, type Puesto } from '../datos/motor'
+import { ponerSucursal, posApi } from '../datos/api'
 import { pesos } from '../datos/plata'
 import { escalasDe } from '../datos/producto'
 import { alcanza, diaDeHoy, estaVigente, terminosDe } from '../datos/promos'
 import { VACIO, totales, type Ticket, type Totales } from '../datos/ticket'
 import { CONSTRUIDAS, modulosDe, vistaDe, type Modulo, type Vista } from '../datos/subrubros'
-import type { Base, Operacion, OperacionNueva, Quien } from '../datos/tipos'
+import type { Base, Operacion, OperacionNueva, Quien, Sucursal, Tarea } from '../datos/tipos'
 
 export interface Pos {
   estado: Estado
   base: Base
   quien: Quien
-  /** Puede tocar precios, stock y configuración, y anular. */
+  /** Puede todo, también la configuración. */
   gestiona: boolean
+  /** Si puede esa tarea: porque administra o porque se la dieron. */
+  puede: (t: Tarea) => boolean
+  /** Dónde está esta computadora. null: hay una sola sucursal, y no hace falta nombrarla. */
+  sucursal: Sucursal | null
   /** Las funciones prendidas de este negocio, también las que todavía no están construidas. */
   modulos: Modulo[]
   /** Si una función está prendida y ya anda. Es el punto de enganche de cada módulo: lo suyo se dibuja solo con esto. */
@@ -35,6 +39,10 @@ export interface Pos {
 }
 /** Se exporta para las pruebas: las pantallas usan `usePos`. */
 export const Contexto = createContext<Pos | null>(null)
+export const puedeEn = (base: Base) => (t: Tarea): boolean => base.permisos.gestiona || base.permisos[t] === true
+export const sucursalEn = (base: Base): Sucursal | null => ((base.sucursales?.length ?? 0) > 1 ? base.sucursales!.find(s => s.id === base.sucursal) ?? null : null)
+/** La sucursal va en cada pedido a la API: el motor la elige y la API la lee de acá. */
+const conAviso = (p: Puesto): Puesto => ({ leer: () => { const s = p.leer(); ponerSucursal(s); return s }, guardar: s => { p.guardar(s); ponerSucursal(s) } })
 /** Lo que cambia de un negocio a otro según sus subrubros. */
 export function funcionesDe(base: Base): Pick<Pos, 'modulos' | 'tiene' | 'vista' | 'cuentaDe' | 'ofertasDe'> {
   const { negocio: { subrubros }, config } = base
@@ -42,6 +50,7 @@ export function funcionesDe(base: Base): Pick<Pos, 'modulos' | 'tiene' | 'vista'
   const tiene = (m: Modulo) => CONSTRUIDAS.has(m) && modulos.includes(m)
   const hoy = diaDeHoy()
   const promos = tiene('promos') ? (base.promos ?? []).filter(p => estaVigente(p, hoy)) : []
+  const cupones = { lista: base.cupones ?? [], dia: hoy.fecha }
   const categorias = new Map(promos.length ? base.productos.map(p => [p.id, p.categoriaId]) : [])
   const porMedida = new Set(promos.length ? base.productos.filter(p => p.unidad).map(p => p.id) : [])
   const categoriaDe = (id: string) => categorias.get(id) ?? null
@@ -53,7 +62,7 @@ export function funcionesDe(base: Base): Pick<Pos, 'modulos' | 'tiene' | 'vista'
   return {
     modulos, tiene, vista: config.vista ?? vistaDe(subrubros),
     // El precio mayorista y el de un encargo ya están arreglados: no se les suma ninguna promoción.
-    cuentaDe: t => (t.mayor || t.documento ? totales(t) : totales(t, promos, categoriaDe, escalas)),
+    cuentaDe: t => (t.documento ? totales({ ...t, cupon: null }) : t.mayor ? totales(t, [], undefined, [], cupones) : totales(t, promos, categoriaDe, escalas, cupones)),
     ofertasDe: id => [...promos.filter(p => !porMedida.has(id) && alcanza(p, id, categoriaDe(id))).map(terminosDe), ...(cantidad.get(id) ?? [])],
   }
 }
@@ -72,7 +81,7 @@ export function PosProvider({ local, clave, quien, mostradorGuardado, mientras, 
   mientras: (falla: string | null, probar: () => void) => ReactNode
   children: ReactNode
 }) {
-  const [motor] = useState(() => new Motor(local, posApi, quien, clave, puestoDe(quien.negocioId)))
+  const [motor] = useState(() => new Motor(local, posApi, quien, clave, puestoDe(quien.negocioId), conAviso(sucursalDe(quien.negocioId))))
   const estado = useSyncExternalStore(motor.escuchar, motor.leer, motor.leer)
   const [mostrador, ponerMostrador] = useState<Mostrador>(mostradorGuardado ?? SIN_NADA)
   const [avisar, aviso] = useAviso()
@@ -111,7 +120,7 @@ export function PosProvider({ local, clave, quien, mostradorGuardado, mientras, 
   if (!estado.base) return <>{mientras(estado.falla, () => motor.probarAhora())}</>
   return (
     <Contexto.Provider value={{
-      estado, base: estado.base, quien, gestiona: estado.base.permisos.gestiona, ...funcionesDe(estado.base), motor, hacer, mostrador, avisar,
+      estado, base: estado.base, quien, gestiona: estado.base.permisos.gestiona, puede: puedeEn(estado.base), sucursal: sucursalEn(estado.base), ...funcionesDe(estado.base), motor, hacer, mostrador, avisar,
       setMostrador: ponerMostrador, setTicket: f => ponerMostrador(m => ({ ...m, ticket: f(m.ticket) })),
     }}>
       {children}

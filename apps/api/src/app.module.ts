@@ -77,6 +77,7 @@ import { ArcaModule } from './arca/arca.module';
 import { ReservasModule } from './reservas/reservas.module';
 import { GimnasioModule } from './gimnasio/gimnasio.module';
 import { PosModule } from './pos/pos.module';
+import { PosCobrosModule } from './pos-cobros/pos-cobros.module';
 import { AlquileresModule } from './alquileres/alquileres.module';
 
 @Module({
@@ -155,6 +156,7 @@ import { AlquileresModule } from './alquileres/alquileres.module';
     GimnasioModule,
     // Punto de venta: la caja de un comercio, también sin internet (28/12/2026).
     PosModule,
+    PosCobrosModule,
     // Alquileres: lo que un alojamiento cobró afuera (las ganancias de Airbnb), al lado del motor (26/11/2026).
     AlquileresModule,
   ],

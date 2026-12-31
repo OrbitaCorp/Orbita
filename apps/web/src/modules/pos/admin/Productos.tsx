@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
-import { Campo, Encabezado, FilaSwitch, Modal, Segmentado, Selector, Vacio } from '@/design-system/reservas/piezas'
+import { FileSpreadsheet, Plus } from 'lucide-react'
+import { Campo, Chip, Encabezado, FilaSwitch, Modal, Segmentado, Selector, Vacio } from '@/design-system/reservas/piezas'
 import { posApi, type DatosProducto } from '../datos/api'
 import { UNIDADES, alGramo, leerMilesimas, stockEnTexto, type Unidad } from '../datos/medida'
 import { leerImporte, paraCampo, pesos } from '../datos/plata'
@@ -9,60 +9,77 @@ import { nombreCompleto } from '../datos/producto'
 import { buscar, indexar } from '../datos/ticket'
 import type { Producto } from '../datos/tipos'
 import { EtiquetasPrecio } from './EtiquetasPrecio'
+import { ImportarProductos } from './ImportarProductos'
 import { Importe } from './Importe'
 import { CambiarPrecios } from './PrecioRapido'
 import { AbrirBolsa, SumarTalles, combinar, listaDe } from './ProductoExtras'
+import { EnCadaSucursal } from './Sucursales'
+import { Buscador, Filtro, Tabla, type Columna } from './Tabla'
 import { usePos } from './usePos'
 
 const POR_VEZ = 100
 export const leFalta = (p: Producto) => p.stock !== null && p.stock <= p.stockMin
 
 export default function Productos() {
-  const { base, gestiona, tiene } = usePos()
-  const [ventana, setVentana] = useState<'precios' | 'etiquetas' | 'bolsa' | null>(null)
+  const { base, puede, tiene, estado, sucursal } = usePos()
+  const edita = puede('productos')
+  const [ventana, setVentana] = useState<'precios' | 'etiquetas' | 'bolsa' | 'importar' | null>(null)
   const [q, setQ] = useState('')
-  const [soloFaltan, setSoloFaltan] = useState(false)
+  const [ver, setVer] = useState<'todos' | 'faltan' | 'sincosto'>('todos')
+  const [categoria, setCategoria] = useState('')
+  const [marca, setMarca] = useState('')
   const [tope, setTope] = useState(POR_VEZ)
   const [abierto, setAbierto] = useState<Producto | 'nuevo' | null>(null)
+  const [mirando, setMirando] = useState<Producto | null>(null)
   const categorias = new Map(base.categorias.map(c => [c.id, c.nombre]))
   const faltan = base.productos.filter(leFalta).length
   const todos = q.trim() ? buscar(indexar(base.productos, categorias), q, 500) : [...base.productos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-  const lista = soloFaltan ? todos.filter(leFalta) : todos
+  const sinCosto = base.productos.filter(p => p.costo === null).length
+  const lista = todos.filter(p => (!categoria || p.categoriaId === categoria) && (!marca || p.marca === marca) && (ver === 'todos' || (ver === 'faltan' ? leFalta(p) : p.costo === null)))
+  const conProductos = base.categorias.filter(c => base.productos.some(p => p.categoriaId === c.id))
+  const marcas = marcasDe(base.productos)
+  const columnas: [Columna<Producto>, ...Columna<Producto>[]] = [
+    { titulo: 'Producto', de: p => <><b>{p.nombre}</b><small>{[p.detalle, p.marca, p.codigo].filter(Boolean).join(' · ') || 'Sin código'}</small></> },
+    { titulo: 'Categoría', de: p => (p.categoriaId && categorias.get(p.categoriaId)) || '—' },
+    ...(edita ? [{ titulo: 'Costo', de: (p: Producto) => (p.costo === null ? '—' : pesos(p.costo)), der: true }] : []),
+    { titulo: 'Precio', de: p => <b>{pesos(p.precio)}{p.unidad && <span className="rv-muted">/{UNIDADES[p.unidad].corto}</span>}</b>, der: true, movil: 'lado' },
+    { titulo: 'Stock', de: p => (p.stock === null ? '—' : p.stock <= 0 ? <Chip tono="error">{p.stock === 0 ? 'Sin stock' : stockEnTexto(p.stock, p.unidad)}</Chip> : leFalta(p) ? <Chip tono="aviso">Quedan {stockEnTexto(p.stock, p.unidad)}</Chip> : stockEnTexto(p.stock, p.unidad)), der: true, movil: 'lado2' },
+  ]
   return (
-    <div className="rv-pagina rv-pagina--form">
+    <div className="rv-pagina">
       <Encabezado titulo="Productos" bajada={`${base.productos.length} ${base.productos.length === 1 ? 'cargado' : 'cargados'}${faltan ? `, ${faltan} para reponer` : ''}.`} acciones={<>
         {tiene('suelto') && base.productos.some(p => p.suelto) && <button type="button" className="rv-btn" onClick={() => setVentana('bolsa')}>Abrir bolsa</button>}
-        {gestiona && tiene('gondola') && base.productos.length > 0 && <button type="button" className="rv-btn" onClick={() => setVentana('etiquetas')}>Imprimir etiquetas</button>}
-        {gestiona && tiene('precios') && base.productos.length > 0 && <button type="button" className="rv-btn" onClick={() => setVentana('precios')}>Cambiar precios</button>}
-        {gestiona && <button type="button" className="rv-btn rv-btn--primario" onClick={() => setAbierto('nuevo')}><Plus size={16} aria-hidden /> Producto nuevo</button>}
+        {edita && tiene('gondola') && base.productos.length > 0 && <button type="button" className="rv-btn" onClick={() => setVentana('etiquetas')}>Imprimir etiquetas</button>}
+        {edita && tiene('precios') && base.productos.length > 0 && <button type="button" className="rv-btn" onClick={() => setVentana('precios')}>Cambiar precios</button>}
+        {edita && base.productos.length > 0 && <button type="button" className="rv-btn" disabled={estado.conexion !== 'conectada'} onClick={() => setVentana('importar')}><FileSpreadsheet size={16} aria-hidden /> Importar desde Excel</button>}
+        {edita && base.productos.length > 0 && <button type="button" className="rv-btn rv-btn--primario" onClick={() => setAbierto('nuevo')}><Plus size={16} aria-hidden /> Producto nuevo</button>}
       </>} />
-      {!base.productos.length ? <Vacio titulo="Todavía no hay productos" texto="Cargá el primero con su nombre y su precio. También podés leer un código en Vender y cargarlo ahí." /> : (
-        <section className="rv-card rv-card--pad">
-          <div className="rv-fila" style={{ flexWrap: 'nowrap' }}>
-            <input className="rv-input" value={q} onChange={e => { setQ(e.target.value); setTope(POR_VEZ) }} placeholder="Buscar o leer un código" aria-label="Buscar un producto" autoComplete="off" />
-            {faltan > 0 && <button type="button" className="rv-chip" style={{ minHeight: 44, flexShrink: 0 }} aria-pressed={soloFaltan} onClick={() => setSoloFaltan(s => !s)}>Para reponer</button>}
+      {!base.productos.length ? <Vacio titulo="Todavía no hay productos" texto="Cargá el primero con su nombre y su precio, o subí tu lista en Excel. También podés leer un código en Vender y cargarlo ahí." accion={edita ? <span className="rv-fila" style={{ justifyContent: 'center' }}><button type="button" className="rv-btn" onClick={() => setVentana('importar')}><FileSpreadsheet size={16} aria-hidden /> Importar desde Excel</button><button type="button" className="rv-btn rv-btn--primario" onClick={() => setAbierto('nuevo')}><Plus size={16} aria-hidden /> Producto nuevo</button></span> : undefined} /> : (
+        <section className="rv-card pos-caja-lista">
+          <div className="pos-barra">
+            <Buscador label="Buscar un producto" placeholder="Buscar o leer un código" valor={q} onCambio={v => { setQ(v); setTope(POR_VEZ) }} />
+            {conProductos.length > 1 && <select className="rv-select pos-cual" aria-label="Categoría" value={categoria} onChange={e => { setCategoria(e.target.value); setTope(POR_VEZ) }}><option value="">Todas las categorías</option>{conProductos.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>}
+            {marcas.length > 1 && <select className="rv-select pos-cual" aria-label="Marca" value={marca} onChange={e => { setMarca(e.target.value); setTope(POR_VEZ) }}><option value="">Todas las marcas</option>{marcas.map(m => <option key={m} value={m}>{m}</option>)}</select>}
+            {edita && (faltan > 0 || sinCosto > 0) && <Filtro label="Qué ver" valor={ver} onCambio={v => { setVer(v); setTope(POR_VEZ) }} opciones={[{ id: 'todos', label: 'Todos', cuantos: base.productos.length }, ...(faltan ? [{ id: 'faltan' as const, label: 'Para reponer', cuantos: faltan }] : []), ...(sinCosto ? [{ id: 'sincosto' as const, label: 'Sin costo', cuantos: sinCosto }] : [])]} />}
           </div>
-          <div className="rv-lista" style={{ marginTop: 8 }}>
-            {lista.slice(0, tope).map(p => {
-              const dentro = <><b>{p.nombre}</b><small>{[p.detalle, p.categoriaId && categorias.get(p.categoriaId), p.codigo].filter(Boolean).join(' · ') || 'Sin código'}</small>
-                <span className="pos-der"><span className="pos-n">{pesos(p.precio)}{p.unidad && <span className="rv-muted">/{UNIDADES[p.unidad].corto}</span>}</span>{p.stock !== null && <small style={leFalta(p) ? { color: 'var(--chip-warning-fg)' } : undefined}>{p.stock > 0 ? `Quedan ${stockEnTexto(p.stock, p.unidad)}` : p.stock === 0 ? 'Sin stock' : `Stock ${stockEnTexto(p.stock, p.unidad)}`}</small>}</span></>
-              return gestiona ? <button key={p.id} type="button" className="pos-fila" onClick={() => setAbierto(p)}>{dentro}</button> : <div key={p.id} className="pos-fila">{dentro}</div>
-            })}
-            {!lista.length && <p className="rv-bajada" style={{ padding: '14px 4px', margin: 0 }}>Nada coincide.</p>}
-          </div>
-          {lista.length > tope && <button type="button" className="rv-btn rv-btn--ancho" style={{ marginTop: 12 }} onClick={() => setTope(t => t + POR_VEZ)}>Ver más</button>}
+          {lista.length ? <Tabla label="Productos" filas={lista.slice(0, tope)} clave={p => p.id} onAbrir={edita ? setAbierto : sucursal ? setMirando : undefined} columnas={columnas} /> : <p className="pos-nada">Nada coincide.</p>}
+          {lista.length > tope && <div className="pos-barra"><button type="button" className="rv-btn rv-btn--ancho" onClick={() => setTope(t => t + POR_VEZ)}>Ver más</button></div>}
         </section>
       )}
       {abierto && <FormProducto key={abierto === 'nuevo' ? 'nuevo' : abierto.id} producto={abierto === 'nuevo' ? undefined : abierto} onCerrar={() => setAbierto(null)} onGuardado={() => setAbierto(null)} />}
+      {mirando && <Modal titulo={nombreCompleto(mirando)} bajada={pesos(mirando.precio)} onCerrar={() => setMirando(null)} ancho={420} pie={<button type="button" className="rv-btn rv-btn--primario" onClick={() => setMirando(null)}>Listo</button>}><EnCadaSucursal producto={mirando} /></Modal>}
       {ventana === 'precios' && <CambiarPrecios onCerrar={() => setVentana(null)} />}
       {ventana === 'etiquetas' && <EtiquetasPrecio onCerrar={() => setVentana(null)} />}
+      {ventana === 'importar' && <ImportarProductos onCerrar={() => setVentana(null)} />}
       {ventana === 'bolsa' && <AbrirBolsa onCerrar={() => setVentana(null)} />}
     </div>
   )
 }
 
+export const marcasDe = (productos: Producto[]): string[] => [...new Set(productos.flatMap(p => (p.marca ? [p.marca] : [])))].sort((a, b) => a.localeCompare(b, 'es'))
+
 /** Una cantidad de stock escrita: entera, o con decimales si va por kilo o por metro. El menos sirve para sacar. */
-function leerStock(texto: string, unidad: Unidad | null): number | null {
+export function leerStock(texto: string, unidad: Unidad | null): number | null {
   const t = texto.trim().replace(',', '.')
   if (!(unidad ? /^-?\d{1,6}(\.\d{0,3})?$/ : /^-?\d{1,6}$/).test(t)) return null
   return alGramo(Number(t))
@@ -79,6 +96,7 @@ export function FormProducto({ producto, codigo = '', onCerrar, onGuardado }: { 
   const [costo, setCosto] = useState(producto?.costo != null ? paraCampo(producto.costo) : '')
   const [cod, setCod] = useState(producto?.codigo ?? codigo)
   const [categoria, setCategoria] = useState(base.categorias.find(c => c.id === producto?.categoriaId)?.nombre ?? '')
+  const [marca, setMarca] = useState(producto?.marca ?? '')
   const [unidad, setUnidad] = useState<Unidad | null>(producto?.unidad ?? null)
   // Lo que ya usa sigue estando aunque después se apague la función.
   const unidades = ([['KG', 'peso'], ['M', 'medida']] as const).filter(([u, m]) => tiene(m) || producto?.unidad === u).map(([u]) => u)
@@ -134,7 +152,7 @@ export function FormProducto({ producto, codigo = '', onCerrar, onGuardado }: { 
     if (Object.keys(mal).length) { setError(mal); return }
     setGuardando(true)
     setError({})
-    const datos: DatosProducto = { nombre: nombre.trim(), precio: p!, costo: c, codigo: cod.trim() || null, categoria: categoria.trim() || null, unidad, stockMin: (cuenta && min) || 0, extra, ...(hermanos > 1 && { todos }) }
+    const datos: DatosProducto = { nombre: nombre.trim(), precio: p!, costo: c, codigo: cod.trim() || null, categoria: categoria.trim() || null, marca: marca.trim() || null, unidad, stockMin: (cuenta && min) || 0, extra, ...(hermanos > 1 && { todos }) }
     try {
       let id = producto?.id
       if (!id) id = (await posApi.crearProducto({ ...datos, stock: cuenta ? n ?? 0 : null, ...(conTalles && { codigo: null, variantes: combinaciones.map(x => ({ ...x, stock: cuenta ? Number(stocks[`${x.talle}/${x.color}`]) || 0 : null })) }) })).id
@@ -170,6 +188,7 @@ export function FormProducto({ producto, codigo = '', onCerrar, onGuardado }: { 
           <Importe grande={false} label="Costo (opcional)" value={costo} onChange={setCosto} error={error.costo} ayuda={p && c && p > 0 ? `Ganás ${pesos(p - c)} por ${unidad ? UNIDADES[unidad].nombre : 'unidad'}` : 'Solo lo ve quien administra'} />
           {!conTalles && <Campo label={unidad === 'KG' && tiene('balanza') ? 'Número en la balanza' : 'Código de barras'} value={cod} onChange={setCod} ayuda={unidad === 'KG' && tiene('balanza') ? 'El que se marca para pesarlo. Si no se pesa ahí, su código.' : 'Tocá acá y leelo con el lector.'} maxLength={64} autoComplete="off" />}
           <div className="rv-campo"><label htmlFor="pos-cat">Categoría</label><input id="pos-cat" className="rv-input" list="pos-categorias" value={categoria} onChange={e => setCategoria(e.target.value)} placeholder={sugeridas[0]} maxLength={60} autoComplete="off" /><datalist id="pos-categorias">{[...new Set([...base.categorias.map(x => x.nombre), ...sugeridas])].map(x => <option key={x} value={x} />)}</datalist></div>
+          <div className="rv-campo"><label htmlFor="pos-marca">Marca (opcional)</label><input id="pos-marca" className="rv-input" list="pos-marcas" value={marca} onChange={e => setMarca(e.target.value)} maxLength={60} autoComplete="off" /><datalist id="pos-marcas">{marcasDe(base.productos).map(x => <option key={x} value={x} />)}</datalist></div>
           {hermanos > 1 && <div className="pos-entero"><FilaSwitch titulo="Cambiar el precio en todos los talles" ayuda={todos ? `Va a los ${hermanos}.` : 'Solo cambia este.'} on={todos} onChange={setTodos} /></div>}
           {producto?.detalle && tiene('variantes') && <button type="button" className="rv-btn pos-entero" onClick={() => setSumando(true)}>Sumar talles o colores</button>}
           {!producto && !unidad && tiene('variantes') && <div className="pos-entero"><FilaSwitch titulo="Tiene talles o colores" ayuda="Uno solo en la lista; al venderlo se elige cuál." on={conTalles} onChange={v => { setConTalles(v); setError({}) }} /></div>}

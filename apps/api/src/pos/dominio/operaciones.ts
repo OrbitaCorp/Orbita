@@ -37,6 +37,8 @@ interface Base {
   sinConexion: boolean;
   /** En cuál de las cajas del local: '' es la principal. */
   puesto: string;
+  /** Dónde se hizo. null: lo mandó una caja que no lo dice, y vale la del pedido. */
+  sucursal: string | null;
 }
 
 export interface OpCliente extends Base { tipo: 'cliente'; nombre: string; telefono: string | null }
@@ -53,7 +55,11 @@ export interface OpVenta extends Base {
   promos: PromoHecha[];
   /** Descuento sobre el total hecho a mano, en pesos. Va aparte de las promociones. */
   descuento: number;
+  /** El cupón que se usó y cuánto descontó, después de las promociones y del descuento a mano. */
+  cupon: { id: string; codigo: string; monto: number } | null;
   pagos: { metodo: Metodo; monto: number }[];
+  /** Los cobros hechos por la caja con los que se pagó (PosCobro). Ya están sumados en `pagos`: esto solo los une a la venta. */
+  cobros: string[];
   fiado: number;
   /** El encargo o el presupuesto que se está cobrando. */
   documentoId: string | null;
@@ -176,7 +182,10 @@ function venta(c: Crudo, base: Base): OpVenta {
   if (enPromos !== renglones.reduce((t, r) => t + aCentavos(r.promo), 0)) falla('Las promociones no coinciden con los productos.');
   const descuento = aCentavos(plata(c.descuento ?? 0, 'Descuento'));
   if (descuento > subtotal - enPromos) falla('El descuento es mayor que la venta.');
-  const total = subtotal - enPromos - descuento;
+  const k = c.cupon as Crudo | null | undefined;
+  const cupon = k ? { id: id(k.id, 'el cupón'), codigo: texto(k.codigo, 'el código del cupón', 30), monto: plata(k.monto, 'Cupón') } : null;
+  const total = subtotal - enPromos - descuento - aCentavos(cupon?.monto ?? 0);
+  if (total < 0) falla('El cupón descuenta más de lo que vale la venta.');
 
   const pagos = (Array.isArray(c.pagos) ? c.pagos : []).map((p) => {
     const x = (p ?? {}) as Crudo;
@@ -186,6 +195,7 @@ function venta(c: Crudo, base: Base): OpVenta {
   const clienteId = idOpcional(c.clienteId, 'el cliente');
   if (fiado > 0 && !clienteId) falla('Para fiar hace falta el cliente.');
   const documentoId = idOpcional(c.documentoId, 'el encargo');
+  const cobros = [...new Set((Array.isArray(c.cobros) ? c.cobros : []).slice(0, 20).map((x) => id(x, 'el cobro')))];
   const sena = plata(c.sena ?? 0, 'Seña');
   if (sena > 0 && !documentoId) falla('Falta de qué encargo es la seña.');
   const cambio = plata(c.cambio ?? 0, 'Cambio');
@@ -198,7 +208,7 @@ function venta(c: Crudo, base: Base): OpVenta {
   if (recibido !== null && aCentavos(recibido) < efectivo) falla('El efectivo recibido no alcanza.');
 
   return {
-    ...base, tipo: 'venta', cajaId: idOpcional(c.cajaId, 'la caja'), clienteId, renglones, promos, pagos, fiado, documentoId, sena, devueltos, cambio,
+    ...base, tipo: 'venta', cajaId: idOpcional(c.cajaId, 'la caja'), clienteId, renglones, promos, cupon, pagos, cobros, fiado, documentoId, sena, devueltos, cambio,
     recibido: efectivo > 0 ? recibido : null,
     descuento: aPesos(descuento), subtotal: aPesos(subtotal), total: aPesos(total),
   };
@@ -234,7 +244,7 @@ function esDia(v: string): boolean {
 export function leerOperacion(crudo: unknown, ahora = new Date()): Operacion {
   if (!crudo || typeof crudo !== 'object') return falla('La operación no se entiende.');
   const c = crudo as Crudo;
-  const base: Base = { id: id(c.id, 'el identificador'), fecha: fecha(c.fecha, ahora), miembroId: idOpcional(c.miembroId, 'quién la hizo'), sinConexion: c.sinConexion === true, puesto: textoOpcional(c.puesto, 30) ?? '' };
+  const base: Base = { id: id(c.id, 'el identificador'), fecha: fecha(c.fecha, ahora), miembroId: idOpcional(c.miembroId, 'quién la hizo'), sinConexion: c.sinConexion === true, puesto: textoOpcional(c.puesto, 30) ?? '', sucursal: idOpcional(c.sucursal, 'la sucursal') };
   switch (c.tipo) {
     case 'cliente':
       return { ...base, tipo: 'cliente', nombre: texto(c.nombre, 'el nombre del cliente', 80), telefono: textoOpcional(c.telefono, 30) };

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import type { MemberContext } from '../common/types/auth-context.type';
+import type { MiembroPos } from './dominio/sucursal';
 import { PosService } from './pos.service';
 import type { GuardarPromoDto } from './dto/pos.dto';
 
@@ -23,7 +23,7 @@ export class PosPromosService {
     private readonly audit: AuditService,
   ) {}
 
-  async guardar({ businessId, memberId }: MemberContext, id: string | null, dto: GuardarPromoDto) {
+  async guardar({ businessId, memberId }: MiembroPos, id: string | null, dto: GuardarPromoDto) {
     await this.pos.contexto(businessId);
     if (dto.paga >= dto.lleva) throw new BadRequestException('Tiene que pagar menos de las que lleva.');
     const desde = dia(dto.desde);
@@ -51,7 +51,7 @@ export class PosPromosService {
   }
 
   /** Las ventas que la usaron guardan su nombre y lo que descontó: no pierden nada. */
-  async borrar({ businessId, memberId }: MemberContext, id: string) {
+  async borrar({ businessId, memberId }: MiembroPos, id: string) {
     const { count } = await this.prisma.posPromo.deleteMany({ where: { id, businessId } });
     if (!count) throw new NotFoundException('No encontramos esa promoción.');
     await this.audit.registrar({ businessId, memberId, entityType: 'pos_promo', entityId: id, action: 'DELETE' });

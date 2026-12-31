@@ -18,6 +18,8 @@ export function Hoja({ html, titulo, ref, ancho, minimo = 320 }: { html: string;
 }
 
 export function Papel({ datos, ref, config }: { datos: DatosDelPapel; ref?: Ref<PapelRef>; config?: ConfigPos }) {
-  const { base } = usePos()
-  return <Hoja ref={ref} titulo="Ticket" html={htmlDelPapel(datos, base.negocio, config ?? base.config)} />
+  const { base, sucursal } = usePos()
+  // En otro local, el ticket lleva su dirección.
+  const negocio = sucursal?.direccion ? { ...base.negocio, direccion: sucursal.direccion } : base.negocio
+  return <Hoja ref={ref} titulo="Ticket" html={htmlDelPapel(datos, negocio, config ?? base.config)} />
 }

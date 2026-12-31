@@ -60,10 +60,12 @@ export function Campo({ label, ayuda, error, prefijo, ...resto }: {
   type?: string; placeholder?: string; maxLength?: number; inputMode?: 'text' | 'numeric' | 'tel' | 'email' | 'decimal'; autoComplete?: string; disabled?: boolean; readOnly?: boolean; onBlur?: () => void; children?: never
   /** Para un campo de fecha: desde y hasta qué día deja elegir el navegador. */
   min?: string; max?: string
+  /** Para que una ventana arranque con el cursor acá (`foco` del Modal). */
+  ref?: Ref<HTMLInputElement>
 }) {
   const id = useId()
-  const { value, onChange, type = 'text', placeholder, maxLength, inputMode, autoComplete, disabled, readOnly, onBlur, min, max } = resto
-  const input = <input id={id} className="rv-input" type={type} value={value} onChange={e => onChange(e.target.value)} onBlur={onBlur} placeholder={placeholder} maxLength={maxLength} inputMode={inputMode} autoComplete={autoComplete} disabled={disabled} readOnly={readOnly} min={min} max={max} aria-invalid={error ? true : undefined} aria-describedby={idNota(id, error, ayuda)} />
+  const { ref, value, onChange, type = 'text', placeholder, maxLength, inputMode, autoComplete, disabled, readOnly, onBlur, min, max } = resto
+  const input = <input ref={ref} id={id} className="rv-input" type={type} value={value} onChange={e => onChange(e.target.value)} onBlur={onBlur} placeholder={placeholder} maxLength={maxLength} inputMode={inputMode} autoComplete={autoComplete} disabled={disabled} readOnly={readOnly} min={min} max={max} aria-invalid={error ? true : undefined} aria-describedby={idNota(id, error, ayuda)} />
   return (
     <div className="rv-campo">
       <label htmlFor={id}>{label}</label>

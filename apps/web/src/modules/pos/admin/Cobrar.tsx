@@ -2,12 +2,14 @@ import { useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { Modal, Nota } from '@/design-system/reservas/piezas'
 import { SIN_COBRAR, cobrar, falta, quitarPago, type Cobro, type MedioDeCobro } from '../datos/cobro'
-import { nuevoId } from '../datos/motor'
+import { nuevoId, pendientes } from '../datos/motor'
 import { vueltoDe } from '../datos/papel'
 import { MEDIOS, billetes, leerImporte, nombreMedio, paraCampo, pesos, sumar } from '../datos/plata'
 import { VACIO, paraGuardar, totalVendido } from '../datos/ticket'
-import type { OpVenta } from '../datos/tipos'
+import type { MedioCobro } from '../datos/api'
+import type { Metodo, OpVenta, Proveedor } from '../datos/tipos'
 import { ElegirCliente } from './Clientes'
+import { EsperarCobro, PROVEEDORES, PagosSueltos } from './EsperarCobro'
 import { Importe } from './Importe'
 import { Papel, type PapelRef } from './Papel'
 import { usePos } from './usePos'
@@ -18,13 +20,20 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
   const { base, estado, tiene, mostrador, setTicket, hacer, cuentaDe } = usePos()
   const { ticket } = mostrador
   // Fija mientras se cobra: si justo cambia una promoción (o el día), no se mueve el total con un pago ya anotado.
-  const [{ aCobrar: total, descuento, promos, porRenglon, sena, cambio, aFavor }] = useState(() => cuentaDe(ticket))
+  const [{ aCobrar: total, descuento, cupon, promos, porRenglon, sena, cambio, aFavor }] = useState(() => cuentaDe(ticket))
   const [cobro, setCobro] = useState<Cobro>(SIN_COBRAR)
   const [medio, setMedio] = useState<MedioDeCobro>('CASH')
   const [texto, setTexto] = useState('')
   const [error, setError] = useState('')
   const [eligiendo, setEligiendo] = useState(false)
   const [guardando, setGuardando] = useState(false)
+  // Lo que ya se pagó en esta venta con el QR o el posnet de la caja. Esa plata entró: no se quita, y si se cierra sin terminar la venta
+  // vuelve a aparecer en el próximo cobro.
+  const [hechosAca, setHechosAca] = useState<{ id: string; medio: Metodo }[]>([])
+  const [pidiendo, setPidiendo] = useState<{ monto: number; medio: MedioCobro; proveedor: Proveedor } | null>(null)
+  const [elegido, setElegido] = useState<Proveedor | null>(null)
+  const [aMano, setAMano] = useState(false)
+  const [dudoso, setDudoso] = useState(false)
   const campo = useRef<HTMLInputElement>(null)
 
   const resta = falta(total, cobro)
@@ -35,7 +44,13 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
   const quedaria = cliente && medio === 'FIADO' ? sumar(cliente.saldo, cobro.fiado, escrito ?? resta) : 0
   const pasaLimite = cliente?.limite != null && quedaria > cliente.limite
 
-  const elegir = (m: MedioDeCobro) => { setMedio(m); setTexto(''); setError(''); campo.current?.focus() }
+  const conectada = estado.conexion === 'conectada'
+  const posnets = base.posnets ?? []
+  const posnet = posnets.find(p => p === elegido) ?? posnets[0]
+  // Lo que en esta caja se cobra solo; lo demás se anota a mano.
+  const solo: { medio: MedioCobro; proveedor: Proveedor } | null = !conectada || aMano ? null : medio === 'QR' ? (base.qr ? { medio, proveedor: 'MERCADOPAGO' } : null) : (medio === 'DEBIT_CARD' || medio === 'CREDIT_CARD') && posnet ? { medio, proveedor: posnet } : null
+
+  const elegir = (m: MedioDeCobro) => { setMedio(m); setAMano(false); setTexto(''); setError(''); campo.current?.focus() }
 
   const confirmar = async () => {
     if (guardando) return
@@ -44,12 +59,26 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
     // Con descuento del 100% no hay nada que cobrar.
     const r = resta === 0 ? { cobro } : cobrar(total, cobro, medio, escrito)
     if (!r.cobro) { setError(r.error); return }
-    if (falta(total, r.cobro) > 0) { setCobro(r.cobro); setTexto(''); setError(''); setMedio(medio === 'CASH' ? 'TRANSFER' : 'CASH'); campo.current?.focus(); return }
+    if (resta > 0 && solo) { setError(''); setDudoso(false); setPidiendo({ monto: escrito ?? resta, ...solo }); return }
+    await avanzar(r.cobro, medio, hechosAca)
+  }
+  /** Se pagó con el QR o el posnet: se suma con lo que usó de verdad, y si con eso alcanza la venta se cierra sola. */
+  const pagado = (c: { id: string; monto: number; medio: MedioCobro }) => {
+    setPidiendo(null)
+    const r = cobrar(total, cobro, c.medio, c.monto)
+    if (!r.cobro) { setError(r.error); return }
+    const van = [...hechosAca, { id: c.id, medio: c.medio }]
+    setHechosAca(van)
+    void avanzar(r.cobro, c.medio, van)
+  }
+  const avanzar = async (nuevo: Cobro, con: MedioDeCobro, mp: typeof hechosAca) => {
+    setCobro(nuevo)
+    if (falta(total, nuevo) > 0) { setTexto(''); setError(''); setMedio(con === 'CASH' ? 'TRANSFER' : 'CASH'); campo.current?.focus(); return }
     setGuardando(true)
     const op = await hacer({
       tipo: 'venta', id: nuevoId(), cajaId: base.caja?.id ?? null, clienteId: ticket.clienteId,
       renglones: paraGuardar(ticket.renglones, porRenglon),
-      promos, descuento, pagos: r.cobro.pagos, fiado: r.cobro.fiado, recibido: r.cobro.recibido,
+      promos, ...(cupon && { cupon }), descuento, pagos: nuevo.pagos, fiado: nuevo.fiado, recibido: nuevo.recibido, ...(mp.length && { cobros: mp.map(c => c.id) }),
       ...(ticket.documento && { documentoId: ticket.documento.id, sena }),
       ...(ticket.devueltos?.length && { cambio, devueltos: ticket.devueltos.map(({ varianteId, nombre, detalle, cantidad, precio }) => ({ varianteId, nombre, detalle, cantidad, precio })) }),
     })
@@ -62,13 +91,15 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
   }
 
   const hechos: { medio: MedioDeCobro; monto: number }[] = [...cobro.pagos.map(p => ({ medio: p.metodo as MedioDeCobro, monto: p.monto })), ...(cobro.fiado ? [{ medio: 'FIADO' as const, monto: cobro.fiado }] : [])]
+  // Los que ya están en una venta que todavía no se mandó: para la API siguen sueltos.
+  const enCamino = pendientes(estado.cola).flatMap(x => (x.op.tipo === 'venta' ? x.op.cobros ?? [] : []))
   const sinRed = estado.conexion !== 'conectada' && (medio === 'QR' || medio === 'DEBIT_CARD' || medio === 'CREDIT_CARD' || medio === 'TRANSFER')
 
   return (
     <>
       <Modal titulo="Cobrar" onCerrar={onCerrar} onEnviar={() => void confirmar()} ancho={540} foco={campo}
         pie={<button type="submit" className="rv-btn rv-btn--primario rv-btn--ancho pos-cobrar" disabled={guardando}>
-          {resta === 0 ? 'Confirmar' : medio === 'FIADO' && !ticket.clienteId ? 'Elegir a quién se le fía' : parcial ? `Sumar ${pesos(escrito)} y seguir` : medio === 'FIADO' ? `Fiar ${pesos(resta)}` : `Cobrar ${pesos(resta)}`}
+          {resta === 0 ? 'Confirmar' : medio === 'FIADO' && !ticket.clienteId ? 'Elegir a quién se le fía' : solo ? `${solo.medio === 'QR' ? 'Mostrar el QR de' : 'Mandar al posnet'} ${pesos(parcial ? escrito : resta)}` : parcial ? `Sumar ${pesos(escrito)} y seguir` : medio === 'FIADO' ? `Fiar ${pesos(resta)}` : `Cobrar ${pesos(resta)}`}
         </button>}>
         <div className="pos-pila">
           <div>
@@ -83,7 +114,7 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
                 <div key={h.medio} className="rv-entre" style={{ minHeight: 48 }}>
                   <span>{rotulo(h.medio)}</span>
                   <span className="rv-fila"><b className="pos-n">{pesos(h.monto)}</b>
-                    <button type="button" className="rv-btn rv-btn--fantasma rv-btn--icono" aria-label={`Quitar ${rotulo(h.medio)}`} onClick={() => setCobro(c => quitarPago(c, h.medio))}><X size={16} /></button>
+                    {!hechosAca.some(c => c.medio === h.medio) && <button type="button" className="rv-btn rv-btn--fantasma rv-btn--icono" aria-label={`Quitar ${rotulo(h.medio)}`} onClick={() => setCobro(c => quitarPago(c, h.medio))}><X size={16} /></button>}
                   </span>
                 </div>
               ))}
@@ -106,10 +137,19 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
               <span>{cliente.nombre} queda debiendo{pasaLimite ? `, y su límite es ${pesos(cliente.limite!)}` : ''}</span><strong className="pos-n">{pesos(quedaria)}</strong>
             </div>
           )}
+          {(base.qr || posnets.length > 0) && conectada && resta > 0 && <PagosSueltos resta={resta} usados={[...hechosAca.map(c => c.id), ...enCamino]} onUsar={pagado} />}
+          {solo && solo.medio !== 'QR' && posnets.length > 1 && (
+            <div className="pos-opciones" role="group" aria-label="En qué posnet">
+              {posnets.map(p => <button key={p} type="button" className="rv-btn" aria-pressed={posnet === p} onClick={() => setElegido(p)}>Posnet de {PROVEEDORES[p]}</button>)}
+            </div>
+          )}
+          {solo && <div><button type="button" className="rv-btn rv-btn--fantasma" onClick={() => setAMano(true)}>{solo.medio === 'QR' ? 'Ya pagó con otro QR' : 'Ya pagó en otro posnet'}</button></div>}
+          {dudoso && <Nota tono="aviso">No pudimos confirmar que ese cobro quedó cancelado. Antes de cobrar de otra forma, fijate que no lo hayan pagado.</Nota>}
           {sinRed && <Nota tono="aviso">No hay internet en este dispositivo. Antes de entregar, fijate que el pago haya llegado.</Nota>}
           </>}
         </div>
       </Modal>
+      {pidiendo && <EsperarCobro {...pidiendo} onPagado={pagado} onCerrar={d => { setPidiendo(null); setDudoso(d) }} />}
       {eligiendo && <ElegirCliente encima onCerrar={() => setEligiendo(false)} onElegir={id => { setTicket(t => ({ ...t, clienteId: id })); setEligiendo(false) }} soloConNombre />}
     </>
   )

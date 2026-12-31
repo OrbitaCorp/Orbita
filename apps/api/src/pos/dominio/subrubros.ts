@@ -11,19 +11,19 @@ export const MODULOS_POS = [
 export type ModuloPos = (typeof MODULOS_POS)[number];
 
 export const SUBRUBROS_POS = {
-  kiosco: ['fiado', 'venc', 'promos'],
+  kiosco: ['fiado', 'venc', 'promos', 'prov'],
   almacen: ['peso', 'fiado', 'venc', 'prov', 'gondola'],
   super: ['peso', 'balanza', 'promos', 'cajas', 'venc', 'prov', 'gondola', 'fiado'],
-  carniceria: ['peso', 'balanza', 'desposte', 'merma', 'fiado', 'mayor'],
-  verduleria: ['peso', 'precios', 'merma'],
-  fiambreria: ['peso', 'balanza', 'venc'],
-  panaderia: ['peso', 'docena', 'encargos', 'merma'],
-  bebidas: ['envases', 'bulto'],
-  ferreteria: ['medida', 'peso', 'presup', 'fiado', 'mayor'],
+  carniceria: ['peso', 'balanza', 'desposte', 'merma', 'fiado', 'mayor', 'prov'],
+  verduleria: ['peso', 'precios', 'merma', 'prov'],
+  fiambreria: ['peso', 'balanza', 'venc', 'prov'],
+  panaderia: ['peso', 'docena', 'encargos', 'merma', 'prov'],
+  bebidas: ['envases', 'bulto', 'prov'],
+  ferreteria: ['medida', 'peso', 'presup', 'fiado', 'mayor', 'prov'],
   libreria: ['medida', 'prov'],
-  ropa: ['variantes', 'cambios', 'gondola'],
-  petshop: ['peso', 'suelto', 'venc', 'fiado'],
-  celulares: ['serie', 'presup'],
+  ropa: ['variantes', 'cambios', 'gondola', 'prov'],
+  petshop: ['peso', 'suelto', 'venc', 'fiado', 'prov'],
+  celulares: ['serie', 'presup', 'prov'],
 } as const satisfies Record<string, readonly ModuloPos[]>;
 export type SubrubroPos = keyof typeof SUBRUBROS_POS;
 

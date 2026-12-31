@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import type { MemberContext } from '../common/types/auth-context.type';
+import type { MiembroPos } from './dominio/sucursal';
 import { aMostrar } from './dominio/medida';
 import { codigoPropio, numeroPropio } from './dominio/producto';
 import { gastarLotes, guardable } from './pos-stock';
@@ -21,7 +21,7 @@ interface Precios { precioMayor: number | Prisma.Decimal | null; precioDocena: n
 const soloPrecios = (e: Precios | null): Precios => ({ precioMayor: e?.precioMayor ?? null, precioDocena: e?.precioDocena ?? null, bultoUnidades: e?.bultoUnidades ?? null, bultoPrecio: e?.bultoPrecio ?? null, envase: e?.envase ?? null });
 const hayPrecios = (e: Precios): boolean => Object.values(e).some(Boolean);
 
-const slugDe = (nombre: string) => nombre.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '');
+export const slugDe = (nombre: string) => nombre.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '');
 
 /**
  * Los productos del mostrador: nombre, precio, código de barras y stock. Son los mismos Product de Tienda, cargados en
@@ -36,9 +36,9 @@ export class PosProductosService {
     private readonly audit: AuditService,
   ) {}
 
-  async crear(m: MemberContext, dto: GuardarProductoDto) {
+  async crear(m: MiembroPos, dto: GuardarProductoDto) {
     const { businessId, memberId } = m;
-    const { branchId } = await this.pos.contexto(businessId);
+    const { branchId } = await this.pos.contexto(m);
     if (dto.variantes?.length) return this.crearConVariantes(m, branchId, dto, dto.variantes);
     const codigo = await this.codigoLibre(businessId, dto.codigo);
     const extra = await this.extra(businessId, dto.extra);
@@ -48,7 +48,7 @@ export class PosProductosService {
     const stockMin = guardable(dto.stockMin ?? 0, unidad);
     const p = await this.prisma.product.create({
       data: {
-        businessId, name: dto.nombre, basePrice: dto.precio, cost: dto.costo ?? null, status: 'DRAFT', categoryId, unidadMedida: unidad,
+        businessId, name: dto.nombre, basePrice: dto.precio, cost: dto.costo ?? null, status: 'DRAFT', categoryId, marca: dto.marca || null, unidadMedida: unidad,
         variants: {
           create: {
             price: dto.precio, cost: dto.costo ?? null, barcode: codigo, isDefault: true,
@@ -65,13 +65,13 @@ export class PosProductosService {
   }
 
   /** Un producto con talles, colores o los dos: una variante por combinación, todas al mismo precio. */
-  private async crearConVariantes(m: MemberContext, branchId: string, dto: GuardarProductoDto, pedidas: VarianteDto[]) {
+  private async crearConVariantes(m: MiembroPos, branchId: string, dto: GuardarProductoDto, pedidas: VarianteDto[]) {
     const { businessId, memberId } = m;
     if (dto.unidad) throw new BadRequestException('Lo que va por kilo o por metro no lleva talles.');
     const precios = soloPrecios((await this.extra(businessId, dto.extra)) ?? null);
     const categoryId = await this.categoria(businessId, dto.categoria);
     const p = await this.prisma.$transaction(async (tx) => {
-      const nuevo = await tx.product.create({ data: { businessId, name: dto.nombre, basePrice: dto.precio, cost: dto.costo ?? null, status: 'DRAFT', categoryId }, select: { id: true } });
+      const nuevo = await tx.product.create({ data: { businessId, name: dto.nombre, basePrice: dto.precio, cost: dto.costo ?? null, status: 'DRAFT', categoryId, marca: dto.marca || null }, select: { id: true } });
       await this.sumarVariantes(tx, { businessId, branchId, memberId, productId: nuevo.id, precio: dto.precio, costo: dto.costo ?? null, precios }, pedidas);
       return tx.product.findUniqueOrThrow({ where: { id: nuevo.id }, select: { id: true, variants: { select: { id: true } } } });
     }, { timeout: 30_000 });
@@ -80,9 +80,9 @@ export class PosProductosService {
   }
 
   /** Suma talles o colores a un producto que ya los tiene. Los que ya están no se tocan. */
-  async agregarVariantes(m: MemberContext, productId: string, pedidas: VarianteDto[]) {
+  async agregarVariantes(m: MiembroPos, productId: string, pedidas: VarianteDto[]) {
     const { businessId, memberId } = m;
-    const { branchId } = await this.pos.contexto(businessId);
+    const { branchId } = await this.pos.contexto(m);
     const p = await this.prisma.product.findFirst({
       where: { id: productId, businessId, deletedAt: null },
       select: { name: true, _count: { select: { options: true } }, variants: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' }, take: 1, select: { price: true, cost: true, pos: true } } },
@@ -134,7 +134,7 @@ export class PosProductosService {
   }
 
   /** Cambia muchos precios de una vez. Los que ya no están se saltean. */
-  async cambiarPrecios(m: MemberContext, precios: PrecioDto[]) {
+  async cambiarPrecios(m: MiembroPos, precios: PrecioDto[]) {
     const { businessId, memberId } = m;
     await this.pos.contexto(businessId);
     const ids = precios.map((p) => p.id);
@@ -160,7 +160,7 @@ export class PosProductosService {
    * Un código propio para los que no tienen. Va con 04 adelante, que está reservado para uso interno: no puede ser el de
    * un producto de fábrica, y no se confunde con las etiquetas de la balanza (que empiezan con 2).
    */
-  async ponerCodigos({ businessId, memberId }: MemberContext, ids: string[]) {
+  async ponerCodigos({ businessId, memberId }: MiembroPos, ids: string[]) {
     await this.pos.contexto(businessId);
     const [sin, usados] = await Promise.all([
       this.prisma.productVariant.findMany({ where: { id: { in: ids }, deletedAt: null, barcode: null, product: { businessId, deletedAt: null } }, select: { id: true } }),
@@ -173,9 +173,9 @@ export class PosProductosService {
     return { puestos: sin.length };
   }
 
-  async cambiar(m: MemberContext, id: string, dto: GuardarProductoDto) {
+  async cambiar(m: MiembroPos, id: string, dto: GuardarProductoDto) {
     const { businessId, memberId } = m;
-    const { branchId } = await this.pos.contexto(businessId);
+    const { branchId } = await this.pos.contexto(m);
     const v = await this.buscar(businessId, id);
     const codigo = await this.codigoLibre(businessId, dto.codigo, id);
     const categoryId = await this.categoria(businessId, dto.categoria);
@@ -185,7 +185,7 @@ export class PosProductosService {
     const stockMin = guardable(dto.stockMin ?? 0, unidad);
     const extra = await this.extra(businessId, dto.extra, id);
     await this.prisma.$transaction(async (tx) => {
-      await tx.product.update({ where: { id: v.productId }, data: { name: dto.nombre, categoryId, unidadMedida: unidad, ...(unica ? { basePrice: dto.precio, cost: dto.costo ?? null } : {}) } });
+      await tx.product.update({ where: { id: v.productId }, data: { name: dto.nombre, categoryId, marca: dto.marca === undefined ? undefined : dto.marca || null, unidadMedida: unidad, ...(unica ? { basePrice: dto.precio, cost: dto.costo ?? null } : {}) } });
       await tx.productVariant.update({ where: { id }, data: { price: dto.precio, cost: dto.costo ?? null, barcode: codigo } });
       if (dto.todos && !unica) {
         await tx.productVariant.updateMany({ where: { productId: v.productId, deletedAt: null }, data: { price: dto.precio, cost: dto.costo ?? null } });
@@ -222,9 +222,9 @@ export class PosProductosService {
   }
 
   /** `sumar`: llegó mercadería. `contar`: se contó y hay tanto. `dejar`: no se le lleva más el stock. */
-  async ajustarStock(m: MemberContext, id: string, dto: AjustarStockDto) {
+  async ajustarStock(m: MiembroPos, id: string, dto: AjustarStockDto) {
     const { businessId, memberId } = m;
-    const { branchId } = await this.pos.contexto(businessId);
+    const { branchId } = await this.pos.contexto(m);
     const unidad = (await this.buscar(businessId, id)).product.unidadMedida;
     if (dto.accion === 'dejar') {
       await this.prisma.variantStock.deleteMany({ where: { variantId: id, branchId } });
@@ -255,7 +255,7 @@ export class PosProductosService {
     });
   }
 
-  async borrar(m: MemberContext, id: string) {
+  async borrar(m: MiembroPos, id: string) {
     const { businessId, memberId } = m;
     await this.pos.contexto(businessId);
     const v = await this.buscar(businessId, id);

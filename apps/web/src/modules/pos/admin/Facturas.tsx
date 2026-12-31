@@ -22,16 +22,17 @@ export default function Facturas() {
 }
 
 /** La factura de una venta, adentro de su detalle. No dibuja nada si el negocio no activó Facturas (o si no hay internet). */
-export function FacturaVenta({ id, anulada, gestiona }: { id: string; anulada: boolean; gestiona: boolean }) {
+/** `devuelve`: puede anular la factura. Con una parte devuelta ya no se factura: el total no sería el que quedó. */
+export function FacturaVenta({ id, anulada, gestiona, devuelve = gestiona, conDevolucion }: { id: string; anulada: boolean; gestiona: boolean; devuelve?: boolean; conDevolucion?: boolean }) {
   const f = useFactura(arcaPos, id)
-  return f.datos ? <VistaFactura {...f} datos={f.datos} id={id} anulada={anulada} gestiona={gestiona} /> : null
+  return f.datos ? <VistaFactura {...f} datos={f.datos} id={id} anulada={anulada} gestiona={gestiona} devuelve={devuelve} conDevolucion={conDevolucion} /> : null
 }
 
 type Paso = 'ver' | 'emitir' | 'anular'
-export function VistaFactura({ id, anulada, gestiona, datos, trabajando, error, hacer, pdf, pasoInicial = 'ver' }: Omit<ReturnType<typeof useFactura>, 'datos'> & { id: string; anulada: boolean; gestiona: boolean; datos: FacturaActiva; pasoInicial?: Paso }) {
+export function VistaFactura({ id, anulada, gestiona, devuelve = gestiona, conDevolucion, datos, trabajando, error, hacer, pdf, pasoInicial = 'ver' }: Omit<ReturnType<typeof useFactura>, 'datos'> & { id: string; anulada: boolean; gestiona: boolean; devuelve?: boolean; conDevolucion?: boolean; datos: FacturaActiva; pasoInicial?: Paso }) {
   const [paso, setPaso] = useState<Paso>(pasoInicial)
   const { factura, notaPendiente, pendientes, historial, rechazo } = leerComprobantes(datos.comprobantes)
-  const seFactura = !anulada && datos.total > 0
+  const seFactura = !anulada && !conDevolucion && datos.total > 0
   if (!seFactura && !datos.comprobantes.length) return null
   const yVolver = (accion: () => Promise<unknown>) => void hacer(accion).then(() => setPaso('ver'))
   const emitida = factura?.estado === 'AUTORIZADA' ? factura : null
@@ -48,7 +49,7 @@ export function VistaFactura({ id, anulada, gestiona, datos, trabajando, error, 
           </div>
         </> : <div className="pos-dos">
           <button type="button" className="rv-btn" onClick={() => pdf(emitida)}>Descargar factura</button>
-          {gestiona && !notaPendiente && <button type="button" className="rv-btn" onClick={() => setPaso('anular')}>Anular factura</button>}
+          {devuelve && !notaPendiente && <button type="button" className="rv-btn" onClick={() => setPaso('anular')}>Anular factura</button>}
         </div>}
       </>}
       {pendientes.map(c => (

@@ -1,6 +1,7 @@
 // Lo que la caja sabe y lo que hace. El contrato de la API: apps/api/src/pos (README.md y dominio/operaciones.ts).
 
 import type { FormatoBalanza } from './balanza'
+import type { Cupon, CuponUsado } from './cupones'
 import type { Medida, Unidad } from './medida'
 import type { Promo, PromoHecha } from './promos'
 import type { Modulo, Vista } from './subrubros'
@@ -17,6 +18,7 @@ export interface Producto {
   precio: number
   costo: number | null
   categoriaId: string | null
+  marca?: string | null
   /** null o ausente: por unidad. 'KG' o 'M': el precio es del kilo o del metro, y el stock va en eso. */
   unidad?: Unidad | null
   /** null: no se le lleva el stock. */
@@ -43,6 +45,8 @@ export interface Caja {
   id: string
   /** Cuál de las cajas del local. '' o ausente: la principal. */
   puesto?: string
+  /** El nombre de su sucursal. */
+  sucursal?: string
   abiertaEn: string
   abiertaPor: string | null
   cerradaEn: string | null
@@ -76,11 +80,17 @@ export interface ConfigPos {
   puestos?: string[]
 }
 
+/** Lo que se le puede dar a un empleado de a una tarea. */
+export type Tarea = 'descuentos' | 'devoluciones' | 'productos' | 'compras' | 'clientes' | 'reportes'
+/** Un depósito guarda mercadería y no vende. */
+export interface Sucursal { id: string; nombre: string; direccion: string | null; deposito: boolean; principal: boolean }
+
 /** Todo lo que hace falta para vender: se guarda en el navegador y con eso sigue sin internet. */
 export interface Base {
   servidor: string
   negocio: Negocio
-  permisos: { gestiona: boolean }
+  /** `gestiona` da todo. Las tareas faltan en lo que quedó guardado antes de que existieran: ahí vale solo `gestiona`. */
+  permisos: { gestiona: boolean } & Partial<Record<Tarea, boolean>>
   config: ConfigPos
   productos: Producto[]
   categorias: Categoria[]
@@ -89,11 +99,22 @@ export interface Base {
   caja: Caja | null
   /** Sin esto (guardado en el navegador antes de que existieran): ninguna. */
   promos?: Promo[]
+  cupones?: Cupon[]
+  /** La de esta computadora, y todas las que hay. */
+  sucursal?: string
+  sucursales?: Sucursal[]
   /** Los encargos y presupuestos sin cobrar. */
   documentos?: Documento[]
   /** Las demás cajas abiertas del local. Solo para quien administra. */
   otrasCajas?: Caja[]
+  /** Puede mostrar el QR de Mercado Pago con el importe. */
+  qr?: boolean
+  /** De quién son los posnet a los que esta caja les manda el importe. */
+  posnets?: Proveedor[]
 }
+
+/** Con quién cobra la caja sola: el QR es de Mercado Pago; el posnet, de cualquiera. */
+export type Proveedor = 'MERCADOPAGO' | 'PAYWAY' | 'NAVE' | 'CLOVER'
 
 // ─── Lo que hace la caja ───
 
@@ -125,8 +146,8 @@ export interface Documento {
   venta: number | null
 }
 
-interface OpBase { id: string; fecha: string; miembroId: string | null; sinConexion: boolean; /** En cuál de las cajas del local. */ puesto?: string }
-export interface OpVenta extends OpBase { tipo: 'venta'; cajaId: string | null; clienteId: string | null; renglones: RenglonVendido[]; promos?: PromoHecha[]; descuento: number; pagos: PorMedio[]; fiado: number; recibido: number | null; /** El encargo o presupuesto que se cobra. */ documentoId?: string | null; sena?: number; devueltos?: Devuelto[]; /** Lo que se paga con lo devuelto. */ cambio?: number }
+interface OpBase { id: string; fecha: string; miembroId: string | null; sinConexion: boolean; /** En cuál de las cajas del local. */ puesto?: string; /** En qué sucursal. Sin ella, la principal. */ sucursal?: string }
+export interface OpVenta extends OpBase { tipo: 'venta'; cajaId: string | null; clienteId: string | null; renglones: RenglonVendido[]; promos?: PromoHecha[]; cupon?: CuponUsado | null; descuento: number; pagos: PorMedio[]; /** Los que se pagaron con el QR o el posnet de la caja: ya están sumados en `pagos`. */ cobros?: string[]; fiado: number; recibido: number | null; /** El encargo o presupuesto que se cobra. */ documentoId?: string | null; sena?: number; devueltos?: Devuelto[]; /** Lo que se paga con lo devuelto. */ cambio?: number }
 export interface OpDocumento extends OpBase, Pick<Documento, 'clase' | 'clienteId' | 'nombre' | 'telefono' | 'nota' | 'renglones' | 'descuento' | 'total' | 'sena' | 'entrega' | 'vence'> { tipo: 'documento'; cajaId: string | null }
 export interface OpCancelarDocumento extends OpBase { tipo: 'cancelar_documento'; documentoId: string }
 export interface OpAbrirCaja extends OpBase { tipo: 'abrir_caja'; montoInicial: number }
@@ -135,7 +156,7 @@ export interface OpMovimiento extends OpBase { tipo: 'movimiento'; cajaId: strin
 export interface OpCobroFiado extends OpBase { tipo: 'cobro_fiado'; cajaId: string | null; clienteId: string; monto: number; metodo: Metodo; nota: string | null }
 export interface OpCliente extends OpBase { tipo: 'cliente'; nombre: string; telefono: string | null }
 export type Operacion = OpVenta | OpAbrirCaja | OpCerrarCaja | OpMovimiento | OpCobroFiado | OpCliente | OpDocumento | OpCancelarDocumento
-type SinComunes<T> = T extends Operacion ? Omit<T, 'fecha' | 'miembroId' | 'sinConexion' | 'puesto'> : never
+type SinComunes<T> = T extends Operacion ? Omit<T, 'fecha' | 'miembroId' | 'sinConexion' | 'puesto' | 'sucursal'> : never
 /** Lo que decide cada pantalla; la fecha, quién y si había internet los pone usePos. */
 export type OperacionNueva = SinComunes<Operacion>
 
@@ -170,8 +191,15 @@ export interface Venta {
   sena?: number
   cambio?: number
   devueltos?: Devuelto[]
-  renglones: RenglonVendido[]
+  cupon?: { codigo: string; monto: number } | null
+  /** Su sucursal, si no es la de esta computadora. */
+  sucursal?: string | null
+  /** `vale`: lo que se cobró de verdad por ese renglón, con su parte de los descuentos. `devuelto`: cuánto ya volvió. */
+  renglones: (RenglonVendido & { id?: string; vale?: number; devuelto?: number })[]
+  /** Las partes que ya volvieron. `fiado`: lo que se descontó de la deuda en lugar de darle plata. */
+  devoluciones?: { id: string; fecha: string; quien: string | null; monto: number; metodo: Metodo | null; fiado: number; repone: boolean; renglones: { nombre: string; detalle: string | null; cantidad: number; importe: number; milesimas?: number | null }[] }[]
   pagos: PorMedio[]
+  cobros?: { id: string; proveedor: Proveedor; monto: number; medio: Metodo; devuelto: boolean }[]
   anulada: { fecha: string; quien: string | null } | null
 }
 export interface VentasDelDia {
@@ -179,12 +207,14 @@ export interface VentasDelDia {
   pagina: number
   paginas: number
   cantidad: number
-  resumen: { ventas: number; total: number; fiado: number; porMedio: PorMedio[] }
+  resumen: { ventas: number; total: number; fiado: number; devuelto?: number; porMedio: PorMedio[] }
   ventas: Venta[]
 }
 export interface Cuenta {
   cliente: Cliente
   movimientos: { id: string; tipo: 'CARGO' | 'PAGO' | 'ANULACION'; monto: number; metodo: Metodo | null; nota: string | null; fecha: string; quien: string | null; venta: { numero: number; detalle: string } | null }[]
+  /** Todo lo que compró, haya pagado o quedado debiendo. */
+  compras: { cantidad: number; total: number; ultimas: { id: string; fecha: string; numero: number; total: number; detalle: string }[] }
 }
 /** Quién está en la caja. */
 export interface Quien { miembroId: string; nombre: string; rol: string; negocioId: string; negocio: string; subrubros: string[] }

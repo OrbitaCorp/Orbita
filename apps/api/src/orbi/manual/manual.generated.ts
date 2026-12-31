@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "bc1596f998681a14",
+  "version": "6293ce7647e9d7c8",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1644,7 +1644,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Empezar",
           "titulo": "Las secciones del panel",
           "pista": "dónde está cada cosa",
-          "texto": "- Inicio: Lo que se vendió hoy, cómo está la caja, qué hay que reponer y quién debe. Mientras falte algo para empezar, muestra los primeros pasos.\n- Vender: La caja: se lee o se busca el producto y se cobra.\n- Ventas: Las ventas de cada día, para verlas, buscarlas, reimprimir el ticket, facturarlas o anularlas.\n- Encargos y Presupuestos: Lo que se guardó sin cobrar. Están en los rubros que los usan.\n- Caja: Abrirla, anotar la plata que entra y sale, y cerrarla contando el efectivo.\n- Productos: Precios, códigos, categorías y stock.\n- Promociones: El 2x1, el 3x2 y la segunda unidad con descuento. Está en los rubros que las usan.\n- Mercadería: Las compras, los vencimientos, la merma y el desposte. Se ve lo que usa tu rubro; si es una sola cosa, la sección se llama así.\n- Fiado: Lo que debe cada cliente y sus pagos.\n- Reportes: Cuánto se vendió, qué se vendió más y cuánto se ganó.\n- Facturas: La factura electrónica de ARCA, si la querés usar.\n- Equipo: Quién entra a la caja con su cuenta.\n- Configuración: Los datos del negocio, el rubro, las funciones, la balanza y el ticket.\n\nDato: Quien es cajero entra directo a Vender y no ve Inicio, Promociones, Mercadería, Reportes, Facturas, Equipo ni Configuración."
+          "texto": "- Inicio: Lo que se vendió hoy, cómo está la caja, qué hay que reponer y quién debe. Mientras falte algo para empezar, muestra los primeros pasos.\n- Vender: La caja: se lee o se busca el producto y se cobra.\n- Ventas: Las ventas de cada día, para verlas, buscarlas, reimprimir el ticket, facturarlas o anularlas.\n- Encargos y Presupuestos: Lo que se guardó sin cobrar. Están en los rubros que los usan.\n- Caja: Abrirla, anotar la plata que entra y sale, y cerrarla contando el efectivo.\n- Clientes: Quiénes te compran, qué se llevaron y, si fiás, lo que debe cada uno y sus pagos. Con el fiado prendido se llama Clientes y fiado.\n- Productos: Precios, códigos y categorías.\n- Stock: Cuánto queda de cada producto, qué hay que reponer, cuánto vale la mercadería y por qué subió o bajó.\n- Pases: La mercadería que va del depósito a un local, o entre locales. Está si tenés más de un lugar.\n- Promociones: El 2x1, el 3x2 y la segunda unidad con descuento. Está en los rubros que las usan.\n- Cupones: Los códigos que dice el cliente para que le descuenten.\n- Vencimientos, Merma y Desposte: Lo que está por vencer, lo que se pierde y los cortes de la media res. Están en los rubros que los usan.\n- Compras y Proveedores: La mercadería que entra, a quién se la comprás y cuánto le debés.\n- Gastos: El alquiler, la luz, los sueldos: lo que cuesta tener abierto.\n- Reportes: Cuánto se vendió, qué se vendió más y cuánto te quedó.\n- Facturas: La factura electrónica de ARCA, si la querés usar.\n- Equipo: Quién entra a la caja con su cuenta, y qué puede hacer.\n- Configuración: Los datos del negocio, el rubro, las funciones, las sucursales, la balanza y el ticket.\n\nDato: Cada uno ve lo que su rol le deja. Un cajero entra directo a Vender y no ve Inicio, Stock, las compras, los gastos, Reportes, Facturas, Equipo ni Configuración, salvo que se lo habilites en Equipo."
         },
         {
           "id": "pos.rubros-y-funciones",
@@ -1659,6 +1659,41 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "titulo": "Cobrar una venta",
           "pista": "cómo vendo, pagar con dos medios, dar vuelto",
           "texto": "1. Cargá lo que lleva: Leé el código con el lector, o escribí parte del nombre y tocá el producto. Para llevar varios, escribí la cantidad antes: 3*gaseosa.\n2. Cobrá: Tocá \"Cobrar\", o la tecla F2.\n3. Elegí cómo paga: En efectivo, poné con cuánto paga y te dice el vuelto. Si paga con dos medios, poné la parte del primero y seguí con el otro.\n\nLo que no está cargado se cobra con \"Importe libre\". Si se lee un código que no está, se puede \"Cargar el producto\" en el momento.\n\nCon \"En espera\" se guarda la venta a medio armar para atender a otra persona y retomarla después.\n\nDato: Sin internet se vende igual: las ventas quedan guardadas en ese dispositivo y se mandan solas cuando vuelve."
+        },
+        {
+          "id": "pos.cobrar-con-qr",
+          "capitulo": "Vender",
+          "titulo": "Cobrar con QR de Mercado Pago",
+          "pista": "mostrar el código en la pantalla, QR con el importe, me pagaron y no lo anoté",
+          "texto": "1. Conectá tu cuenta: Una sola vez: en Configuración, en Cobrar con QR de Mercado Pago, tocá \"Conectar Mercado Pago\". Después elegí en qué local cobrás, o escribí la dirección, y tocá \"Cobrar en este local\".\n2. Mostrá el QR: Al cobrar, elegí QR y tocá Mostrar el QR. Aparece con el importe puesto: el cliente lo escanea y paga.\n3. Esperá el pago: La caja se entera sola y cierra la venta. Si el cliente cambia de idea, tocá \"Cobrar de otra forma\".\n\nSi alguien pagó y la venta no llegó a cerrarse, el próximo cobro lo avisa: tocá \"Usarlo en esta venta\" o \"Devolverlo\".\n\nDato: El QR dura 10 minutos y necesita internet. Sin internet, o si pagan con un QR tuyo de otra billetera, se anota como siempre: con QR elegido, \"Ya pagó con otro QR\"."
+        },
+        {
+          "id": "pos.cobrar-con-posnet",
+          "capitulo": "Vender",
+          "titulo": "Cobrar con el posnet de Mercado Pago",
+          "pista": "Point, tarjeta, que el importe aparezca solo en el posnet, débito y crédito",
+          "texto": "1. Vinculá el posnet: Prendelo, escaneá con la app de Mercado Pago el QR que muestra, y elegí la sucursal y la caja.\n2. Elegilo en la caja: En Configuración, en Cobrar con el posnet de Mercado Pago, elegilo y tocá \"Usar en esta caja\". Si te lo pide, apagalo y volvé a prenderlo. Antes tenés que haber conectado tu cuenta, en Cobrar con QR de Mercado Pago.\n3. Cobrá: Elegí Débito o Crédito y tocá Mandar al posnet. El importe aparece solo en el aparato, el cliente pasa la tarjeta, y la venta se cierra sola.\n\nSi el cliente paga con otra tarjeta que la que elegiste, la venta queda anotada con la que usó. Si la rechazan, la caja te dice por qué.\n\nDato: Mientras lo usa la caja, en el posnet no se escribe el importe a mano: para volver a hacerlo, en Configuración tocá \"Dejar de usarlo\". Con un posnet de otra marca, cobrá en el aparato y anotalo en la caja con \"Ya pagó en otro posnet\" o eligiendo la tarjeta."
+        },
+        {
+          "id": "pos.cobrar-con-payway",
+          "capitulo": "Vender",
+          "titulo": "Cobrar con el posnet de Payway",
+          "pista": "LaPos, terminal, tarjeta, que el importe aparezca solo en el posnet, clave, número de terminal",
+          "texto": "1. Pedile las claves a Payway: Pediles la integración POS Integrado ECR para tu comercio. Te dan una clave pública y una secreta.\n2. Cargalas: Una sola vez: en Configuración, en Cobrar con el posnet de Payway, poné el CUIT y las dos claves, y tocá \"Conectar Payway\".\n3. Decí cuál usa la caja: Escribí el número de terminal, que está en cualquier ticket del posnet al lado de TERM, y tocá \"Usar en esta caja\".\n4. Cobrá: Elegí Débito o Crédito y tocá Mandar al posnet. El importe aparece solo en el aparato, el cliente pasa la tarjeta, y la venta se cierra sola.\n\nSi la caja tiene también el posnet de Mercado Pago, al elegir la tarjeta se elige en cuál cobrar. Un cobro que ya está en el posnet de Payway se cancela en el aparato, con el botón rojo.\n\nDato: Las devoluciones de Payway se terminan en el posnet, que puede pedir la tarjeta con la que se pagó. Para sacarlo de una caja, en Configuración tocá \"Dejar de usarlo\"."
+        },
+        {
+          "id": "pos.cobrar-con-nave",
+          "capitulo": "Vender",
+          "titulo": "Cobrar con Nave Point",
+          "pista": "Nave, Galicia, Naranja X, posnet, tarjeta, que el importe aparezca solo en el posnet, ID del punto de venta",
+          "texto": "1. Buscá el ID en Nave: Entrá a tu cuenta de Nave, a Integraciones, y copiá el ID del punto de venta.\n2. Pegalo en la caja: Una sola vez: en Configuración, en Cobrar con Nave Point, pegalo y tocá \"Usar en esta caja\".\n3. Cobrá: Elegí Débito o Crédito y tocá Mandar al posnet. El importe aparece solo en el Nave Point, el cliente paga, y la venta se cierra sola.\n\nSi la caja tiene más de un posnet, al elegir la tarjeta se elige en cuál cobrar. Si se corta la conexión justo al mandarlo, la caja te pide que mires el aparato: si el importe está ahí, cobrá; si no, tocá \"Cobrar de otra forma\".\n\nDato: Al anular una venta, lo que entró por Nave se devuelve solo, siempre entero. Para sacarlo de una caja, en Configuración tocá \"Dejar de usarlo\"."
+        },
+        {
+          "id": "pos.cobrar-con-clover",
+          "capitulo": "Vender",
+          "titulo": "Cobrar con Clover",
+          "pista": "Clover Flex, Clover Mini, Fiserv, posnet, tarjeta, que el importe aparezca solo en el aparato, Cloud Pay Display",
+          "texto": "1. Preparalo: En el Clover, desde More Tools, instalá la app Cloud Pay Display, abrila y tocá Start. Tiene que quedar abierta para cobrar desde la caja.\n2. Conectá tu cuenta: Una sola vez: en Configuración, en Cobrar con Clover, tocá \"Conectar Clover\" y entrá con tu usuario de Clover para dar el permiso.\n3. Elegí el aparato: Elegí cuál usa la caja y tocá \"Usar en esta caja\". Cada Clover va con una sola caja.\n4. Cobrá: Elegí Débito o Crédito y tocá Mandar al posnet. El importe aparece solo en el Clover, el cliente paga, y la venta se cierra sola.\n\nSi la caja tiene más de un posnet, al elegir la tarjeta se elige en cuál cobrar. Si el cliente cambia de idea, tocá \"Cobrar de otra forma\".\n\nDato: Al anular una venta, lo que entró por Clover se devuelve desde la caja, con el aparato prendido. Para sacarlo de una caja, en Configuración tocá \"Dejar de usarlo\"."
         },
         {
           "id": "pos.vender-por-peso",
@@ -1724,11 +1759,25 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "texto": "Armá la venta y tocá \"Presupuesto\". Poné a nombre de quién y hasta cuándo vale, y \"Guardar presupuesto\". Se imprime o se manda por WhatsApp.\n\nCuando lo acepta, abrilo en Presupuestos y tocá \"Cobrar\": mantiene los precios que tenía, aunque los hayas cambiado."
         },
         {
+          "id": "pos.usar-cupon",
+          "capitulo": "Vender",
+          "titulo": "Descontar con un cupón",
+          "pista": "código de descuento, vino con un volante, cupón",
+          "texto": "Con la venta armada, tocá \"Cupón\", escribí el código que dice el cliente y tocá \"Aplicar\". Se ve cuánto descuenta y en cuánto queda. Para sacarlo, \"Quitar cupón\".\n\nDato: Va uno por venta y se calcula al final, después de las promociones y del descuento a mano. El botón aparece si hay algún cupón activo."
+        },
+        {
+          "id": "pos.devolver-parte",
+          "capitulo": "Vender",
+          "titulo": "Devolver una parte de la venta",
+          "pista": "me devolvió una sola cosa, vino fallado, devolución parcial, reintegro",
+          "texto": "1. Buscá la venta: En Ventas, abrila y tocá \"Devolver una parte\".\n2. Marcá qué devuelve: Elegí cada producto y cuántos. La caja calcula cuánto devolverle, con los descuentos que tuvo, y lo podés cambiar.\n3. Elegí cómo le das la plata: En efectivo sale de la caja abierta. Si la venta fue fiada, primero se descuenta de lo que debe.\n\nCon Vuelve al stock prendido se puede volver a vender. Si está roto o vencido, apagalo: queda anotado como merma.\n\nDato: Si devuelve todo, conviene \"Anular venta\". Lo que pagó con tarjeta o QR y se devuelve en parte hay que reintegrarlo por ese medio: acá queda anotado."
+        },
+        {
           "id": "pos.anular-venta",
           "capitulo": "Vender",
           "titulo": "Anular una venta",
           "pista": "me equivoqué al cobrar, devolver la plata",
-          "texto": "En Ventas, abrí la venta y tocá \"Anular venta\". Los productos vuelven al stock, lo fiado se descuenta de la cuenta del cliente y el efectivo sale de la caja abierta. Lo pagado con tarjeta, QR o transferencia hay que devolverlo por ese medio. No se puede deshacer. Si la venta ya tiene factura, primero se anula la factura.\n\nDesde el mismo lugar se puede volver a \"Imprimir ticket\". Una venta de otro día se encuentra con el buscador: por número, cliente, producto o número de serie."
+          "texto": "En Ventas, abrí la venta y tocá \"Anular venta\". Los productos vuelven al stock, lo fiado se descuenta de la cuenta del cliente y el efectivo sale de la caja abierta. Lo que entró por Mercado Pago, con el QR de la caja o con su posnet, y lo de Nave Point y Clover se devuelve solo; lo del posnet de Payway se devuelve en el aparato, y la caja lo manda; lo demás que se pagó sin efectivo hay que devolverlo por ese medio. Algunas tarjetas se devuelven en el posnet: la caja te avisa. No se puede deshacer. Si la venta ya tiene factura, primero se anula la factura.\n\nDesde el mismo lugar se puede volver a \"Imprimir ticket\". Una venta de otro día se encuentra con el buscador: por número, cliente, producto o número de serie."
         },
         {
           "id": "pos.abrir-y-cerrar",
@@ -1742,14 +1791,35 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Caja",
           "titulo": "Tener varias cajas",
           "pista": "dos cajeros, supermercado, caja 2",
-          "texto": "1. Creá las cajas: En Configuración, prendé Varias cajas, escribí el nombre en Otra caja y tocá \"Sumar caja\". Después, \"Guardar cambios\".\n2. Decí cuál es cada computadora: En cada una, entrá a Caja y elegí en Este dispositivo es. Se hace una sola vez.\n\nCada caja se abre y se cierra por su lado, con su efectivo. Quien administra ve en Caja las otras que están abiertas y lo vendido en todo el local."
+          "texto": "1. Creá las cajas: En Configuración, prendé Varias cajas, escribí el nombre en Otra caja y tocá \"Sumar caja\". Después, \"Guardar cambios\".\n2. Decí cuál es cada computadora: En cada una, entrá a Caja y elegí en Este dispositivo es. Se hace una sola vez.\n\nCada caja se abre y se cierra por su lado, con su efectivo. Quien ve los reportes ve en Caja las otras que están abiertas y lo vendido entre todas."
+        },
+        {
+          "id": "pos.sucursales",
+          "capitulo": "Caja",
+          "titulo": "Tener sucursales o un depósito",
+          "pista": "dos locales, otro local, depósito, galpón, stock por sucursal",
+          "texto": "1. Agregá el lugar: En Configuración, en Sucursales y depósitos, tocá \"Agregar una sucursal o un depósito\". Si ahí solo se guarda mercadería, prendé Es un depósito.\n2. Decí dónde está cada computadora: En cada una, entrá a Caja y elegí en Este dispositivo está en. Desde ahí vende con el stock de ese lugar.\n3. Mandá la mercadería: En Pases, tocá \"Pasar mercadería\".\n\nLos productos, los precios y los clientes son los mismos en todas. El stock, las cajas y la dirección del ticket son de cada una. En Reportes se ve todo junto o una sola.\n\nPara cerrar una, tocala y elegí \"Cerrar la sucursal\" o \"Cerrar el depósito\". Antes hay que pasar su mercadería a otro lado y cerrar su caja."
         },
         {
           "id": "pos.cargar-producto",
           "capitulo": "Productos",
           "titulo": "Cargar un producto",
-          "pista": "agregar mercadería, cambiar el precio, stock",
+          "pista": "agregar mercadería, cambiar el precio, sin costo",
           "texto": "En Productos, tocá \"Producto nuevo\". Con el nombre y el precio alcanza; el código se lee con el lector y la categoría se elige o se escribe una nueva. Para cambiar un precio, tocá el producto.\n\nEn los rubros que pesan o miden, Se vende dice si va por unidad, por kilo o por metro: el precio y el stock pasan a ser de eso.\n\nEl stock es opcional: se prende con Llevar el stock y baja solo con cada venta. Cuando llega mercadería se usa \"Sumar\"; para corregirlo, \"Contar de nuevo\"."
+        },
+        {
+          "id": "pos.importar-excel",
+          "capitulo": "Productos",
+          "titulo": "Cargar los productos desde un Excel",
+          "pista": "lista de precios, planilla, subir muchos productos, pasar de otro sistema",
+          "texto": "1. Bajá la planilla: En Productos, tocá \"Importar desde Excel\" y después \"Bajar la planilla\". Si ya tenés productos, el botón es \"Bajar mis productos\" y salen todos. También sirve tu propia lista, si la primera fila tiene los títulos.\n2. Completala: Hacen falta el nombre y el precio. El código, la categoría, la marca, el costo y el stock son opcionales.\n3. Subila: Tocá \"Elegir el archivo\". Antes de guardar te muestra cuáles son nuevos, cuáles cambian y cuáles tienen un problema, con la fila de cada uno.\n\nDato: Un producto que ya está se reconoce por el código o, si no tiene, por el nombre. Una celda vacía deja lo que había. Los talles y colores nuevos se cargan desde el producto."
+        },
+        {
+          "id": "pos.marcas",
+          "capitulo": "Productos",
+          "titulo": "Ponerles la marca",
+          "pista": "filtrar por marca, qué marca se vende más",
+          "texto": "En el producto, escribí la Marca. En Vender se puede buscar por ella, en Productos se filtra, y en Reportes, en Productos, se ve cuál se vende más."
         },
         {
           "id": "pos.cargar-talles",
@@ -1787,53 +1857,95 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "texto": "Cargá dos productos: la bolsa, por unidad, y el suelto, por kilo. En la bolsa, en Al abrirla pasa a, elegí el suelto y poné cuántos kilos trae.\n\nCuando se termina el suelto, en Productos tocá \"Abrir bolsa\": baja una bolsa y suben sus kilos."
         },
         {
+          "id": "pos.ver-stock",
+          "capitulo": "Stock y compras",
+          "titulo": "Ver y corregir el stock",
+          "pista": "cuánto queda, qué falta reponer, inventario, por qué bajó el stock",
+          "texto": "En Stock se ve cuánto queda de cada producto y cuánto vale todo lo que hay. Con Para reponer quedan los que llegaron al mínimo.\n\nTocá un producto para corregirlo: \"Sumar\" agrega lo que entró y \"Contar de nuevo\" pone lo que contaste. Abajo está cada venta, compra o merma que lo movió, con el día y quién fue."
+        },
+        {
           "id": "pos.anotar-compra",
-          "capitulo": "Mercadería",
+          "capitulo": "Stock y compras",
           "titulo": "Anotar una compra",
           "pista": "proveedor, factura de compra, costo, le debo al proveedor",
-          "texto": "En Mercadería, en Compras, tocá \"Anotar una compra\" y cargá qué entró, cuánto y a qué costo. Al guardar sube el stock y queda el costo nuevo.\n\nSi el costo cambió, la caja dice a cuánto venderlo para ganar lo mismo: \"Usar ese precio\" lo pone.\n\nSi no está paga, apagá Ya está pagada y queda lo que le debés a cada proveedor. Cuando pagás, abrí la compra y tocá \"Anotar el pago\"."
+          "texto": "En Compras, tocá \"Anotar una compra\" y cargá qué entró, cuánto y a qué costo. Al guardar sube el stock y queda el costo nuevo.\n\nSi el costo cambió, la caja dice a cuánto venderlo para ganar lo mismo: \"Usar ese precio\" lo pone.\n\nSi no está paga, apagá Ya está pagada y queda lo que le debés a cada proveedor. Cuando pagás, abrí la compra y tocá \"Anotar el pago\"."
+        },
+        {
+          "id": "pos.devolver-al-proveedor",
+          "capitulo": "Stock y compras",
+          "titulo": "Devolverle mercadería al proveedor",
+          "pista": "vino vencido, nota de crédito, saldo a favor, vino de más",
+          "texto": "En Compras, abrí la compra, tocá \"Devolver al proveedor\" y poné cuánto vuelve de cada producto. Baja del stock y se descuenta de lo que le debés.\n\nSi ya se la habías pagado, elegí \"Queda a favor\" y se descuenta de lo que le debas de otras compras, o \"Me devolvió la plata\"."
+        },
+        {
+          "id": "pos.pases",
+          "capitulo": "Stock y compras",
+          "titulo": "Pasar mercadería entre sucursales",
+          "pista": "del depósito al local, mandar mercadería, transferencia de stock, remito",
+          "texto": "En Pases, tocá \"Pasar mercadería\": elegí de dónde sale, a dónde va y cuánto de cada producto. Con \"Guardar el pase\" baja de un lado y sube en el otro.\n\nSi te equivocaste, abrí el pase y tocá \"Deshacer\". En Stock, al tocar un producto se ve cuánto hay en cada lugar."
+        },
+        {
+          "id": "pos.proveedores",
+          "capitulo": "Stock y compras",
+          "titulo": "Llevar los proveedores",
+          "pista": "a quién le compro, cuánto le debo, teléfono del distribuidor, pagarle al proveedor",
+          "texto": "En Proveedores, tocá \"Proveedor nuevo\" y cargá su nombre y su teléfono. También se crea solo al anotar una compra con un nombre que no estaba.\n\nAl abrir uno se ve todo lo que le compraste y cuánto le debés. Con \"Pagarle\" anotás lo que le diste: puede ser una parte, y va cubriendo las compras más viejas.\n\nDato: El pago no saca plata de la caja. Si le pagaste con el efectivo del cajón, anotá también el retiro en Caja."
+        },
+        {
+          "id": "pos.gastos",
+          "capitulo": "Stock y compras",
+          "titulo": "Anotar los gastos",
+          "pista": "alquiler, luz, sueldos, impuestos, cuánto me queda",
+          "texto": "En Gastos, tocá \"Anotar un gasto\", elegí en qué fue y cuánto. En Reportes se resta de la ganancia y se ve cuánto te quedó.\n\nSi lo pagaste con la plata de la caja abierta, prendé Salió del cajón: queda también como retiro y el cierre da justo.\n\nDato: La mercadería para vender no va acá: es una compra. Si la anotás como gasto, se descuenta dos veces."
         },
         {
           "id": "pos.vencimientos",
-          "capitulo": "Mercadería",
+          "capitulo": "Stock y compras",
           "titulo": "Llevar los vencimientos",
           "pista": "qué vence pronto, producto vencido",
           "texto": "La fecha se carga al anotar la compra, o con \"Anotar un vencimiento\" para lo que ya tenés. Lo que se vende se descuenta solo, primero lo más viejo. Inicio avisa cuando algo vence en los próximos 15 días.\n\nAl tocar uno se puede \"Tirar lo que queda\", que baja el stock y lo anota en la merma, o sacarlo de la lista si ya no queda."
         },
         {
           "id": "pos.merma",
-          "capitulo": "Mercadería",
+          "capitulo": "Stock y compras",
           "titulo": "Anotar lo que se tira",
           "pista": "se rompió, se pudrió, consumo propio, falta stock",
           "texto": "Tocá \"Anotar merma\", elegí el producto, cuánto y qué pasó. Baja del stock y queda cuánto costó, también en Reportes."
         },
         {
           "id": "pos.desposte",
-          "capitulo": "Mercadería",
+          "capitulo": "Stock y compras",
           "titulo": "Anotar un desposte",
           "pista": "media res, cortes, costo del kilo de asado",
           "texto": "Tocá \"Anotar un desposte\" y poné cuánto pesó y costó la media res, y cuántos kilos salieron de cada corte. Suman al stock.\n\nEl costo se reparte según lo que vale cada corte: el lomo carga más que el osobuco. La diferencia entre lo que entró y lo que salió es hueso y grasa."
         },
         {
           "id": "pos.armar-promocion",
-          "capitulo": "Promociones",
+          "capitulo": "Promociones y cupones",
           "titulo": "Armar una promoción",
           "pista": "2x1, 3x2, segunda unidad al 50%, oferta por unos días",
           "texto": "1. Elegí de qué tipo: En Promociones, tocá \"Promoción nueva\". Con \"2x1, 3x2…\" ponés cuántas lleva y cuántas paga; con \"Segunda unidad\", qué porcentaje se descuenta en la segunda.\n2. Elegí en qué vale: Buscá los \"Productos\" o leelos con el lector, o marcá \"Categorías enteras\": ahí entran también los que cargues después.\n3. Guardala: Tocá \"Guardar\". El nombre es el que sale en el ticket; si lo dejás vacío se arma solo.\n\nLa caja la aplica sola al llegar a la cantidad, también sin internet. En Vender, cada producto con promoción lo dice al lado, y el descuento se ve en el total y en el ticket.\n\nCon Se pueden mezclar prendido, una gaseosa de cola y una de lima cuentan como dos, y el descuento va en la más barata. Apagado, tiene que llevar dos de la misma. Con Solo algunos días se le pone fecha de inicio, de fin o días de la semana.\n\nPara frenarla por un tiempo, abrila y apagá Activa. Si un producto entra en dos promociones, se aplica la que más descuenta: no se suman. El descuento hecho a mano se calcula sobre lo que queda."
+        },
+        {
+          "id": "pos.armar-cupon",
+          "capitulo": "Promociones y cupones",
+          "titulo": "Armar un cupón",
+          "pista": "código de descuento, volante, clientes que vuelven, 10% con el código",
+          "texto": "En Cupones, tocá \"Cupón nuevo\". Poné el código, que es lo que va a decir el cliente, y si descuenta un \"Porcentaje\" o \"Pesos\".\n\nPodés ponerle una compra mínima, fechas y cuántas veces se puede usar entre todos los clientes. Para frenarlo un tiempo, abrilo y apagá Activo.\n\nDato: Si dos cajas usan el último a la vez sin internet, las dos ventas quedan hechas y la segunda lleva un aviso en Ventas."
         },
         {
           "id": "pos.fiar-y-cobrar",
           "capitulo": "Fiado",
           "titulo": "Fiar y cobrar lo que deben",
           "pista": "cuenta corriente, libreta, pago a cuenta, límite",
-          "texto": "Al cobrar una venta, elegí \"Fiado\" y a quién. Si no está, se anota ahí mismo con \"Cliente nuevo\".\n\nCuando paga, abrí su cuenta en la sección Fiado y tocá \"Anotar un pago\"; puede ser una parte. Con \"Editar\" se le pone un límite: si se pasa, la caja avisa pero deja vender."
+          "texto": "Al cobrar una venta, elegí \"Fiado\" y a quién. Si no está, se anota ahí mismo con \"Cliente nuevo\".\n\nCuando paga, abrí su cuenta en Clientes y fiado y tocá \"Anotar un pago\"; puede ser una parte. Con \"Editar\" se le pone un límite: si se pasa, la caja avisa pero deja vender.\n\nEn la misma ventana, Compras muestra todo lo que se llevó, haya pagado o no."
         },
         {
           "id": "pos.reportes",
           "capitulo": "Reportes y facturas",
           "titulo": "Ver cuánto se vendió y se ganó",
           "pista": "ganancia, lo más vendido, ventas del mes, quién vendió",
-          "texto": "En Reportes elegí hoy, los últimos 7 días, este mes u otras fechas. Muestra lo vendido, lo que más salió, cómo pagaron y quién vendió.\n\nDato: La ganancia se calcula con el costo de cada producto. Lo que no tiene costo cargado no se cuenta, y ahí mismo dice cuánto es."
+          "texto": "En Reportes elegí hoy, los últimos 7 días, este mes u otras fechas. En \"Resumen\" está lo vendido, cómo pagaron y quién vendió. Si tenés sucursales, se puede ver una sola.\n\n- Productos: Lo que más se vendió y cuánto dejó, por categoría y por marca.\n- Clientes: Quiénes compraron más y cuánto fue fiado.\n- Proveedores: Cuánto le compraste a cada uno y cuánto falta pagar.\n- Cajas: Cada caja que se cerró: si dio justa, faltó o sobró.\n- Stock: Cuánto vale la mercadería y lo que hay y no se vende.\n\nCon \"Bajar en Excel\" te llevás los números a una planilla.\n\nTe queda es la ganancia de lo vendido, menos lo que se perdió como merma y los gastos que anotaste en esas fechas.\n\nDato: La ganancia se calcula con el costo de cada producto. Lo que no tiene costo cargado no se cuenta, y ahí mismo dice cuánto es."
         },
         {
           "id": "pos.facturas",
@@ -1847,7 +1959,14 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Equipo",
           "titulo": "Sumar a un cajero",
           "pista": "empleado, contraseña, que otro use la caja",
-          "texto": "En Equipo, tocá \"Sumar a alguien\" y poné su nombre y su email. Aparece su contraseña para pasársela: sirve por 24 horas y al entrar elige la suya.\n\nUn cajero vende, fía y maneja la caja. No cambia precios, no ve costos y no anula ventas. Tocando su nombre se le puede dar otra contraseña con \"Darle otra contraseña\" o \"Sacar\" del equipo."
+          "texto": "En Equipo, tocá \"Sumar a alguien\" y poné su nombre y su email. Aparece su contraseña para pasársela: sirve por 24 horas y al entrar elige la suya.\n\nUn cajero vende, fía y maneja la caja. No cambia precios, no ve costos y no anula ventas, salvo que se lo permitas. Tocando su nombre se le cambia el rol, se le puede dar otra contraseña con \"Darle otra contraseña\" o \"Sacar\" del equipo."
+        },
+        {
+          "id": "pos.permisos",
+          "capitulo": "Equipo",
+          "titulo": "Elegir qué puede hacer cada uno",
+          "pista": "que el cajero pueda hacer descuentos, que no vea la ganancia, encargado, roles",
+          "texto": "En Equipo, en Qué puede hacer cada rol, tocá un rol y prendé lo que le permitís: hacer descuentos, anular y devolver, cambiar productos y precios, cargar compras, cambiar clientes o ver los reportes. Con Puede todo entra también a la configuración.\n\nPara que dos personas puedan cosas distintas, tocá \"Rol nuevo\", por ejemplo Encargado, y después elegilo al tocar el nombre de cada una."
         }
       ]
     }

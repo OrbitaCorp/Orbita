@@ -71,6 +71,9 @@ const CSS = `
   .dark .rvp-cielo { background: #05080F; }
   .rvp-lateral, .rvp-cuerpo { position: relative; }
   .rvp-cuerpo { z-index: 1; }
+  /* Con un cuadro abierto, el contenido sube por encima de la barra lateral: si no, en ventanas
+     medianas la barra le tapa el borde izquierdo. */
+  .rvp-cuerpo:has(.rv-velo) { z-index: 41; }
   .rvp .rvp-main, .dark .rvp .rvp-main { background: transparent; }
   /* Sobre el cielo claro, el texto suelto (el que no está en una tarjeta) va en tinta del cuerpo
      o más oscura: el gris apagado no llega a AA cuando lo cruzan los anillos o la línea del

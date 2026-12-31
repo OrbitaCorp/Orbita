@@ -12,7 +12,7 @@ export class PermissionsGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const requiredPermission = this.reflector.getAllAndOverride<string>(PERMISSION_KEY, [
+    const requiredPermission = this.reflector.getAllAndOverride<string | string[]>(PERMISSION_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
@@ -29,8 +29,9 @@ export class PermissionsGuard implements CanActivate {
     // catálogo (antes de correr su backfill) dejaba al owner afuera de su
     // propia pantalla — pasó con reports.dashboard.
     if (member.roleName === 'owner') return true;
-    if (!member.permissions.includes(requiredPermission)) {
-      throw new ForbiddenException(`Permiso requerido: ${requiredPermission}`);
+    const alcanzan = Array.isArray(requiredPermission) ? requiredPermission : [requiredPermission];
+    if (!alcanzan.some((p) => member.permissions.includes(p))) {
+      throw new ForbiddenException(`Permiso requerido: ${alcanzan[0]}`);
     }
 
     return true;

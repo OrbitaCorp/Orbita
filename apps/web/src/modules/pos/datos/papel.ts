@@ -11,6 +11,7 @@ export interface DatosDelPapel {
   cliente: string | null
   renglones: RenglonVendido[]
   promos?: PromoHecha[]
+  cupon?: { codigo: string; monto: number } | null
   descuento: number
   total: number
   pagos: PorMedio[]
@@ -68,8 +69,8 @@ ${d.anulada ? '<p><b>VENTA ANULADA</b></p>' : ''}
 ${d.renglones.map(r => fila(`${r.nombre}${r.detalle ? ` ${r.detalle}` : ''}`, pesos(totalRenglon(r))) + (r.medida ? `<div class="s">${e(`${enTexto(r.medida)} x ${pesos(r.medida.precio)}`)}</div>` : r.cantidad > 1 ? `<div class="s">${r.cantidad} x ${e(pesos(r.precio))}</div>` : '') + (r.serie ? `<div class="s">Serie ${e(r.serie)}</div>` : '')).join('')}
 ${devueltos.length ? `${d.renglones.length ? '<hr>' : ''}<p>Devolvió</p>${devueltos.map(x => fila(`${x.cantidad > 1 ? `${x.cantidad} ` : ''}${x.nombre}${x.detalle ? ` ${x.detalle}` : ''}`, pesos(-totalRenglon(x)))).join('')}` : ''}
 <hr>
-${d.descuento > 0 || promos.length ? fila('Subtotal', pesos(sumar(d.total, d.descuento, ...promos.map(p => p.monto)))) : ''}
-${promos.map(p => fila(p.nombre, pesos(-p.monto))).join('')}${d.descuento > 0 ? fila('Descuento', pesos(-d.descuento)) : ''}
+${d.descuento > 0 || d.cupon || promos.length ? fila('Subtotal', pesos(sumar(d.total, d.descuento, d.cupon?.monto ?? 0, ...promos.map(p => p.monto)))) : ''}
+${promos.map(p => fila(p.nombre, pesos(-p.monto))).join('')}${d.descuento > 0 ? fila('Descuento', pesos(-d.descuento)) : ''}${d.cupon ? fila(`Cupón ${d.cupon.codigo}`, pesos(-d.cupon.monto)) : ''}
 ${fila('TOTAL', pesos(d.total), 't')}
 <hr>
 ${d.cambio ? fila('Con lo que devolvió', pesos(d.cambio)) : ''}${d.sena ? fila('Seña que ya pagó', pesos(d.sena)) : ''}${(d.pie ?? []).map(([a, b]) => fila(a, b)).join('')}${d.pagos.map(p => fila(nombreMedio(p.metodo), pesos(p.metodo === 'CASH' && vuelto > 0 && d.recibido !== null ? d.recibido : p.monto))).join('')}

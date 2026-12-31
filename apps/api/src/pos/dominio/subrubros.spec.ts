@@ -8,7 +8,7 @@ describe('subrubros del POS', () => {
   });
 
   it('quien elige varios recibe la suma, sin repetir', () => {
-    expect(modulosDe(['kiosco', 'verduleria'])).toEqual(['peso', 'fiado', 'promos', 'venc', 'merma', 'precios']);
+    expect(modulosDe(['kiosco', 'verduleria'])).toEqual(['peso', 'fiado', 'promos', 'venc', 'merma', 'precios', 'prov']);
     expect(modulosDe(['kiosco', 'almacen']).filter((m) => m === 'fiado')).toHaveLength(1);
   });
 

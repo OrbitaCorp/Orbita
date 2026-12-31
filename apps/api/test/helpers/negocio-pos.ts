@@ -28,6 +28,11 @@ export class NegocioPos {
   /** nombre → id de la variante */
   readonly p: Record<string, string> = {};
 
+  /** Desde qué sucursal pide la computadora. Vacío: la principal. */
+  sucursal = '';
+  /** Suma a alguien al equipo con esos permisos y devuelve su sesión. */
+  entrar!: (name: string, codigos: string[]) => Promise<string>;
+
   async crear(): Promise<void> {
     this.app = await createTestApp();
     this.prisma = this.app.get(PrismaService);
@@ -37,7 +42,7 @@ export class NegocioPos {
     const { businessId } = this;
     await this.prisma.branch.create({ data: { businessId, name: 'Principal', isDefault: true } });
     await this.prisma.posConfig.create({ data: { businessId } });
-    const entrar = async (name: string, codigos: string[]): Promise<string> => {
+    this.entrar = async (name: string, codigos: string[]): Promise<string> => {
       const rol = await this.prisma.role.create({ data: { businessId, name, color: '#3B82F6', isDefault: true } });
       const permisos = await this.prisma.permission.findMany({ where: { code: { in: codigos } }, select: { id: true } });
       await this.prisma.rolePermission.createMany({ data: permisos.map((x) => ({ roleId: rol.id, permissionId: x.id })) });
@@ -47,8 +52,8 @@ export class NegocioPos {
       if (!body.token) throw new Error(`No pudo entrar ${name}: ${JSON.stringify(body)}`);
       return body.token;
     };
-    this.owner = await entrar('owner', PERMISSIONS.map((x) => x.code));
-    this.cajero = await entrar('empleado', ['pos.sell']);
+    this.owner = await this.entrar('owner', PERMISSIONS.map((x) => x.code));
+    this.cajero = await this.entrar('empleado', ['pos.sell']);
   }
 
   async borrar(): Promise<void> {
@@ -63,7 +68,7 @@ export class NegocioPos {
 
   http() { return request(this.app.getHttpServer()); }
   async pedir(metodo: Metodo, ruta: string, cuerpo?: object, token = this.owner) {
-    const r = await this.http()[metodo](`/api/v1/pos${ruta}`).set({ Authorization: `Bearer ${token}` }).send(cuerpo);
+    const r = await this.http()[metodo](`/api/v1/pos${ruta}`).set({ Authorization: `Bearer ${token}`, ...(this.sucursal ? { 'x-pos-sucursal': this.sucursal } : {}) }).send(cuerpo);
     return { status: r.status, body: r.body };
   }
   /** Lo mismo, esperando que ande. */

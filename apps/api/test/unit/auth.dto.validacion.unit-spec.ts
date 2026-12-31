@@ -1,11 +1,15 @@
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
+import * as jwt from 'jsonwebtoken';
+import { randomUUID } from 'crypto';
 import { LoginDto } from '../../src/auth/dto/login.dto';
 import { RegisterDto } from '../../src/auth/dto/register.dto';
 import { ForgotPasswordDto } from '../../src/auth/dto/forgot-password.dto';
 import { ResetPasswordDto } from '../../src/auth/dto/reset-password.dto';
 import { AcceptInvitationDto } from '../../src/auth/dto/accept-invitation.dto';
 import { RefreshDto } from '../../src/auth/dto/refresh.dto';
+import { ElegirEspacioDto } from '../../src/auth/dto/espacios.dto';
+import type { TicketEspacios } from '../../src/auth/espacios';
 import { InviteMemberDto } from '../../src/members/dto/invite-member.dto';
 import { RegisterBusinessDto } from '../../src/onboarding/dto/register-business.dto';
 import { normalizeEmail } from '../../src/common/decorators/normalized-email.decorator';
@@ -122,5 +126,11 @@ describe('Códigos y tokens con forma fija', () => {
   it('el refresh token tiene que medir 64 caracteres', () => {
     expect(validar(RefreshDto, { refreshToken: 'corto' }).props).toContain('refreshToken');
     expect(validar(RefreshDto, { refreshToken: 'a'.repeat(64) }).errores).toHaveLength(0);
+  });
+
+  it('el comprobante de una cuenta con cien espacios entra', () => {
+    const datos: TicketEspacios = { type: 'elegir_espacio', m: Array.from({ length: 100 }, () => ({ id: randomUUID(), h: 'a'.repeat(24) })) };
+    const ticket = jwt.sign(datos, 'x', { expiresIn: 600 });
+    expect(validar(ElegirEspacioDto, { ticket, businessId: randomUUID() }).errores).toHaveLength(0);
   });
 });

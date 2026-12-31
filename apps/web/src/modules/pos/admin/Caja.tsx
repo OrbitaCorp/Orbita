@@ -1,7 +1,8 @@
 // Abrir la caja, anotar lo que entra y sale, y cerrarla. Al cerrar primero se cuenta y recién después se ve cuánto tenía
 // que haber: si se muestra antes, uno termina escribiendo ese número en lugar de contar.
 import { useEffect, useRef, useState } from 'react'
-import { Area, Campo, Encabezado, Modal, Seccion, Selector, Vacio } from '@/design-system/reservas/piezas'
+import { Banknote, NotebookPen, Receipt } from 'lucide-react'
+import { Area, Campo, Encabezado, Kpi, Modal, Seccion, Selector, Vacio } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { posApi } from '../datos/api'
 import { nuevoId } from '../datos/motor'
@@ -131,42 +132,44 @@ function CerrarCaja({ caja, onCerrar }: { caja: TipoCaja; onCerrar: () => void }
 }
 
 export default function Caja() {
-  const { base, gestiona, estado } = usePos()
+  const { base, puede, sucursal, estado } = usePos()
+  const ve = puede('reportes')
   const { caja } = base
   const varias = (base.config.puestos?.length ?? 0) > 0
   const [ventana, setVentana] = useState<'abrir' | 'cerrar' | 'INGRESO' | 'RETIRO' | null>(null)
   const cerrar = () => setVentana(null)
   return (
-    <div className="rv-pagina rv-pagina--form">
+    <div className={ve ? 'rv-pagina' : 'rv-pagina rv-pagina--form'}>
       <Encabezado titulo={varias ? nombreCaja(estado.puesto) : 'Caja'} bajada={caja ? `Abierta desde ${cuando(caja.abiertaEn)}${caja.abiertaPor ? `, por ${caja.abiertaPor}` : ''}.` : 'Está cerrada.'} acciones={caja ? <>
         <button type="button" className="rv-btn" onClick={() => setVentana('INGRESO')}>Poner plata</button>
         <button type="button" className="rv-btn" onClick={() => setVentana('RETIRO')}>Sacar plata</button>
         <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana('cerrar')}>Cerrar caja</button>
       </> : undefined} />
       <div className="rv-pila">
-        {varias && <CualEs />}
+        {(varias || sucursal) && <CualEs />}
+        {caja && (
+          <div className="rv-kpis rv-kpis--3">
+            <Kpi label="Ventas" valor={caja.ventas.cantidad} Icon={Receipt} />
+            {ve && <Kpi label="Vendido" valor={pesos(caja.ventas.total)} Icon={Banknote} i={1} />}
+            {ve && caja.ventas.fiado > 0 && <Kpi label="De eso, fiado" valor={pesos(caja.ventas.fiado)} Icon={NotebookPen} tono="aviso" i={2} />}
+          </div>
+        )}
+        <div className={ve ? 'pos-dos-cols' : undefined}><div className="rv-pila">
         {!caja && <Vacio titulo="La caja está cerrada" texto="Abrila con el cambio que tenés en el cajón y empezá a vender." accion={<button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana('abrir')}>Abrir caja</button>} />}
         {caja && (
-          <section className="rv-card rv-card--pad">
-            <dl className="pos-cifras">
-              <div><dt>Ventas</dt><dd className="pos-n">{caja.ventas.cantidad}</dd></div>
-              {gestiona && <div><dt>Vendido</dt><dd className="pos-n">{pesos(caja.ventas.total)}</dd></div>}
-              {gestiona && caja.ventas.fiado > 0 && <div><dt>De eso, fiado</dt><dd className="pos-n">{pesos(caja.ventas.fiado)}</dd></div>}
-            </dl>
-          </section>
-        )}
-        {caja && caja.movimientos.length > 0 && (
-          <Seccion titulo="Plata que entró y salió">
+          <Seccion titulo="Plata que entró y salió" bajada={caja.movimientos.length ? undefined : 'Lo que ponés o sacás del cajón sin que sea una venta, como pagarle al del pan.'}>
             <div className="rv-lista">{caja.movimientos.map(m => <div key={m.id} className="pos-fila"><b>{m.concepto}</b><small>{[hora(m.fecha), m.quien].filter(Boolean).join(' · ')}</small><span className="pos-der pos-n">{pesos(m.clase === 'INGRESO' ? m.monto : -m.monto)}</span></div>)}</div>
           </Seccion>
         )}
-        {gestiona && (base.otrasCajas?.length ?? 0) > 0 && (
+        {ve && (base.otrasCajas?.length ?? 0) > 0 && (
           <Seccion titulo="Las otras cajas abiertas">
-            <div className="rv-lista">{base.otrasCajas!.map(c => <div key={c.id} className="pos-fila"><b>{nombreCaja(c.puesto)}</b><small>{[c.abiertaPor, `${c.ventas.cantidad} ${c.ventas.cantidad === 1 ? 'venta' : 'ventas'}`].filter(Boolean).join(' · ')}</small><span className="pos-der"><span className="pos-n">{pesos(c.ventas.total)}</span><small className="pos-n">En el cajón {pesos(c.esperado)}</small></span></div>)}</div>
-            <dl className="pos-cuenta" style={{ marginTop: 10 }}><div data-total><dt>Vendido en todo el local</dt><dd className="pos-n">{pesos(sumar(caja?.ventas.total ?? 0, ...base.otrasCajas!.map(c => c.ventas.total)))}</dd></div></dl>
+            <div className="rv-lista">{base.otrasCajas!.map(c => <div key={c.id} className="pos-fila"><b>{nombreCaja(c.puesto)}</b><small>{[sucursal && c.sucursal, c.abiertaPor, `${c.ventas.cantidad} ${c.ventas.cantidad === 1 ? 'venta' : 'ventas'}`].filter(Boolean).join(' · ')}</small><span className="pos-der"><span className="pos-n">{pesos(c.ventas.total)}</span><small className="pos-n">En el cajón {pesos(c.esperado)}</small></span></div>)}</div>
+            <dl className="pos-cuenta" style={{ marginTop: 10 }}><div data-total><dt>{sucursal ? 'Vendido entre todas' : 'Vendido en todo el local'}</dt><dd className="pos-n">{pesos(sumar(caja?.ventas.total ?? 0, ...base.otrasCajas!.map(c => c.ventas.total)))}</dd></div></dl>
           </Seccion>
         )}
-        {gestiona && <Cierres key={caja?.id ?? 'cerrada'} />}
+        </div>
+        {ve && <Cierres key={caja?.id ?? 'cerrada'} />}
+        </div>
       </div>
       {ventana === 'abrir' && <AbrirCaja onCerrar={cerrar} onAbierta={cerrar} />}
       {ventana === 'cerrar' && caja && <CerrarCaja caja={caja} onCerrar={cerrar} />}
@@ -176,21 +179,27 @@ export default function Caja() {
 }
 
 /** Con varias cajas en el local, cuál es esta computadora. Queda guardado en este dispositivo. */
-function CualEs() {
-  const { base, estado, motor, avisar } = usePos()
+export function CualEs() {
+  const { base, estado, sucursal, motor, avisar } = usePos()
   const [cambiando, setCambiando] = useState(false)
-  const cambiar = async (puesto: string) => {
-    if (cambiando || puesto === estado.puesto) return
+  const varias = (base.config.puestos?.length ?? 0) > 0 && !sucursal?.deposito
+  const cambiar = async (puesto: string, lugar = estado.sucursal) => {
+    if (cambiando || (puesto === estado.puesto && lugar === estado.sucursal)) return
     setCambiando(true)
-    const bien = await motor.cambiarPuesto(puesto)
+    const bien = await motor.cambiarPuesto(puesto, lugar)
     setCambiando(false)
-    if (bien) avisar(`Este dispositivo es ${nombreCaja(puesto)}`)
+    const donde = base.sucursales?.find(s => (lugar ? s.id === lugar : s.principal))?.nombre
+    if (bien) avisar(lugar === estado.sucursal ? `Este dispositivo es ${nombreCaja(puesto)}` : `Este dispositivo está en ${donde}`)
     else avisar('No se pudo cambiar', 'Hace falta internet y que no quede nada por mandar.', 'error')
   }
   return (
     <section className="rv-card rv-card--pad">
-      <Selector label="Este dispositivo es" valor={estado.puesto} onChange={p => void cambiar(p)} ayuda={cambiando ? 'Cambiando…' : 'Cada caja se abre y se cierra por su lado.'}
-        opciones={['', ...(base.config.puestos ?? [])].map(p => ({ id: p, label: nombreCaja(p) }))} />
+      <div className={sucursal && varias ? 'pos-form' : undefined}>
+      {sucursal && <Selector label="Este dispositivo está en" valor={sucursal.principal ? '' : sucursal.id} onChange={s => void cambiar(estado.puesto, s)} ayuda={cambiando ? 'Cambiando…' : sucursal.deposito ? 'Los depósitos guardan mercadería, no venden.' : 'Vende con el stock de ese lugar.'}
+        opciones={base.sucursales!.map(s => ({ id: s.principal ? '' : s.id, label: s.deposito ? `${s.nombre} (depósito)` : s.nombre }))} />}
+      {varias && <Selector label="Este dispositivo es" valor={estado.puesto} onChange={p => void cambiar(p)} ayuda={cambiando ? 'Cambiando…' : 'Cada caja se abre y se cierra por su lado.'}
+        opciones={['', ...(base.config.puestos ?? [])].map(p => ({ id: p, label: nombreCaja(p) }))} />}
+      </div>
     </section>
   )
 }

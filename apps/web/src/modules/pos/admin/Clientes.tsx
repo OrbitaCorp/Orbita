@@ -1,13 +1,14 @@
-// Los clientes que tienen cuenta: a quién se le fía, cuánto debe y sus pagos.
+// Los clientes: qué compró cada uno, a quién se le fía, cuánto debe y sus pagos.
 import { useEffect, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { Campo, Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
+import { Campo, Chip, Encabezado, Modal, Segmentado, Vacio } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { PosApiError, posApi } from '../datos/api'
 import { nuevoId } from '../datos/motor'
 import { MEDIOS, leerImporte, nombreMedio, paraCampo, pesos, sumar } from '../datos/plata'
 import type { Cliente, Cuenta, Metodo } from '../datos/tipos'
 import { Importe } from './Importe'
+import { Buscador, Filtro, Tabla } from './Tabla'
 import { usePos } from './usePos'
 
 const plano = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -68,31 +69,37 @@ function NuevoCliente({ nombre: inicial, onCerrar, onListo, encima }: { nombre: 
   )
 }
 
-export default function Fiado() {
-  const { base } = usePos()
+export default function Clientes() {
+  const { base, tiene } = usePos()
   const [q, setQ] = useState('')
+  const [quienes, setQuienes] = useState<'todos' | 'deben'>('todos')
   const [abierto, setAbierto] = useState<string | null>(null)
   const [nuevo, setNuevo] = useState(false)
   const deben = base.clientes.filter(c => c.saldo > 0)
-  const total = sumar(...deben.map(c => c.saldo))
-  const lista = base.clientes.filter(c => coincide(c, q)).sort((a, b) => b.saldo - a.saldo || a.nombre.localeCompare(b.nombre, 'es'))
+  const fia = tiene('fiado') || deben.length > 0
+  const lista = base.clientes.filter(c => coincide(c, q) && (quienes === 'todos' || c.saldo > 0)).sort((a, b) => b.saldo - a.saldo || a.nombre.localeCompare(b.nombre, 'es'))
   const cliente = base.clientes.find(c => c.id === abierto)
+  const boton = <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNuevo(true)}><Plus size={16} aria-hidden /> Cliente nuevo</button>
   return (
-    <div className="rv-pagina rv-pagina--form">
-      <Encabezado titulo="Fiado" bajada={deben.length ? `Te deben ${pesos(total)} entre ${deben.length} ${deben.length === 1 ? 'cliente' : 'clientes'}.` : 'Nadie te debe nada.'} acciones={<button type="button" className="rv-btn rv-btn--primario" onClick={() => setNuevo(true)}><Plus size={16} aria-hidden /> Cliente nuevo</button>} />
+    <div className="rv-pagina">
+      <Encabezado titulo={fia ? 'Clientes y fiado' : 'Clientes'} acciones={base.clientes.length ? boton : undefined}
+        bajada={deben.length ? `Te deben ${pesos(sumar(...deben.map(c => c.saldo)))} entre ${deben.length} ${deben.length === 1 ? 'cliente' : 'clientes'}.` : fia ? 'Nadie te debe nada.' : 'Quiénes te compran y qué se llevaron.'} />
       {base.clientes.length === 0
-        ? <Vacio titulo="Todavía no hay clientes" texto="Anotá a quienes les fiás. También los podés anotar al cobrar una venta." />
-        : <section className="rv-card rv-card--pad">
-          <input className="rv-input" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nombre o teléfono" aria-label="Buscar un cliente" autoComplete="off" />
-          <div className="rv-lista" style={{ marginTop: 8 }}>
-            {lista.slice(0, 200).map(c => (
-              <button key={c.id} type="button" className="pos-fila" onClick={() => setAbierto(c.id)}>
-                <b>{c.nombre}</b><small>{[c.telefono, c.ultimo && `Último movimiento: ${cuando(c.ultimo)}`].filter(Boolean).join(' · ') || 'Sin movimientos'}</small>
-                <span className="pos-der pos-n">{c.saldo > 0 ? pesos(c.saldo) : c.saldo < 0 ? `A favor ${pesos(-c.saldo)}` : 'Al día'}</span>
-              </button>
-            ))}
-            {!lista.length && <p className="rv-bajada" style={{ padding: '14px 4px', margin: 0 }}>No hay nadie con “{q.trim()}”.</p>}
+        ? <Vacio titulo="Todavía no hay clientes" texto={fia ? 'Anotá a quienes les fiás. También los podés anotar al cobrar una venta.' : 'Anotá a los de siempre, con su teléfono. En cada venta elegís a quién fue.'} accion={boton} />
+        : <section className="rv-card pos-caja-lista">
+          <div className="pos-barra">
+            <Buscador label="Buscar un cliente" placeholder="Nombre o teléfono" valor={q} onCambio={setQ} />
+            {deben.length > 0 && <Filtro label="Quiénes" valor={quienes} onCambio={setQuienes} opciones={[{ id: 'todos', label: 'Todos', cuantos: base.clientes.length }, { id: 'deben', label: 'Deben', cuantos: deben.length }]} />}
           </div>
+          {lista.length ? <Tabla label="Clientes" filas={lista.slice(0, 200)} clave={c => c.id} onAbrir={c => setAbierto(c.id)} bajo={c => c.telefono || (c.ultimo ? `Último movimiento: ${cuando(c.ultimo)}` : 'Sin teléfono')} columnas={[
+            { titulo: 'Cliente', de: c => <b>{c.nombre}</b> },
+            { titulo: 'Teléfono', de: c => c.telefono || '—' },
+            ...(fia ? [
+              { titulo: 'Último movimiento', de: (c: Cliente) => (c.ultimo ? cuando(c.ultimo) : '—') },
+              { titulo: 'Se le fía hasta', de: (c: Cliente) => (c.limite === null ? 'Sin límite' : pesos(c.limite)), der: true },
+              { titulo: 'Debe', de: (c: Cliente) => (c.saldo > 0 ? <Chip tono="aviso">{pesos(c.saldo)}</Chip> : c.saldo < 0 ? `A favor ${pesos(-c.saldo)}` : 'Al día'), der: true, movil: 'lado' as const },
+            ] : []),
+          ]} /> : <p className="pos-nada">No hay nadie con “{q.trim()}”.</p>}
         </section>}
       {cliente && <CuentaDelCliente cliente={cliente} onCerrar={() => setAbierto(null)} />}
       {nuevo && <NuevoCliente nombre="" onCerrar={() => setNuevo(false)} onListo={id => { setNuevo(false); setAbierto(id) }} />}
@@ -101,9 +108,12 @@ export default function Fiado() {
 }
 
 function CuentaDelCliente({ cliente, onCerrar }: { cliente: Cliente; onCerrar: () => void }) {
-  const { gestiona, estado } = usePos()
+  const { puede, estado } = usePos()
   const [cuenta, setCuenta] = useState<Cuenta | { error: string } | null>(null)
   const [ventana, setVentana] = useState<'cobrar' | 'editar' | null>(null)
+  const [elegido, setVer] = useState<'cuenta' | 'compras' | null>(null)
+  // A quien no se le fía nunca, lo que interesa es qué compró.
+  const ver = elegido ?? (cuenta && !('error' in cuenta) && !cuenta.movimientos.length ? 'compras' : 'cuenta')
   const sinMandar = estado.cola.length
   // Con cada cambio del saldo (un pago recién cobrado) y cuando la cola se vacía, se vuelve a pedir.
   useEffect(() => {
@@ -114,7 +124,7 @@ function CuentaDelCliente({ cliente, onCerrar }: { cliente: Cliente; onCerrar: (
   return (
     <>
       <Modal titulo={cliente.nombre} bajada={cliente.telefono ?? undefined} onCerrar={onCerrar} pie={<>
-        {gestiona && <button type="button" className="rv-btn rv-modal-izq" onClick={() => setVentana('editar')}>Editar</button>}
+        {puede('clientes') && <button type="button" className="rv-btn rv-modal-izq" onClick={() => setVentana('editar')}>Editar</button>}
         <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana('cobrar')}>Anotar un pago</button>
       </>}>
         <div className="pos-pila">
@@ -122,7 +132,8 @@ function CuentaDelCliente({ cliente, onCerrar }: { cliente: Cliente; onCerrar: (
             <div className="rv-muted" style={{ fontSize: 14 }}>{cliente.saldo < 0 ? 'Tiene a favor' : 'Debe'}{cliente.limite !== null && ` · límite ${pesos(cliente.limite)}`}</div>
             <div className="pos-grande pos-n">{pesos(Math.abs(cliente.saldo))}</div>
           </div>
-          {!cuenta ? <Cargando texto="Buscando sus movimientos…" /> : 'error' in cuenta ? <p className="rv-bajada" style={{ margin: 0 }}>{cuenta.error}</p> : !cuenta.movimientos.length ? <p className="rv-bajada" style={{ margin: 0 }}>Todavía no tiene movimientos.</p> : (
+          {cuenta && !('error' in cuenta) && <Segmentado label="Qué ver" valor={ver} onChange={setVer} lleno opciones={[{ id: 'cuenta', label: 'Cuenta' }, { id: 'compras', label: `Compras (${cuenta.compras.cantidad})` }]} />}
+          {!cuenta ? <Cargando texto="Buscando sus movimientos…" /> : 'error' in cuenta ? <p className="rv-bajada" style={{ margin: 0 }}>{cuenta.error}</p> : ver === 'compras' ? <LoQueCompro {...cuenta.compras} /> : !cuenta.movimientos.length ? <p className="rv-bajada" style={{ margin: 0 }}>Todavía no tiene movimientos.</p> : (
             <div className="rv-lista">
               {cuenta.movimientos.map(m => (
                 <div key={m.id} className="pos-fila">
@@ -137,6 +148,16 @@ function CuentaDelCliente({ cliente, onCerrar }: { cliente: Cliente; onCerrar: (
       </Modal>
       {ventana === 'cobrar' && <CobrarFiado cliente={cliente} onCerrar={() => setVentana(null)} />}
       {ventana === 'editar' && <EditarCliente cliente={cliente} onCerrar={() => setVentana(null)} />}
+    </>
+  )
+}
+
+function LoQueCompro({ cantidad, total, ultimas }: Cuenta['compras']) {
+  if (!cantidad) return <p className="rv-bajada" style={{ margin: 0 }}>Todavía no compró. En Vender, elegilo arriba de la venta y queda a su nombre.</p>
+  return (
+    <>
+      <dl className="pos-cifras"><div><dt>{cantidad === 1 ? 'Una compra' : `${cantidad} compras`}</dt><dd className="pos-n">{pesos(total)}</dd></div></dl>
+      <div className="rv-lista">{ultimas.map(v => <div key={v.id} className="pos-fila"><b>{v.detalle}</b><small>{cuando(v.fecha)} · Nº {v.numero}</small><span className="pos-der pos-n">{pesos(v.total)}</span></div>)}</div>
     </>
   )
 }

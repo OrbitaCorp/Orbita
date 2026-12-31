@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, Post, Put, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, UnprocessableEntityException, Param, Post, Put, StreamableFile } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentBusiness } from '../common/decorators/current-business.decorator';
 import { RequirePermission } from '../common/decorators/require-permission.decorator';
@@ -62,7 +62,10 @@ export class ArcaPosController {
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async emitir(@CurrentBusiness() ctx: AuthContext, @Param('id') id: string, @Body() dto: EmitirFacturaDto) {
     const m = assertMemberContext(ctx);
-    return this.arca.emitir(m.businessId, m.memberId, await this.ordenDe(m.businessId, id), dto);
+    const orden = await this.ordenDe(m.businessId, id);
+    // La factura sale por el total de la venta: si ya volvió una parte, diría que se cobró de más.
+    if (await this.prisma.posDevolucion.count({ where: { ventaId: id, businessId: m.businessId } })) throw new UnprocessableEntityException('De esta venta se devolvió una parte: la factura saldría por el total.');
+    return this.arca.emitir(m.businessId, m.memberId, orden, dto);
   }
 
   @Post('comprobantes/:id/reintentar')
@@ -73,7 +76,7 @@ export class ArcaPosController {
   }
 
   @Post('comprobantes/:id/anular')
-  @RequirePermission('pos.manage')
+  @RequirePermission('pos.refund', 'pos.manage')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   anular(@CurrentBusiness() ctx: AuthContext, @Param('id') id: string) {
     const m = assertMemberContext(ctx);

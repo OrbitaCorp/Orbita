@@ -1,21 +1,27 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { RequirePermission } from '../common/decorators/require-permission.decorator';
-import { CurrentBusiness } from '../common/decorators/current-business.decorator';
-import { AuthContext } from '../common/types/auth-context.type';
-import { assertMemberContext } from '../common/utils/assert-member-context';
+import type { MiembroPos } from './dominio/sucursal';
+import { Miembro } from './miembro.decorator';
 import { PosService } from './pos.service';
 import { PosOperacionesService } from './pos-operaciones.service';
 import { PosProductosService } from './pos-productos.service';
 import { PosPromosService } from './pos-promos.service';
 import { PosMercaderiaService } from './pos-mercaderia.service';
 import { PosReportesService } from './pos-reportes.service';
-import { AbrirBolsaDto, AgregarVariantesDto, AjustarStockDto, CambiarClienteDto, CambiarPreciosDto, CompraDto, DesposteDto, LoteDto, MermaDto, PagarCompraDto, PonerCodigosDto, PuestoDto, ReporteDto, GuardarConfigDto, GuardarNegocioDto, GuardarProductoDto, GuardarPromoDto, SincronizarDto, VerVentasDto } from './dto/pos.dto';
+import { PosProveedoresService } from './pos-proveedores.service';
+import { PosGastosService } from './pos-gastos.service';
+import { PosCuponesService } from './pos-cupones.service';
+import { PosDevolucionesService } from './pos-devoluciones.service';
+import { PosImportarService } from './pos-importar.service';
+import { PosSucursalesService } from './pos-sucursales.service';
+import { DevolverCompraDto, DevolverVentaDto, GuardarCuponDto, GuardarSucursalDto, ImportarProductosDto, PaseDto, AbrirBolsaDto, AgregarVariantesDto, AjustarStockDto, CambiarClienteDto, CambiarPreciosDto, CompraDto, DesposteDto, LoteDto, MermaDto, PagarCompraDto, PonerCodigosDto, PuestoDto, ReporteDto, GuardarConfigDto, GuardarGastoDto, GuardarNegocioDto, GuardarProductoDto, GuardarPromoDto, GuardarProveedorDto, SincronizarDto, VerVentasDto } from './dto/pos.dto';
 
-// El punto de venta. Dos permisos:
+// El punto de venta. Los permisos:
 // - pos.sell: vender y manejar la caja (cualquiera del equipo).
-// - pos.manage: productos y precios, anular una venta, límites de fiado, cierres anteriores y configuración.
-// businessId sale SIEMPRE del token (assertMemberContext), nunca de la URL.
+// - pos.manage: todo, y la configuración.
+// - De a una tarea (dominio/permisos.ts): productos, compras, clientes, devoluciones, descuentos y reportes.
+// businessId sale SIEMPRE del token (miembro.decorator.ts), nunca de la URL.
 const ID = new ParseUUIDPipe();
 
 @Controller('pos')
@@ -27,12 +33,18 @@ export class PosController {
     private readonly promos: PosPromosService,
     private readonly mercaderia: PosMercaderiaService,
     private readonly reportes: PosReportesService,
+    private readonly proveedores: PosProveedoresService,
+    private readonly gastos: PosGastosService,
+    private readonly cupones: PosCuponesService,
+    private readonly devoluciones: PosDevolucionesService,
+    private readonly importador: PosImportarService,
+    private readonly sucursales: PosSucursalesService,
   ) {}
 
   @Get('arranque')
   @RequirePermission('pos.sell')
-  arranque(@CurrentBusiness() ctx: AuthContext, @Query() q: PuestoDto) {
-    return this.pos.arranque(assertMemberContext(ctx), q.puesto);
+  arranque(@Miembro() m: MiembroPos, @Query() q: PuestoDto) {
+    return this.pos.arranque(m, q.puesto);
   }
 
   /** Varias cajas del mismo local salen con la misma IP, y cada venta es un pedido: el tope general no alcanza. */
@@ -40,222 +52,406 @@ export class PosController {
   @HttpCode(200)
   @Throttle({ default: { limit: 300, ttl: 60_000 } })
   @RequirePermission('pos.sell')
-  sincronizar(@CurrentBusiness() ctx: AuthContext, @Body() dto: SincronizarDto) {
-    return this.operaciones.sincronizar(assertMemberContext(ctx), dto.operaciones);
+  sincronizar(@Miembro() m: MiembroPos, @Body() dto: SincronizarDto) {
+    return this.operaciones.sincronizar(m, dto.operaciones);
   }
 
   // ─── Ventas y caja ────────────────────────────────────────────────────────
 
   @Get('ventas')
   @RequirePermission('pos.sell')
-  ventas(@CurrentBusiness() ctx: AuthContext, @Query() q: VerVentasDto) {
-    return this.pos.ventas(assertMemberContext(ctx).businessId, q.fecha, q.pagina, q.buscar);
+  ventas(@Miembro() m: MiembroPos, @Query() q: VerVentasDto) {
+    return this.pos.ventas(m, q.fecha, q.pagina, q.buscar);
   }
 
   @Post('ventas/:id/anular')
   @HttpCode(200)
-  @RequirePermission('pos.manage')
-  anular(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string, @Body() dto: PuestoDto) {
-    return this.pos.anular(assertMemberContext(ctx), id, dto.puesto);
+  @RequirePermission('pos.refund', 'pos.manage')
+  anular(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: PuestoDto) {
+    return this.pos.anular(m, id, dto.puesto);
+  }
+
+  /** Una parte de la venta vuelve. Para dejarla entera sin efecto está anular. */
+  @Post('ventas/:id/devolver')
+  @HttpCode(200)
+  @RequirePermission('pos.refund', 'pos.manage')
+  devolver(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: DevolverVentaDto) {
+    return this.devoluciones.devolver(m, id, dto);
   }
 
   @Get('cajas')
-  @RequirePermission('pos.manage')
-  cierres(@CurrentBusiness() ctx: AuthContext) {
-    return this.pos.cierres(assertMemberContext(ctx).businessId);
+  @RequirePermission('pos.reports', 'pos.manage')
+  cierres(@Miembro() m: MiembroPos) {
+    return this.pos.cierres(m.businessId);
   }
 
   /** Los encargos y presupuestos que ya se cobraron o se cancelaron. Los pendientes viajan en `arranque`. */
   @Get('documentos')
   @RequirePermission('pos.sell')
-  documentos(@CurrentBusiness() ctx: AuthContext) {
-    return this.pos.documentosHechos(assertMemberContext(ctx).businessId);
+  documentos(@Miembro() m: MiembroPos) {
+    return this.pos.documentosHechos(m.businessId);
   }
 
   @Get('reportes')
-  @RequirePermission('pos.manage')
-  reporte(@CurrentBusiness() ctx: AuthContext, @Query() q: ReporteDto) {
-    return this.reportes.reporte(assertMemberContext(ctx).businessId, q.desde, q.hasta);
+  @RequirePermission('pos.reports', 'pos.manage')
+  reporte(@Miembro() m: MiembroPos, @Query() q: ReporteDto) {
+    return this.reportes.reporte(m.businessId, q.desde, q.hasta, q.sucursal);
+  }
+
+  @Get('reportes/cajas')
+  @RequirePermission('pos.reports', 'pos.manage')
+  reporteDeCajas(@Miembro() m: MiembroPos, @Query() q: ReporteDto) {
+    return this.reportes.cajas(m.businessId, q.desde, q.hasta, q.sucursal);
+  }
+
+  @Get('reportes/stock')
+  @RequirePermission('pos.reports', 'pos.manage')
+  reporteDeStock(@Miembro() m: MiembroPos, @Query() q: ReporteDto) {
+    return this.reportes.stock(m.businessId, q.desde, q.hasta, q.sucursal);
   }
 
   // ─── Fiado ────────────────────────────────────────────────────────────────
 
   @Get('clientes/:id')
   @RequirePermission('pos.sell')
-  cuenta(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string) {
-    return this.pos.cuenta(assertMemberContext(ctx).businessId, id);
+  cuenta(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.pos.cuenta(m.businessId, id);
   }
 
   @Put('clientes/:id')
-  @RequirePermission('pos.manage')
-  cambiarCliente(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string, @Body() dto: CambiarClienteDto) {
-    return this.pos.cambiarCliente(assertMemberContext(ctx), id, dto);
+  @RequirePermission('pos.customers', 'pos.manage')
+  cambiarCliente(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: CambiarClienteDto) {
+    return this.pos.cambiarCliente(m, id, dto);
   }
 
   // ─── Productos ────────────────────────────────────────────────────────────
 
   @Post('productos')
-  @RequirePermission('pos.manage')
-  crear(@CurrentBusiness() ctx: AuthContext, @Body() dto: GuardarProductoDto) {
-    return this.productos.crear(assertMemberContext(ctx), dto);
+  @RequirePermission('pos.products', 'pos.manage')
+  crear(@Miembro() m: MiembroPos, @Body() dto: GuardarProductoDto) {
+    return this.productos.crear(m, dto);
+  }
+
+  /** De a tandas: la planilla la lee el navegador y manda sus filas. */
+  @Post('productos/importar')
+  @HttpCode(200)
+  @RequirePermission('pos.products', 'pos.manage')
+  importar(@Miembro() m: MiembroPos, @Body() dto: ImportarProductosDto) {
+    return this.importador.importar(m, dto.filas);
+  }
+
+  @Get('productos/:id/sucursales')
+  @RequirePermission('pos.sell')
+  enCadaSucursal(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.sucursales.deUnProducto(m.businessId, id);
   }
 
   @Put('productos/:id')
-  @RequirePermission('pos.manage')
-  cambiar(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string, @Body() dto: GuardarProductoDto) {
-    return this.productos.cambiar(assertMemberContext(ctx), id, dto);
+  @RequirePermission('pos.products', 'pos.manage')
+  cambiar(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: GuardarProductoDto) {
+    return this.productos.cambiar(m, id, dto);
   }
 
   @Post('productos/:id/stock')
   @HttpCode(200)
-  @RequirePermission('pos.manage')
-  stock(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string, @Body() dto: AjustarStockDto) {
-    return this.productos.ajustarStock(assertMemberContext(ctx), id, dto);
+  @RequirePermission('pos.products', 'pos.manage')
+  stock(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: AjustarStockDto) {
+    return this.productos.ajustarStock(m, id, dto);
+  }
+
+  @Get('productos/:id/movimientos')
+  @RequirePermission('pos.products', 'pos.purchases', 'pos.manage')
+  movimientos(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.mercaderia.movimientos(m, id);
   }
 
   @Delete('productos/:id')
-  @RequirePermission('pos.manage')
-  borrar(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string) {
-    return this.productos.borrar(assertMemberContext(ctx), id);
+  @RequirePermission('pos.products', 'pos.manage')
+  borrar(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.productos.borrar(m, id);
   }
 
   @Post('productos/:id/variantes')
-  @RequirePermission('pos.manage')
-  variantes(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string, @Body() dto: AgregarVariantesDto) {
-    return this.productos.agregarVariantes(assertMemberContext(ctx), id, dto.variantes);
+  @RequirePermission('pos.products', 'pos.manage')
+  variantes(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: AgregarVariantesDto) {
+    return this.productos.agregarVariantes(m, id, dto.variantes);
   }
 
   @Post('precios')
   @HttpCode(200)
-  @RequirePermission('pos.manage')
-  precios(@CurrentBusiness() ctx: AuthContext, @Body() dto: CambiarPreciosDto) {
-    return this.productos.cambiarPrecios(assertMemberContext(ctx), dto.precios);
+  @RequirePermission('pos.products', 'pos.manage')
+  precios(@Miembro() m: MiembroPos, @Body() dto: CambiarPreciosDto) {
+    return this.productos.cambiarPrecios(m, dto.precios);
   }
 
   /** Para poder etiquetar lo que no trae código de fábrica: una prenda, un pan. */
   @Post('codigos')
   @HttpCode(200)
-  @RequirePermission('pos.manage')
-  codigos(@CurrentBusiness() ctx: AuthContext, @Body() dto: PonerCodigosDto) {
-    return this.productos.ponerCodigos(assertMemberContext(ctx), dto.ids);
+  @RequirePermission('pos.products', 'pos.manage')
+  codigos(@Miembro() m: MiembroPos, @Body() dto: PonerCodigosDto) {
+    return this.productos.ponerCodigos(m, dto.ids);
   }
 
   /** Lo hace quien está vendiendo, en el momento en que se le termina el suelto. */
   @Post('productos/:id/abrir')
   @HttpCode(200)
   @RequirePermission('pos.sell')
-  abrirBolsa(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string, @Body() dto: AbrirBolsaDto) {
-    return this.mercaderia.abrirBolsa(assertMemberContext(ctx), id, dto);
+  abrirBolsa(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: AbrirBolsaDto) {
+    return this.mercaderia.abrirBolsa(m, id, dto);
   }
 
   // ─── Mercadería ───────────────────────────────────────────────────────────
 
   @Get('merma')
-  @RequirePermission('pos.manage')
-  merma(@CurrentBusiness() ctx: AuthContext) {
-    return this.mercaderia.merma(assertMemberContext(ctx).businessId);
+  @RequirePermission('pos.products', 'pos.manage')
+  merma(@Miembro() m: MiembroPos) {
+    return this.mercaderia.merma(m);
   }
 
   @Post('merma')
-  @RequirePermission('pos.manage')
-  anotarMerma(@CurrentBusiness() ctx: AuthContext, @Body() dto: MermaDto) {
-    return this.mercaderia.anotarMerma(assertMemberContext(ctx), dto);
+  @RequirePermission('pos.products', 'pos.manage')
+  anotarMerma(@Miembro() m: MiembroPos, @Body() dto: MermaDto) {
+    return this.mercaderia.anotarMerma(m, dto);
   }
 
   @Get('vencimientos')
-  @RequirePermission('pos.manage')
-  vencimientos(@CurrentBusiness() ctx: AuthContext) {
-    return this.mercaderia.vencimientos(assertMemberContext(ctx).businessId);
+  @RequirePermission('pos.products', 'pos.manage')
+  vencimientos(@Miembro() m: MiembroPos) {
+    return this.mercaderia.vencimientos(m);
   }
 
   @Post('vencimientos')
-  @RequirePermission('pos.manage')
-  anotarLote(@CurrentBusiness() ctx: AuthContext, @Body() dto: LoteDto) {
-    return this.mercaderia.anotarLote(assertMemberContext(ctx), dto);
+  @RequirePermission('pos.products', 'pos.manage')
+  anotarLote(@Miembro() m: MiembroPos, @Body() dto: LoteDto) {
+    return this.mercaderia.anotarLote(m, dto);
   }
 
   /** Lo que venció y se tira: baja del stock como merma. */
   @Post('vencimientos/:id/tirar')
   @HttpCode(200)
-  @RequirePermission('pos.manage')
-  tirarLote(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string) {
-    return this.mercaderia.sacarLote(assertMemberContext(ctx), id, true);
+  @RequirePermission('pos.products', 'pos.manage')
+  tirarLote(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.mercaderia.sacarLote(m, id, true);
   }
 
   @Delete('vencimientos/:id')
-  @RequirePermission('pos.manage')
-  sacarLote(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string) {
-    return this.mercaderia.sacarLote(assertMemberContext(ctx), id, false);
+  @RequirePermission('pos.products', 'pos.manage')
+  sacarLote(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.mercaderia.sacarLote(m, id, false);
   }
 
   @Get('compras')
-  @RequirePermission('pos.manage')
-  compras(@CurrentBusiness() ctx: AuthContext) {
-    return this.mercaderia.entradas(assertMemberContext(ctx).businessId, 'COMPRA');
+  @RequirePermission('pos.purchases', 'pos.manage')
+  compras(@Miembro() m: MiembroPos) {
+    return this.mercaderia.entradas(m.businessId, 'COMPRA');
   }
 
   @Post('compras')
-  @RequirePermission('pos.manage')
-  comprar(@CurrentBusiness() ctx: AuthContext, @Body() dto: CompraDto) {
-    return this.mercaderia.comprar(assertMemberContext(ctx), dto);
+  @RequirePermission('pos.purchases', 'pos.manage')
+  comprar(@Miembro() m: MiembroPos, @Body() dto: CompraDto) {
+    return this.mercaderia.comprar(m, dto);
   }
 
   @Post('compras/:id/pagar')
   @HttpCode(200)
-  @RequirePermission('pos.manage')
-  pagarCompra(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string, @Body() dto: PagarCompraDto) {
-    return this.mercaderia.pagarCompra(assertMemberContext(ctx), id, dto.monto);
+  @RequirePermission('pos.purchases', 'pos.manage')
+  pagarCompra(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: PagarCompraDto) {
+    return this.mercaderia.pagarCompra(m, id, dto.monto);
+  }
+
+  @Post('compras/:id/devolver')
+  @HttpCode(200)
+  @RequirePermission('pos.purchases', 'pos.manage')
+  devolverCompra(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: DevolverCompraDto) {
+    return this.mercaderia.devolverCompra(m, id, dto);
+  }
+
+  // ─── Proveedores ──────────────────────────────────────────────────────────
+
+  @Get('proveedores')
+  @RequirePermission('pos.purchases', 'pos.manage')
+  verProveedores(@Miembro() m: MiembroPos) {
+    return this.proveedores.lista(m.businessId);
+  }
+
+  @Post('proveedores')
+  @RequirePermission('pos.purchases', 'pos.manage')
+  crearProveedor(@Miembro() m: MiembroPos, @Body() dto: GuardarProveedorDto) {
+    return this.proveedores.guardar(m, null, dto);
+  }
+
+  @Put('proveedores/:id')
+  @RequirePermission('pos.purchases', 'pos.manage')
+  cambiarProveedor(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: GuardarProveedorDto) {
+    return this.proveedores.guardar(m, id, dto);
+  }
+
+  @Get('proveedores/:id/compras')
+  @RequirePermission('pos.purchases', 'pos.manage')
+  async comprasAlProveedor(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return (await this.mercaderia.entradas(m.businessId, 'COMPRA', id)).entradas;
+  }
+
+  /** Un pago a cuenta: va cubriendo las compras más viejas. */
+  @Post('proveedores/:id/pagar')
+  @HttpCode(200)
+  @RequirePermission('pos.purchases', 'pos.manage')
+  pagarProveedor(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: PagarCompraDto) {
+    return this.proveedores.pagar(m, id, dto.monto);
+  }
+
+  @Delete('proveedores/:id')
+  @RequirePermission('pos.purchases', 'pos.manage')
+  borrarProveedor(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.proveedores.borrar(m, id);
+  }
+
+  // ─── Gastos ───────────────────────────────────────────────────────────────
+
+  @Get('gastos')
+  @RequirePermission('pos.purchases', 'pos.manage')
+  verGastos(@Miembro() m: MiembroPos, @Query() q: ReporteDto) {
+    return this.gastos.lista(m.businessId, q.desde, q.hasta);
+  }
+
+  @Post('gastos')
+  @RequirePermission('pos.purchases', 'pos.manage')
+  crearGasto(@Miembro() m: MiembroPos, @Body() dto: GuardarGastoDto) {
+    return this.gastos.guardar(m, null, dto);
+  }
+
+  @Put('gastos/:id')
+  @RequirePermission('pos.purchases', 'pos.manage')
+  cambiarGasto(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: GuardarGastoDto) {
+    return this.gastos.guardar(m, id, dto);
+  }
+
+  @Delete('gastos/:id')
+  @RequirePermission('pos.purchases', 'pos.manage')
+  borrarGasto(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.gastos.borrar(m, id);
   }
 
   @Get('despostes')
-  @RequirePermission('pos.manage')
-  despostes(@CurrentBusiness() ctx: AuthContext) {
-    return this.mercaderia.entradas(assertMemberContext(ctx).businessId, 'DESPOSTE');
+  @RequirePermission('pos.purchases', 'pos.manage')
+  despostes(@Miembro() m: MiembroPos) {
+    return this.mercaderia.entradas(m.businessId, 'DESPOSTE');
   }
 
   @Post('despostes')
-  @RequirePermission('pos.manage')
-  despostar(@CurrentBusiness() ctx: AuthContext, @Body() dto: DesposteDto) {
-    return this.mercaderia.despostar(assertMemberContext(ctx), dto);
+  @RequirePermission('pos.purchases', 'pos.manage')
+  despostar(@Miembro() m: MiembroPos, @Body() dto: DesposteDto) {
+    return this.mercaderia.despostar(m, dto);
   }
 
   @Delete('entradas/:id')
-  @RequirePermission('pos.manage')
-  borrarEntrada(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string) {
-    return this.mercaderia.borrarEntrada(assertMemberContext(ctx), id);
+  @RequirePermission('pos.purchases', 'pos.manage')
+  borrarEntrada(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.mercaderia.borrarEntrada(m, id);
   }
 
   // ─── Promociones ──────────────────────────────────────────────────────────
 
   @Post('promos')
-  @RequirePermission('pos.manage')
-  crearPromo(@CurrentBusiness() ctx: AuthContext, @Body() dto: GuardarPromoDto) {
-    return this.promos.guardar(assertMemberContext(ctx), null, dto);
+  @RequirePermission('pos.products', 'pos.manage')
+  crearPromo(@Miembro() m: MiembroPos, @Body() dto: GuardarPromoDto) {
+    return this.promos.guardar(m, null, dto);
   }
 
   @Put('promos/:id')
-  @RequirePermission('pos.manage')
-  cambiarPromo(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string, @Body() dto: GuardarPromoDto) {
-    return this.promos.guardar(assertMemberContext(ctx), id, dto);
+  @RequirePermission('pos.products', 'pos.manage')
+  cambiarPromo(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: GuardarPromoDto) {
+    return this.promos.guardar(m, id, dto);
   }
 
   @Delete('promos/:id')
+  @RequirePermission('pos.products', 'pos.manage')
+  borrarPromo(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.promos.borrar(m, id);
+  }
+
+  // ─── Cupones ──────────────────────────────────────────────────────────────
+
+  @Post('cupones')
+  @RequirePermission('pos.products', 'pos.manage')
+  crearCupon(@Miembro() m: MiembroPos, @Body() dto: GuardarCuponDto) {
+    return this.cupones.guardar(m, null, dto);
+  }
+
+  @Put('cupones/:id')
+  @RequirePermission('pos.products', 'pos.manage')
+  cambiarCupon(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: GuardarCuponDto) {
+    return this.cupones.guardar(m, id, dto);
+  }
+
+  @Delete('cupones/:id')
+  @RequirePermission('pos.products', 'pos.manage')
+  borrarCupon(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.cupones.borrar(m, id);
+  }
+
+  // ─── Sucursales y depósitos ───────────────────────────────────────────────
+
+  @Get('sucursales')
+  @RequirePermission('pos.products', 'pos.manage')
+  verSucursales(@Miembro() m: MiembroPos) {
+    return this.sucursales.lista(m.businessId);
+  }
+
+  @Post('sucursales')
   @RequirePermission('pos.manage')
-  borrarPromo(@CurrentBusiness() ctx: AuthContext, @Param('id', ID) id: string) {
-    return this.promos.borrar(assertMemberContext(ctx), id);
+  crearSucursal(@Miembro() m: MiembroPos, @Body() dto: GuardarSucursalDto) {
+    return this.sucursales.guardar(m, null, dto);
+  }
+
+  @Put('sucursales/:id')
+  @RequirePermission('pos.manage')
+  cambiarSucursal(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: GuardarSucursalDto) {
+    return this.sucursales.guardar(m, id, dto);
+  }
+
+  @Delete('sucursales/:id')
+  @RequirePermission('pos.manage')
+  cerrarSucursal(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.sucursales.cerrar(m, id);
+  }
+
+  @Get('sucursales/:id/stock')
+  @RequirePermission('pos.products', 'pos.manage')
+  stockDeSucursal(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.sucursales.stock(m.businessId, id);
+  }
+
+  @Get('pases')
+  @RequirePermission('pos.products', 'pos.manage')
+  pases(@Miembro() m: MiembroPos) {
+    return this.sucursales.pases(m.businessId);
+  }
+
+  @Post('pases')
+  @RequirePermission('pos.products', 'pos.manage')
+  pasar(@Miembro() m: MiembroPos, @Body() dto: PaseDto) {
+    return this.sucursales.pasar(m, dto);
+  }
+
+  @Post('pases/:id/deshacer')
+  @HttpCode(200)
+  @RequirePermission('pos.products', 'pos.manage')
+  deshacerPase(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.sucursales.deshacer(m, id);
   }
 
   // ─── Configuración ────────────────────────────────────────────────────────
 
   @Put('negocio')
   @RequirePermission('pos.manage')
-  guardarNegocio(@CurrentBusiness() ctx: AuthContext, @Body() dto: GuardarNegocioDto) {
-    return this.pos.guardarNegocio(assertMemberContext(ctx), dto);
+  guardarNegocio(@Miembro() m: MiembroPos, @Body() dto: GuardarNegocioDto) {
+    return this.pos.guardarNegocio(m, dto);
   }
 
   @Put('config')
   @RequirePermission('pos.manage')
-  config(@CurrentBusiness() ctx: AuthContext, @Body() dto: GuardarConfigDto) {
-    return this.pos.guardarConfig(assertMemberContext(ctx), dto);
+  config(@Miembro() m: MiembroPos, @Body() dto: GuardarConfigDto) {
+    return this.pos.guardarConfig(m, dto);
   }
 }

@@ -1,3 +1,4 @@
+import { codigoDeCupon, descuentoDelCupon, porQueNoVale, type Cupon, type CuponUsado } from './cupones'
 import type { ClaseDocumento, Devuelto, Documento, Producto, RenglonVendido } from './tipos'
 import { importeDe, type Medida } from './medida'
 import { aCentavos, aPesos, sumar } from './plata'
@@ -12,6 +13,8 @@ export interface Ticket { renglones: Renglon[]; clienteId: string | null; descue
   mayor?: boolean
   /** Lo que trajo para cambiar. */
   devueltos?: (Devuelto & { clave: string })[]
+  /** El código del cupón que trajo. */
+  cupon?: string | null
   /** El encargo o presupuesto que se está cobrando: sus precios son los que se le dijeron. */
   documento?: { id: string; clase: ClaseDocumento; nombre: string; sena: number } | null
 }
@@ -30,6 +33,9 @@ export interface Totales {
   /** Lo que queda después de las promociones: sobre esto va el descuento a mano. */
   conPromos: number
   descuento: number
+  /** Lo que descontó el cupón, después de lo demás. null: no hay, o ahora no vale (y `cuponNo` dice por qué). */
+  cupon: CuponUsado | null
+  cuponNo: string | null
   /** Los envases que no trajo. Van aparte: no llevan descuento. */
   envases: number
   /** Lo que se lleva. */
@@ -44,27 +50,31 @@ export interface Totales {
   unidades: number
 }
 /** `promos` y `escalas`: las que valen hoy. Las pantallas usan `cuentaDe` de usePos, que ya las trae. */
-export function totales(t: Omit<Ticket, 'clienteId'>, promos: Promo[] = [], categoriaDe: (varianteId: string) => string | null = () => null, escalas: Escala[] = []): Totales {
+export function totales(t: Omit<Ticket, 'clienteId'>, promos: Promo[] = [], categoriaDe: (varianteId: string) => string | null = () => null, escalas: Escala[] = [], cupones: { lista: Cupon[]; dia: string } = { lista: [], dia: '' }): Totales {
   const subtotal = t.renglones.reduce((s, r) => s + aCentavos(r.precio) * r.cantidad, 0)
   const enPromo = aplicarPromos(t.renglones, promos, categoriaDe, escalas)
   const conPromos = subtotal - enPromo.promos.reduce((s, p) => s + aCentavos(p.monto), 0)
   const pedido = !t.descuento ? 0 : t.descuento.tipo === 'monto' ? aCentavos(t.descuento.valor) : Math.round((conPromos * t.descuento.valor) / 100)
   const descuento = Math.min(Math.max(0, pedido), conPromos)
   const envases = t.renglones.reduce((s, r) => s + aCentavos(r.envase ?? 0) * r.cantidad, 0)
-  const total = conPromos - descuento + envases
+  const base = aPesos(conPromos - descuento)
+  const dado = t.cupon ? cupones.lista.find(c => c.codigo === codigoDeCupon(t.cupon!)) : undefined
+  const cuponNo = !t.cupon ? null : !dado ? 'Ese cupón ya no está.' : porQueNoVale(dado, { dia: cupones.dia, base })
+  const cupon = dado && !cuponNo ? { id: dado.id, codigo: dado.codigo, monto: descuentoDelCupon(dado, base) } : null
+  const total = conPromos - descuento - aCentavos(cupon?.monto ?? 0) + envases
   const pagado = aCentavos(t.documento?.sena ?? 0)
   const sena = Math.min(pagado, total)
   const devuelto = (t.devueltos ?? []).reduce((s, d) => s + aCentavos(d.precio) * d.cantidad, 0)
   const cambio = Math.min(devuelto, total - sena)
   return {
-    subtotal: aPesos(subtotal), ...enPromo, conPromos: aPesos(conPromos), descuento: aPesos(descuento), envases: aPesos(envases), total: aPesos(total),
+    subtotal: aPesos(subtotal), ...enPromo, conPromos: aPesos(conPromos), descuento: aPesos(descuento), cupon, cuponNo, envases: aPesos(envases), total: aPesos(total),
     sena: aPesos(sena), cambio: aPesos(cambio), aCobrar: aPesos(total - sena - cambio), aFavor: aPesos(pagado - sena + devuelto - cambio),
     unidades: t.renglones.reduce((s, r) => s + r.cantidad, 0),
   }
 }
 /** El total de una venta ya hecha: sale de lo que quedó anotado, no de las promociones de ahora. */
-export const totalVendido = (v: { renglones: { cantidad: number; precio: number }[]; promos?: PromoHecha[]; descuento: number }): number =>
-  sumar(...v.renglones.map(totalRenglon), ...(v.promos ?? []).map(p => -p.monto), -v.descuento)
+export const totalVendido = (v: { renglones: { cantidad: number; precio: number }[]; promos?: PromoHecha[]; cupon?: { monto: number } | null; descuento: number }): number =>
+  sumar(...v.renglones.map(totalRenglon), ...(v.promos ?? []).map(p => -p.monto), -v.descuento, -(v.cupon?.monto ?? 0))
 
 /** Los renglones como se guardan: cada envase que no trajo es un renglón más, al lado del suyo. */
 export function paraGuardar(renglones: Renglon[], porRenglon: number[]): RenglonVendido[] {
@@ -143,7 +153,7 @@ export interface Indice { porCodigo: Map<string, Producto>; fichas: { p: Product
 export function indexar(productos: Producto[], categorias: Map<string, string> = new Map()): Indice {
   const porCodigo = new Map<string, Producto>()
   for (const p of productos) if (p.codigo) porCodigo.set(claveDeCodigo(p.codigo), p)
-  return { porCodigo, fichas: productos.map(p => ({ p, texto: normal(`${p.nombre} ${p.detalle ?? ''} ${p.codigo ?? ''} ${categorias.get(p.categoriaId ?? '') ?? ''}`) })) }
+  return { porCodigo, fichas: productos.map(p => ({ p, texto: normal(`${p.nombre} ${p.detalle ?? ''} ${p.codigo ?? ''} ${p.marca ?? ''} ${categorias.get(p.categoriaId ?? '') ?? ''}`) })) }
 }
 export const buscarCodigo = (i: Indice, codigo: string): Producto | null => i.porCodigo.get(claveDeCodigo(codigo)) ?? null
 
