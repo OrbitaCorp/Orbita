@@ -199,6 +199,7 @@ model Business {
   posPromos            PosPromo[]
   posCobros                     PosCobro[]
   posPayway                     PosPayway?
+  posPaywayLotes                PosPaywayLote[]
   posNave                       PosNave?
   posClover                     PosClover?
   posVariantes                  PosVariante[]
@@ -5979,6 +5980,8 @@ model PosCobro {
   pedidoEn    DateTime?         @map("pedido_en")
   /// Se mandó a devolver y falta que termine en el posnet. Sigue PAGADO hasta que la plata vuelve.
   devolviendo Boolean           @default(false)
+  /// En cuántas cuotas, si se eligieron en la caja.
+  cuotas      Int?              @db.SmallInt
   ventaId     String?           @map("venta_id")
   memberId    String?           @map("member_id")
   createdAt   DateTime          @default(now()) @map("created_at")
@@ -6007,6 +6010,32 @@ model PosPayway {
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@map("pos_payway")
+}
+
+enum PosPaywayLoteEstado {
+  PENDIENTE
+  CERRADO
+  FALLO
+}
+
+/// Un cierre de lote pedido a una terminal de Payway: sin cerrarlo, Payway no acredita los pagos (src/pos-cobros/payway.lotes.ts).
+/// Hay uno solo PENDIENTE por terminal: índice parcial en la migración.
+model PosPaywayLote {
+  id         String              @id @default(uuid())
+  businessId String              @map("business_id")
+  terminal   String              @db.VarChar(80)
+  estado     PosPaywayLoteEstado @default(PENDIENTE)
+  /// El cierre del lado de Payway. Vacío mientras no se sabe si llegó a pedirse.
+  cierreId   String?             @map("cierre_id") @db.VarChar(64)
+  /// Por qué no se cerró, como lo dice Payway.
+  detalle    String?             @db.VarChar(60)
+  cerradoEn  DateTime?           @map("cerrado_en")
+  createdAt  DateTime            @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, terminal, createdAt(sort: Desc)])
+  @@map("pos_payway_lotes")
 }
 
 /// Los Nave Point del negocio (src/pos-cobros/nave.procesador.ts). La credencial es una sola, la de Órbita: no está acá.

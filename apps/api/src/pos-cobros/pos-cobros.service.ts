@@ -49,7 +49,7 @@ export class PosCobrosService {
       const { puesto = '', medio = 'QR', proveedor = 'MERCADOPAGO' } = dto;
       const { posnet, minutos } = await this.procesadores[proveedor].destino(businessId, puesto, medio);
       // Primero la fila: si la orden se crea y se corta la respuesta, el cobro no queda sin rastro.
-      c = await this.prisma.posCobro.create({ data: { id, businessId, puesto, proveedor, monto: dto.monto, medio, posnet, vence: new Date(Date.now() + minutos * 60_000), pedidoEn: new Date(), memberId: m.memberId } })
+      c = await this.prisma.posCobro.create({ data: { id, businessId, puesto, proveedor, monto: dto.monto, medio, cuotas: dto.cuotas, posnet, vence: new Date(Date.now() + minutos * 60_000), pedidoEn: new Date(), memberId: m.memberId } })
         .catch((e: unknown) => { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return null; throw e; });
       // Se pidió dos veces a la vez: sigue como el segundo pedido de un cobro que ya está.
       if (!c) return this.crear(m, dto);

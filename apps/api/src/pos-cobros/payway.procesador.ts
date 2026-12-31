@@ -112,7 +112,7 @@ export class PaywayProcesador implements Procesador {
   }
   /** La misma llave con la que se cifran las cuentas de Mercado Pago: las dos son de cobros del negocio. */
   private get llave(): string { return this.config.getOrThrow<string>('MERCADOPAGO_TOKEN_KEY'); }
-  private async claves(businessId: string): Promise<ClavesPayway> {
+  async claves(businessId: string): Promise<ClavesPayway> {
     const [f] = await this.prisma.$queryRaw<ClavesPayway[]>`
       SELECT cuit, clave_publica AS publica, pgp_sym_decrypt(decode(clave_secreta, 'base64'), ${this.llave}) AS secreta FROM pos_payway WHERE business_id = ${businessId}`;
     if (!f) throw new UnprocessableEntityException('Faltan las claves de Payway, en Configuración.');
@@ -121,8 +121,8 @@ export class PaywayProcesador implements Procesador {
 
   // ─── Cobrar ───────────────────────────────────────────────────────────────
 
-  async destino(businessId: string, puesto: string, medio: MedioCobro) {
-    const f = medio === 'QR' ? null : await this.prisma.posPayway.findUnique({ where: { businessId }, select: { terminales: true } });
+  async destino(businessId: string, puesto: string) {
+    const f = await this.prisma.posPayway.findUnique({ where: { businessId }, select: { terminales: true } });
     const posnet = porPuesto(f?.terminales)[puesto];
     if (!posnet || !ambientePayway()) throw new UnprocessableEntityException('Esta caja no tiene una terminal de Payway elegida. Se elige en Configuración.');
     return { posnet, minutos: MINUTOS };
@@ -133,7 +133,7 @@ export class PaywayProcesador implements Procesador {
       // Pudo haber llegado y perderse la respuesta: mandarlo de nuevo lo cobraría dos veces.
       const ya = otraVez ? await this.elMio(k, c) : null;
       if (ya) return { ordenId: ya.payment_id, qr: null };
-      const p = await payway.crear(k, { id: c.id, terminal: c.posnet!, centavos: this.centavos(c), texto: this.texto(c), cuotas: c.medio === 'DEBIT_CARD' ? 1 : null });
+      const p = await payway.crear(k, { id: c.id, terminal: c.posnet!, centavos: this.centavos(c), texto: this.texto(c), cuotas: (c.medio !== 'DEBIT_CARD' && c.cuotas) || 1, qr: c.medio === 'QR' });
       return { ordenId: p.payment_id, qr: null };
     });
   }
@@ -159,7 +159,8 @@ export class PaywayProcesador implements Procesador {
 
   devolver(c: PosCobro): Promise<Novedad> {
     return this.hacer(c, async (k) => {
-      const previa = await payway.verAnulacion(k, c.ordenId!);
+      // A un pago sin devoluciones Payway le contesta 400. Pedirla igual es seguro: solo devuelve pagos aprobados, una vez.
+      const previa = await payway.verAnulacion(k, c.ordenId!).catch((e: unknown) => { if (e instanceof PaywayError && e.status === 400) return null; throw e; });
       if (previa && !FALLO_AL_DEVOLVER.has(previa.reversal_status)) return this.devolucion(k, c, previa);
       await payway.anular(k, { pago: c.ordenId!, id: c.id, terminal: c.posnet!, texto: `Devolver ${this.texto(c)}` });
       return { estado: 'PAGADO', enPosnet: false };
@@ -216,7 +217,7 @@ export class PaywayProcesador implements Procesador {
     try { return await f(await this.claves(c.businessId)); } catch (e) { throw this.explicar(e, c.businessId, devolviendo); }
   }
   /** Un error de Payway, dicho para quien está cobrando. El detalle queda en el registro del servidor. */
-  private explicar(e: unknown, businessId: string, devolviendo = false): unknown {
+  explicar(e: unknown, businessId: string, devolviendo = false): unknown {
     if (!(e instanceof PaywayError)) return e;
     this.logger.warn(`Payway, negocio ${businessId}: ${e.status} ${e.codigo} ${e.message}`);
     if (sinRespuesta(e)) return noContesta('Payway');

@@ -87,15 +87,17 @@ export const MANUAL_POS: ManualDeModulo = {
           ],
         },
         {
-          id: 'cobrar-con-payway', titulo: 'Cobrar con el posnet de Payway', pista: 'LaPos, terminal, tarjeta, que el importe aparezca solo en el posnet, clave, número de terminal',
+          id: 'cobrar-con-payway', titulo: 'Cobrar con el posnet de Payway', pista: 'LaPos, terminal, tarjeta, cuotas, QR en el posnet, cierre de lote, no me acreditan, que el importe aparezca solo en el posnet, clave, número de terminal',
           bloques: [
             { tipo: 'pasos', items: [
               { titulo: 'Pedile las claves a Payway', texto: 'Pediles la integración **POS Integrado ECR** para tu comercio. Te dan una clave pública y una secreta.' },
               { titulo: 'Cargalas', texto: 'Una sola vez: en Configuración, en **Cobrar con el posnet de Payway**, poné el CUIT y las dos claves, y tocá [[Conectar Payway]].' },
               { titulo: 'Decí cuál usa la caja', texto: 'Escribí el número de terminal, que está en cualquier ticket del posnet al lado de TERM, y tocá [[Usar en esta caja]].' },
-              { titulo: 'Cobrá', texto: 'Elegí Débito o Crédito y tocá **Mandar al posnet**. El importe aparece solo en el aparato, el cliente pasa la tarjeta, y la venta se cierra sola.' },
+              { titulo: 'Cobrá', texto: 'Elegí Débito, Crédito o QR y tocá **Mandar al posnet**. Con Crédito o QR, antes se eligen las cuotas. El importe aparece solo en el aparato, el cliente pasa la tarjeta o escanea el QR, y la venta se cierra sola.' },
+              { titulo: 'Al cerrar la caja, dejalo prendido', texto: 'Cuando cerrás la caja, el posnet hace su cierre de lote solo. Sin eso, Payway no te acredita los pagos. En Caja te avisa cuándo lo podés apagar.' },
             ] },
             { tipo: 'parrafo', texto: 'Si la caja tiene también el posnet de Mercado Pago, al elegir la tarjeta se elige en cuál cobrar. Un cobro que ya está en el posnet de Payway se cancela en el aparato, con el botón rojo.' },
+            { tipo: 'parrafo', texto: 'Si el cierre no salió, en Caja aparece el aviso: tocá [[Cerrarlo de nuevo]] con el posnet prendido, o [[Ya lo cerré en el posnet]] si lo hiciste ahí. Si no, se vuelve a probar solo.' },
             { tipo: 'nota', variante: 'dato', texto: 'Las devoluciones de Payway se terminan en el posnet, que puede pedir la tarjeta con la que se pagó. Para sacarlo de una caja, en Configuración tocá [[Dejar de usarlo]].' },
           ],
         },

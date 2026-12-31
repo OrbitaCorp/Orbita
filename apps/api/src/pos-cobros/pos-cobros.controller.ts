@@ -5,12 +5,13 @@ import { Public } from '../common/decorators/public.decorator';
 import { RequirePermission } from '../common/decorators/require-permission.decorator';
 import { AuthContext } from '../common/types/auth-context.type';
 import { assertMemberContext } from '../common/utils/assert-member-context';
-import { ConectarPaywayDto, CrearCobroDto, CrearSucursalDto, ElegirPosnetDto, ElegirPuntoDto, ElegirSucursalDto, ElegirTerminalDto, PuestoDto, VincularCloverDto } from './dto/pos-cobros.dto';
+import { ConectarPaywayDto, CrearCobroDto, CrearSucursalDto, ElegirPosnetDto, ElegirPuntoDto, ElegirSucursalDto, ElegirTerminalDto, LotePaywayDto, PuestoDto, VincularCloverDto } from './dto/pos-cobros.dto';
 import { clover } from './clover.api';
 import { CloverCuenta } from './clover.cuenta';
 import { MercadopagoProcesador } from './mercadopago.procesador';
 import { leerAvisoNave } from './nave.api';
 import { NaveProcesador } from './nave.procesador';
+import { PaywayLotes } from './payway.lotes';
 import { PaywayProcesador } from './payway.procesador';
 import { PosCobrosService } from './pos-cobros.service';
 
@@ -33,7 +34,7 @@ function ir(res: Respuesta, url: string, vinculo?: string) {
 
 @Controller('pos')
 export class PosCobrosController {
-  constructor(private readonly cobros: PosCobrosService, private readonly mercadopago: MercadopagoProcesador, private readonly payway: PaywayProcesador, private readonly nave: NaveProcesador, private readonly clover: CloverCuenta) {}
+  constructor(private readonly cobros: PosCobrosService, private readonly mercadopago: MercadopagoProcesador, private readonly payway: PaywayProcesador, private readonly lotes: PaywayLotes, private readonly nave: NaveProcesador, private readonly clover: CloverCuenta) {}
 
   @Post('cobros')
   @HttpCode(200)
@@ -132,6 +133,22 @@ export class PosCobrosController {
   @RequirePermission('pos.manage')
   elegirTerminal(@CurrentBusiness() ctx: AuthContext, @Body() dto: ElegirTerminalDto) {
     return this.payway.elegirTerminal(assertMemberContext(ctx), dto.puesto ?? '', dto.terminal);
+  }
+
+  /** Cómo está el cierre de lote del posnet de esta caja. Lo ve y lo pide quien cierra la caja. */
+  @Get('payway/lote')
+  @RequirePermission('pos.sell')
+  @Throttle(SEGUIDO)
+  lote(@CurrentBusiness() ctx: AuthContext, @Query() q: PuestoDto) {
+    return this.lotes.estado(assertMemberContext(ctx).businessId, q.puesto);
+  }
+
+  @Post('payway/lote')
+  @HttpCode(200)
+  @RequirePermission('pos.sell')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  cerrarLote(@CurrentBusiness() ctx: AuthContext, @Body() dto: LotePaywayDto) {
+    return this.lotes.cerrar(assertMemberContext(ctx).businessId, dto.puesto, dto.aMano);
   }
 
   // ─── Nave ───

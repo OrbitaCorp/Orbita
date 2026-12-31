@@ -5,6 +5,7 @@ import { estadoPagoClover, finDe, medioClover } from './clover.procesador';
 import { ambienteNave, leerAvisoNave } from './nave.api';
 import { estadoPagoNave, medioNave, pasoNave } from './nave.procesador';
 import { ambientePayway, diasDe } from './payway.api';
+import { pasoDeCierre, tocaReintentar } from './payway.lotes';
 import { medioPayway, pasoDe } from './payway.procesador';
 
 describe('Mercado Pago en la caja', () => {
@@ -27,8 +28,8 @@ describe('Payway en la caja', () => {
   it('apagado si nadie dijo contra cuál va, y el simulador vale solo en esta máquina', () => {
     expect(ambientePayway(undefined, undefined)).toBeNull();
     expect(ambientePayway('otra', 'https://malo.com')).toBeNull();
-    expect(ambientePayway('produccion', 'http://localhost.malo.com')).toEqual({ base: 'https://api.payway.com.ar', subred: '2' });
-    expect(ambientePayway('homologacion', '')).toEqual({ base: 'https://api-homo.payway.com.ar', subred: '9' });
+    expect(ambientePayway('produccion', 'http://localhost.malo.com')).toEqual({ base: 'https://api.payway.com.ar', subred: '2', recurso: 'paystore_terminals' });
+    expect(ambientePayway('homologacion', '')).toEqual({ base: 'https://api-homo.payway.com.ar', subred: '9', recurso: 'paystore_terminals_mock' });
     expect(ambientePayway('produccion', 'http://localhost:3141/')?.base).toBe('http://localhost:3141');
   });
   it('busca un pago en el día en que se pidió, por UTC y por hora argentina', () => {
@@ -38,6 +39,12 @@ describe('Payway en la caja', () => {
   });
   it('aprobado por el banco no es pagado hasta que queda confirmado, y lo que no se conoce sigue esperando', () => {
     expect(['CONFIRMED', 'DECLINED', 'UNDONE', 'ERROR', 'PAYMENT_REQUEST', 'WAITING_CONFIRMATION', 'PROCESSING_CONFIRMATION', 'otro'].map((s) => pasoDe(s).estado)).toEqual(['PAGADO', 'CANCELADO', 'CANCELADO', 'CANCELADO', 'PENDIENTE', 'PENDIENTE', 'PENDIENTE', 'PENDIENTE']);
+  });
+  it('un cierre de lote vale solo si Payway lo confirma, y el que falla se repite sin insistir de más', () => {
+    expect(['CONFIRMED', 'DECLINED', 'ERROR', 'SETTLEMENT_REQUEST', 'PROCESSING_SETTLEMENT', 'otro'].map(pasoDeCierre)).toEqual(['CERRADO', 'FALLO', 'FALLO', 'PENDIENTE', 'PENDIENTE', 'PENDIENTE']);
+    const ahora = new Date('2027-01-10T23:00:00Z');
+    const hace = (min: number) => new Date(ahora.getTime() - min * 60_000);
+    expect([tocaReintentar(hace(59), 1, ahora), tocaReintentar(hace(60), 1, ahora), tocaReintentar(hace(60), 5, ahora)]).toEqual([false, true, false]);
   });
   it('saca con qué tarjeta se pagó de lo que dice Payway, y si no alcanza queda la elegida', () => {
     const medio = (d: object) => medioPayway({ payment_id: 'x', payment_status: 'CONFIRMED', ...d }, 'DEBIT_CARD');

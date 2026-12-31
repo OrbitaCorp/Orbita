@@ -1,4 +1,4 @@
-import { IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 const recortar = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -14,6 +14,13 @@ export class CrearCobroDto {
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01, { message: 'Poné un importe.' }) @Max(999_999_999) monto!: number;
   @IsOptional() @IsIn(MEDIOS_COBRO) medio?: MedioCobro;
   @IsOptional() @IsIn(PROVEEDORES) proveedor?: (typeof PROVEEDORES)[number];
+  /** Solo las usa Payway, que las pide siempre: en los demás se eligen en el posnet. */
+  @IsOptional() @IsInt() @Min(1) @Max(24) cuotas?: number;
+  @IsOptional() @Transform(recortar) @IsString() @MaxLength(50) puesto?: string;
+}
+export class LotePaywayDto {
+  /** Ya lo cerró a mano en el aparato. */
+  @IsOptional() @IsBoolean() aMano?: boolean;
   @IsOptional() @Transform(recortar) @IsString() @MaxLength(50) puesto?: string;
 }
 export class PuestoDto {

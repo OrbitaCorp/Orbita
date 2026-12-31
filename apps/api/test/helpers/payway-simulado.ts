@@ -13,9 +13,14 @@ type Respuesta = [status: number, cuerpo: unknown];
 const error = (status: number, title: string): Respuesta => [status, { errors: [{ status: String(status), code: 'PAY-MT-001', title, message: '' }] }];
 const PAGOS = '/v1/paystore_terminals/terminal_payments/payments';
 const ANULACIONES = '/v1/paystore_terminals/terminal_reversals/reversals';
+const CIERRES = '/v1/paystore_terminals/terminal_settlements/settlements';
+type CierreSim = { settlement_id: string; terminal_id: string; settlement_status: string; settlement_request_date: string } & Record<string, unknown>;
 
 export class PaywaySimulado {
   readonly pagos = new Map<string, PagoSim>();
+  readonly cierres = new Map<string, CierreSim>();
+  /** Cómo terminan los cierres de lote. */
+  cierreSale = 'CONFIRMED';
   readonly terminales = new Set(['38010829', '38010830']);
   /** Apagada: el cobro le queda esperando. */
   terminalPrendida = true;
@@ -106,6 +111,7 @@ export class PaywaySimulado {
     if (!this.permisos.has(auth.replace(/^Bearer /, ''))) return error(401, 'Unauthorized');
     if (!/^\d{2}-\d{8}-\d$/.test(url.searchParams.get('cuit_cuil') ?? '')) return error(400, 'cuit_cuil');
     if (metodo !== 'POST' && url.searchParams.get('subnet_acquirer_id') !== '9') return error(400, 'subnet_acquirer_id');
+    if (ruta.startsWith(CIERRES)) return this.cerrar(metodo, ruta, url.searchParams, crudo);
     return this.hacer(metodo, ruta, crudo ? JSON.parse(crudo) : {});
   }
 
@@ -114,7 +120,7 @@ export class PaywaySimulado {
     const terminalDe = (d: Record<string, any>) => (d.terminals_list?.length === 1 ? String(d.terminals_list[0].terminal_id) : '');
     if (metodo === 'POST' && ruta === PAGOS) {
       const d = c.payment_request_data ?? {};
-      if (d.subnet_acquirer_id !== '9' || !/^[1-9]\d*$/.test(d.payment_amount) || typeof d.payment_amount !== 'string' || !texto(d.terminal_menu_text, 20) || !texto(d.ecr_provider, 40) || !texto(d.ecr_name, 20) || !texto(d.ecr_version, 20) || d.change_amount !== '0' || d.print_method !== 'MOBITEF_NON_FISCAL' || !['MERCHANT_ONLY', 'CUSTOMER_ONLY', 'BOTH', 'NONE'].includes(d.print_copies) || !['CARD', 'QR_CODE'].includes(d.terminal_operation_method)) return error(400, 'Format validation error');
+      if (d.subnet_acquirer_id !== '9' || !/^[1-9]\d*$/.test(d.payment_amount) || typeof d.payment_amount !== 'string' || !texto(d.terminal_menu_text, 20) || !texto(d.ecr_provider, 40) || !texto(d.ecr_name, 20) || !texto(d.ecr_version, 20) || d.change_amount !== '0' || d.print_method !== 'MOBITEF_NON_FISCAL' || !['MERCHANT_ONLY', 'CUSTOMER_ONLY', 'BOTH', 'NONE'].includes(d.print_copies) || !['CARD', 'QR_CODE'].includes(d.terminal_operation_method) || !Number.isInteger(d.installments_number) || d.installments_number < 1) return error(400, 'Format validation error');
       if (!this.terminales.has(terminalDe(d))) return error(404, 'Terminal not found');
       const p: PagoSim = { pedido: d, terminal: terminalDe(d), anulaciones: [], datos: { payment_id: randomUUID(), payment_request_date: new Date().toISOString(), payment_status: 'PAYMENT_REQUEST', installments_number: d.installments_number } };
       this.pagos.set(p.datos.payment_id, p);
@@ -139,7 +145,7 @@ export class PaywaySimulado {
     const m = /^(.*)\/([\w-]{36})(\/\w+)?$/.exec(ruta);
     const p = m && this.vigente(m[2]);
     if (!m || !p) return error(404, 'Not found');
-    if (m[1] === ANULACIONES && metodo === 'GET') return p.anulaciones.length ? [200, { content_response: p.anulaciones.map((a) => ({ reversal_data: { ...a } })) }] : error(404, 'Not found');
+    if (m[1] === ANULACIONES && metodo === 'GET') return p.anulaciones.length ? [200, { content_response: p.anulaciones.map((a) => ({ reversal_data: { ...a } })) }] : [400, { error: [{ status: '400', code: 'PAY-MT-400', title: 'Bad Request' }] }]; // Así contesta Payway (31/12/2026).
     if (m[1] !== PAGOS) return error(404, 'Not found');
     if (metodo === 'GET' && !m[3]) {
       const visto = this.comoPago(p);
@@ -150,6 +156,29 @@ export class PaywaySimulado {
     if (metodo === 'PUT' && m[3] === '/cancellations') { if (p.datos.payment_status !== 'PAYMENT_REQUEST') return error(409, 'Conflict'); p.datos.payment_status = 'UNDONE'; return [200, this.comoPago(p)]; }
     if (metodo === 'PUT' && m[3] === '/confirmations') { if (p.datos.payment_status !== 'WAITING_CONFIRMATION') return error(409, 'Conflict'); p.datos.payment_status = 'CONFIRM_REQUEST'; return [200, this.comoPago(p)]; }
     return error(404, 'Not found');
+  }
+  /** Va todo en la dirección. Con la terminal apagada queda esperando. */
+  private cerrar(metodo: string, ruta: string, q: URLSearchParams, crudo: string): Respuesta {
+    const mostrar = (c: CierreSim) => {
+      if (this.terminalPrendida) c.settlement_status = c.settlement_status === 'SETTLEMENT_REQUEST' ? 'PROCESSING_SETTLEMENT' : c.settlement_status === 'PROCESSING_SETTLEMENT' ? this.cierreSale : c.settlement_status;
+      return { settlements_data: { ...c } };
+    };
+    if (metodo === 'POST' && ruta === `${CIERRES}/searches`) {
+      const dia = JSON.parse(crudo).filters?.[0];
+      if (dia?.field !== 'settlement_request_date' || dia.values?.length !== 2) return error(400, 'Format validation error');
+      return [200, { content_response: [...this.cierres.values()].filter((c) => c.settlement_request_date >= dia.values[0] && c.settlement_request_date <= dia.values[1]).map(mostrar) }];
+    }
+    if (q.get('subnet_acquirer_id') !== '9') return error(400, 'subnet_acquirer_id');
+    if (metodo === 'POST' && ruta === CIERRES) {
+      const terminal = q.get('terminal_id') ?? '';
+      if (crudo || q.get('print_receipt') !== 'true') return error(400, 'Format validation error');
+      if (!this.terminales.has(terminal)) return error(404, 'Terminal not found');
+      const c: CierreSim = { settlement_id: randomUUID(), terminal_id: terminal, settlement_status: 'SETTLEMENT_REQUEST', settlement_request_date: new Date().toISOString() };
+      this.cierres.set(c.settlement_id, c);
+      return [200, { settlements_data: { ...c } }];
+    }
+    const c = this.cierres.get(ruta.slice(CIERRES.length + 1));
+    return metodo === 'GET' && c ? [200, mostrar(c)] : error(404, 'Not found');
   }
   private comoPago(p: PagoSim) { return { payment_request_data: p.pedido, payment_data: { ...p.datos } }; }
 
@@ -162,7 +191,7 @@ export class PaywaySimulado {
         : estado === 'PROCESSING_REVERSAL' ? [['Pasar la tarjeta y devolver', `devolver/${id}`], ['Rechazar', `no-devolver/${id}`]] : [];
       return `<li><b>$${(Number(p.pedido.payment_amount) / 100).toLocaleString('es-AR')}</b> ${texto(p.pedido.terminal_menu_text)} · terminal ${texto(p.terminal)} · ${nombres[estado] ?? estado}<br>${botones.map(([t, a]) => `<form method="post" action="/${a}"><button>${t}</button></form>`).join('')}</li>`;
     }).join('');
-    return `<!doctype html><html lang="es"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="2"><title>Payway simulado</title><style>body{font:16px system-ui;max-width:620px;margin:32px auto;padding:0 16px}li{padding:14px 0;border-bottom:1px solid #ddd;list-style:none;line-height:2}ul{padding:0}form{display:inline;margin-right:10px}button{font:inherit;padding:8px 16px}</style><h1>Terminal de Payway simulada</h1><p>No es Payway ni mueve plata. En Configuración sirve cualquier clave, y las terminales son ${[...this.terminales].join(' y ')}.</p><ul>${filas || '<li>Todavía no llegó ningún cobro.</li>'}</ul></html>`;
+    return `<!doctype html><html lang="es"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="2"><title>Payway simulado</title><style>body{font:16px system-ui;max-width:620px;margin:32px auto;padding:0 16px}li{padding:14px 0;border-bottom:1px solid #ddd;list-style:none;line-height:2}ul{padding:0}form{display:inline;margin-right:10px}button{font:inherit;padding:8px 16px}</style><h1>Terminal de Payway simulada</h1><p>No es Payway ni mueve plata. En Configuración sirve cualquier clave, y las terminales son ${[...this.terminales].join(' y ')}.</p><ul>${filas || '<li>Todavía no llegó ningún cobro.</li>'}</ul><h2>Cierres de lote</h2><ul>${[...this.cierres.values()].reverse().slice(0, 5).map((c) => `<li>Terminal ${texto(c.terminal_id)} · ${c.settlement_status}</li>`).join('') || '<li>Ninguno todavía.</li>'}</ul></html>`;
   }
 }
 
