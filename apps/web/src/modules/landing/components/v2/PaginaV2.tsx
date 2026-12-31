@@ -18,7 +18,7 @@ import { conDetallesDeAnioNuevo } from '@/lib/sitio/tematicas';
 import type { SitioPublico } from '@/lib/sitio/tipos';
 import { ContactoProvider } from './Contacto';
 import { EscenaEspacial } from './EscenaEspacial';
-import { NavbarV2 } from './NavbarV2';
+import { NavbarV2, type LinkDelMenu } from './NavbarV2';
 import { FooterV2 } from './FooterV2';
 import { AdornoTematica } from './tematica/AdornoTematica';
 import { BarraAnuncio } from './tematica/BarraAnuncio';
@@ -33,11 +33,13 @@ import { EfectoTematica } from './tematica/EfectoTematica';
 // y baja hasta 134 px. Solo la portada tiene ese aire arriba del título; en las
 // demás páginas (/planes, /nosotros, /tiendas, las legales) pisaba el encabezado.
 // Ahí la temática deja el anuncio y el efecto de fondo, sin adorno.
-export function PaginaV2({ children, scrollKey, planeta = true, adorno = false, sitio = null }: { children: ReactNode; scrollKey: string; planeta?: boolean; adorno?: boolean; sitio?: SitioPublico | null }) {
+//
+// `menu`: otros links para el navbar (las opciones de portada, /landing-opciones). Sin él, los de siempre.
+export function PaginaV2({ children, scrollKey, planeta = true, adorno = false, sitio = null, menu }: { children: ReactNode; scrollKey: string; planeta?: boolean; adorno?: boolean; sitio?: SitioPublico | null; menu?: LinkDelMenu[] }) {
     return (
         <SitioProvider inicial={sitio}>
             <ConTema>
-                <Marco scrollKey={scrollKey} planeta={planeta} adorno={adorno}>{children}</Marco>
+                <Marco scrollKey={scrollKey} planeta={planeta} adorno={adorno} menu={menu}>{children}</Marco>
             </ConTema>
         </SitioProvider>
     );
@@ -57,7 +59,7 @@ function ConTema({ children }: { children: ReactNode }) {
     return <ThemeProvider fijo={fijo}>{children}</ThemeProvider>;
 }
 
-function Marco({ children, scrollKey, planeta, adorno }: { children: ReactNode; scrollKey: string; planeta: boolean; adorno: boolean }) {
+function Marco({ children, scrollKey, planeta, adorno, menu }: { children: ReactNode; scrollKey: string; planeta: boolean; adorno: boolean; menu?: LinkDelMenu[] }) {
     const barraRef = useRef<HTMLDivElement>(null);
     const { isDark } = useTheme();
     const { tematica } = useSitio();
@@ -329,7 +331,7 @@ function Marco({ children, scrollKey, planeta, adorno }: { children: ReactNode; 
 
                 {tematica.anuncio.activo && <BarraAnuncio tematica={tematica} onAlto={setAltoAnuncio} />}
 
-                <NavbarV2 />
+                <NavbarV2 links={menu} />
 
                 {adorno && <AdornoTematica adorno={tematica.adorno} colores={fiesta} anioNuevo={conDetallesDeAnioNuevo(tematica)} />}
 

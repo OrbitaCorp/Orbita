@@ -36,7 +36,9 @@ import { tenantUrl } from '@/lib/tenant';
 import { useSitio } from '@/lib/sitio/SitioContext';
 import { SECCION_DE_ANCLA } from '@/lib/sitio/defaults';
 
-const TODOS_LOS_LINKS: { label: string; href: string }[] = [
+export interface LinkDelMenu { label: string; href: string }
+
+const TODOS_LOS_LINKS: LinkDelMenu[] = [
     // "Cómo funciona" salió del menú (pedido 29/09): la sección sigue en la
     // página, pero el menú quedó más corto y centrado.
     { label: 'Qué incluye',   href: '#modulos'       },
@@ -48,7 +50,8 @@ const TODOS_LOS_LINKS: { label: string; href: string }[] = [
     { label: 'Nosotros',      href: '/nosotros'      },
 ];
 
-export function NavbarV2() {
+// `links`: los de una página con sus propias secciones; sus anclas son de esa misma página, no de la portada.
+export function NavbarV2({ links }: { links?: LinkDelMenu[] }) {
     const { status, user } = useAuth();
     const { isDark, toggleTheme } = useTheme();
     const router = useRouter();
@@ -60,7 +63,7 @@ export function NavbarV2() {
     // un ancla a nada: se saca del menú junto con la sección.
     const { contenido } = useSitio();
     const ocultas = contenido.ocultas.join(',');
-    const LINKS = TODOS_LOS_LINKS.filter(l => {
+    const LINKS = links ?? TODOS_LOS_LINKS.filter(l => {
         const seccion = SECCION_DE_ANCLA[l.href];
         return !seccion || !ocultas.split(',').includes(seccion);
     });
@@ -99,7 +102,7 @@ export function NavbarV2() {
     const esActivo = (href: string) => (href.startsWith('#') ? activa === href.slice(1) : router.pathname === href);
 
     const enHome = router.pathname === '/';
-    const hrefReal = (href: string) => (href.startsWith('#') && !enHome ? `/${href}` : href);
+    const hrefReal = (href: string) => (href.startsWith('#') && !enHome && !links ? `/${href}` : href);
 
     return (
         <header
