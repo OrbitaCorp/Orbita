@@ -1,5 +1,6 @@
 import type { LlmEvent, LlmMessage } from '../../src/orbi/llm/llm-adapter.interface';
 import { WhatsappAsistenteDelDuenoService } from '../../src/whatsapp/whatsapp-dueno-asistente';
+import { esParaLaPortada } from '../../src/whatsapp/whatsapp-dueno-link';
 import { ID_CAMBIAR, ID_COMO_BORRADOR, ID_FOTOS_NO, ID_FOTOS_OK, ID_PUBLICAR, MAX_FOTOS_POR_WHATSAPP, borradorVacio, type BorradorProducto } from '../../src/whatsapp/whatsapp-dueno-borrador';
 import { WhatsappDuenoPedidosService } from '../../src/whatsapp/whatsapp-dueno-pedidos.service';
 import type { MensajeDelDueno, NumeroDelDueno } from '../../src/whatsapp/whatsapp-duenos';
@@ -827,6 +828,26 @@ describe('el link del catálogo', () => {
 });
 
 // ── Solo con el plan Avanzado (19/12/2026) ───────────────────────────────────
+
+describe('la portada, el logo y los colores: el link del panel', () => {
+  it('una foto «para la portada» no arranca un producto', async () => {
+    const t = armar({ gestion: true, miradas: [{ nombre: 'Mate' }] });
+    await t.svc.atender([msg({ tipo: 'image', mediaId: 'p1', texto: 'poné esta en la portada' })]);
+    expect(t.whatsapp.responderAlNumero.mock.calls.map((x: unknown[]) => x[2])).toEqual([
+      expect.stringContaining('https://rama.orbita.site/admin/ventas/configuracion?vista=apariencia'),
+    ]);
+    expect(t.imagenes.mirarFoto).not.toHaveBeenCalled();
+    expect(t.orbi.turno).not.toHaveBeenCalled();
+  });
+
+  it('distingue la portada de la tienda de la foto principal de un producto', () => {
+    for (const x of ['poné esta en la portada', 'para la portada', 'esta es para el banner', 'foto para la portada de mi tienda', 'este es para el logo', 'cambiame el logo']) expect([x, esParaLaPortada(x, true)]).toEqual([x, true]);
+    for (const x of ['Portada', 'Portada: musculosa over crudo', 'para la portada de la remera negra', 'remera con logo', 'gorra negra 15000 para la portada', 'para la portada\nremera azul', 'foto nueva del mate', '']) expect([x, esParaLaPortada(x, true)]).toEqual([x, false]);
+    // Sin foto, solo si pide cambiarla.
+    for (const x of ['quiero cambiar la portada', 'cómo cambio la foto de la portada?', 'sacá el banner']) expect([x, esParaLaPortada(x, false)]).toEqual([x, true]);
+    for (const x of ['pasame el link de la portada', 'me gusta la portada']) expect([x, esParaLaPortada(x, false)]).toEqual([x, false]);
+  });
+});
 
 describe('sin el plan Avanzado, por el número de Órbita', () => {
   const orbita = (t: string) => msg({ canalId: 'orbita', texto: t });

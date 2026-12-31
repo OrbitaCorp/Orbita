@@ -56,7 +56,7 @@ import {
 import { SupportService, type TipoPorWhatsapp } from '../support/support.service';
 import { MENSAJE_CUPO_AGOTADO, MENSAJE_FALLA_TECNICA, MENSAJE_SIN_ENTENDER } from './whatsapp-dueno-prompt';
 import { turnoDelDueno, type ResultadoDelTurno } from './whatsapp-dueno-turno';
-import { esPedidoDelLink, mensajeDelLink } from './whatsapp-dueno-link';
+import { esParaLaPortada, esPedidoDelLink, mensajeDeLaPortada, mensajeDelLink } from './whatsapp-dueno-link';
 import { ID_PASO, etiquetaDelPaso, leerPrimerosPasos, saludoDe } from './whatsapp-dueno-pasos';
 import { WhatsappPrimerosPasosService, type DuenoEnLaGuia, type HablarleAlDueno } from './whatsapp-dueno-pasos.service';
 import { mensajeSinAvanzado } from './whatsapp-dueno-plan';
@@ -461,6 +461,15 @@ export class WhatsappAsistenteDelDuenoService {
       }
       if (loteTurismo.fase === 'ELIGIENDO_TARIFA' && esTodosAConsultarTexto(textoJunto)) {
         await this.publicarLoteTurismo(c, true);
+        return;
+      }
+    }
+    // «Poné esta en la portada»: va el link de esa pantalla. Con un producto a medio armar, la portada es su foto principal.
+    const enCurso = borradorVigente(actual.borrador);
+    if (!ultimo.opcionId && !ronda && !loteTurismo && !(enCurso && tieneContenido(enCurso)) && esParaLaPortada(textoJunto, conFotos)) {
+      const negocio = await this.prisma.business.findFirst({ where: { id: businessId }, select: { subdomain: true } });
+      if (negocio) {
+        await this.contestar(c, mensajeDeLaPortada(linkDelPanel(negocio.subdomain, rutaDelPanel('configuracion', 'apariencia')), conFotos));
         return;
       }
     }
