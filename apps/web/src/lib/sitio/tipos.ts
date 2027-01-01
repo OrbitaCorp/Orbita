@@ -21,7 +21,7 @@ export type IdSeccion = typeof SECCIONES[number]
 
 /**
  * Las que todavía se están probando: vienen APAGADAS. Aunque el código esté publicado no se ven en el sitio hasta que alguien
- * las prende en Superadmin → Sitio web → Secciones. Cuando una queda aprobada para siempre, se saca de acá.
+ * pone una temática que las trae (`Tematica.secciones`; de fábrica, «Acercate»). Cuando una queda aprobada para siempre, se saca de acá.
  */
 export const SECCIONES_EN_PRUEBA: readonly IdSeccion[] = ['acercate']
 
@@ -78,10 +78,8 @@ export interface Contenido {
     seo: TextoSeo
     /** Todas las secciones, en el orden en que se ven. */
     orden: IdSeccion[]
-    /** Las que no se ven: las que ocultó el equipo y las que están en prueba y nadie prendió. */
+    /** Las que no se ven: las que ocultó el equipo y las que están en prueba y la temática no trae. */
     ocultas: IdSeccion[]
-    /** Las que están en prueba y el equipo prendió. */
-    prendidas: IdSeccion[]
 }
 
 /**
@@ -97,7 +95,6 @@ export interface ContenidoGuardado {
     seo?: Partial<TextoSeo>
     orden?: IdSeccion[]
     ocultas?: IdSeccion[]
-    prendidas?: IdSeccion[]
 }
 
 // ── Temática ─────────────────────────────────────────────────────────────────
@@ -158,6 +155,8 @@ export interface Tematica {
      * ellos, así que prenderlo es una decisión del equipo.
      */
     tiendas: boolean
+    /** Las secciones en prueba (SECCIONES_EN_PRUEBA) que se ven mientras dure la temática. Al sacarla, se van con ella. */
+    secciones: IdSeccion[]
     anuncio: Anuncio
     cuenta: CuentaRegresiva
     /** Textos del hero SOLO mientras dure la temática. Vacío = el del contenido. */

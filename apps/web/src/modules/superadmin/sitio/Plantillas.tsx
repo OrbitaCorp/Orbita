@@ -5,6 +5,7 @@
 // Solo dibuja y avisa: quién guarda, borra o abre el editor es Sitio.tsx.
 
 import { Plus, Trash2 } from 'lucide-react'
+import { NOMBRE_DE_SECCION } from '@/lib/sitio/defaults'
 import { NOMBRE_DE_ADORNO, NOMBRE_DE_EFECTO, TEMATICAS_DE_FABRICA } from '@/lib/sitio/tematicas'
 import type { Tematica } from '@/lib/sitio/tipos'
 import { Chip, Empty, ErrorBox, Loader, btnPrimary, date } from '../ui'
@@ -38,6 +39,7 @@ function Tarjeta({
                         tematica.adorno !== 'ninguno' && NOMBRE_DE_ADORNO[tematica.adorno],
                         tematica.anuncio.activo && 'Con anuncio',
                         tematica.cuenta.activa && 'Cuenta regresiva',
+                        ...tematica.secciones.map(s => `Suma la sección «${NOMBRE_DE_SECCION[s].nombre}»`),
                     ].filter(Boolean).join(' · ')}
                 </p>
                 {pie && <p>{pie}</p>}
@@ -130,7 +132,7 @@ export function VistaPlantillas({
                     <div>
                         <h3 className="sa-titulo">De fábrica</h3>
                         <p className="sa-nota">
-                            Cambian solo la ambientación (colores, efecto, anuncio): los textos de siempre del sitio no se tocan.
+                            Cambian la ambientación (colores, efecto, anuncio) y «Acercate» suma una sección en prueba: los textos de siempre del sitio no se tocan.
                         </p>
                     </div>
                 </div>

@@ -107,6 +107,7 @@ export function normalizarTematica(crudo: unknown): Tematica {
         adorno: elegir(t.adorno, ADORNOS, fabrica.adorno),
         panel: siNo(t.panel, fabrica.panel),
         tiendas: siNo(t.tiendas, fabrica.tiendas),
+        secciones: idsDeSeccion(t.secciones)?.filter(id => SECCIONES_EN_PRUEBA.includes(id)) ?? [...fabrica.secciones],
         anuncio: {
             // Un anuncio prendido sin texto no se dibuja: se guarda apagado.
             activo: siNo(a.activo, fabrica.anuncio.activo) && anuncioTexto.length > 0,
@@ -175,9 +176,8 @@ export function normalizarContenido(crudo: unknown): ContenidoGuardado {
         if (limpia) secciones[id] = limpia
     }
 
-    // Una en prueba ya viene apagada: lo que se guarda es que la prendieron, no que está oculta.
+    // Una en prueba ya viene apagada y la prende la temática: no se guarda como oculta.
     const ocultas = idsDeSeccion(c.ocultas)?.filter(id => !SECCIONES_EN_PRUEBA.includes(id))
-    const prendidas = idsDeSeccion(c.prendidas)?.filter(id => SECCIONES_EN_PRUEBA.includes(id))
     const salida: ContenidoGuardado = {
         hero: sinVacios({
             insignia: texto(h.insignia, LIMITES.insignia),
@@ -202,7 +202,6 @@ export function normalizarContenido(crudo: unknown): ContenidoGuardado {
         }),
         orden: idsDeSeccion(c.orden),
         ocultas: ocultas && ocultas.length > 0 ? ocultas : undefined,
-        prendidas: prendidas && prendidas.length > 0 ? prendidas : undefined,
     }
     return sinVacios(salida) ?? {}
 }
@@ -225,13 +224,13 @@ export function ordenEfectivo(guardado: IdSeccion[] | undefined): IdSeccion[] {
     return orden
 }
 
-/** Las que no se ven: las que ocultó el equipo, más las que están en prueba y nadie prendió. */
-export function ocultasEfectivas(guardado: ContenidoGuardado): IdSeccion[] {
-    return [...(guardado.ocultas ?? []), ...SECCIONES_EN_PRUEBA.filter(id => !guardado.prendidas?.includes(id))]
+/** Las que no se ven: las que ocultó el equipo, más las que están en prueba y la temática no trae. */
+export function ocultasEfectivas(guardado: ContenidoGuardado, tematica: Pick<Tematica, 'secciones'> = TEMATICA_ORIGINAL): IdSeccion[] {
+    return [...(guardado.ocultas ?? []), ...SECCIONES_EN_PRUEBA.filter(id => !tematica.secciones.includes(id))]
 }
 
 /** Contenido guardado + lo de fábrica = el contenido completo que dibuja la landing. */
-export function resolverContenido(guardado: ContenidoGuardado): Contenido {
+export function resolverContenido(guardado: ContenidoGuardado, tematica?: Tematica): Contenido {
     const d = CONTENIDO_POR_DEFECTO
     const secciones = { ...d.secciones }
     for (const id of SECCIONES_CON_ENCABEZADO) secciones[id] = { ...d.secciones[id], ...guardado.secciones?.[id] }
@@ -243,8 +242,7 @@ export function resolverContenido(guardado: ContenidoGuardado): Contenido {
         faq: guardado.faq && guardado.faq.length > 0 ? guardado.faq : d.faq,
         seo: { ...d.seo, ...guardado.seo },
         orden: ordenEfectivo(guardado.orden),
-        ocultas: ocultasEfectivas(guardado),
-        prendidas: guardado.prendidas ?? [],
+        ocultas: ocultasEfectivas(guardado, tematica),
     }
 }
 
@@ -275,7 +273,6 @@ export function podar(contenido: ContenidoGuardado | Contenido): ContenidoGuarda
         seo: distintos(limpio.seo, d.seo),
         orden: orden && !mismaLista(orden, ORDEN_POR_DEFECTO) ? orden : undefined,
         ocultas: limpio.ocultas,
-        prendidas: limpio.prendidas,
     }
     return sinVacios(salida) ?? {}
 }
@@ -289,7 +286,7 @@ export function normalizarGuardado(crudo: unknown): SitioGuardado {
 }
 
 export function resolver(guardado: SitioGuardado): Sitio {
-    return { contenido: resolverContenido(guardado.contenido), tematica: guardado.tematica }
+    return { contenido: resolverContenido(guardado.contenido, guardado.tematica), tematica: guardado.tematica }
 }
 
 /** De lo que venga de la API (o null) al sitio completo, listo para dibujar. */

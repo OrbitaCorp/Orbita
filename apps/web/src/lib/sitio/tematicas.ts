@@ -2,7 +2,7 @@
 // fecha. El equipo las usa tal cual, las ajusta, las guarda como plantilla
 // propia o las programa por fechas (Superadmin → Sitio web).
 //
-// Son tres: el sitio de siempre, Navidad y Año Nuevo (decisión de Ale del
+// Tres son el sitio de siempre, Navidad y Año Nuevo (decisión de Ale del
 // 22/12/2026: las de las demás fechas se sacaron). Las dos fiestas siguen el
 // mismo criterio: NO traen color propio, así que el título, el planeta y los
 // botones quedan en el azul de Órbita, y la fecha va solo en el ambiente (el
@@ -10,8 +10,13 @@
 // anuncio arriba del header (ver ANUNCIOS_RETIRADOS).
 // La marca no cambia de color por unos días.
 //
-// Una temática es SOLO ambientación (ver Tematica en tipos.ts). Nunca toca el
-// contenido de siempre, así que ponerla y sacarla no le pisa el trabajo a nadie.
+// La cuarta, «Acercate», no es de una fecha: es el sitio de siempre con una sección
+// en prueba (Tematica.secciones), para mirarla en la vista previa y publicarla o
+// sacarla como a cualquier otra. Cuando se apruebe para siempre, la sección sale de
+// SECCIONES_EN_PRUEBA y esta temática se borra.
+//
+// Una temática nunca toca el contenido de siempre (ver Tematica en tipos.ts), así
+// que ponerla y sacarla no le pisa el trabajo a nadie.
 //
 // Para sumar una: agregarla a TEMATICAS_DE_FABRICA con un `id` nuevo (no se
 // reusan ni se renombran: las plantillas y programaciones guardadas lo llevan en
@@ -37,6 +42,7 @@ export const TEMATICA_ORIGINAL: Tematica = {
     adorno: 'ninguno',
     panel: false,
     tiendas: false,
+    secciones: [],
     anuncio: SIN_ANUNCIO,
     cuenta: SIN_CUENTA,
     hero: SIN_HERO,
@@ -83,6 +89,10 @@ export const TEMATICAS_DE_FABRICA: TematicaDeFabrica[] = [
             ...DE_FIESTA, efecto: 'fuegos',
             hero: { ...SIN_HERO, insignia: 'Feliz año nuevo' },
         }),
+    },
+    {
+        id: 'acercate', icono: 'ciudad', cuando: 'En prueba. Suma a la portada una ciudad con siete negocios que se recorren por dentro.',
+        tematica: de('acercate', 'Acercate', { secciones: ['acercate'] }),
     },
 ]
 

@@ -198,7 +198,7 @@ export function TabSitio({ puedeEditar }: { puedeEditar: boolean }) {
     const usar = (t: Tematica) => {
         setEnPantalla(s => (s ? conTematica(s, t) : s))
         setAbierta(null)
-        pedirFoco('inicio')
+        pedirFoco(t.secciones[0] ?? 'inicio')
         irA('diseno')
         setAviso(`«${t.nombre}» quedó cargada en el editor. Revisala y tocá Publicar.`)
     }
@@ -414,7 +414,7 @@ export function TabSitio({ puedeEditar }: { puedeEditar: boolean }) {
 
                             <section>
                                 <h3 className="sitio-titulo">Contenido de siempre</h3>
-                                <FormContenido valor={enPantalla.contenido} onChange={cambiarContenido} abierta={abierta} onAbrir={setAbierta} soloLectura={!puedeEditar} onFoco={pedirFoco} />
+                                <FormContenido valor={enPantalla.contenido} tematica={t} onChange={cambiarContenido} abierta={abierta} onAbrir={setAbierta} soloLectura={!puedeEditar} onFoco={pedirFoco} />
                             </section>
                         </div>
 

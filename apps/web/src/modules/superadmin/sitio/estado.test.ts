@@ -8,6 +8,7 @@ import {
     preguntasDe, preguntasIncompletas, resumenDeCambios, seccionCambiada, situacion, textoDe, textoDeSeccion,
 } from './estado'
 
+const ACERCATE = tematicaDeFabrica('acercate')!.tematica
 const NAVIDAD = tematicaDeFabrica('navidad')!.tematica
 const sitio = (contenido: ContenidoGuardado = {}, tematica = TEMATICA_ORIGINAL): SitioGuardado => ({ v: 1, contenido, tematica })
 
@@ -72,12 +73,10 @@ describe('las secciones', () => {
         expect(moverSeccion({}, 'cierre', 1)).toEqual({})
     })
 
-    it('una en prueba empieza apagada; se prende y se vuelve a apagar', () => {
+    it('una en prueba la prende la temática, no el ojo', () => {
         expect(estaOculta({}, 'acercate')).toBe(true)
-        const prendida = alternarSeccion({}, 'acercate')
-        expect(prendida).toEqual({ prendidas: ['acercate'] })
-        expect(estaOculta(prendida, 'acercate')).toBe(false)
-        expect(alternarSeccion(prendida, 'acercate')).toEqual({})
+        expect(estaOculta({}, 'acercate', ACERCATE)).toBe(false)
+        expect(alternarSeccion({}, 'acercate')).toEqual({})
     })
 
     it('ocultar y volver a mostrar', () => {
@@ -162,6 +161,11 @@ describe('qué cambió', () => {
     it('dentro de la misma temática, detalla qué parte cambió', () => {
         const cambios = resumenDeCambios(sitio({}, { ...CON_ANUNCIO, color: '#00ff00', efecto: 'ninguno', adorno: 'ninguno', anuncio: { ...CON_ANUNCIO.anuncio, activo: false } }), sitio({}, CON_ANUNCIO))
         expect(cambios).toEqual(['Colores de la temática', 'Efecto de la temática', 'Adorno de la temática', 'Anuncio: se apaga'])
+    })
+
+    it('poner y sacar «Acercate» se cuenta como lo que es', () => {
+        expect(resumenDeCambios(sitio({}, ACERCATE), SITIO_DE_FABRICA)).toEqual(['Temática: de «Órbita original» a «Acercate»', 'Se suma a la portada, en prueba: Acercate'])
+        expect(resumenDeCambios(SITIO_DE_FABRICA, sitio({}, ACERCATE))).toEqual(['Temática: de «Acercate» a «Órbita original»', 'Se oculta: Acercate'])
     })
 
     it('volver a mostrar una sección también se cuenta', () => {

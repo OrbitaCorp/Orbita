@@ -8,15 +8,15 @@
 // Diseño comparten columna con los del contenido.
 
 import { useId, useState } from 'react'
-import { LIMITES } from '@/lib/sitio/defaults'
+import { LIMITES, NOMBRE_DE_SECCION } from '@/lib/sitio/defaults'
 import { enlace as enlaceValido } from '@/lib/sitio/normalizar'
 import type { ObjetivoPrevia } from '@/lib/sitio/previa'
 import { NOMBRE_DE_ADORNO, NOMBRE_DE_EFECTO, NOMBRE_DE_ESTILO_ANUNCIO, NOMBRE_DE_INTENSIDAD } from '@/lib/sitio/tematicas'
-import { ADORNOS, EFECTOS, ESTILOS_ANUNCIO, INTENSIDADES, type Tematica } from '@/lib/sitio/tipos'
+import { ADORNOS, EFECTOS, ESTILOS_ANUNCIO, INTENSIDADES, SECCIONES_EN_PRUEBA, type Tematica } from '@/lib/sitio/tipos'
 import { inputStyle } from '../ui'
 import { Campo, EntradaColor, Grupo, Interruptor, Plegable, Segmentado } from './piezas'
 
-export type TarjetaDeTematica = 'colores' | 'efecto' | 'anuncio' | 'heroTematica'
+export type TarjetaDeTematica = 'colores' | 'efecto' | 'anuncio' | 'heroTematica' | 'enPrueba'
 
 // A dónde suele llevar el anuncio. "otra" abre una casilla para escribirla.
 const DESTINOS: [string, string][] = [
@@ -308,6 +308,29 @@ export function FormTematica({
                 />
                 <Campo etiqueta="Bajada" valor={t.hero.bajada} onChange={bajada => hero({ bajada })} max={LIMITES.bajada} lineas={3} placeholder={heroDelContenido.bajada} deshabilitado={soloLectura} onFoco={() => onFoco?.('hero')} />
             </Plegable>
+
+            {SECCIONES_EN_PRUEBA.length > 0 && (
+                <Plegable
+                    titulo="Secciones en prueba"
+                    abierta={abierta === 'enPrueba'}
+                    onAlternar={alternar('enPrueba', t.secciones[0] ?? 'inicio')}
+                    resumen={t.secciones.length > 0 ? t.secciones.map(s => NOMBRE_DE_SECCION[s].nombre).join(', ') : 'Ninguna'}
+                >
+                    <p className="sa-nota">
+                        Partes nuevas de la portada que todavía se están probando. Se ven solo mientras esta temática esté puesta; sus textos se editan en Secciones.
+                    </p>
+                    {SECCIONES_EN_PRUEBA.map(s => (
+                        <Interruptor
+                            key={s}
+                            etiqueta={NOMBRE_DE_SECCION[s].nombre}
+                            ayuda={NOMBRE_DE_SECCION[s].que}
+                            activo={t.secciones.includes(s)}
+                            onChange={ver => { cambiar({ secciones: ver ? [...t.secciones, s] : t.secciones.filter(x => x !== s) }); if (ver) onFoco?.(s) }}
+                            deshabilitado={soloLectura}
+                        />
+                    ))}
+                </Plegable>
+            )}
         </div>
     )
 }

@@ -4,7 +4,7 @@
 // un interruptor, un selector de color, la muestra de una temática).
 
 import { useId, type CSSProperties, type ReactNode } from 'react'
-import { ChevronDown, Orbit, RotateCcw, Sparkles, TreePine, type LucideIcon } from 'lucide-react'
+import { Building2, ChevronDown, Orbit, RotateCcw, Sparkles, TreePine, type LucideIcon } from 'lucide-react'
 import { AZUL_ORBITA, coloresDeAnuncio, coloresDeFiesta, tono, variablesDeAcento } from '@/lib/sitio/color'
 import { color as colorValido } from '@/lib/sitio/normalizar'
 import type { Tematica } from '@/lib/sitio/tipos'
@@ -12,7 +12,7 @@ import { inputStyle } from '../ui'
 
 // ── Íconos de las temáticas ──────────────────────────────────────────────────
 // La clave la pone lib/sitio/tematicas.ts (así la landing no carga estos íconos).
-const ICONOS: Record<string, LucideIcon> = { orbita: Orbit, arbol: TreePine, fuegos: Sparkles }
+const ICONOS: Record<string, LucideIcon> = { orbita: Orbit, arbol: TreePine, fuegos: Sparkles, ciudad: Building2 }
 
 export function IconoTematica({ clave, size = 16 }: { clave: string; size?: number }) {
     const Icono = ICONOS[clave] ?? Orbit
@@ -219,6 +219,9 @@ export function EntradaColor({ etiqueta, ayuda, valor, onChange, vacio, deshabil
 // Los colgantes en miniatura: el largo de cada hilo, más cortos en el medio (como en la portada).
 const HILOS_DE_LA_MUESTRA = [17, 13, 15, 9, 6, 8, 12, 16, 14]
 
+// La ciudad de «Acercate» en miniatura: ancho y alto de cada edificio, apoyados en el arco del planeta.
+const EDIFICIOS: [number, number][] = [[13, 12], [10, 20], [16, 15], [11, 27], [15, 18], [10, 23], [14, 13]]
+
 const PUNTOS: [number, number, number][] = [[14, 30, 2.2], [31, 58, 1.6], [47, 22, 2.6], [63, 46, 1.8], [78, 28, 2.4], [90, 60, 1.6], [22, 74, 2], [70, 76, 2.2], [55, 66, 1.4], [8, 54, 1.5]]
 
 export function MuestraTematica({ tematica, alto = 104, chica = false }: { tematica: Tematica; alto?: number; /** Al lado de un nombre: sin el título, que a ese tamaño no se lee. */ chica?: boolean }) {
@@ -269,6 +272,13 @@ export function MuestraTematica({ tematica, alto = 104, chica = false }: { temat
                     background: nieve ? '#fff' : fiesta[i % fiesta.length], opacity: nieve ? 0.75 : 0.85,
                 }} />
             ))}
+            {tematica.secciones.includes('acercate') && (
+                <div style={{ position: 'absolute', left: 0, right: 0, bottom: alto * 0.34, display: 'flex', justifyContent: 'center', alignItems: 'flex-end', gap: 2 }}>
+                    {EDIFICIOS.map(([ancho, altura], i) => (
+                        <span key={i} style={{ width: ancho * alto / 104, height: altura * alto / 104, background: '#0b1426', border: `1px solid ${tono(acento, 70)}`, borderBottom: 'none', borderRadius: '2px 2px 0 0' }} />
+                    ))}
+                </div>
+            )}
             {!chica && (
                 <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', paddingBottom: alto * 0.2 }}>
                     <span style={{ fontSize: Math.round(alto * 0.17), fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1, whiteSpace: 'nowrap' }}>

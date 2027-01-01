@@ -10,19 +10,21 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { CONTENIDO_POR_DEFECTO, LIMITES, NOMBRE_DE_SECCION } from '@/lib/sitio/defaults'
 import type { ObjetivoPrevia } from '@/lib/sitio/previa'
-import type { ContenidoGuardado, IdSeccion, IdSeccionConEncabezado, Pregunta, TextoCierre, TextoHero, TextoSeccion } from '@/lib/sitio/tipos'
+import type { ContenidoGuardado, IdSeccion, IdSeccionConEncabezado, Pregunta, Tematica, TextoCierre, TextoHero, TextoSeccion } from '@/lib/sitio/tipos'
 import { Campo, Grupo, Plegable } from './piezas'
 import {
-    alternarSeccion, conPreguntas, conTexto, conTextoDeSeccion, estaCambiado, estaOculta, moverSeccion, ordenDe, preguntasDe, preguntasIncompletas,
+    alternarSeccion, conPreguntas, conTexto, conTextoDeSeccion, estaCambiado, estaEnPrueba, estaOculta, moverSeccion, ordenDe, preguntasDe, preguntasIncompletas,
     seccionCambiada, textoDe, textoDeSeccion,
 } from './estado'
 
 export type TarjetaDeContenido = 'hero' | 'secciones' | 'faq' | 'seo'
 
 export function FormContenido({
-    valor, onChange, abierta, onAbrir, soloLectura = false, onFoco,
+    valor, tematica, onChange, abierta, onAbrir, soloLectura = false, onFoco,
 }: {
     valor: ContenidoGuardado
+    /** La que está puesta en el editor: decide si se ven las secciones en prueba. */
+    tematica: Tematica
     onChange: (c: ContenidoGuardado) => void
     abierta: string | null
     onAbrir: (id: TarjetaDeContenido | null) => void
@@ -80,7 +82,7 @@ export function FormContenido({
     )
 
     const orden = ordenDe(c)
-    const ocultas = orden.filter(id => estaOculta(c, id)).length
+    const ocultas = orden.filter(id => estaOculta(c, id, tematica)).length
     const preguntas = preguntasDe(c)
     const incompletas = preguntasIncompletas(c)
     const preguntasPropias = c.faq !== undefined
@@ -123,7 +125,8 @@ export function FormContenido({
                 </p>
                 <ol className="st-orden">
                     {orden.map((id, i) => {
-                        const oculta = estaOculta(c, id)
+                        const oculta = estaOculta(c, id, tematica)
+                        const enPrueba = estaEnPrueba(id)
                         const abiertaAca = seccionAbierta === id
                         const { nombre, que } = NOMBRE_DE_SECCION[id]
                         return (
@@ -145,11 +148,11 @@ export function FormContenido({
                                     >
                                         <span>
                                             <b>{nombre}</b>
-                                            <small>{oculta ? 'Oculta: no se ve en el sitio' : que}</small>
+                                            <small>{enPrueba ? (oculta ? 'En prueba: se ve con la plantilla «Acercate»' : `En prueba: la trae la temática «${tematica.nombre}»`) : oculta ? 'Oculta: no se ve en el sitio' : que}</small>
                                         </span>
                                         <ChevronDown className="st-flecha" size={15} aria-hidden="true" />
                                     </button>
-                                    <button
+                                    {!enPrueba && <button
                                         type="button"
                                         disabled={soloLectura}
                                         onClick={() => onChange(alternarSeccion(c, id))}
@@ -159,7 +162,7 @@ export function FormContenido({
                                         className="st-ico"
                                     >
                                         {oculta ? <EyeOff size={16} strokeWidth={1.8} aria-hidden="true" /> : <Eye size={16} strokeWidth={1.8} aria-hidden="true" />}
-                                    </button>
+                                    </button>}
                                 </div>
                                 {abiertaAca && (
                                     <div className="st-seccion-campos">

@@ -57,7 +57,6 @@ describe('normalizarContenido y podar', () => {
             faq: CONTENIDO_POR_DEFECTO.faq,
             orden: ORDEN_POR_DEFECTO,
             ocultas: [...SECCIONES_EN_PRUEBA],
-            prendidas: [],
         })
         expect(guardado).toEqual({ hero: { resalte: 'en Navidad.' }, secciones: { modulos: { bajada: 'Otra bajada.' } } })
     })
@@ -128,14 +127,24 @@ describe('orden y visibilidad de las secciones', () => {
         for (const guardado of [null, {}, { contenido: { ocultas: ['faq'] } }, { contenido: { orden: ['modulos', 'acercate', 'faq'] } }]) {
             expect(seccionesVisibles(resolverCrudo(guardado).contenido)).not.toContain('acercate')
         }
-        // Una guardada a mano como «prendida» que no está en prueba no cuenta.
-        expect(normalizarContenido({ prendidas: ['faq'], ocultas: ['acercate'] })).toEqual({})
+        expect(normalizarContenido({ ocultas: ['acercate'] })).toEqual({})
     })
 
-    it('prenderla la muestra, y sobrevive a guardar y volver a leer', () => {
-        const sitio = resolverCrudo({ contenido: { prendidas: ['acercate'] } })
-        expect(seccionesVisibles(sitio.contenido)).toContain('acercate')
-        expect(podar(sitio.contenido)).toEqual({ prendidas: ['acercate'] })
+    it('la temática que la trae la muestra, sin dejar nada en el contenido; al sacarla se va', () => {
+        const con = resolverCrudo({ tematica: { base: 'acercate' } })
+        expect(seccionesVisibles(con.contenido)[0]).toBe('acercate')
+        expect(podar(con.contenido)).toEqual({})
+        expect(seccionesVisibles(resolverCrudo({ tematica: { base: 'original' } }).contenido)).not.toContain('acercate')
+        // Se puede sumar a otra (Navidad con «Acercate»), y apagar en la propia.
+        expect(seccionesVisibles(resolverCrudo({ tematica: { base: 'navidad', secciones: ['acercate'] } }).contenido)).toContain('acercate')
+        expect(seccionesVisibles(resolverCrudo({ tematica: { base: 'acercate', secciones: [] } }).contenido)).not.toContain('acercate')
+    })
+
+    it('una temática no puede prender una sección que no está en prueba', () => {
+        const sitio = resolverCrudo({ contenido: { ocultas: ['faq'] }, tematica: { base: 'navidad', secciones: ['faq', 'no-existe', 7] } })
+        expect(sitio.tematica.secciones).toEqual([])
+        expect(seccionesVisibles(sitio.contenido)).not.toContain('faq')
+        expect(normalizarTematica({ secciones: 'acercate' }).secciones).toEqual([])
     })
 
     it('las ocultas no se dibujan y el resto conserva su orden', () => {
@@ -150,8 +159,8 @@ describe('normalizarTematica', () => {
     it('cada temática de fábrica pasa sin cambios y tiene un id único', () => {
         const ids = TEMATICAS_DE_FABRICA.map(t => t.id)
         expect(new Set(ids).size).toBe(ids.length)
-        // Son tres (decisión del 22/12/2026): el sitio de siempre y las dos fiestas.
-        expect(ids).toEqual(['original', 'navidad', 'anio-nuevo'])
+        // El sitio de siempre y las dos fiestas (decisión del 22/12/2026), más la de la sección en prueba.
+        expect(ids).toEqual(['original', 'navidad', 'anio-nuevo', 'acercate'])
         for (const t of TEMATICAS_DE_FABRICA) {
             expect(t.tematica.base).toBe(t.id)
             expect(normalizarTematica(t.tematica)).toEqual(t.tematica)
@@ -161,7 +170,7 @@ describe('normalizarTematica', () => {
     })
 
     it('las fiestas no cambian los colores de la marca: van en el ambiente y saludan', () => {
-        for (const t of TEMATICAS_DE_FABRICA.filter(x => x.id !== 'original')) {
+        for (const t of TEMATICAS_DE_FABRICA.filter(x => x.id === 'navidad' || x.id === 'anio-nuevo')) {
             expect(t.tematica.color, t.id).toBeNull()
             expect(t.tematica.color2, t.id).toBeNull()
             expect(t.tematica.efecto, t.id).not.toBe('ninguno')
@@ -171,6 +180,10 @@ describe('normalizarTematica', () => {
             expect(t.tematica.anuncio.activo, t.id).toBe(false)
         }
         expect(TEMATICA_ORIGINAL.panel).toBe(false)
+    })
+
+    it('«Acercate» es el sitio de siempre más su sección: no cambia nada de la marca', () => {
+        expect(tematicaDeFabrica('acercate')!.tematica).toEqual({ ...TEMATICA_ORIGINAL, base: 'acercate', nombre: 'Acercate', secciones: ['acercate'] })
     })
 
     it('los anuncios retirados no se muestran aunque estén guardados, y los propios sí', () => {

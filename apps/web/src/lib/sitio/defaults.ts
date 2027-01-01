@@ -141,7 +141,6 @@ export const CONTENIDO_POR_DEFECTO: Contenido = {
     },
     orden: ORDEN_POR_DEFECTO,
     ocultas: [...SECCIONES_EN_PRUEBA],
-    prendidas: [],
 }
 
 // ── Para el editor ───────────────────────────────────────────────────────────

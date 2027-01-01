@@ -72,9 +72,12 @@ export function ordenDe(c: ContenidoGuardado): IdSeccion[] {
     return ordenEfectivo(c.orden)
 }
 
-export function estaOculta(c: ContenidoGuardado, id: IdSeccion): boolean {
-    return ocultasEfectivas(c).includes(id)
+export function estaOculta(c: ContenidoGuardado, id: IdSeccion, tematica?: Tematica): boolean {
+    return ocultasEfectivas(c, tematica).includes(id)
 }
+
+/** Las que están en prueba no se prenden con el ojo: vienen con la temática. */
+export const estaEnPrueba = (id: IdSeccion): boolean => SECCIONES_EN_PRUEBA.includes(id)
 
 /** Sube (-1) o baja (+1) una sección un lugar. En el borde no hace nada. */
 export function moverSeccion(c: ContenidoGuardado, id: IdSeccion, hacia: -1 | 1): ContenidoGuardado {
@@ -87,10 +90,7 @@ export function moverSeccion(c: ContenidoGuardado, id: IdSeccion, hacia: -1 | 1)
 }
 
 export function alternarSeccion(c: ContenidoGuardado, id: IdSeccion): ContenidoGuardado {
-    if (SECCIONES_EN_PRUEBA.includes(id)) {
-        const prendidas = estaOculta(c, id) ? [...(c.prendidas ?? []), id] : (c.prendidas ?? []).filter(x => x !== id)
-        return sinIndefinidos({ ...c, prendidas: prendidas.length > 0 ? prendidas : undefined })
-    }
+    if (estaEnPrueba(id)) return c
     const ocultas = estaOculta(c, id) ? (c.ocultas ?? []).filter(x => x !== id) : [...(c.ocultas ?? []), id]
     return sinIndefinidos({ ...c, ocultas: ocultas.length > 0 ? ocultas : undefined })
 }
@@ -176,9 +176,11 @@ export function resumenDeCambios(enPantalla: SitioGuardado, publicado: SitioGuar
         id === 'cierre' ? !igual(ca.cierre, cb.cierre) : !igual(ca.secciones?.[id as IdSeccionConEncabezado], cb.secciones?.[id as IdSeccionConEncabezado]))
     if (tocadas.length > 0) cambios.push(`Textos de ${tocadas.map(id => `«${NOMBRE_DE_SECCION[id].nombre}»`).join(', ')}`)
     if (!igual(ordenEfectivo(ca.orden), ordenEfectivo(cb.orden))) cambios.push('Orden de las secciones')
-    const ahora = ocultasEfectivas(ca), antes = ocultasEfectivas(cb)
+    const ahora = ocultasEfectivas(ca, ta), antes = ocultasEfectivas(cb, tb)
     if (!igual([...ahora].sort(), [...antes].sort())) {
-        const seOcultan = ahora.filter(id => !antes.includes(id)), vuelven = antes.filter(id => !ahora.includes(id))
+        const seOcultan = ahora.filter(id => !antes.includes(id)), vuelven = antes.filter(id => !ahora.includes(id) && !estaEnPrueba(id))
+        const seSuman = antes.filter(id => !ahora.includes(id) && estaEnPrueba(id))
+        if (seSuman.length > 0) cambios.push(`Se suma a la portada, en prueba: ${seSuman.map(id => NOMBRE_DE_SECCION[id].nombre).join(', ')}`)
         if (seOcultan.length > 0) cambios.push(`Se ${seOcultan.length === 1 ? 'oculta' : 'ocultan'}: ${seOcultan.map(id => NOMBRE_DE_SECCION[id].nombre).join(', ')}`)
         if (vuelven.length > 0) cambios.push(`${vuelven.length === 1 ? 'Vuelve' : 'Vuelven'} a verse: ${vuelven.map(id => NOMBRE_DE_SECCION[id].nombre).join(', ')}`)
     }

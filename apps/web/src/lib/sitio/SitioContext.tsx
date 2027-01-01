@@ -17,7 +17,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { pedirSitioPublico } from './api'
 import { idDeTematicaLocal, idDeTematicaLocalServida, tematicaLocal } from './local'
-import { SITIO_POR_DEFECTO, resolverCrudo } from './normalizar'
+import { SITIO_POR_DEFECTO, normalizarGuardado, resolver, resolverCrudo } from './normalizar'
 import { esPrevia, useBorradorDePrevia } from './previa'
 import type { IdSeccionConEncabezado, Sitio, SitioPublico, TextoSeccion } from './tipos'
 
@@ -80,9 +80,10 @@ export function SitioProvider({ inicial = null, children }: { inicial?: SitioPub
     // Solo con `next dev`: la temática pedida para probar (local.ts). En la previa manda el editor.
     const idLocal = useSyncExternalStore(sinAvisos, idDeTematicaLocal, idDeTematicaLocalServida)
     const valor = useMemo<ValorDelSitio>(() => {
-        const sitio = config === null ? SITIO_POR_DEFECTO : resolverCrudo(config)
         const local = borrador ? null : tematicaLocal(idLocal)
-        return { sitio: local ? { ...sitio, tematica: local } : sitio, temaDePrevia: borrador?.oscuro ?? null }
+        // La temática de prueba entra antes de resolver: también decide qué secciones en prueba se ven.
+        const sitio = local ? resolver({ ...normalizarGuardado(config), tematica: local }) : config === null ? SITIO_POR_DEFECTO : resolverCrudo(config)
+        return { sitio, temaDePrevia: borrador?.oscuro ?? null }
     }, [config, borrador, idLocal])
 
     return <Ctx.Provider value={valor}>{children}</Ctx.Provider>
