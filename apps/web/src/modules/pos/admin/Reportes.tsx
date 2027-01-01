@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { Banknote, Boxes, Download, HandCoins, Receipt, Tag, TrendingUp } from 'lucide-react'
-import { Barras, Campo, Chip, Encabezado, Kpi, Nota, Seccion, Segmentado, Selector, Vacio } from '@/design-system/reservas/piezas'
+import { createContext, useContext, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Barras, Campo, Chip, Nota, Seccion, Segmentado, Selector, Vacio } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { posApi, type CierreDeCaja, type Reporte, type ReporteDeStock } from '../datos/api'
 import { armarExcel, bajar, type Hoja } from '../datos/excel'
@@ -14,6 +14,7 @@ import { cuando } from './Mercaderia'
 import { Filtro, Partes, Tabla } from './Tabla'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
+import { Cifras, Encabezado } from './Cabeza'
 
 type Periodo = 'hoy' | 'semana' | 'mes' | 'otro'
 const PERIODOS: { id: Periodo; label: string }[] = [{ id: 'hoy', label: 'Hoy' }, { id: 'semana', label: '7 días' }, { id: 'mes', label: 'Este mes' }, { id: 'otro', label: 'Elegir fechas' }]
@@ -49,10 +50,11 @@ export default function Reportes() {
   const [ver, setVer] = useState<Ver>('resumen')
   const [elegida, setLugar] = useState('')
   const lugar = lugares.some(s => s.id === elegida) ? elegida : ''
+  const [hueco, setHueco] = useState<HTMLElement | null>(null)
   const mal = !desde || !hasta ? 'Elegí las dos fechas.' : desde > hasta ? 'La primera fecha tiene que ser anterior a la segunda.' : null
   return (
     <div className="rv-pagina">
-      <Encabezado titulo="Reportes" bajada="Cuánto se vendió y cuánto te quedó." />
+      <Encabezado titulo="Reportes" bajada="Cuánto se vendió y cuánto te quedó." acciones={<span ref={setHueco} />} />
       <div className="rv-pila">
         <div className="pos-periodo">
         <Segmentado label="Período" valor={periodo} onChange={setPeriodo} opciones={PERIODOS} />
@@ -63,7 +65,7 @@ export default function Reportes() {
         {lugares.length > 0 && <Selector label="Sucursal" valor={lugar} onChange={setLugar} opciones={[{ id: '', label: 'Todas' }, ...lugares.map(s => ({ id: s.id, label: s.nombre }))]} />}
         </div>
         <Filtro label="Qué ver" valor={ver} onCambio={setVer} opciones={VER} />
-        {mal ? <Nota tono="aviso">{mal}</Nota> : <Resultado key={`${desde}:${hasta}:${lugar}:${ver === 'cajas' || ver === 'stock' ? ver : ''}`} desde={desde} hasta={hasta} lugar={lugar} ver={ver} />}
+        {mal ? <Nota tono="aviso">{mal}</Nota> : <Arriba value={hueco}><Resultado key={`${desde}:${hasta}:${lugar}:${ver === 'cajas' || ver === 'stock' ? ver : ''}`} desde={desde} hasta={hasta} lugar={lugar} ver={ver} /></Arriba>}
       </div>
     </div>
   )
@@ -85,6 +87,8 @@ function Resultado({ desde, hasta, lugar, ver }: { desde: string; hasta: string;
   return ver === 'productos' ? <VistaProductos r={d.r} /> : ver === 'clientes' ? <VistaClientes r={d.r} /> : ver === 'proveedores' ? <VistaProveedores r={d.r} /> : <VistaReporte r={d.r} porSucursal={!!lugar} />
 }
 
+/** El lugar al lado del título: el botón va ahí, pero lo arma quien ya tiene los números. */
+const Arriba = createContext<HTMLElement | null>(null)
 function BajarExcel({ hojas, nombre }: { hojas: () => Hoja[]; nombre: string }) {
   const { avisar } = usePos()
   const [armando, setArmando] = useState(false)
@@ -93,7 +97,9 @@ function BajarExcel({ hojas, nombre }: { hojas: () => Hoja[]; nombre: string }) 
     try { bajar(await armarExcel(hojas()), `${nombre}.xlsx`) } catch { avisar('No se pudo armar la planilla', 'Probá de nuevo.', 'error') }
     setArmando(false)
   }
-  return <div><button type="button" className="rv-btn" disabled={armando} onClick={() => void ir()}><Download size={16} aria-hidden /> {armando ? 'Armando la planilla…' : 'Bajar en Excel'}</button></div>
+  const hueco = useContext(Arriba)
+  const boton = <button type="button" className="rv-btn" disabled={armando} onClick={() => void ir()}>{armando ? 'Armando la planilla…' : 'Bajar en Excel'}</button>
+  return hueco ? createPortal(boton, hueco) : <div>{boton}</div>
 }
 const deVentas = (r: Reporte) => <BajarExcel hojas={() => hojasDeVentas(r, loQueQueda(r))} nombre={`reporte-${r.desde}-a-${r.hasta}`} />
 
@@ -105,7 +111,7 @@ function ListaDeProductos({ r, tope }: { r: Reporte; tope?: number }) {
   const [cuantos, setCuantos] = useState(tope ?? TOPE)
   const filas = r.productos.slice(0, cuantos).map((p, i) => ({ ...p, i }))
   return (
-    <section className="rv-card pos-caja-lista">
+    <section className="pos-caja-lista">
       <h2 className="rv-h3 pos-barra">Lo que más se vendió</h2>
       <Tabla label="Lo que más se vendió" filas={filas} clave={p => `${p.i}`} bajo={p => (p.unidad ? stockEnTexto(p.cantidad, p.unidad) : `${p.cantidad} u.`)} columnas={[
         { titulo: 'Producto', de: p => <><b>{nombreCompleto(p)}</b>{(p.categoria || p.marca) && <small className="pos-solo-ancha">{[p.categoria, p.marca].filter(Boolean).join(' · ')}</small>}</> },
@@ -125,6 +131,7 @@ export function VistaProductos({ r }: { r: Reporte }) {
   if (!r.productos.length) return <Vacio titulo="Sin ventas en esas fechas" texto="Probá con un período más largo." />
   return (
     <>
+      {deVentas(r)}
       <div className="pos-dos-cols">
         <ListaDeProductos r={r} />
         <div className="rv-pila">
@@ -132,7 +139,6 @@ export function VistaProductos({ r }: { r: Reporte }) {
           {r.marcas.length > 0 ? listaDe('Por marca', r.marcas) : <Seccion titulo="Por marca"><p className="rv-bajada" style={{ margin: 0 }}>Cargale la marca a tus productos y acá vas a ver cuál se vende más.</p></Seccion>}
         </div>
       </div>
-      {deVentas(r)}
     </>
   )
 }
@@ -141,7 +147,8 @@ export function VistaClientes({ r }: { r: Reporte }) {
   if (!r.clientes.length) return <Vacio titulo="Ninguna venta tuvo cliente" texto="Al vender, elegí el cliente arriba de la venta. Acá vas a ver quiénes compran más." />
   return (
     <>
-      <section className="rv-card pos-caja-lista">
+      {deVentas(r)}
+      <section className="pos-caja-lista">
         <h2 className="rv-h3 pos-barra">Quiénes compraron más</h2>
         <Tabla label="Quiénes compraron más" filas={r.clientes} clave={c => c.id} bajo={c => [ventas(c.ventas), c.fiado > 0 && `${pesos(c.fiado)} fiado`].filter(Boolean).join(' · ')} columnas={[
           { titulo: 'Cliente', de: c => <b>{c.nombre}</b> },
@@ -151,7 +158,6 @@ export function VistaClientes({ r }: { r: Reporte }) {
           { titulo: 'Compró', de: c => <b>{pesos(c.total)}</b>, der: true, movil: 'lado' },
         ]} />
       </section>
-      {deVentas(r)}
     </>
   )
 }
@@ -160,7 +166,8 @@ export function VistaProveedores({ r }: { r: Reporte }) {
   if (!r.proveedores.length) return <Vacio titulo="Sin compras en esas fechas" texto="Las que anotes en Compras aparecen acá, por proveedor." />
   return (
     <>
-      <section className="rv-card pos-caja-lista">
+      {deVentas(r)}
+      <section className="pos-caja-lista">
         <h2 className="rv-h3 pos-barra">A quién le compraste</h2>
         <Tabla label="A quién le compraste" filas={r.proveedores} clave={p => p.nombre} bajo={p => `${p.compras} ${p.compras === 1 ? 'compra' : 'compras'}`} columnas={[
           { titulo: 'Proveedor', de: p => <b>{p.nombre}</b> },
@@ -169,7 +176,6 @@ export function VistaProveedores({ r }: { r: Reporte }) {
           { titulo: 'Total', de: p => <b>{pesos(p.total)}</b>, der: true, movil: 'lado' },
         ]} />
       </section>
-      {deVentas(r)}
     </>
   )
 }
@@ -181,12 +187,13 @@ export function VistaCajas({ cajas }: { cajas: CierreDeCaja[] }) {
   const lugares = new Set(cajas.map(c => c.sucursal)).size > 1
   return (
     <>
-      <div className="rv-kpis rv-kpis--3">
-        <Kpi label="Cajas cerradas" valor={cajas.length} Icon={Receipt} />
-        <Kpi label="Faltó" valor={pesos(-faltan)} Icon={HandCoins} tono={faltan < 0 ? 'aviso' : 'ok'} nota={faltan < 0 ? 'sumando los cierres' : 'no faltó nada'} i={1} />
-        <Kpi label="Sobró" valor={pesos(sobran)} Icon={Banknote} nota={sobran > 0 ? 'sumando los cierres' : 'no sobró nada'} i={2} />
-      </div>
-      <section className="rv-card pos-caja-lista">
+      <BajarExcel hojas={() => [hojaDeCajas(cajas)]} nombre="cajas" />
+      <Cifras de={[
+        { valor: cajas.length, que: cajas.length === 1 ? 'caja cerrada' : 'cajas cerradas' },
+        { valor: pesos(-faltan), que: faltan < 0 ? 'faltaron, sumando los cierres' : 'no faltó nada', tono: faltan < 0 ? 'mal' : undefined },
+        { valor: pesos(sobran), que: sobran > 0 ? 'sobraron, sumando los cierres' : 'no sobró nada', tono: sobran > 0 ? 'alerta' : undefined },
+      ]} />
+      <section className="pos-caja-lista">
         <Tabla label="Cajas" filas={cajas} clave={c => c.id} bajo={c => [cuando(c.abiertaEn), lugares && c.sucursal, c.quien].filter(Boolean).join(' · ')} columnas={[
           { titulo: 'Caja', de: c => <><b>{nombreCaja(c.puesto)}</b>{lugares && <small className="pos-solo-ancha">{c.sucursal}</small>}</> },
           { titulo: 'Abrió', de: c => cuando(c.abiertaEn) },
@@ -196,7 +203,6 @@ export function VistaCajas({ cajas }: { cajas: CierreDeCaja[] }) {
           { titulo: 'Cómo cerró', de: c => (c.diferencia === null ? '—' : c.diferencia === 0 ? 'Justa' : <Chip tono={c.diferencia < 0 ? 'error' : 'aviso'}>{c.diferencia < 0 ? 'Faltan' : 'Sobran'} {pesos(Math.abs(c.diferencia))}</Chip>), der: true, movil: 'lado2' },
         ]} />
       </section>
-      <BajarExcel hojas={() => [hojaDeCajas(cajas)]} nombre="cajas" />
     </>
   )
 }
@@ -206,14 +212,15 @@ export function VistaStock({ r }: { r: ReporteDeStock }) {
   if (!r.productos) return <Vacio titulo="No hay stock cargado" texto="Prendé «Llevar el stock» en tus productos y acá vas a ver cuánto vale lo que tenés." />
   return (
     <>
-      <div className="rv-kpis rv-kpis--3">
-        <Kpi label="Productos con stock" valor={r.productos} Icon={Boxes} />
-        <Kpi label="Vale al costo" valor={pesos(r.costo)} Icon={HandCoins} nota={r.sinCosto ? `sin contar ${r.sinCosto} sin costo` : 'lo que pusiste'} i={1} />
-        <Kpi label="Vale vendido" valor={pesos(r.venta)} Icon={Tag} nota="a los precios de hoy" i={2} />
-      </div>
+      <BajarExcel hojas={() => hojasDeStock(r)} nombre="stock" />
+      <Cifras de={[
+        { valor: r.productos, que: r.productos === 1 ? 'producto con stock' : 'productos con stock' },
+        { valor: pesos(r.costo), que: r.sinCosto ? `valen al costo, sin contar ${r.sinCosto} sin costo` : 'valen al costo' },
+        { valor: pesos(r.venta), que: 'valen a los precios de hoy' },
+      ]} />
       <div className="pos-dos-cols">
         {r.quietos.length ? (
-          <section className="rv-card pos-caja-lista">
+          <section className="pos-caja-lista">
             <div className="pos-barra" style={{ display: 'grid', gap: 2 }}><h2 className="rv-h3" style={{ margin: 0 }}>Hay, y no se vendió en esas fechas</h2><span className="rv-muted" style={{ fontSize: 13.5 }}>Es plata quieta: podés ofrecerlo o dejar de comprarlo.</span></div>
             <Tabla label="Lo que no se vendió" filas={r.quietos.slice(0, cuantos)} clave={p => p.id} bajo={p => `Hay ${stockEnTexto(p.cantidad, p.unidad)}`} columnas={[
               { titulo: 'Producto', de: p => <><b>{nombreCompleto(p)}</b>{p.categoria && <small className="pos-solo-ancha">{p.categoria}</small>}</> },
@@ -226,7 +233,6 @@ export function VistaStock({ r }: { r: ReporteDeStock }) {
         ) : <Vacio titulo="Se vendió de todo" texto="No hay ningún producto quieto en esas fechas." />}
         {listaDe('Cuánto hay en cada categoría, al costo', r.categorias.map(c => ({ nombre: c.nombre, total: c.costo })))}
       </div>
-      <BajarExcel hojas={() => hojasDeStock(r)} nombre="stock" />
     </>
   )
 }
@@ -237,12 +243,13 @@ export function VistaReporte({ r, porSucursal }: { r: Reporte; porSucursal?: boo
   const queda = loQueQueda(r)
   return (
     <>
-      <div className="rv-kpis">
-        <Kpi label="Vendido" valor={pesos(r.total)} Icon={Banknote} nota={r.devuelto > 0 ? `${pesos(r.devuelto)} volvieron en devoluciones y cambios` : undefined} />
-        <Kpi label="Ventas" valor={r.ventas} Icon={Receipt} nota={r.ventas ? `${pesos(r.promedio)} cada una` : undefined} i={1} />
-        {!porSucursal && <Kpi label="Gastos" valor={pesos(r.gastos)} Icon={HandCoins} nota={r.gastos ? undefined : 'nada anotado'} i={2} />}
-        <Kpi label={porSucursal ? 'Ganancia' : 'Te queda'} valor={queda === null ? '—' : pesos(queda)} Icon={TrendingUp} tono={queda === null ? undefined : queda < 0 ? 'error' : 'ok'} nota={queda === null ? 'falta cargar costos' : porSucursal ? 'antes de los gastos' : 'después de costos y gastos'} i={3} />
-      </div>
+      {deVentas(r)}
+      <Cifras de={[
+        { valor: pesos(r.total), que: `vendiste en ${ventas(r.ventas)}${r.devuelto > 0 ? `. ${pesos(r.devuelto)} volvieron en devoluciones y cambios` : ''}` },
+        !!r.ventas && { valor: pesos(r.promedio), que: 'por venta, en promedio' },
+        !porSucursal && { valor: pesos(r.gastos), que: r.gastos ? 'de gastos' : 'de gastos: nada anotado' },
+        { valor: queda === null ? '—' : pesos(queda), que: queda === null ? 'Te queda: falta cargar costos' : porSucursal ? 'ganaste, antes de los gastos' : 'te queda, después de costos y gastos', tono: queda !== null && queda < 0 ? 'mal' : undefined },
+      ]} />
       <div className="pos-dos-cols">
         <div className="rv-pila">
           {barras.length > 1 && r.total > 0 && <Seccion titulo="Cómo se fue vendiendo"><Barras datos={barras} formato={pesos} label="Vendido en cada día" /></Seccion>}
@@ -267,7 +274,6 @@ export function VistaReporte({ r, porSucursal }: { r: Reporte; porSucursal?: boo
           {r.sucursales.length > 1 && listaDe('Por sucursal', r.sucursales.map(s => ({ nombre: s.nombre, total: s.total, nota: ventas(s.ventas) })))}
         </div>
       </div>
-      {deVentas(r)}
     </>
   )
 }

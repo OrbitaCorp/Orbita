@@ -84,6 +84,14 @@ comparte Tienda**, así que no se tocaron:
 
 **Ojo al juntar Tienda y POS en un negocio:** las pantallas de stock de Tienda no miran `unidad_medida` y mostrarían gramos.
 
+### Leer códigos con la cámara
+
+En el celular o la tablet, el buscador de Vender, el código del producto y la carga rápida tienen un botón que abre la cámara
+(`admin/Camara.tsx` y `datos/camara.ts` en la web). Se decodifica en el dispositivo con `zxing-wasm`: la imagen no se manda a
+ningún lado, y se comporta igual en iPhone, que no tiene lector propio en el navegador. El decodificador (un mega) baja la
+primera vez que se abre y queda guardado por `pos-sw.js`, así que después anda sin internet. Lo leído sigue el mismo camino que
+el lector. La cámara necesita `https` o `localhost`: por la dirección de red de la computadora no prende.
+
 ### Etiquetas de balanza
 
 La balanza está sola en el mostrador: lo que la une con la caja es la etiqueta. Es un EAN-13 que empieza con 2, y cuántas cifras
@@ -327,6 +335,20 @@ En staging y producción, recién cuando estén las credenciales (el despliegue 
 `pnpm exec ts-node test/helpers/clover-simulado.ts` con `CLOVER_API_URL` y `CLOVER_VUELTA`. Solo se aceptan en esta máquina.
 Para ver el cobro en una pantalla de posnet (simulada, con su cartel), abrir `http://localhost:3143/aparato/C030UQ71040001` en un celular o
 en un emulador de Android con `adb reverse tcp:3143 tcp:3143`: desde ahí se aprueba, se rechaza o se cancela.
+
+## Avisos y correos
+
+`dominio/avisos.ts` dice qué avisos hay y qué permiso hace falta para cada uno; `pos-avisos.service.ts` los arma. Sale **un**
+correo por persona a la mañana (tarea `pos-manana`, desde las 7), solo si hay algo nuevo, y uno al momento cuando una caja
+cierra con $500 o más de diferencia. Cada persona apaga lo suyo (`Member.posAvisosApagados`, `/pos/mis-avisos`) y el dueño
+lo de todos (`PosConfig.avisosApagados`). Los textos del panel están en `apps/web/src/modules/pos/datos/avisos.ts`; un test
+compara las dos listas. Las notificaciones de Tienda no corren en un negocio con `PosConfig`.
+
+El reporte de la semana va **solo por WhatsApp**, con su plantilla (`orbita_reporte_semanal_pos`): hasta que Meta la aprueba
+no sale, y no cae al correo.
+
+Sacar a alguien que ya entró no borra su fila: queda con su nombre (para las ventas), sin email ni claves y con `bajaEn`.
+Toda consulta que liste o cuente el equipo tiene que filtrar `bajaEn: null`.
 
 ## Negocios de prueba
 

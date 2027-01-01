@@ -19,6 +19,7 @@ export interface Producto {
   costo: number | null
   categoriaId: string | null
   marca?: string | null
+  foto?: string | null
   /** null o ausente: por unidad. 'KG' o 'M': el precio es del kilo o del metro, y el stock va en eso. */
   unidad?: Unidad | null
   /** null: no se le lleva el stock. */
@@ -78,6 +79,8 @@ export interface ConfigPos {
   balanza?: FormatoBalanza[]
   /** Los nombres de las otras cajas del local, además de la principal. */
   puestos?: string[]
+  /** Los avisos que el dueño apagó para todos (datos/avisos.ts). */
+  avisosApagados?: string[]
 }
 
 /** Lo que se le puede dar a un empleado de a una tarea. */

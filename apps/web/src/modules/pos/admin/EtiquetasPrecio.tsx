@@ -9,10 +9,11 @@ import { usePos } from './usePos'
 const TOPE = 600
 
 /** Etiquetas con el precio y el código de barras, para la góndola o para colgar en la prenda. */
-export function EtiquetasPrecio({ onCerrar }: { onCerrar: () => void }) {
+/** `de`: abre con ese producto ya elegido. */
+export function EtiquetasPrecio({ de, onCerrar }: { de?: string; onCerrar: () => void }) {
   const { base, motor, avisar } = usePos()
   const [por, setPor] = useState<'productos' | 'categoria'>('productos')
-  const [elegidos, setElegidos] = useState<string[]>([])
+  const [elegidos, setElegidos] = useState<string[]>(de ? [de] : [])
   const [categoria, setCategoria] = useState('')
   const [copias, setCopias] = useState<'una' | 'stock'>('una')
   const [papel, setPapel] = useState<Papel>('a4')
@@ -36,7 +37,7 @@ export function EtiquetasPrecio({ onCerrar }: { onCerrar: () => void }) {
     setPoniendo(false)
   }
   return (
-    <Modal titulo="Etiquetas de precio" onCerrar={onCerrar} ancho={600} pie={<button type="button" className="rv-btn rv-btn--primario" disabled={!total} onClick={() => hoja.current?.imprimir()}>{total ? `Imprimir ${total} ${total === 1 ? 'etiqueta' : 'etiquetas'}` : 'Imprimir'}</button>}>
+    <Modal titulo="Etiquetas de precio" encima={!!de} onCerrar={onCerrar} ancho={600} pie={<button type="button" className="rv-btn rv-btn--primario" disabled={!total} onClick={() => hoja.current?.imprimir()}>{total ? `Imprimir ${total} ${total === 1 ? 'etiqueta' : 'etiquetas'}` : 'Imprimir'}</button>}>
       <div className="pos-pila">
         <Segmentado label="De qué productos" valor={por} onChange={setPor} lleno opciones={[{ id: 'productos', label: 'Elegir productos' }, { id: 'categoria', label: 'Una categoría' }]} />
         {por === 'productos' ? <ElegirProductos label="Buscar un producto para la etiqueta" elegidos={elegidos} onCambio={setElegidos} />

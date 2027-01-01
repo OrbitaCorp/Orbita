@@ -1,3 +1,4 @@
+import { comprimirReservas } from './common/comprimir';
 import { NestFactory } from '@nestjs/core';
 import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { json, urlencoded } from 'express';
@@ -43,6 +44,9 @@ async function bootstrap(): Promise<void> {
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
+
+  // La agenda de un negocio con muchos turnos, comprimida (ver common/comprimir.ts).
+  app.use(comprimirReservas());
 
   // CORS va PRIMERO (después de los headers de seguridad), antes que cualquier otro middleware — si algo más abajo
   // (body-parser, un guard, lo que sea) tira una excepción antes de llegar al

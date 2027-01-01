@@ -1,5 +1,6 @@
 import { WeeklyReportsService, resumenCorto } from '../../src/weekly-reports/weekly-reports.service';
-import { NOMBRE_REPORTE_SEMANAL, NOMBRE_REPORTE_SEMANAL_TRASLADOS, plantillaPruebaVencida, plantillaReporteSemanal } from '../../src/whatsapp/plantillas';
+import { consejosDelPos } from '../../src/weekly-reports/reporte-pos';
+import { NOMBRE_REPORTE_SEMANAL, NOMBRE_REPORTE_SEMANAL_POS, NOMBRE_REPORTE_SEMANAL_TRASLADOS, plantillaPruebaVencida, plantillaReporteSemanal } from '../../src/whatsapp/plantillas';
 import type { ReporteSemanalData } from '../../src/weekly-reports/reporte-semanal.types';
 
 function datos(ventas: { total: number; pedidos: number }, visitas: number): ReporteSemanalData {
@@ -51,13 +52,43 @@ describe('plantillaReporteSemanal', () => {
 
 describe('las plantillas de Traslados', () => {
   it('no hablan de tienda ni de ventas y cumplen las reglas de Meta', () => {
-    for (const p of [plantillaReporteSemanal('https://orbita.site', true), plantillaPruebaVencida(['Quiero pagar', 'No quiero pagar'], true)]) {
+    for (const p of [plantillaReporteSemanal('https://orbita.site', 'traslados'), plantillaPruebaVencida(['Quiero pagar', 'No quiero pagar'], true)]) {
       const { text, example } = p.components[0] as { text: string; example: { body_text: string[][] } };
       expect(p.name).toMatch(/^[a-z_]+_traslados$/);
       expect(text).not.toMatch(/tienda|vend|producto|^\{\{|\}\}$/i);
       expect(text.match(/\{\{\d\}\}/g)).toEqual(['{{1}}', '{{2}}']);
       expect(example.body_text[0]).toHaveLength(2);
     }
+  });
+});
+
+describe('el punto de venta', () => {
+  const ventas = { total: 1_250_000, pedidos: 412 };
+  const pos = { ganancia: 400_000, sinCosto: 0, gastos: 0, fiado: 0, medios: [], masVendidos: [], cajasConDiferencia: [], faltan: { cuantos: 0, primero: null } };
+  const delPos = (mas: Partial<typeof pos> | object = {}, v = ventas): ReporteSemanalData => ({ ...datos(v, 0), pos: { ...pos, ...mas } as ReporteSemanalData['pos'] });
+
+  it('su plantilla no habla de tienda ni de visitas y cumple las reglas de Meta', () => {
+    const p = plantillaReporteSemanal('https://orbita.site', 'pos');
+    const { text, example } = p.components[0] as { text: string; example: { body_text: string[][] } };
+    expect(p.name).toBe(NOMBRE_REPORTE_SEMANAL_POS);
+    expect(text).not.toMatch(/tienda|miraron|pedido|^\{\{|\}\}$/i);
+    expect(text.match(/\{\{\d\}\}/g)).toEqual(['{{1}}', '{{2}}']);
+    expect(example.body_text[0]).toHaveLength(2);
+  });
+
+  it('la frase del mensaje cuenta ventas, no visitas', () => {
+    expect(resumenCorto(delPos())).toBe('vendiste $1.250.000 en 412 ventas');
+    expect(resumenCorto(delPos({}, { total: 0, pedidos: 0 }))).toBe('esta semana no hubo ventas');
+  });
+
+  it('los consejos salen de lo que pasó, hasta tres', () => {
+    const d = delPos({ faltan: { cuantos: 3, primero: 'Yerba' }, cajasConDiferencia: [-4200], sinCosto: 600_000, fiado: 9000 });
+    const c = consejosDelPos(d, d.pos!);
+    expect(c).toHaveLength(3);
+    expect(c[0]).toBe('«Yerba» y otros 2 productos que vendés están en el mínimo o sin stock. En Stock ves qué reponer antes de quedarte sin nada.');
+    expect(c[1]).toMatch(/^Una caja cerró con diferencia/);
+    expect(c[2]).toMatch(/^De \$600.000 que vendiste no se sabe la ganancia/);
+    expect(consejosDelPos(delPos(), pos)).toEqual([expect.stringMatching(/^Todo en orden/)]);
   });
 });
 
@@ -104,6 +135,25 @@ describe('WeeklyReportsService.enviarSemana', () => {
     }
   });
 
+  it('al punto de venta, su plantilla y nada más que por WhatsApp: ni la de tienda ni el correo', async () => {
+    const pos = (mas: object = {}) => ({ ...negocios[0], id: 'p1', industry: 'pos', posConfig: { avisosApagados: [] }, ...mas });
+    const correr = async (estado: string | null, negocio: object, falla = false) => {
+      const { servicio, prisma, whatsapp, mail } = armar('APPROVED');
+      prisma.business.findMany.mockResolvedValue([negocio]);
+      whatsapp.estadoPlantilla.mockImplementation(async (_e: string, n: string) => (n === NOMBRE_REPORTE_SEMANAL_POS ? (estado ? { estado, motivo: null } : null) : { estado: 'APPROVED', motivo: null }));
+      if (falla) whatsapp.enviarPlantilla.mockRejectedValue(new Error('no salió'));
+      const r = await servicio.enviarSemana(new Date('2026-12-07T12:00:00Z'));
+      expect(mail.sendCustomEmail).not.toHaveBeenCalled();
+      return { r, nombres: whatsapp.enviarPlantilla.mock.calls.map((c) => c[2]), pedidas: whatsapp.asegurarPlantilla.mock.calls.map((c) => c[1].name) };
+    };
+    expect(await correr('APPROVED', pos())).toMatchObject({ nombres: [NOMBRE_REPORTE_SEMANAL_POS], r: { reportes: 0, porWhatsapp: 0, pos: { porWhatsapp: 1, sinMandar: 0 } } });
+    expect(await correr('PENDING', pos())).toMatchObject({ nombres: [], pedidas: [] });
+    expect(await correr(null, pos())).toMatchObject({ nombres: [], pedidas: [NOMBRE_REPORTE_SEMANAL_POS] });
+    expect((await correr('APPROVED', pos({ posConfig: { avisosApagados: ['semana'] } }))).nombres).toEqual([]);
+    expect(await correr('APPROVED', pos({ businessConfig: { whatsapp: null } }))).toMatchObject({ nombres: [], r: { sinCanal: 0, pos: { sinMandar: 1 } } });
+    expect(await correr('APPROVED', pos(), true)).toMatchObject({ r: { porEmail: 0, sinCanal: 0, pos: { porWhatsapp: 0, sinMandar: 1 } } });
+  });
+
   it('con la plantilla aprobada manda por WhatsApp desde la empresa, y el resto por email salvo quien lo apagó o ya recibe el aviso', async () => {
     const { servicio, prisma, whatsapp, mail } = armar('APPROVED');
     const r = await servicio.enviarSemana(new Date('2026-12-07T12:00:00Z'));
@@ -147,10 +197,10 @@ describe('WeeklyReportsService.enviarSemana', () => {
     expect(r.porEmail).toBe(2);
   });
 
-  it('prepararPlantilla pide a Meta la de siempre y la de Traslados una sola vez, aunque después la rechacen', async () => {
+  it('prepararPlantilla pide a Meta la de siempre, la del punto de venta y la de Traslados una sola vez, aunque después la rechacen', async () => {
     const nueva = armar(null);
     expect(await nueva.servicio.prepararPlantilla()).toBe('PENDING');
-    expect(nueva.whatsapp.asegurarPlantilla.mock.calls.map((c) => c[1].name).sort()).toEqual([NOMBRE_REPORTE_SEMANAL, NOMBRE_REPORTE_SEMANAL_TRASLADOS]);
+    expect(nueva.whatsapp.asegurarPlantilla.mock.calls.map((c) => c[1].name).sort()).toEqual([NOMBRE_REPORTE_SEMANAL, NOMBRE_REPORTE_SEMANAL_POS, NOMBRE_REPORTE_SEMANAL_TRASLADOS].sort());
     const rechazada = armar('REJECTED');
     expect(await rechazada.servicio.prepararPlantilla()).toBe('REJECTED');
     expect(rechazada.whatsapp.asegurarPlantilla).not.toHaveBeenCalled();

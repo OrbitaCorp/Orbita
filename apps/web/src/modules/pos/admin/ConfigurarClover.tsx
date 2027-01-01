@@ -44,7 +44,7 @@ export function ConfigurarClover() {
 
 export function DatosClover({ datos, yendo, onConectar, onDesconectar, children }: { datos: EstadoClover; yendo: boolean; onConectar: () => void; onDesconectar: () => void; children?: React.ReactNode }) {
   return (
-    <Seccion titulo="Cobrar con Clover" bajada="El importe aparece solo en el Clover, sin escribirlo de nuevo, y la caja se entera cuando se paga.">
+    <Seccion titulo="Clover" bajada="El importe aparece solo en el Clover, sin escribirlo de nuevo, y la caja se entera cuando se paga.">
       {datos.conectada ? (
         <div className="pos-pila">
           {children}

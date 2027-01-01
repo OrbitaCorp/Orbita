@@ -13,9 +13,11 @@
 // La hora actual es una línea del color del acento con su hora en una etiqueta.
 // Lo que ya pasó queda apenas velado, así el ojo cae solo en lo que falta del día.
 //
-// En la compu la agenda ocupa toda la pantalla: la barra arriba en un solo renglón
-// (el período, la vista y "Nuevo turno") y la grilla hasta abajo; si el horario es
-// corto, las horas se estiran para llenarla.
+// En la compu la agenda ocupa toda la pantalla, a lo ancho y a lo alto, en cualquiera de las
+// formas de verla: arriba va solo la barra (el período, la vista, "Ver como" y "Nuevo turno").
+// Si el horario es corto, las horas se estiran para llenarla. Lo que espera una respuesta (los
+// turnos por confirmar, la lista de espera) es un botón con su número en la barra y se abre al
+// costado: arriba de la grilla le sacaba la mitad del alto (31/12).
 //
 // El día, la semana y el mes se pueden ver de otras tres formas (AgendaFormas.tsx y
 // AgendaPeriodo.tsx), que cada persona elige en "Ver como" y quedan guardadas: la misma vale
@@ -31,7 +33,7 @@
 // confirma (ConfirmarMover.tsx): mover le avisa al cliente.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Lock, Plus } from 'lucide-react'
-import { Sigla } from '@/design-system/reservas/piezas'
+import { Modal, Sigla } from '@/design-system/reservas/piezas'
 import { ESTADO_TURNO, DIAS, DIAS_CORTOS, horaTxt, type Cliente, type EstadoTurno, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
 import { AgendaLibreta, AgendaPorEstado, AgendaTablero, CSS_AGENDA_FORMAS, type OnVarios, type Tomar } from './AgendaFormas'
 import { CSS_AGENDA_PERIODO, LibretaMes, LibretaSemana, TableroMes, TableroSemana } from './AgendaPeriodo'
@@ -60,28 +62,40 @@ const CSS = `
   .tu-ag-tira { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; }
   .tu-ag-tira > .rv-chip > i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   .tu-ag-movil { display: none; }
+  .rv-pagina.tu-ag { max-width: none; }
+  /* Lo que espera una respuesta: cuántos son, a la vista, y la lista al tocarlo. */
+  .tu-ag-avisos { display: flex; gap: 8px; }
+  .tu-ag-avisos > .rv-btn > span { min-width: 22px; padding: 2px 6px; border-radius: 999px; font-size: 12px; font-weight: 600; text-align: center; color: var(--chip-primary-fg); background: var(--color-primary-bg); }
   /* La agenda y lo que la acompaña, en una sola superficie partida por una línea. */
   .tu-ag-cuerpo { display: flex; flex-direction: column; overflow: hidden; }
   .tu-ag-marco { overflow: auto; max-height: calc(100vh - 300px); min-height: 440px; min-width: 0; }
-  .tu-ag-lado { order: -1; display: flex; flex-direction: column; min-width: 0; border-bottom: 1px solid var(--color-border); }
-  .tu-ag-lado > * + * { border-top: 1px solid var(--color-border); }
-  .tu-ag-lado .tu-esp { margin: 0; border-width: 0; border-radius: 0; background: none; }
-  .tu-ag-lado > * + .tu-esp { border-top-width: 1px; }
-  .tu-ag[data-suelta='true'] > .tu-esp { margin: 0 0 14px; }
-  .tu-ag-cuerpo[data-vista='mes'] > .tu-ag-lado { order: 0; border-bottom: none; border-top: 1px solid var(--color-border); }
+  .tu-ag-lado { display: flex; flex-direction: column; min-width: 0; border-top: 1px solid var(--color-border); }
   @media (min-width: 769px) {
-    /* La grilla ocupa el alto que haya; las otras formas (data-suelta) miden lo que miden y scrollea la pantalla. */
-    .rvp-vista:has(> .tu-ag:not([data-suelta='true'])) { height: 100%; display: flex; flex-direction: column; }
-    .tu-ag:not([data-suelta='true']) { flex: 1 1 0; min-height: 560px; display: flex; flex-direction: column; padding-bottom: 20px; }
-    .tu-ag-barra { gap: 8px 12px; margin-bottom: 16px; }
+    /* La agenda ocupa el alto que haya, en todas sus formas; lo que no entra se corre adentro. */
+    .rvp-vista:has(> .tu-ag) { height: 100%; display: flex; flex-direction: column; }
+    .rv-pagina.tu-ag { flex: 1 1 0; min-height: 560px; display: flex; flex-direction: column; padding: 14px 20px 16px; }
+    .tu-ag > .tu-esp, .tu-ag-barra, .tu-ag-tira { flex-shrink: 0; }
+    .tu-ag-barra { gap: 8px 10px; margin-bottom: 12px; }
     .tu-ag-barra > .tu-ag-fecha { order: 1; margin-left: 0; }
     .tu-ag-barra > .tu-ag-nav { order: 2; margin-right: auto; }
-    .tu-ag-barra > .rv-seg { order: 3; }
-    .tu-ag-barra > .rv-btn { order: 4; }
-    .tu-ag-fecha > b { font-size: 24px; font-weight: 650; letter-spacing: -0.015em; }
+    .tu-ag-barra > .tu-ag-avisos { order: 3; }
+    .tu-ag-barra > .rv-seg { order: 4; }
+    .tu-ag-barra > .tuf-ver { order: 5; margin: 0; }
+    .tu-ag-barra > .rv-btn { order: 6; }
+    .tu-ag-fecha > b { font-size: 20px; font-weight: 650; letter-spacing: -0.015em; }
     .tu-ag-cuerpo { flex: 1; min-height: 0; }
     .tu-ag-marco { flex: 1; min-height: 0; max-height: none; }
-    .tu-ag-cuerpo:not([data-vista='mes']) > .tu-ag-lado { max-height: 40%; flex-shrink: 0; overflow-y: auto; }
+    /* Las otras formas: el mismo lugar que la grilla. Los 2 px son para el borde del foco. */
+    .tu-ag-forma { flex: 1; min-height: 0; overflow: auto; margin: -2px; padding: 2px; display: flex; flex-direction: column; }
+    .tu-ag-forma > * { flex: 1 0 auto; }
+    /* Las listas que se abren desde la barra van al costado: el calendario sigue a la vista. */
+    .tu-ag .rv-velo[data-lateral] { justify-content: flex-end; align-items: stretch; padding: 0; background: rgba(15, 23, 42, 0.28); }
+    .tu-ag .rv-velo[data-lateral] > .rv-modal { height: 100%; max-height: 100%; border-width: 0 0 0 1px; border-radius: 0; }
+  }
+  @media (min-width: 769px) and (max-width: 1899px) {
+    /* Para que la barra entre en un renglón, de "Ver como" se escribe solo la forma elegida; las demás, su ícono (con su nombre al pasar el mouse). */
+    .tu-ag-barra > .tuf-ver > #tuf-ver-como, .tu-ag-barra > .tuf-ver button[aria-pressed='false'] > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .tu-ag-barra > .tuf-ver > .rv-seg > button { position: relative; }
   }
   .tu-ag-grid { display: grid; grid-template-columns: 60px repeat(var(--tu-cols), minmax(160px, 1fr)); min-width: min-content; }
   .tu-ag-cab { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--color-bg); border-bottom: 1px solid var(--color-border); border-right: 1px solid var(--color-border); }
@@ -182,7 +196,7 @@ const CSS = `
   @media (min-width: 769px) and (max-width: 1180px) {
     /* Sin lugar al lado, el día elegido va abajo del calendario y scrollea la pantalla entera. */
     .rvp-vista:has(> .tu-ag .tu-ag-cal) { height: auto; }
-    .tu-ag:has(.tu-ag-cal) { flex: none; }
+    .rv-pagina.tu-ag:has(.tu-ag-cal) { flex: none; }
   }
   @media (min-width: 1181px) {
     .tu-ag-cuerpo[data-vista='mes'] { flex-direction: row; }
@@ -197,6 +211,9 @@ const CSS = `
   @media (max-width: 768px) {
     /* La grilla llega justo hasta la barra de abajo, en cualquier alto de teléfono. */
     .tu-ag-marco { max-height: calc(100dvh - 300px - var(--rv-pie, 0px)); min-height: 340px; }
+    .tu-ag:has(.tu-ag-avisos) .tu-ag-marco { max-height: calc(100dvh - 352px - var(--rv-pie, 0px)); }
+    .tu-ag-barra > .tu-ag-avisos { flex: 1 1 100%; }
+    .tu-ag-avisos > .rv-btn { flex: 1; min-height: 44px; }
     .tu-ag-movil { display: flex; }
     .tu-ag-fecha { flex: 1 1 auto; margin-left: 2px; }
     /* La tira de agendas sigue el .ds-tira-chip de Tienda, pero con 44 px de alto y la activa tintada
@@ -227,6 +244,15 @@ const CSS = `
   }
 `
 
+/** Algo de la agenda que espera una respuesta: un botón en la barra, con su lista. */
+export interface AvisoAgenda {
+  id: string
+  titulo: string
+  cuantos: number
+  /** `cerrar`: para lo que abre otra pantalla encima, como el detalle de un turno. */
+  lista: (cerrar: () => void) => ReactNode
+}
+
 interface Props {
   rubro: RubroTurnos
   /** El horario del negocio: de acá salen el rango de la grilla y los días que abre. */
@@ -248,7 +274,9 @@ interface Props {
   onEstado: (t: TurnoAgenda, estado: EstadoTurno) => Promise<void>
   /** El mismo cambio para varios juntos. */
   onVarios: OnVarios
-  /** Lo que va entre el título y la grilla (la lista de espera). */
+  /** Los turnos por confirmar y la lista de espera. */
+  avisos?: AvisoAgenda[]
+  /** Lo que no puede esperar a que lo abran: quien está en el mostrador. */
   arriba?: ReactNode
   onNuevo: (pre?: NuevoTurnoPre) => void
   /** Cerrar un rato la agenda que se mira. Sin él, no se ofrece. */
@@ -270,8 +298,11 @@ function bandasCerradas(tramos: Tramo[], desde: number, hasta: number): { a: num
   return out
 }
 
-export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada, clientes, puedeAgendar, editables, onMover, onAbrir, onNuevo, onMirar, onEstado, onVarios, onCerrarRato, arriba }: Props) {
+export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada, clientes, puedeAgendar, editables, onMover, onAbrir, onNuevo, onMirar, onEstado, onVarios, onCerrarRato, avisos = [], arriba }: Props) {
   const [vista, setVista] = useState<Vista>('dia')
+  // La lista abierta al costado. Si se resolvió el último, ya no está y se cierra sola.
+  const [abierta, setAbierta] = useState<string | null>(null)
+  const lista = avisos.find(a => a.id === abierta)
   // Lo que en el día y en la semana son columnas, en el mes es el calendario.
   const { forma, verComo } = useForma('agenda', vista === 'mes' ? { rotulos: { columnas: { nombre: 'Calendario', Icono: CalendarDays } } } : undefined)
   const [dia, setDia] = useState(0)
@@ -333,6 +364,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
 
   // La grilla abre parada en "ahora" (con un poco de aire arriba), no en la apertura.
   const grilla = useRef<HTMLDivElement>(null)
+  const otraForma = useRef<HTMLDivElement>(null)
   useEffect(() => { grilla.current?.scrollTo({ top: Math.max(0, ((AHORA - desde) / 60) * PX_HORA_MIN - 190) }) }, [vista, enForma, desde])
   // En la compu la grilla llega hasta abajo: si las horas no la llenan, se estiran.
   const cuantasHoras = (hasta - desde) / 60
@@ -397,7 +429,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
     return null
   }
   const { arrastre, agarrar, alClic } = useArrastre({
-    raiz, marco: grilla, flotante, destinoEn, onTocar: onAbrir,
+    raiz, marco: enForma ? otraForma : grilla, flotante, destinoEn, onTocar: onAbrir,
     onSoltar: (turno, destino) => { if (destino.libre && !mismoLugar(turno, destino)) setPropuesta({ turno, destino }) },
   })
   const enMano = arrastre ?? propuesta
@@ -424,7 +456,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
   )
 
   return (
-    <div ref={raiz} className="rv-pagina tu-ag" data-suelta={enForma} data-arrastrando={!!arrastre} onClickCapture={alClic}>
+    <div ref={raiz} className="rv-pagina tu-ag" data-arrastrando={!!arrastre} onClickCapture={alClic}>
       <style>{CSS}{CSS_AGENDA_FORMAS}{CSS_AGENDA_PERIODO}</style>
 
       <h1 className="rv-sr">Agenda</h1>
@@ -443,11 +475,17 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
           <b>{vista === 'dia' ? fechaLarga(dia) : vista === 'semana' ? rangoSemana(lunes, diasSemana[diasSemana.length - 1]) : mesTxt(dia)}</b>
           <span className="rv-num">{cerradoHoy ? 'Cerrado' : `${activos.length} turno${activos.length === 1 ? '' : 's'}`}</span>
         </span>
+        {avisos.length > 0 && (
+          <div className="tu-ag-avisos">
+            {avisos.map(a => <button key={a.id} type="button" className="rv-btn" aria-haspopup="dialog" onClick={() => setAbierta(a.id)}>{a.titulo} <span className="rv-num">{a.cuantos}</span></button>)}
+          </div>
+        )}
+        {verComo}
         {onCerrarRato && <button type="button" className="rv-btn" onClick={() => onCerrarRato({ dia: Math.max(0, dia), recursoId: vista === 'semana' && !conTodos ? recursoMovil : undefined })}><Lock size={15} aria-hidden /> Cerrar un rato</button>}
         {puedeAgendar && <button type="button" onClick={() => onNuevo({ dia: Math.max(0, dia), recursoId: conTodos && enForma ? (filtroMes !== 'todos' ? filtroMes : undefined) : recursoMovil })} data-ayuda="turnos-nuevo" className="rv-btn rv-btn--primario rv-solo-compu"><Plus size={16} /> Nuevo turno</button>}
       </div>
 
-      {verComo}
+      {arriba}
 
       {/* A quién se mira: en celular para el día, siempre para la semana; donde se puede, además, a todos juntos */}
       {recursos.length > 1 && (
@@ -460,14 +498,13 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
         </div>
       )}
 
-      {enForma && <>
-        {arriba}
+      {enForma && <div ref={otraForma} className="tu-ag-forma">
         {forma === 'estados' ? <AgendaPorEstado key={vista} {...deForma} turnos={vista === 'dia' ? turnos : diasVista.flatMap(turnosDe)} conHoy={hoyALaVista} variosDias={vista !== 'dia'} conQuien={conQuien} />
           : vista === 'dia' ? (forma === 'tablero' ? <AgendaTablero {...deForma} desde={desde} hasta={hasta} tomar={tomar} enMano={enMano} linea={linea} /> : <AgendaLibreta {...deForma} />)
           : diasVista.length === 0 ? <div className="tuf-pieza"><p className="tuf-vacio">No hay días de atención en este período.</p></div>
           : forma === 'tablero' ? (vista === 'semana' ? <TableroSemana {...dePeriodo} /> : <TableroMes {...dePeriodo} />)
           : vista === 'semana' ? <LibretaSemana {...dePeriodo} /> : <LibretaMes {...dePeriodo} />}
-      </>}
+      </div>}
 
       {!enForma && <div className="rv-card tu-ag-cuerpo" data-vista={vista}>
         {vista === 'mes' ? (
@@ -603,8 +640,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
         </div>
         )}
 
-        {(vista === 'mes' || arriba) && <aside className="tu-ag-lado">
-          {vista === 'mes' && (
+        {vista === 'mes' && <aside className="tu-ag-lado">
           <section className="tu-ag-diasel" aria-label={`Turnos del ${fechaLarga(dia)}`}>
             <div className="tu-ag-diasel-cab">
               <div className="rv-h2">{fechaLarga(dia)}{dia === 0 ? ' · hoy' : ''}</div>
@@ -637,8 +673,6 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
               </ul>
             )}
           </section>
-          )}
-          {arriba}
         </aside>}
       </div>}
 
@@ -647,6 +681,9 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
         <div ref={flotante} aria-hidden className="tu-ag-flota" style={{ visibility: arrastre.destino ? undefined : 'hidden' }}>
           {arrastre.destino?.libre === false ? 'No hay lugar ese día' : <><span className="rv-num">{horaTxt(arrastre.destino?.inicio ?? arrastre.turno.inicio)}</span> {nombreCliente(arrastre.turno.clienteId).split(' ')[0]}</>}
         </div>
+      )}
+      {lista && (
+        <Modal titulo={lista.titulo} ancho={440} lateral onCerrar={() => setAbierta(null)}>{lista.lista(() => setAbierta(null))}</Modal>
       )}
       {propuesta && (
         <ConfirmarMover

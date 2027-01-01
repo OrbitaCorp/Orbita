@@ -44,16 +44,29 @@ const deUnidad = (v: unknown): Unidad | null | undefined => {
 export interface FilaLeida { fila: number; datos: FilaProducto }
 export interface Problema { fila: number; nombre: string; motivo: string }
 
-/** Lo que se entendió de la planilla. Falla con un mensaje si no parece una de productos. */
-export function leerPlanilla(filas: { fila: number; celdas: unknown[] }[]): { buenas: FilaLeida[]; problemas: Problema[] } {
-  const [cabeza, ...resto] = filas
+/** En qué columna está cada cosa, por los títulos de una fila. */
+function columnasDe(celdas: unknown[]): Map<Campo, number> {
   const donde = new Map<Campo, number>()
-  cabeza?.celdas.forEach((c, i) => {
+  celdas.forEach((c, i) => {
     const t = plano(texto(c)).replace(/[*.:]/g, '').trim()
     const campo = CAMPOS.find(k => plano(TITULOS[k].titulo) === t) ?? CAMPOS.find(k => TITULOS[k].tambien.includes(t))
     if (campo && !donde.has(campo)) donde.set(campo, i)
   })
-  if (!donde.has('nombre')) throw new Error('No encontramos la columna «Nombre». La primera fila tiene que tener los títulos: Nombre, Precio, Código…')
+  return donde
+}
+
+/** Trae un solo precio y no dice de cuál es: en la lista de un proveedor es lo que cuesta, no lo que se cobra. */
+export const traeUnSoloPrecio = (filas: FilaLeida[]) => filas.some(f => f.datos.precio != null) && !filas.some(f => f.datos.costo != null)
+export const comoCosto = (filas: FilaLeida[]): FilaLeida[] => filas.map(f => ({ ...f, datos: { ...f.datos, costo: f.datos.precio, precio: null } }))
+
+/** Lo que se entendió de la planilla. Falla con un mensaje si no parece una de productos. */
+export function leerPlanilla(filas: { fila: number; celdas: unknown[] }[]): { buenas: FilaLeida[]; problemas: Problema[] } {
+  // Las listas de los proveedores suelen traer arriba su nombre y la fecha: los títulos pueden no estar en la primera fila.
+  const cabezas = filas.slice(0, 15).map(f => columnasDe(f.celdas))
+  const i = Math.max(0, cabezas.findIndex(c => c.has('nombre') && c.size > 1))
+  const donde = cabezas[i] ?? new Map<Campo, number>()
+  const resto = filas.slice(i + 1)
+  if (!donde.has('nombre')) throw new Error('No encontramos la columna «Nombre». Arriba de cada columna tiene que estar su título: Nombre, Precio, Código…')
   if (!resto.length) throw new Error('Esa planilla no tiene productos.')
   if (resto.length > MAX_FILAS) throw new Error(`Esa planilla tiene ${resto.length.toLocaleString('es-AR')} productos. Se pueden cargar hasta ${MAX_FILAS.toLocaleString('es-AR')} por vez: partila en dos.`)
   const buenas: FilaLeida[] = []
@@ -85,7 +98,7 @@ const claveDeCodigo = (c: string) => { const limpio = c.replace(/\s+/g, ''); ret
 const claveDeNombre = (n: string) => n.trim().replace(/\s+/g, ' ').toLowerCase()
 const completo = (p: Producto) => [p.nombre, p.detalle].filter(Boolean).join(' ')
 
-export interface Revision { nuevos: FilaLeida[]; cambian: FilaLeida[]; problemas: Problema[] }
+export interface Revision { nuevos: FilaLeida[]; /** `suyo`: el producto que ya está. */ cambian: (FilaLeida & { suyo: Producto })[]; problemas: Problema[] }
 export function revisar(filas: FilaLeida[], productos: Producto[]): Revision {
   const porCodigo = new Map(productos.flatMap(p => (p.codigo ? [[claveDeCodigo(p.codigo), p] as const] : [])))
   const porNombre = new Map<string, Producto[]>()
@@ -109,7 +122,7 @@ export function revisar(filas: FilaLeida[], productos: Producto[]): Revision {
     if (suyo) {
       if (vistos.has(`id:${suyo.id}`)) { mal('Ese producto está repetido en la planilla.'); continue }
       vistos.add(`id:${suyo.id}`)
-      r.cambian.push(f)
+      r.cambian.push({ ...f, suyo })
     } else if (f.datos.precio == null) mal('Es un producto nuevo y le falta el precio.')
     else r.nuevos.push(f)
   }

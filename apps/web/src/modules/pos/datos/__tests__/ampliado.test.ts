@@ -5,7 +5,7 @@ import { codigoDeCupon, descuentoDelCupon, estadoDeCupon, porQueNoVale, type Cup
 import { fiadoSinDevolver, importeDeVuelta, sinDevolver, type RenglonDeVenta } from '../devolucion'
 import { armarExcel, leerFilas } from '../excel'
 import { claveDeCaja } from '../motor'
-import { hojaDeProductos, leerPlanilla, revisar } from '../planilla'
+import { comoCosto, hojaDeProductos, leerPlanilla, revisar, traeUnSoloPrecio } from '../planilla'
 import { VACIO, agregar, totales } from '../ticket'
 import type { Venta } from '../tipos'
 import { producto } from './base'
@@ -50,6 +50,13 @@ describe('devolver una parte', () => {
 })
 
 describe('la planilla de productos', () => {
+  it('la lista de un proveedor: con el título más abajo y un solo precio, que puede ser el costo', () => {
+    const { buenas } = leerPlanilla([{ fila: 1, celdas: ['Distribuidora Norte'] }, { fila: 2, celdas: ['Vigente desde el 1/1'] }, { fila: 4, celdas: ['Código', 'Producto', 'Precio'] }, { fila: 5, celdas: ['779', 'Yerba 1 kg', 2500] }])
+    expect(buenas).toHaveLength(1)
+    expect(buenas[0]).toMatchObject({ fila: 5, datos: { nombre: 'Yerba 1 kg', precio: 2500 } })
+    expect(traeUnSoloPrecio(buenas)).toBe(true)
+    expect(comoCosto(buenas)[0].datos).toMatchObject({ costo: 2500, precio: null })
+  })
   const hoja = (...filas: unknown[][]) => filas.map((celdas, i) => ({ fila: i + 1, celdas }))
   it('entiende los títulos como los escriban y los números de acá', () => {
     const { buenas, problemas } = leerPlanilla(hoja(['PRECIO', 'nombre ', 'Código', 'Se vende por', 'Stock'], ['$ 1.500,50', 'Yerba', 779, '', '3'], ['15.000', 'Asado', 12, 'kg', '2,5']))

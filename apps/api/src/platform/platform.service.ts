@@ -292,6 +292,7 @@ export class PlatformService {
           },
         },
         members: {
+          where: { bajaEn: null },
           include: { role: { select: { name: true } } },
           orderBy: { createdAt: 'asc' },
         },

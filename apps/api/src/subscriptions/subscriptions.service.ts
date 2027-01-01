@@ -1154,8 +1154,8 @@ export class SubscriptionsService implements OnModuleInit {
     let branchId: string;
     try {
       const sumar = sumarA ? { memberId: sumarA, pendiente: ref } : undefined;
-      const result = await (wizard?.rubro === RUBRO_TRASLADOS
-        ? this.onboardingService.registerBusiness(account, passwordHash, sumar, RUBRO_TRASLADOS)
+      const result = await (wizard?.rubro === RUBRO_TRASLADOS || wizard?.rubro === 'pos'
+        ? this.onboardingService.registerBusiness(account, passwordHash, sumar, wizard.rubro)
         : sumar
           ? this.onboardingService.registerBusiness(account, passwordHash, sumar)
           : this.onboardingService.registerBusiness(account, passwordHash));

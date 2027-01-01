@@ -2,11 +2,12 @@
 // punto de venta: acá se activa y se ve lo emitido; una venta se factura al terminar de cobrarla o desde Ventas.
 import { useState } from 'react'
 import { arcaPos } from '@/lib/api'
-import { Campo, Encabezado, Nota, Selector } from '@/design-system/reservas/piezas'
+import { Campo, Nota, Selector } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { PantallaFacturas } from '@/components/facturacion/PantallaFacturas'
 import { CONDICIONES, leerComprobantes, nombreDe, useFactura, useReceptor, type FacturaActiva } from '@/lib/facturacion/useFactura'
 import { pesos } from '../datos/plata'
+import { Encabezado } from './Cabeza'
 
 export default function Facturas() {
   return (
@@ -61,7 +62,7 @@ export function VistaFactura({ id, anulada, gestiona, devuelve = gestiona, conDe
       {!factura && rechazo && <p role="alert" className="rv-error" style={{ margin: 0 }}>{rechazo}</p>}
       {!factura && seFactura && (!datos.habilitada ? <p className="rv-bajada" style={{ margin: 0 }}>Para facturar falta que quede habilitado tu CUIT. Lo ves en Facturas.</p>
         : paso === 'emitir' ? <Emitir datos={datos} trabajando={trabajando} onVolver={() => setPaso('ver')} onEmitir={r => yVolver(() => arcaPos.facturar(id, r))} />
-          : <button type="button" className="rv-btn" disabled={trabajando} onClick={() => setPaso('emitir')}>Facturar</button>)}
+          : <button type="button" className="rv-btn" disabled={trabajando} onClick={() => setPaso('emitir')}>Hacer factura</button>)}
       {historial.map(c => <button key={c.id} type="button" className="rv-link" style={{ justifySelf: 'start' }} onClick={() => pdf(c)}>{nombreDe(c)} {c.numero}{c.anulada ? ' (anulada)' : ''}</button>)}
       {error && <p role="alert" className="rv-error" style={{ margin: 0 }}>{error}</p>}
     </section>

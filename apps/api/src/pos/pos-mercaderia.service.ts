@@ -95,7 +95,7 @@ export class PosMercaderiaService {
   // ─── Vencimientos ─────────────────────────────────────────────────────────
 
   /** Lo que queda con fecha, primero lo que vence antes. */
-  async vencimientos(m: MiembroPos) {
+  async vencimientos(m: Pick<MiembroPos, 'businessId' | 'sucursalId'>) {
     const { businessId } = m;
     const { branchId } = await this.pos.contexto(m);
     const lotes = await this.prisma.posLote.findMany({

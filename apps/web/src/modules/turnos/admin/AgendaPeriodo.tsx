@@ -9,12 +9,18 @@ import { fechaDe, indiceDia, type NuevoTurnoPre, type TurnoAgenda } from '../dat
 import { diaTxt, enOrden, enOrdenDeDias, mitades, nombreCorto, nombresTxt, porSemana } from '../datos/dia'
 import { Juntos, LineaTurno, Paso, turnosTxt, type OnEstado, type OnVarios, type Tomar } from './AgendaFormas'
 
-/** Cuántos turnos de un día, o cuántos por confirmar, se ven sin tocar nada. */
+/** Cuántos turnos por confirmar se ven sin tocar nada, y cuántos de un día: en su tarjeta entran más. */
 const A_LA_VISTA = 6
+const DEL_DIA = 10
 
 export const CSS_AGENDA_PERIODO = `
   .tu-pe { display: flex; flex-direction: column; gap: 14px; }
   .tu-pe-dias { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 14px; }
+  /* Las tarjetas llegan hasta abajo, y la semana entra en un solo renglón si hay ancho. */
+  .tu-pe > .tu-pe-dias { flex: 1 0 auto; grid-auto-rows: 1fr; }
+  .tu-pe-dias[data-de='dias'] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+  .tu-pe-dias[data-de='semanas'] > section { display: flex; flex-direction: column; }
+  .tu-pe-dias[data-de='semanas'] > section > .tuf-linea { flex: 1 0 auto; max-height: 96px; }
   .tu-pe-dia { display: flex; flex-direction: column; padding: 14px 16px 12px; }
   .tu-pe-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 8px 6px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 13.5px; color: var(--color-muted); text-align: left; cursor: pointer; }
   .tu-pe-cab > b { font-size: 16px; font-weight: 600; color: var(--color-text); }
@@ -87,11 +93,11 @@ export function TableroSemana(p: PropsPeriodo) {
   const { rubro, dias, turnosDe, atiende, recursos, conQuien, nombreCliente, puedeAgendar, onAbrir, onNuevo, onVerDia, tomar, caeEn } = p
   return (
     <div className="tu-pe">
-      <div className="tu-pe-dias">
+      <div className="tu-pe-dias" data-de="dias">
         {dias.map(d => {
           const lista = enOrden(vivos(turnosDe(d)))
           const quedan = d === 0 ? lista.filter(t => t.inicio + t.duracion > AHORA) : lista
-          const muestra = quedan.slice(0, A_LA_VISTA)
+          const muestra = quedan.slice(0, DEL_DIA)
           return (
             <section key={d} className="tuf-pieza tu-pe-dia" data-dia={d} data-cae={caeEn(d)} aria-label={diaTxt(d)}>
               <button type="button" className="tu-pe-cab" onClick={() => onVerDia(d)} aria-label={`Ver el día: ${diaTxt(d)}, ${turnosTxt(lista.length)}`}>
@@ -118,7 +124,7 @@ export function TableroMes(p: PropsPeriodo) {
   const tope = Math.max(1, ...cuantos.values())
   return (
     <div className="tu-pe">
-      <div className="tu-pe-dias">
+      <div className="tu-pe-dias" data-de="semanas">
         {porSemana(dias).map(sem => {
           const a = fechaDe(sem[0]).getDate(), b = fechaDe(sem[sem.length - 1]).getDate()
           return (

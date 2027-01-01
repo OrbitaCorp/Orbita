@@ -4,10 +4,14 @@ const GUARDADO = 'orbita-pos-v1'
 const PAGINA = '/panel/pos'
 const EN_DESARROLLO = new URL(self.location.href).searchParams.has('dev')
 const MAXIMO = 400
+// Las fotos de los productos: se guardan a medida que se ven, para que la caja las siga mostrando sin internet.
+const FOTOS = 'orbita-pos-fotos'
+const MAXIMO_FOTOS = 1500
+const esFoto = u => u.hostname.endsWith('.supabase.co') && u.pathname.startsWith('/storage/v1/object/public/product-images/')
 
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  for (const n of await caches.keys()) if (n.startsWith('orbita-pos-') && n !== GUARDADO) await caches.delete(n)
+  for (const n of await caches.keys()) if (n.startsWith('orbita-pos-') && n !== GUARDADO && n !== FOTOS) await caches.delete(n)
   await self.clients.claim()
 })()))
 
@@ -54,6 +58,27 @@ self.addEventListener('fetch', e => {
         if (r.ok) { if (!r.redirected) e.waitUntil(guardar(PAGINA, r.clone())); return r }
         return (r.status >= 500 && (await guardada())) || r
       } catch { return (await guardada()) ?? Response.error() }
+    })())
+    return
+  }
+  if (esFoto(url)) {
+    e.respondWith((async () => {
+      // La dirección de una foto cambia si cambia la foto: la guardada sirve siempre.
+      const c = await caches.open(FOTOS)
+      const guardada = await c.match(url.href)
+      if (guardada) return guardada
+      // Con cors: sin eso el navegador no deja saber si llegó bien.
+      const r = await fetch(url.href, { mode: 'cors', credentials: 'omit' }).catch(() => null)
+      if (!r) return Response.error()
+      if (r.ok) {
+        const copia = r.clone()
+        e.waitUntil((async () => {
+          await c.put(url.href, copia)
+          const claves = await c.keys()
+          if (claves.length > MAXIMO_FOTOS) await Promise.all(claves.slice(0, claves.length - MAXIMO_FOTOS).map(k => c.delete(k)))
+        })().catch(() => { /* sin lugar: la foto se ve igual */ }))
+      }
+      return r
     })())
     return
   }

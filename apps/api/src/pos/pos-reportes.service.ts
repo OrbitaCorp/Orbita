@@ -41,7 +41,7 @@ export class PosReportesService {
     const enOrden = sucursal ? { order: { branchId: sucursal } } : {};
     // Las fechas se guardan en UTC: se corre a la hora de acá antes de cortar por día (sin horario de verano desde 2009).
     const vigente = { businessId, anuladaEn: null, fecha: { gte: inicio, lt: fin }, ...enOrden };
-    const [dias, productos, medios, vendedores, conCambio, merma, gastos, compras, fiado, enParte, clientes, sucursales, proveedores] = await Promise.all([
+    const [dias, productos, medios, vendedores, conCambio, merma, gastos, compras, fiado, enParte, clientes, sucursales, proveedores, horas] = await Promise.all([
       this.prisma.$queryRaw<{ dia: string; ventas: number; total: number; descuento: number; promos: number }[]>`
         SELECT to_char(v."fecha" - interval '3 hours', 'YYYY-MM-DD') AS dia, count(*)::int AS ventas, sum(o."total")::float8 AS total, sum(o."discount_total")::float8 AS descuento,
           coalesce(sum((SELECT sum((p->>'monto')::numeric) FROM jsonb_array_elements(v."promos") p)), 0)::float8 AS promos
@@ -88,6 +88,11 @@ export class PosReportesService {
         FROM "pos_entradas" e LEFT JOIN "suppliers" s ON s."id" = e."supplier_id"
         WHERE e."business_id" = ${businessId} AND e."tipo" = 'COMPRA' AND e."fecha" >= ${desde}::date AND e."fecha" <= ${hasta}::date ${sucursal ? Prisma.sql`AND e."branch_id" = ${sucursal}` : Prisma.empty}
         GROUP BY s."id" ORDER BY total DESC`,
+      this.prisma.$queryRaw<{ hora: number; total: number }[]>`
+        SELECT extract(hour FROM v."fecha" - interval '3 hours')::int AS hora, sum(o."total")::float8 AS total
+        FROM "pos_ventas" v JOIN "orders" o ON o."id" = v."order_id"
+        WHERE v."business_id" = ${businessId} AND v."anulada_en" IS NULL AND v."fecha" >= ${inicio} AND v."fecha" < ${fin} ${ahi}
+        GROUP BY 1 ORDER BY 1`,
     ]);
     const devueltos: LoQueVolvio[] = [
       ...conCambio.flatMap((v) => v.devueltos as unknown as Devuelto[]).map((d) => ({ varianteId: d.varianteId, cuanto: d.cantidad, valia: aPesos(aCentavos(d.precio) * d.cantidad) })),
@@ -121,6 +126,8 @@ export class PosReportesService {
       /** Lo que entró de mercadería, pagado o no. No se resta de la ganancia: ahí ya está el costo de lo que se vendió. */
       compras: sumar(Number(compras._sum.total ?? 0), -Number(compras._sum.devuelto ?? 0)),
       dias: dias.map((d) => ({ dia: d.dia, ventas: d.ventas, total: redondo(d.total) })),
+      /** En qué horas se vendió, de todos esos días juntos. */
+      horas: horas.map((h) => ({ hora: h.hora, total: redondo(h.total) })),
       medios: medios.map((x) => ({ metodo: x.method, monto: Number(x._sum.amount ?? 0) })).sort((a, b) => b.monto - a.monto),
       /** Lo que se llevaron sin pagar, para que «Cómo pagaron» dé lo vendido. */
       fiado: Number(fiado._sum.fiado ?? 0),

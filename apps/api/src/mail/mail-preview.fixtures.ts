@@ -6,13 +6,15 @@
 export type MailPreviewFixture = {
   id: string;
   label: string;
-  group: 'Cuenta' | 'Equipo' | 'Pedidos' | 'Plataforma' | 'Juegos';
+  group: 'Cuenta' | 'Equipo' | 'Pedidos' | 'Plataforma' | 'Juegos' | 'Punto de venta';
   template: string;
   // Plantillas de plataforma (Órbita→negocio) usan el branding fijo de
   // Órbita; el resto usa FIXTURE_BUSINESS_BRANDING (negocio ficticio) — así
   // el preview muestra el footer con redes sociales tal como se vería en un
   // negocio real que las cargó.
   isPlatform: boolean;
+  /** Con las palabras del punto de venta. */
+  esPos?: boolean;
   subject: string;
   data: Record<string, unknown>;
 };
@@ -110,6 +112,78 @@ export const MAIL_PREVIEW_FIXTURES: MailPreviewFixture[] = [
       roleName: 'Vendedor',
       panelUrl: 'https://panel.orbita.site',
       tempPassword: 'Xk29-Trq4',
+    },
+  },
+  {
+    id: 'member-invitation-pos',
+    label: 'Invitación al equipo (punto de venta)',
+    group: 'Punto de venta',
+    template: 'member-invitation',
+    isPlatform: false,
+    esPos: true,
+    subject: `Te invitaron a trabajar en ${FIXTURE_BUSINESS_BRANDING.storeName}`,
+    data: { storeName: FIXTURE_BUSINESS_BRANDING.storeName, roleName: 'Cajero', panelUrl: 'https://panel.orbita.site', tempPassword: 'Xk29-Trq4' },
+  },
+  {
+    id: 'pos-cambio-de-rol',
+    label: 'Le cambiaron el rol',
+    group: 'Punto de venta',
+    template: 'pos-cambio-de-rol',
+    isPlatform: false,
+    esPos: true,
+    subject: `Cambió lo que podés hacer en ${FIXTURE_BUSINESS_BRANDING.storeName}`,
+    data: {
+      nombre: 'Ana', storeName: FIXTURE_BUSINESS_BRANDING.storeName, roleName: 'Encargado',
+      queHace: 'Podés vender y manejar la caja, y también anular ventas y devolver; y ver reportes y cierres.', panelUrl: 'https://panel.orbita.site',
+    },
+  },
+  {
+    id: 'pos-fuera-del-equipo',
+    label: 'Salió del equipo',
+    group: 'Punto de venta',
+    template: 'pos-fuera-del-equipo',
+    isPlatform: false,
+    esPos: true,
+    subject: `Ya no tenés acceso a ${FIXTURE_BUSINESS_BRANDING.storeName}`,
+    data: { nombre: 'Ana', storeName: FIXTURE_BUSINESS_BRANDING.storeName },
+  },
+  {
+    id: 'pos-manana',
+    label: 'El correo de la mañana',
+    group: 'Punto de venta',
+    template: 'pos-manana',
+    isPlatform: false,
+    esPos: true,
+    subject: `${FIXTURE_BUSINESS_BRANDING.storeName}: 1 caja sin cerrar, 2 encargos y algo más`,
+    data: {
+      negocio: FIXTURE_BUSINESS_BRANDING.storeName,
+      cuentaUrl: 'https://panel.orbita.site',
+      partes: [
+        { titulo: 'Quedó una caja sin cerrar', filas: [{ nombre: 'Caja 2', dato: 'desde el mié 30/12 a las 14:05, la abrió Ana' }], mas: 0, boton: 'Ir a Caja', url: 'https://panel.orbita.site' },
+        {
+          titulo: 'Para entregar hoy', mas: 0, boton: 'Ver los encargos', url: 'https://panel.orbita.site',
+          filas: [{ nombre: 'Marta Giménez', dato: 'a las 11:00 · falta cobrar $12.500' }, { nombre: 'Club San Martín', dato: 'a las 18:30 · falta cobrar $48.000' }],
+        },
+        {
+          titulo: 'Por vencer', mas: 4, boton: 'Ver los vencimientos', url: 'https://panel.orbita.site',
+          filas: [{ nombre: 'Yogur bebible frutilla 1 L', dato: 'vence hoy · quedan 6' }, { nombre: 'Pan lactal grande', dato: 'vence el 3/1, en 3 días · quedan 9' }],
+        },
+        { titulo: 'Para reponer', filas: [{ nombre: 'Coca-Cola 2,25 L', dato: 'quedan 3' }, { nombre: 'Azúcar 1 kg', dato: 'sin stock' }], mas: 0, boton: 'Ver qué falta', url: 'https://panel.orbita.site' },
+        { titulo: 'Lo que se anuló o devolvió ayer', filas: [{ nombre: 'Venta #1043', dato: '$8.400, anulada por Ana' }], mas: 0, boton: 'Ver las ventas', url: 'https://panel.orbita.site' },
+      ],
+    },
+  },
+  {
+    id: 'pos-cierre-diferencia',
+    label: 'Caja cerrada con diferencia',
+    group: 'Punto de venta',
+    template: 'pos-cierre-diferencia',
+    isPlatform: false,
+    esPos: true,
+    subject: `${FIXTURE_BUSINESS_BRANDING.storeName}: faltan $4.200 en la caja`,
+    data: {
+      negocio: FIXTURE_BUSINESS_BRANDING.storeName, falta: true, monto: '$4.200', caja: 'Caja principal', cerro: 'Ana', cuando: 'mié 30/12 a las 21:40',
+      esperado: '$186.300', contado: '$182.100', nota: 'Le di mal el vuelto a alguien a la tarde', url: 'https://panel.orbita.site', cuentaUrl: 'https://panel.orbita.site',
     },
   },
   {

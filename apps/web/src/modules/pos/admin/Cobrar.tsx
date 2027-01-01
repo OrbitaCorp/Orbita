@@ -3,13 +3,14 @@ import { X } from 'lucide-react'
 import { Modal, Nota } from '@/design-system/reservas/piezas'
 import { SIN_COBRAR, cobrar, falta, quitarPago, type Cobro, type MedioDeCobro } from '../datos/cobro'
 import { nuevoId, pendientes } from '../datos/motor'
-import { vueltoDe } from '../datos/papel'
+import { textoDelPapel, vueltoDe } from '../datos/papel'
 import { MEDIOS, billetes, leerImporte, nombreMedio, paraCampo, pesos, sumar } from '../datos/plata'
 import { VACIO, paraGuardar, totalVendido } from '../datos/ticket'
 import type { MedioCobro } from '../datos/api'
 import type { Metodo, OpVenta, Proveedor } from '../datos/tipos'
 import { ElegirCliente } from './Clientes'
 import { EsperarCobro, PROVEEDORES, PagosSueltos } from './EsperarCobro'
+import { FacturaVenta } from './Facturas'
 import { Importe } from './Importe'
 import { Papel, type PapelRef } from './Papel'
 import { usePos } from './usePos'
@@ -42,6 +43,8 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
   const [elegido, setElegido] = useState<Proveedor | null>(null)
   const [aMano, setAMano] = useState(false)
   const [dudoso, setDudoso] = useState(false)
+  // Pagar una parte así y el resto con otra cosa: el importe se escribe recién ahí. En efectivo va siempre, por el vuelto.
+  const [porParte, setPorParte] = useState(false)
   const campo = useRef<HTMLInputElement>(null)
 
   const resta = falta(total, cobro)
@@ -61,7 +64,7 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
   const enPantalla = solo?.medio === 'QR' && solo.proveedor === 'MERCADOPAGO'
   const pideCuotas = solo?.proveedor === 'PAYWAY' && solo.medio !== 'DEBIT_CARD'
 
-  const elegir = (m: MedioDeCobro) => { setMedio(m); setAMano(false); setCuotas(1); setTexto(''); setError(''); campo.current?.focus() }
+  const elegir = (m: MedioDeCobro) => { setMedio(m); setAMano(false); setCuotas(1); setTexto(''); setError(''); setPorParte(false); campo.current?.focus() }
 
   const confirmar = async () => {
     if (guardando) return
@@ -84,7 +87,7 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
   }
   const avanzar = async (nuevo: Cobro, con: MedioDeCobro, mp: typeof hechosAca) => {
     setCobro(nuevo)
-    if (falta(total, nuevo) > 0) { setTexto(''); setError(''); setMedio(con === 'CASH' ? 'TRANSFER' : 'CASH'); campo.current?.focus(); return }
+    if (falta(total, nuevo) > 0) { setTexto(''); setError(''); setPorParte(false); setMedio(con === 'CASH' ? 'TRANSFER' : 'CASH'); campo.current?.focus(); return }
     setGuardando(true)
     const op = await hacer({
       tipo: 'venta', id: nuevoId(), cajaId: base.caja?.id ?? null, clienteId: ticket.clienteId,
@@ -108,13 +111,13 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
 
   return (
     <>
-      <Modal titulo="Cobrar" onCerrar={onCerrar} onEnviar={() => void confirmar()} ancho={540} foco={campo}
+      <Modal titulo="Cobrar" onCerrar={onCerrar} onEnviar={() => void confirmar()} ancho={560} foco={campo}
         pie={<button type="submit" className="rv-btn rv-btn--primario rv-btn--ancho pos-cobrar" disabled={guardando}>
           {resta === 0 ? 'Confirmar' : medio === 'FIADO' && !ticket.clienteId ? 'Elegir a quién se le fía' : solo ? `${enPantalla ? 'Mostrar el QR de' : 'Mandar al posnet'} ${pesos(parcial ? escrito : resta)}` : parcial ? `Sumar ${pesos(escrito)} y seguir` : medio === 'FIADO' ? `Fiar ${pesos(resta)}` : `Cobrar ${pesos(resta)}`}
         </button>}>
         <div className="pos-pila">
           <div>
-            <div className="rv-muted" style={{ fontSize: 14 }}>{hechos.length ? `Falta cobrar, de ${pesos(total)}` : 'Total'}</div>
+            <div className="rv-muted" style={{ fontSize: 14 }}>{hechos.length ? `Falta cobrar, de ${pesos(total)}` : 'A cobrar'}</div>
             <div className="pos-grande pos-n">{pesos(resta)}</div>
           </div>
           {aFavor > 0 && <div className="pos-vuelto" data-tono="aviso" role="status"><span>Devolvele en efectivo</span><strong className="pos-n">{pesos(aFavor)}</strong></div>}
@@ -131,14 +134,14 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
               ))}
             </div>
           )}
-          <div className="pos-opciones" role="group" aria-label="Medio de pago">
+          <div className="pos-opciones pos-medios" role="group" aria-label="Medio de pago">
             {MEDIOS.map(m => <button key={m.id} type="button" className="rv-btn" aria-pressed={medio === m.id} onClick={() => elegir(m.id)}>{m.nombre}</button>)}
             {tiene('fiado') && <button type="button" className="rv-btn" aria-pressed={medio === 'FIADO'} onClick={() => elegir('FIADO')}>Fiado</button>}
           </div>
-          <Importe ref={campo} label={medio === 'CASH' ? '¿Con cuánto paga?' : medio === 'FIADO' ? '¿Cuánto queda fiado?' : '¿Cuánto paga así?'} value={texto} onChange={v => { setTexto(v); setError('') }}
-            placeholder={paraCampo(resta)} error={error} ayuda={medio === 'CASH' ? 'Vacío es justo. Si pone menos, después elegís cómo paga el resto.' : 'Vacío es todo lo que falta.'} />
+          {(medio === 'CASH' || porParte) && <Importe ref={campo} label={medio === 'CASH' ? '¿Con cuánto paga?' : medio === 'FIADO' ? '¿Cuánto queda fiado?' : '¿Cuánto paga así?'} value={texto} onChange={v => { setTexto(v); setError('') }}
+            placeholder={paraCampo(resta)} error={error} ayuda={medio === 'CASH' ? 'Vacío es justo. Si pone menos, después elegís cómo paga el resto.' : 'Después elegís cómo paga el resto.'} />}
           {medio === 'CASH' && billetes(resta).length > 0 && (
-            <div className="pos-opciones" role="group" aria-label="Billetes">
+            <div className="pos-opciones pos-atajos" role="group" aria-label="Billetes">
               {billetes(resta).map(b => <button key={b} type="button" className="rv-btn pos-n" onClick={() => { setTexto(paraCampo(b)); setError(''); campo.current?.focus() }}>{pesos(b)}</button>)}
             </div>
           )}
@@ -159,7 +162,10 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
               {CUOTAS.map(c => <button key={c} type="button" className="rv-btn pos-n" aria-pressed={cuotas === c} onClick={() => setCuotas(c)}>{c === 1 ? 'Un pago' : `${c} cuotas`}</button>)}
             </div>
           )}
-          {solo && <div><button type="button" className="rv-btn rv-btn--fantasma" onClick={() => setAMano(true)}>{medio === 'QR' ? 'Ya pagó con otro QR' : 'Ya pagó en otro posnet'}</button></div>}
+          {resta > 0 && (solo || (medio !== 'CASH' && !porParte)) && <div className="pos-enlaces">
+            {solo && <button type="button" className="pos-enlace" onClick={() => setAMano(true)}>{medio === 'QR' ? 'Ya pagó con otro QR' : 'Ya pagó en otro posnet'}</button>}
+            {medio !== 'CASH' && !porParte && <button type="button" className="pos-enlace" onClick={() => { setPorParte(true); setTimeout(() => campo.current?.focus(), 0) }}>Pagar una parte con otro medio</button>}
+          </div>}
           {dudoso && <Nota tono="aviso">No pudimos confirmar que ese cobro quedó cancelado. Antes de cobrar de otra forma, fijate que no lo hayan pagado.</Nota>}
           {sinRed && <Nota tono="aviso">No hay internet en este dispositivo. Antes de entregar, fijate que el pago haya llegado.</Nota>}
           </>}
@@ -173,7 +179,7 @@ export function Cobrar({ onCerrar, onListo }: { onCerrar: () => void; onListo: (
 
 /** La venta ya hecha: el vuelto, bien grande, y el ticket. Con Enter se sigue con la próxima. */
 export function VentaHecha({ venta, aFavor = 0, onCerrar }: { venta: OpVenta; aFavor?: number; onCerrar: () => void }) {
-  const { base, estado, quien } = usePos()
+  const { base, estado, quien, gestiona, puede } = usePos()
   const papel = useRef<PapelRef>(null)
   const seguir = useRef<HTMLButtonElement>(null)
   const total = totalVendido(venta)
@@ -181,17 +187,20 @@ export function VentaHecha({ venta, aFavor = 0, onCerrar }: { venta: OpVenta; aF
   const cobrado = sumar(...venta.pagos.map(p => p.monto))
   const cliente = base.clientes.find(c => c.id === venta.clienteId) ?? null
   const numero = estado.numeros[venta.id] ?? null
+  const datos = { ...venta, numero, total, vendedor: quien.nombre, cliente: cliente?.nombre ?? null, saldo: venta.fiado > 0 ? cliente?.saldo ?? null : null }
   return (
-    <Modal titulo="Venta guardada" bajada={numero ? `Nº ${numero}` : estado.conexion === 'conectada' ? undefined : 'Quedó en este dispositivo. Se manda y se numera sola cuando vuelva internet.'} onCerrar={onCerrar} foco={seguir} ancho={440}
-      pie={<>
-        <button type="button" className="rv-btn rv-btn--lg" onClick={() => papel.current?.imprimir()}>Imprimir ticket</button>
-        <button ref={seguir} type="button" className="rv-btn rv-btn--primario rv-btn--lg" onClick={onCerrar}>Nueva venta</button>
-      </>}>
+    <Modal titulo="Venta hecha" bajada={numero ? `Nº ${numero}` : estado.conexion === 'conectada' ? undefined : 'Quedó en este dispositivo. Se manda y se numera sola cuando vuelva internet.'} onCerrar={onCerrar} foco={seguir} ancho={480}
+      pie={<button ref={seguir} type="button" className="rv-btn rv-btn--primario rv-btn--lg rv-btn--ancho" onClick={onCerrar}>Nueva venta</button>}>
       <div className="pos-pila">
         {vuelto > 0
-          ? <div className="pos-vuelto" role="status"><span>{aFavor > 0 ? 'Devolvele' : 'Dale de vuelto'}</span><strong className="pos-n" style={{ fontSize: 34 }}>{pesos(vuelto)}</strong></div>
-          : <div className="pos-vuelto" role="status"><span>{venta.fiado > 0 ? 'Quedó fiado' : 'Cobrado'}</span><strong className="pos-n">{pesos(venta.fiado > 0 ? venta.fiado : cobrado)}</strong></div>}
-        <Papel ref={papel} datos={{ ...venta, numero, total, vendedor: quien.nombre, cliente: cliente?.nombre ?? null, saldo: venta.fiado > 0 ? cliente?.saldo ?? null : null }} />
+          ? <div className="pos-dale" role="status"><span>{aFavor > 0 ? 'Devolvele' : 'Dale de vuelto'}</span><strong className="pos-n">{pesos(vuelto)}</strong></div>
+          : <div className="pos-dale" role="status"><span>{venta.fiado > 0 ? 'Quedó fiado' : 'Cobrado'}</span><strong className="pos-n">{pesos(venta.fiado > 0 ? venta.fiado : cobrado)}</strong></div>}
+        <div className="pos-opciones">
+          <button type="button" className="rv-btn" onClick={() => papel.current?.imprimir()}>Imprimir ticket</button>
+          <a className="rv-btn" href={`https://wa.me/?text=${encodeURIComponent(textoDelPapel(datos, base.negocio))}`} target="_blank" rel="noopener noreferrer">Mandar por WhatsApp</a>
+        </div>
+        {numero !== null && estado.conexion === 'conectada' && <FacturaVenta id={venta.id} anulada={false} gestiona={gestiona} devuelve={puede('devoluciones')} conDevolucion={false} />}
+        <div className="pos-fuera" aria-hidden><Papel ref={papel} datos={datos} /></div>
       </div>
     </Modal>
   )

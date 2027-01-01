@@ -45,7 +45,7 @@ export const MEDIOS: { id: Metodo; nombre: string }[] = [
   { id: 'DEBIT_CARD', nombre: 'Débito' },
   { id: 'CREDIT_CARD', nombre: 'Crédito' },
 ]
-export const nombreMedio = (m: Metodo): string => MEDIOS.find(x => x.id === m)?.nombre ?? m
+export const nombreMedio = (m: string): string => MEDIOS.find(x => x.id === m)?.nombre ?? m
 
 /** Con qué billetes es probable que paguen: el justo y los redondeos de arriba. */
 export function billetes(total: number): number[] {

@@ -177,7 +177,8 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
   const temaActual = useMemo(() => ({ ...temaConPlantilla(rubro, plantilla, ajustes), hero }), [rubro, plantilla, ajustes, hero])
   const datos = useMemo(() => datosMini(rubro, temaDe(rubro), { nombre: ap.nombre || 'Tu negocio', frase: ap.frase || 'Tu frase principal', boton: ap.boton || 'Reservar', foto, logo: ap.logo }), [rubro, ap.nombre, ap.frase, ap.boton, foto, ap.logo])
 
-  const subdominio = subdominioDe(ap.nombre)
+  const slug = real ? rubro.alta?.slug : undefined
+  const subdominio = slug || subdominioDe(ap.nombre)
   const seAplica = formaDirty || disenoDirty || vestidoDirty
   const cambiado = b.cambiado || seAplica
   const guardar = () => {
@@ -222,7 +223,7 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
 
   const preview = (alto: string, celular?: boolean) => (
     // key = forma: la página simple está pensada para el celular, así que al elegirla la vista previa arranca en celular.
-    <VistaPrevia key={forma} rubroKey={rubro.key} probar={plantilla.id} diseno={diseno} pisar={pisar} alto={alto} subdominio={subdominio} forma={forma} dispositivoInicial={celular || simple ? 'celular' : 'escritorio'} />
+    <VistaPrevia key={forma} rubroKey={rubro.key} probar={plantilla.id} diseno={diseno} pisar={pisar} alto={alto} subdominio={subdominio} slug={slug} forma={forma} dispositivoInicial={celular || simple ? 'celular' : 'escritorio'} />
   )
   const muestraBoton = (estilo: EstiloBoton, texto: string) => (
     <span style={{

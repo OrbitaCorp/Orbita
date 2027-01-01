@@ -1,8 +1,8 @@
 // Lo que entra y lo que se pierde sin ser una venta: compras, vencimientos, merma y desposte. Cada una es una sección del
 // menú y aparece con su función prendida.
 import { useState, type ReactNode } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
-import { Campo, Chip, Encabezado, FilaSwitch, Modal, Nota, Vacio } from '@/design-system/reservas/piezas'
+import { Trash2 } from 'lucide-react'
+import { Campo, Chip, FilaSwitch, Modal, Nota, Vacio } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { posApi, type Entrada, type Vencimiento } from '../datos/api'
 import { costosPorKilo } from '../datos/desposte'
@@ -15,9 +15,10 @@ import type { Producto } from '../datos/tipos'
 import { BuscarProducto } from './BuscarProducto'
 import { DevolverCompra } from './DevolverParte'
 import { Importe } from './Importe'
-import { Tabla } from './Tabla'
+import { Barra, CON_TABLERO, Filtro, Tabla } from './Tabla'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
+import { Encabezado } from './Cabeza'
 
 export const dia = (iso: string) => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', ...(a !== new Date().getFullYear() && { year: 'numeric' }) }) }
 export const cuando = (iso: string) => new Date(iso).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
@@ -62,13 +63,14 @@ export function Compras() {
   const [nueva, setNueva] = useState(false)
   const [abierta, setAbierta] = useState<Entrada | null>(null)
   const deudas = datos?.proveedores.filter(p => p.debe > 0) ?? []
-  const boton = <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNueva(true)}><Plus size={16} aria-hidden /> Anotar una compra</button>
+  const boton = <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNueva(true)}>Anotar una compra</button>
   return (
     <Pagina titulo="Compras" falla={error && !datos ? { titulo: 'No pudimos traer las compras', texto: error, reintentar: recargar } : null} cargando={datos ? null : 'Buscando las compras…'} accion={datos?.entradas.length ? boton : undefined}
       bajada={deudas.length ? <>Debés <b className="pos-n">{pesos(sumar(...deudas.map(p => p.debe)))}</b> a {deudas.length === 1 ? deudas[0].nombre : `${deudas.length} proveedores`}.</> : 'La mercadería que entra para vender.'}>
       {datos && (!datos.entradas.length ? <Vacio titulo="Todavía no hay compras" texto="Al anotar una sube el stock, queda el costo nuevo y la caja te sugiere el precio." accion={boton} /> : (
-        <section className="rv-card pos-caja-lista">
-          <Tabla label="Compras" filas={datos.entradas} clave={e => e.id} onAbrir={setAbierta} bajo={e => dia(e.fecha)} columnas={[
+        <section className="pos-caja-lista">
+          <Barra />
+          <Tabla comoVer label="Compras" filas={datos.entradas} clave={e => e.id} onAbrir={setAbierta} bajo={e => dia(e.fecha)} columnas={[
             { titulo: 'Compra', de: e => <><b>{e.proveedor ?? 'Sin proveedor'}</b><small>{e.renglones.map(r => r.nombre).join(', ')}</small></> },
             { titulo: 'Fecha', de: e => dia(e.fecha) },
             { titulo: 'Factura o remito', de: e => e.comprobante ?? '—' },
@@ -160,7 +162,7 @@ export function VerEntrada({ entrada: e, encima, onCerrar, onCambio }: { entrada
   const nombre = e.nombre ?? e.proveedor ?? 'Compra'
   return (
     <>
-      <Modal titulo={nombre} encima={encima} bajada={[dia(e.fecha), e.comprobante && `Nº ${e.comprobante}`, e.kilos && stockEnTexto(e.kilos, 'KG'), e.sucursal, e.quien].filter(Boolean).join(' · ')} onCerrar={onCerrar} ancho={480}
+      <Modal lateral titulo={nombre} encima={encima} bajada={[dia(e.fecha), e.comprobante && `Nº ${e.comprobante}`, e.kilos && stockEnTexto(e.kilos, 'KG'), e.sucursal, e.quien].filter(Boolean).join(' · ')} onCerrar={onCerrar} ancho={480}
         pie={<><button type="button" className="rv-btn rv-btn--peligro rv-modal-izq" onClick={() => setBorrar(true)}>Borrar</button>{!e.nombre && e.renglones.some(r => r.cantidad > (r.devuelta ?? 0)) && <button type="button" className="rv-btn" onClick={() => setDevolver(true)}>Devolver al proveedor</button>}<button type="button" className="rv-btn rv-btn--primario" onClick={onCerrar}>Listo</button></>}>
         <div className="pos-pila">
           <dl className="pos-cuenta">
@@ -199,30 +201,33 @@ export function Vencimientos() {
   const [nuevo, setNuevo] = useState(false)
   const [abierto, setAbierto] = useState<Vencimiento | null>(null)
   const { guardando, error: falla, guardar } = useGuardar()
+  const [ver, setVer] = useState<'todos' | 'pronto' | 'despues'>('todos')
   const pronto = porVencer(datos ?? [])
   const despues = (datos ?? []).filter(v => !pronto.includes(v))
-  const boton = <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNuevo(true)}><Plus size={16} aria-hidden /> Anotar un vencimiento</button>
-  const lista = (l: Vencimiento[], label: string) => (
-    <section className="rv-card pos-caja-lista">
-      <h2 className="rv-h3 pos-barra">{label}</h2>
-      <Tabla label={label} filas={l} clave={v => v.id} onAbrir={setAbierto} bajo={v => dia(v.vence)} columnas={[
-        { titulo: 'Producto', de: v => <b>{v.nombre}</b> },
-        { titulo: 'Vence', de: v => dia(v.vence) },
-        { titulo: 'Falta', de: v => (diasHasta(v.vence) <= DIAS_AVISO ? <Chip tono={diasHasta(v.vence) < 0 ? 'error' : 'aviso'}>{cuandoVence(v.vence)}</Chip> : cuandoVence(v.vence)), movil: 'lado2' },
-        { titulo: 'Quedan', de: v => <b>{v.unidad ? stockEnTexto(v.queda, v.unidad) : `${v.queda} u.`}</b>, der: true, movil: 'lado' },
-      ]} />
-    </section>
-  )
+  const boton = <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNuevo(true)}>Anotar un vencimiento</button>
+  const etapa = (v: Vencimiento) => (diasHasta(v.vence) < 0 ? 'Vencido' : pronto.includes(v) ? 'Vence pronto' : 'Más adelante')
+  const lista = ver === 'pronto' ? pronto : ver === 'despues' ? despues : [...pronto, ...despues]
   const cerrar = async (accion: () => Promise<unknown>, que: string) => { if (await guardar(accion)) { avisar(que, abierto?.nombre); setAbierto(null); recargar() } }
   return (
     <Pagina titulo="Vencimientos" bajada={`Te avisamos ${DIAS_AVISO} días antes. Lo que se vende se descuenta solo, primero lo más viejo.`} accion={datos?.length ? boton : undefined}
       falla={error && !datos ? { titulo: 'No pudimos traer los vencimientos', texto: error, reintentar: recargar } : null} cargando={datos ? null : 'Buscando los vencimientos…'}>
       {!datos?.length && <Vacio titulo="Todavía no hay fechas anotadas" texto="Anotá cuándo vence lo que ya tenés. También se carga al anotar una compra." accion={boton} />}
-      {pronto.length > 0 && lista(pronto, 'Vence pronto')}
-      {despues.length > 0 && lista(despues, 'Más adelante')}
+      {!!datos?.length && (
+        <section className="pos-caja-lista">
+          <Barra formas={CON_TABLERO}>
+            <Filtro label="Cuáles" valor={ver} onCambio={setVer} opciones={[{ id: 'todos', label: 'Todos', cuantos: datos.length }, { id: 'pronto', label: 'Vence pronto', cuantos: pronto.length }, { id: 'despues', label: 'Más adelante', cuantos: despues.length }]} />
+          </Barra>
+          {lista.length ? <Tabla comoVer etapas={{ nombres: ['Vencido', 'Vence pronto', 'Más adelante'], de: etapa }} label="Vencimientos" filas={lista} clave={v => v.id} onAbrir={setAbierto} bajo={v => dia(v.vence)} columnas={[
+            { titulo: 'Producto', de: v => <b>{v.nombre}</b> },
+            { titulo: 'Vence', de: v => dia(v.vence) },
+            { titulo: 'Falta', de: v => (diasHasta(v.vence) <= DIAS_AVISO ? <Chip tono={diasHasta(v.vence) < 0 ? 'error' : 'aviso'}>{cuandoVence(v.vence)}</Chip> : cuandoVence(v.vence)), movil: 'lado2' },
+            { titulo: 'Quedan', de: v => <b>{v.unidad ? stockEnTexto(v.queda, v.unidad) : `${v.queda} u.`}</b>, der: true, movil: 'lado' },
+          ]} /> : <p className="pos-nada">{ver === 'pronto' ? 'Nada vence pronto.' : 'No hay ninguno.'}</p>}
+        </section>
+      )}
       {nuevo && <VencimientoNuevo onCerrar={() => setNuevo(false)} onListo={() => { setNuevo(false); recargar() }} />}
       {abierto && (
-        <Modal titulo={abierto.nombre} bajada={`${cuandoVence(abierto.vence)}. Quedan ${stockEnTexto(abierto.queda, abierto.unidad)}.`} onCerrar={() => setAbierto(null)} ancho={440}>
+        <Modal lateral titulo={abierto.nombre} bajada={`${cuandoVence(abierto.vence)}. Quedan ${stockEnTexto(abierto.queda, abierto.unidad)}.`} onCerrar={() => setAbierto(null)} ancho={440}>
           <div className="pos-pila">
             <button type="button" className="rv-btn rv-btn--ancho" disabled={guardando} onClick={() => void cerrar(() => posApi.tirarVencido(abierto.id), 'Dado de baja')}>Tirar lo que queda</button>
             <p className="rv-bajada" style={{ margin: 0, fontSize: 13 }}>Baja del stock y queda anotado en la merma.</p>
@@ -281,13 +286,14 @@ export function Mermas() {
   const { datos, error, recargar } = useTraer(posApi.merma)
   const [nueva, setNueva] = useState(false)
   const costo = sumar(...(datos ?? []).map(m => m.costo))
-  const boton = <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNueva(true)}><Plus size={16} aria-hidden /> Anotar merma</button>
+  const boton = <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNueva(true)}>Anotar merma</button>
   return (
     <Pagina titulo="Merma" bajada={costo > 0 ? <>En los últimos 30 días se perdieron <b className="pos-n">{pesos(costo)}</b>, al costo.</> : 'Lo que se tira, se rompe o se consume en el local.'} accion={datos?.length ? boton : undefined}
       falla={error && !datos ? { titulo: 'No pudimos traer la merma', texto: error, reintentar: recargar } : null} cargando={datos ? null : 'Buscando la merma…'}>
       {!datos?.length ? <Vacio titulo="Nada en los últimos 30 días" texto="Al anotarla baja del stock y queda cuánto costó, también en Reportes." accion={boton} /> : (
-        <section className="rv-card pos-caja-lista">
-          <Tabla label="Merma" filas={datos} clave={m => m.id} bajo={m => [m.motivo, cuando(m.fecha)].join(' · ')} columnas={[
+        <section className="pos-caja-lista">
+          <Barra />
+          <Tabla comoVer label="Merma" filas={datos} clave={m => m.id} bajo={m => [m.motivo, cuando(m.fecha)].join(' · ')} columnas={[
             { titulo: 'Producto', de: m => <b>{m.nombre}</b> },
             { titulo: 'Qué pasó', de: m => m.motivo },
             { titulo: 'Cuándo', de: m => cuando(m.fecha) },
@@ -332,13 +338,14 @@ export function Despostes() {
   const { datos, error, recargar } = useTraer(posApi.despostes)
   const [nuevo, setNuevo] = useState(false)
   const [abierto, setAbierto] = useState<Entrada | null>(null)
-  const boton = <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNuevo(true)}><Plus size={16} aria-hidden /> Anotar un desposte</button>
+  const boton = <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNuevo(true)}>Anotar un desposte</button>
   return (
     <Pagina titulo="Desposte" bajada="De la media res a los cortes, cada uno con su costo." accion={datos?.entradas.length ? boton : undefined}
       falla={error && !datos ? { titulo: 'No pudimos traer los despostes', texto: error, reintentar: recargar } : null} cargando={datos ? null : 'Buscando los despostes…'}>
       {datos && (!datos.entradas.length ? <Vacio titulo="Todavía no hay despostes" texto="Poné cuánto pesó y costó la media res, y cuántos kilos salieron de cada corte. Suman al stock." accion={boton} /> : (
-        <section className="rv-card pos-caja-lista">
-          <Tabla label="Despostes" filas={datos.entradas} clave={e => e.id} onAbrir={setAbierto} bajo={e => dia(e.fecha)} columnas={[
+        <section className="pos-caja-lista">
+          <Barra />
+          <Tabla comoVer label="Despostes" filas={datos.entradas} clave={e => e.id} onAbrir={setAbierto} bajo={e => dia(e.fecha)} columnas={[
             { titulo: 'Desposte', de: e => <b>{e.nombre}</b> },
             { titulo: 'Fecha', de: e => dia(e.fecha) },
             { titulo: 'Cortes', de: e => e.renglones.length, der: true },

@@ -1,6 +1,8 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { RequirePermission } from '../common/decorators/require-permission.decorator';
+import { SUBIDA_IMAGEN } from '../common/utils/subida-imagen';
 import type { MiembroPos } from './dominio/sucursal';
 import { Miembro } from './miembro.decorator';
 import { PosService } from './pos.service';
@@ -15,7 +17,9 @@ import { PosCuponesService } from './pos-cupones.service';
 import { PosDevolucionesService } from './pos-devoluciones.service';
 import { PosImportarService } from './pos-importar.service';
 import { PosSucursalesService } from './pos-sucursales.service';
-import { DevolverCompraDto, DevolverVentaDto, GuardarCuponDto, GuardarSucursalDto, ImportarProductosDto, PaseDto, AbrirBolsaDto, AgregarVariantesDto, AjustarStockDto, CambiarClienteDto, CambiarPreciosDto, CompraDto, DesposteDto, LoteDto, MermaDto, PagarCompraDto, PonerCodigosDto, PuestoDto, ReporteDto, GuardarConfigDto, GuardarGastoDto, GuardarNegocioDto, GuardarProductoDto, GuardarPromoDto, GuardarProveedorDto, SincronizarDto, VerVentasDto } from './dto/pos.dto';
+import { PosAvisosService } from './pos-avisos.service';
+import { PosFotosService } from './pos-fotos.service';
+import { ElegirAvisosDto, DevolverCompraDto, DevolverVentaDto, GuardarCuponDto, GuardarSucursalDto, ImportarProductosDto, PaseDto, AbrirBolsaDto, AgregarVariantesDto, AjustarStockDto, CambiarClienteDto, CambiarPreciosDto, CompraDto, DesposteDto, LoteDto, MermaDto, PagarCompraDto, PonerCodigosDto, PuestoDto, ReporteDto, GuardarConfigDto, GuardarGastoDto, GuardarNegocioDto, GuardarProductoDto, GuardarPromoDto, GuardarProveedorDto, SincronizarDto, VerVentasDto } from './dto/pos.dto';
 
 // El punto de venta. Los permisos:
 // - pos.sell: vender y manejar la caja (cualquiera del equipo).
@@ -39,6 +43,8 @@ export class PosController {
     private readonly devoluciones: PosDevolucionesService,
     private readonly importador: PosImportarService,
     private readonly sucursales: PosSucursalesService,
+    private readonly avisos: PosAvisosService,
+    private readonly fotos: PosFotosService,
   ) {}
 
   @Get('arranque')
@@ -150,6 +156,22 @@ export class PosController {
   @RequirePermission('pos.products', 'pos.manage')
   cambiar(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @Body() dto: GuardarProductoDto) {
     return this.productos.cambiar(m, id, dto);
+  }
+
+  @Post('productos/:id/foto')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @RequirePermission('pos.products', 'pos.manage')
+  @UseInterceptors(FileInterceptor('file', SUBIDA_IMAGEN))
+  ponerFoto(@Miembro() m: MiembroPos, @Param('id', ID) id: string, @UploadedFile() file?: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Elegí una foto.');
+    return this.fotos.poner(m, id, file.buffer);
+  }
+
+  @Delete('productos/:id/foto')
+  @RequirePermission('pos.products', 'pos.manage')
+  quitarFoto(@Miembro() m: MiembroPos, @Param('id', ID) id: string) {
+    return this.fotos.quitar(m, id);
   }
 
   @Post('productos/:id/stock')
@@ -447,6 +469,19 @@ export class PosController {
   @RequirePermission('pos.manage')
   guardarNegocio(@Miembro() m: MiembroPos, @Body() dto: GuardarNegocioDto) {
     return this.pos.guardarNegocio(m, dto);
+  }
+
+  /** Los correos que recibe cada persona, para apagarlos desde «Mi cuenta». Los de todos se apagan en la configuración. */
+  @Get('mis-avisos')
+  @RequirePermission('pos.sell')
+  misAvisos(@Miembro() m: MiembroPos) {
+    return this.avisos.mios(m);
+  }
+
+  @Put('mis-avisos')
+  @RequirePermission('pos.sell')
+  elegirAvisos(@Miembro() m: MiembroPos, @Body() dto: ElegirAvisosDto) {
+    return this.avisos.elegir(m, dto.apagados);
   }
 
   @Put('config')

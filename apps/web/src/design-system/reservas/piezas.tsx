@@ -190,7 +190,7 @@ export function frenarScroll(): () => void {
  * primero: recién el segundo Escape cierra el modal. Lo mismo un tutorial que
  * lo está explicando (data-esc="encima"), que vive fuera del modal.
  */
-export function Modal({ titulo, rotulo, bajada, icono, accion, onCerrar, onEnviar, children, pie, encima, ancho, foco, cabecera, sinCabecera }: {
+export function Modal({ titulo, rotulo, bajada, icono, accion, onCerrar, onEnviar, children, pie, encima, ancho, foco, cabecera, sinCabecera, lateral }: {
   titulo: ReactNode; rotulo?: string; bajada?: ReactNode; icono?: ReactNode
   /** Un botón chico en la cabecera, al lado de la cruz. */
   accion?: ReactNode; onCerrar: () => void; onEnviar?: () => void
@@ -199,6 +199,8 @@ export function Modal({ titulo, rotulo, bajada, icono, accion, onCerrar, onEnvia
   cabecera?: ReactNode
   /** Sin cabecera: el contenido empieza arriba de todo, con la cruz encima. */
   sinCabecera?: boolean
+  /** El detalle de algo, al costado en vez de al medio. Lo dibuja quien lo usa (hoy, el punto de venta). */
+  lateral?: boolean
 }) {
   const caja = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -231,7 +233,7 @@ export function Modal({ titulo, rotulo, bajada, icono, accion, onCerrar, onEnvia
   const acciones = pie ? <div className="rv-modal-pie">{pie}</div> : null
   return (
     // mousedown y no click: soltar el mouse afuera después de seleccionar un texto no cierra.
-    <div className="rv-velo" data-encima={encima || undefined} onMouseDown={e => { if (e.target === e.currentTarget) onCerrar() }}>
+    <div className="rv-velo" data-encima={encima || undefined} data-lateral={lateral || undefined} onMouseDown={e => { if (e.target === e.currentTarget) onCerrar() }}>
       <div ref={caja} className="rv-modal" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} style={ancho ? ({ ['--rv-ancho' as string]: `${ancho}px` } as CSSProperties) : undefined}>
         {cabecera || sinCabecera ? (
           <div className="rv-modal-propia">

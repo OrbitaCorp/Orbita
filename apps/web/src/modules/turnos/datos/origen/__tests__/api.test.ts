@@ -53,6 +53,23 @@ describe('la agenda de la API en tramos', () => {
     expect(reservas).toHaveLength(170)
     for (const [f] of agenda.mock.calls) expect(dias(f.desde, f.hasta)).toBeLessThan(93)
   })
+
+  it('con muchos turnos, las páginas que faltan salen juntas y no una tras otra', async () => {
+    agenda.mockReset()
+    let sueltas = () => {}
+    const puerta = new Promise<void>(r => { sueltas = r })
+    agenda.mockImplementation(async (f: { page: number; limit: number }) => {
+      if (f.page > 1) await puerta
+      const desde = (f.page - 1) * f.limit
+      return { data: Array.from({ length: Math.min(f.limit, 1800 - desde) }, (_, i) => ({ id: `r${desde + i}` })), total: 1800 }
+    })
+    const pedido = reservasEntre('2026-11-01', '2026-11-30')
+    await vi.waitFor(() => expect(agenda).toHaveBeenCalledTimes(4))
+    sueltas()
+    const todas = await pedido
+    expect(new Set(todas.map(r => r.id)).size).toBe(1800)
+    expect(todas).toHaveLength(1800)
+  })
 })
 
 describe('servicios guardados en la API', () => {

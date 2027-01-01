@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, Lock, Minus, Plus, ScanBarcode, Search, Trash2, User } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Minus, Plus, Search, Trash2 } from 'lucide-react'
 import { Modal, Segmentado } from '@/design-system/reservas/piezas'
+import { posApi } from '../datos/api'
 import { leerEtiqueta, medirEtiqueta, pareceEtiqueta } from '../datos/balanza'
 import { UNIDADES, enTexto, stockEnTexto, type Medida } from '../datos/medida'
 import { estadoDeCupon } from '../datos/cupones'
@@ -10,6 +11,8 @@ import { agrupar, nombreCompleto, type Ficha } from '../datos/producto'
 import { diaDeHoy } from '../datos/promos'
 import { VACIO, agregar, agregarLibre, agregarMedida, agregarSerie, buscar, buscarCodigo, cambiarCantidad, cambiarLista, indexar, leerEntrada, pareceCodigo, ponerEnvase, quitar, totalRenglon, type Renglon } from '../datos/ticket'
 import type { ClaseDocumento, Documento, OpVenta, Producto } from '../datos/tipos'
+import { Miniatura, VerComo, useForma } from './Cabeza'
+import { BotonCamara, LeerConCamara, useTactil } from './Camara'
 import { AbrirCaja } from './Caja'
 import { ElegirCliente } from './Clientes'
 import { Cobrar, VentaHecha } from './Cobrar'
@@ -18,10 +21,11 @@ import { Cambio, ElegirTalle, PedirSerie } from './Extras'
 import { UsarCupon } from './Cupones'
 import { Importe } from './Importe'
 import { Medir } from './Medir'
-import { FormProducto } from './Productos'
+import { FormProducto, leFalta } from './Productos'
 import { usePos } from './usePos'
 
 const A_LA_VISTA = 80
+const FORMAS = ['fotos', 'botones', 'lista'] as const
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
 /** Con mouse o teclado físico, el cursor vuelve solo al buscador. En una pantalla táctil abriría el teclado encima de todo. */
 const conTeclado = () => typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches
@@ -41,9 +45,15 @@ export default function Vender() {
   const [cursor, setCursor] = useState(0)
   const [ventana, setVentana] = useState<Ventana | null>(null)
   const [ver, setVer] = useState(false)
+  /** La cámara, si está abierta, con el último código que leyó. Mientras hay otra ventana se apaga, y después vuelve sola. */
+  const [camara, setCamara] = useState<{ leido: string | null } | null>(null)
+  const tactil = useTactil()
   const [ultimo, setUltimo] = useState<{ clave: string; vez: number } | null>(null)
   const campo = useRef<HTMLInputElement>(null)
   const listaRenglones = useRef<HTMLUListElement>(null)
+  // La que eligió esta persona; si no, la del negocio; si no, con fotos cuando las hay.
+  const porDefecto = !base.config.vista && base.productos.some(p => p.foto) ? 'fotos' : vista
+  const forma = useForma(FORMAS, porDefecto)
 
   const indice = useMemo(() => indexar(base.productos, new Map(base.categorias.map(c => [c.id, c.nombre]))), [base.productos, base.categorias])
   const ordenados = useMemo(() => {
@@ -64,6 +74,7 @@ export default function Vender() {
   const lleva = new Map<string, number>()
   for (const r of ticket.renglones) if (r.varianteId) lleva.set(r.varianteId, (lleva.get(r.varianteId) ?? 0) + (r.medida ? 1 : r.cantidad))
   const vacio = !ticket.renglones.length && !devueltos.length
+  const recien = ultimo && ticket.renglones.find(r => r.clave === ultimo.clave)
   const cliente = base.clientes.find(c => c.id === ticket.clienteId) ?? null
 
   const volver = () => { if (conTeclado()) campo.current?.focus() }
@@ -95,31 +106,43 @@ export default function Vender() {
     sumar(f.producto, cantidad)
   }
   /** Si lo leído es una etiqueta de la balanza, la resuelve (o dice qué le falta) y devuelve true. */
-  const deBalanza = (codigo: string): boolean => {
+  const deBalanza = (codigo: string, cantidad: number): boolean => {
     if (!tiene('balanza') || !pareceEtiqueta(codigo)) return false
     const e = leerEtiqueta(codigo, base.config.balanza ?? [])
     const falla = (titulo: string, detalle: string) => { avisar(titulo, detalle, 'error'); limpiar(); return true }
-    if (!e) return falla('Falta enseñarle esa etiqueta', gestiona ? 'Se hace una sola vez, en Configuración → Balanza.' : 'Lo hace quien administra, en Configuración → Balanza.')
-    if (entrada.cantidad > 1) return falla('Las etiquetas se leen de a una', 'Leé la de cada paquete.')
+    if (!e) return falla('Falta enseñarle esa etiqueta', gestiona ? 'Se hace una sola vez, en Configuración, en «Balanza e impresora».' : 'Lo hace quien administra, en Configuración.')
+    if (cantidad > 1) return falla('Las etiquetas se leen de a una', 'Leé la de cada paquete.')
     const hallado = buscarCodigo(indice, e.numero)
     const p = hallado && comoSale(hallado)
-    if (!p) return falla(`El producto ${e.numero} de la balanza no está cargado`, carga ? 'Cargalo en Productos con ese número como código.' : 'Avisale a quien administra. Mientras, cobralo con Importe libre.')
-    if (!p.unidad) return falla(`${p.nombre} está cargado por unidad`, carga ? 'Pasalo a por kilo en Productos.' : 'Avisale a quien administra. Mientras, cobralo con Importe libre.')
+    if (!p) return falla(`El producto ${e.numero} de la balanza no está cargado`, carga ? 'Cargalo en Productos con ese número como código.' : 'Avisale a quien administra. Mientras, cobralo con «Otro importe».')
+    if (!p.unidad) return falla(`${p.nombre} está cargado por unidad`, carga ? 'Pasalo a por kilo en Productos.' : 'Avisale a quien administra. Mientras, cobralo con «Otro importe».')
     const m = medirEtiqueta(e, p)
     if (!m) return falla('La etiqueta no trae un peso válido', 'Volvé a pesarlo, o buscalo por el nombre.')
     ponerMedida(p, nuevoId(), m.medida, m.importe)
     return true
   }
+  /** Un código leído, del modo que sea. false: no parece un código. */
+  const porCodigo = (codigo: string, cantidad: number): boolean => {
+    const exacto = buscarCodigo(indice, codigo)
+    if (exacto) { sumar(exacto, cantidad); return true }
+    if (deBalanza(codigo, cantidad)) return true
+    if (!pareceCodigo(codigo)) return false
+    setVentana({ es: 'desconocido', codigo: codigo.replace(/\s+/g, ''), cantidad })
+    setTexto('')
+    return true
+  }
+  const conLaCamara = (codigo: string) => {
+    setCamara({ leido: codigo })
+    if (!porCodigo(codigo, 1)) setVentana({ es: 'desconocido', codigo, cantidad: 1 })
+  }
   // Lo que se escribe o llega del lector (que es un teclado que termina con Enter).
   const alEnter = () => {
     if (!entrada.texto) return
-    const exacto = buscarCodigo(indice, entrada.texto)
-    if (exacto) { sumar(exacto, entrada.cantidad); return }
-    if (deBalanza(entrada.texto)) return
-    if (pareceCodigo(entrada.texto)) { setVentana({ es: 'desconocido', codigo: entrada.texto.replace(/\s+/g, ''), cantidad: entrada.cantidad }); setTexto(''); return }
+    if (porCodigo(entrada.texto, entrada.cantidad)) return
     const elegido = visibles[cursor]
     if (elegido) tocar(elegido, entrada.cantidad)
-    else avisar('No encontramos ese producto', carga ? 'Podés cobrarlo con Importe libre o cargarlo en Productos.' : 'Podés cobrarlo con Importe libre.', 'error')
+    else if (carga) document.querySelector<HTMLInputElement>('.pos-al-paso .rv-con-prefijo input')?.focus()
+    else avisar('No encontramos ese producto', 'Podés cobrarlo con «Otro importe».', 'error')
   }
   /** Lo que mueve plata necesita la caja abierta: si no lo está, primero se abre. */
   const conCaja = (v: Ventana) => setVentana(base.caja ? v : { es: 'abrir', luego: v })
@@ -128,10 +151,10 @@ export default function Vender() {
     conCaja({ es: 'cobrar' })
   }
   const dejarEnEspera = () => {
-    if (vacio) { if (espera.length) setVentana({ es: 'espera' }); return }
+    if (vacio) return
     setMostrador(m => ({ ticket: VACIO, espera: [...m.espera, { id: nuevoId(), nombre: ticket.documento?.nombre ?? cliente?.nombre ?? '', desde: new Date().toISOString(), ticket: m.ticket }] }))
     setVer(false)
-    avisar('Venta en espera', 'La retomás con F4 o desde En espera.')
+    avisar('Venta en espera', 'La retomás desde «En espera», arriba de la venta.')
     volver()
   }
   const retomar = (id: string) => {
@@ -147,8 +170,8 @@ export default function Vender() {
 
   const tecla = useEffectEvent((e: KeyboardEvent) => {
     if (ventana || document.querySelector('[role="dialog"]')) return
-    if (e.key === 'F2') { e.preventDefault(); irACobrar(); return }
-    if (e.key === 'F4') { e.preventDefault(); dejarEnEspera(); return }
+    if (e.key === 'F2') { e.preventDefault(); campo.current?.focus(); campo.current?.select(); return }
+    if (e.key === 'F4') { e.preventDefault(); irACobrar(); return }
     const en = e.target instanceof HTMLElement ? e.target : null
     if (en && /^(INPUT|TEXTAREA|SELECT)$/.test(en.tagName)) return
     // El lector escribe donde esté el cursor: si quedó en un botón, lo que lee tiene que ir igual al buscador.
@@ -166,9 +189,9 @@ export default function Vender() {
       <div className="pos-cuerpo" data-ver={ver}>
         <section className="pos-izq" aria-label="Productos">
           <div className="pos-buscar">
-            <div>
+            <div className={tactil ? 'pos-con-camara' : undefined}>
               <Search size={19} aria-hidden />
-              <input ref={campo} className="rv-input" value={texto} aria-label="Leer un código o buscar un producto" placeholder="Leé un código o buscá" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" maxLength={80}
+              <input ref={campo} className="rv-input" value={texto} aria-label="Leer un código o buscar un producto" placeholder="Buscá por nombre o pasá el lector" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" maxLength={80}
                 onChange={e => { setTexto(e.target.value); setCursor(0) }}
                 onKeyDown={e => {
                   if (e.key === 'Enter') { e.preventDefault(); alEnter() }
@@ -176,8 +199,9 @@ export default function Vender() {
                   else if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(c => Math.min(c + 1, visibles.length - 1)) }
                   else if (e.key === 'ArrowUp') { e.preventDefault(); setCursor(c => Math.max(c - 1, 0)) }
                 }} />
+              {tactil && <BotonCamara onClick={() => setCamara({ leido: null })} />}
             </div>
-            <button type="button" className="rv-btn" onClick={() => setVentana({ es: 'libre', nombre: '' })}>Importe libre</button>
+            <VerComo opciones={FORMAS} porDefecto={porDefecto} />
           </div>
           <div className="pos-cats" role="group" aria-label="Categorías">
             {base.categorias.some(c => conProductos.has(c.id)) && <>
@@ -185,7 +209,7 @@ export default function Vender() {
               {base.categorias.filter(c => conProductos.has(c.id)).map(c => <button key={c.id} type="button" aria-pressed={categoria === c.id && !buscando} onClick={() => { setCategoria(c.id); setTexto('') }}>{c.nombre}</button>)}
             </>}
           </div>
-          <ul className="pos-lista" data-vista={vista} aria-label={buscando ? 'Resultados' : 'Productos'}>
+          <ul className="pos-lista" data-vista={forma} aria-label={buscando ? 'Resultados' : 'Productos'}>
             {visibles.map((f, i) => {
               const p = f.producto
               const varios = f.variantes.length > 1
@@ -195,17 +219,19 @@ export default function Vender() {
               return (
                 <li key={p.id}>
                   <button type="button" className="pos-prod" data-lleva={enVenta > 0 || undefined} data-cursor={buscando && i === cursor} onClick={() => { tocar(f, entrada.cantidad); if (!p.unidad && !varios && !p.pideSerie) volver() }}>
+                    {forma === 'fotos' && <Miniatura foto={p.foto} nombre={p.nombre} />}
                     <b>{p.nombre}</b>{enVenta > 0 && <span className="pos-lleva pos-n"><span className="rv-sr">Ya van </span>{enVenta}</span>}<strong className="pos-n">{pesos(comoSale(p).precio)}{p.unidad && <i>/{UNIDADES[p.unidad].corto}</i>}</strong>
-                    <small>{!ticket.mayor && ofertasDe(p.id).map(x => <em key={x}>{x}</em>)}{[varios ? `${f.variantes.length} opciones` : p.detalle, stock === null ? null : stock > 0 ? `Quedan ${stockEnTexto(stock, p.unidad)}` : 'Sin stock'].filter(Boolean).join(' · ') || ' '}</small>
+                    <small>{!ticket.mayor && ofertasDe(p.id).map(x => <em key={x}>{x}</em>)}{[varios ? `${f.variantes.length} opciones` : p.detalle, stock === null || (forma !== 'lista' && !f.variantes.some(leFalta)) ? null : stock > 0 ? `Quedan ${stockEnTexto(stock, p.unidad)}` : 'Sin stock'].filter(Boolean).join(' · ') || ' '}</small>
                   </button>
                 </li>
               )
             })}
             {fichas.length > A_LA_VISTA && <li className="pos-pie-lista">Hay más. Escribí parte del nombre para encontrarlos.</li>}
             {!visibles.length && (
-              <li className="pos-sin-nada">
-                <b>{buscando ? `Nada coincide con “${entrada.texto}”` : 'Todavía no hay productos'}</b>
-                <span>{buscando ? 'Probá con otra palabra, o cobralo con Importe libre.' : carga ? 'Leé el código de uno y te ofrecemos cargarlo.' : 'Los carga quien administra el negocio.'}</span>
+              <li className="pos-no-esta">
+                <b>{buscando ? `No está «${entrada.texto}»` : 'Todavía no hay productos'}</b>
+                <span>{!carga ? (buscando ? 'Cobralo con «Otro importe» y avisale a quien administra para que lo cargue.' : 'Los carga quien administra el negocio.') : buscando ? 'Cargalo ahora con el precio y seguí vendiendo. El resto lo completás después.' : 'Pasá el lector por uno, o escribí su nombre, y lo cargás acá mismo.'}</span>
+                {carga && buscando && <CargarYSumar key={entrada.texto} nombre={entrada.texto} onListo={p => { sumar(p, entrada.cantidad); volver() }} />}
               </li>
             )}
           </ul>
@@ -215,7 +241,7 @@ export default function Vender() {
         <section className="pos-ticket" aria-label="Venta">
           <header>
             <button type="button" className="rv-btn rv-btn--fantasma rv-btn--icono pos-volver" aria-label="Volver a los productos" onClick={() => setVer(false)}><ArrowLeft size={18} /></button>
-            <button type="button" className="pos-cliente" onClick={() => setVentana({ es: 'cliente' })}><User size={17} aria-hidden /><span>{cliente?.nombre ?? 'Consumidor final'}</span><ChevronRight size={16} aria-hidden /></button>
+            <button type="button" className="pos-cliente" onClick={() => setVentana({ es: 'cliente' })}><span>{cliente?.nombre ?? 'Consumidor final'}</span><ChevronRight size={16} aria-hidden /></button>
             {espera.length > 0 && <button type="button" className="rv-btn rv-btn--sm" onClick={() => setVentana({ es: 'espera' })}>En espera ({espera.length})</button>}
           </header>
           {!vacio ? (
@@ -235,22 +261,12 @@ export default function Vender() {
             </ul>
           ) : (
             <div className="pos-sin-nada">
-              {base.caja ? <ScanBarcode size={30} strokeWidth={1.4} aria-hidden /> : <Lock size={26} strokeWidth={1.4} aria-hidden />}
-              {base.caja ? <><b>Venta nueva</b><span>Leé un código, buscá o tocá un producto.</span></>
-                : <><b>La caja está cerrada</b><span>Abrila para empezar a cobrar.</span><button type="button" className="rv-btn rv-btn--primario" style={{ justifySelf: 'center', marginTop: 8 }} onClick={() => setVentana({ es: 'abrir', luego: null })}>Abrir caja</button></>}
+              {base.caja ? <span>Tocá un producto o pasá el lector para empezar.</span>
+                : <><b>La caja está cerrada</b><span>Abrila para empezar a cobrar.</span><button type="button" className="rv-btn rv-btn--primario" style={{ justifySelf: 'center', marginTop: 8 }} onClick={() => setVentana({ es: 'abrir', luego: null })}>Abrir la caja</button></>}
             </div>
           )}
           <footer>
-            {ticket.documento ? <p className="pos-aviso">{ticket.documento.clase === 'ENCARGO' ? 'Encargo' : 'Presupuesto'} de <b>{ticket.documento.nombre}</b>, con los precios que se le dijeron.</p>
-              : (hayCupones || tiene('mayor') || tiene('cambios') || tiene('encargos') || tiene('presup')) && (
-                <div className="pos-extras">
-                  {tiene('mayor') && <button type="button" aria-pressed={!!ticket.mayor} onClick={() => { setTicket(t => cambiarLista(t, !t.mayor, base.productos)); volver() }}>Mayorista</button>}
-                  {tiene('cambios') && <button type="button" onClick={() => setVentana({ es: 'cambio' })}>Cambio</button>}
-                  {hayCupones && <button type="button" aria-pressed={!!ticket.cupon} disabled={!ticket.renglones.length} onClick={() => setVentana({ es: 'cupon' })}>Cupón</button>}
-                  {tiene('encargos') && <button type="button" disabled={!ticket.renglones.length || devueltos.length > 0} onClick={() => conCaja({ es: 'documento', clase: 'ENCARGO' })}>Encargo</button>}
-                  {tiene('presup') && <button type="button" disabled={!ticket.renglones.length || devueltos.length > 0} onClick={() => setVentana({ es: 'documento', clase: 'PRESUPUESTO' })}>Presupuesto</button>}
-                </div>
-              )}
+            {ticket.documento && <p className="pos-aviso">{ticket.documento.clase === 'ENCARGO' ? 'Encargo' : 'Presupuesto'} de <b>{ticket.documento.nombre}</b>, con los precios que se le dijeron.</p>}
             {cuponNo && <p className="pos-aviso" role="status">{cuponNo} <button type="button" className="rv-link" onClick={() => setTicket(t => ({ ...t, cupon: null }))}>Quitar cupón</button></p>}
             {(descuento > 0 || cupon || promos.length > 0 || envases > 0 || sena > 0 || cambio > 0) && <div className="pos-lineas">
               <div className="pos-linea"><span>Subtotal</span><span className="pos-n">{pesos(subtotal)}</span></div>
@@ -262,16 +278,33 @@ export default function Vender() {
               {sena > 0 && <div className="pos-linea"><span>Seña</span><span className="pos-n">{pesos(-sena)}</span></div>}
             </div>}
             <div className="pos-total"><span>{aFavor > 0 ? 'A devolverle' : 'Total'}{unidades > 0 && <small> · {unidades} {unidades === 1 ? 'producto' : 'productos'}</small>}</span><strong className="pos-n">{pesos(aFavor > 0 ? aFavor : aCobrar)}</strong></div>
-            <button type="button" className="rv-btn rv-btn--primario rv-btn--ancho pos-cobrar" disabled={vacio} onClick={irACobrar}>Cobrar <kbd>F2</kbd></button>
-            <div className="pos-acciones">
-              <button type="button" className="rv-btn" disabled={vacio} onClick={dejarEnEspera}>En espera <kbd>F4</kbd></button>
-              {puede('descuentos') && <button type="button" className="rv-btn" disabled={!ticket.renglones.length} onClick={() => setVentana({ es: 'descuento' })}>Descuento</button>}
-              <button type="button" className="rv-btn" disabled={vacio && !ticket.clienteId && !ticket.mayor && !ticket.cupon} onClick={() => { setTicket(() => VACIO); setVer(false); volver() }}>Vaciar</button>
+            <button type="button" className="rv-btn rv-btn--primario rv-btn--ancho pos-cobrar" disabled={vacio} onClick={irACobrar}>Cobrar <kbd>F4</kbd></button>
+            <div className="pos-enlaces">
+              {puede('descuentos') && <button type="button" className="pos-enlace" disabled={!ticket.renglones.length} onClick={() => setVentana({ es: 'descuento' })}>Descuento</button>}
+              <button type="button" className="pos-enlace" disabled={vacio} onClick={dejarEnEspera}>En espera</button>
+              <button type="button" className="pos-enlace" onClick={() => setVentana({ es: 'libre', nombre: '' })}>Otro importe</button>
+              {!ticket.documento && <>
+                {tiene('mayor') && <button type="button" className="pos-enlace" aria-pressed={!!ticket.mayor} onClick={() => { setTicket(t => cambiarLista(t, !t.mayor, base.productos)); volver() }}>Mayorista</button>}
+                {tiene('cambios') && <button type="button" className="pos-enlace" onClick={() => setVentana({ es: 'cambio' })}>Cambio</button>}
+                {hayCupones && <button type="button" className="pos-enlace" aria-pressed={!!ticket.cupon} disabled={!ticket.renglones.length} onClick={() => setVentana({ es: 'cupon' })}>Cupón</button>}
+                {tiene('encargos') && <button type="button" className="pos-enlace" disabled={!ticket.renglones.length || devueltos.length > 0} onClick={() => conCaja({ es: 'documento', clase: 'ENCARGO' })}>Encargo</button>}
+                {tiene('presup') && <button type="button" className="pos-enlace" disabled={!ticket.renglones.length || devueltos.length > 0} onClick={() => setVentana({ es: 'documento', clase: 'PRESUPUESTO' })}>Presupuesto</button>}
+              </>}
+              <button type="button" className="pos-enlace" disabled={vacio && !ticket.clienteId && !ticket.mayor && !ticket.cupon} onClick={() => { setTicket(() => VACIO); setVer(false); volver() }}>Vaciar</button>
             </div>
           </footer>
         </section>
       </div>
 
+      {camara && !ventana && (
+        <LeerConCamara yaLeido={camara.leido} bajada="Apuntá al código, a un palmo de distancia. Para sumar otro igual, alejalo y mostralo de nuevo." onCodigo={conLaCamara} onCerrar={() => setCamara(null)}
+          pie={vacio ? undefined : <button type="button" className="rv-btn rv-btn--primario" onClick={() => { setCamara(null); setVer(true) }}>Ver la venta</button>}>
+          {!vacio && <div className="pos-camara-van" role="status">
+            {recien && <div className="pos-linea"><b>{recien.nombre}{recien.medida ? `, ${enTexto(recien.medida)}` : recien.cantidad > 1 ? ` x ${recien.cantidad}` : ''}</b><span className="pos-n">{pesos(totalRenglon(recien))}</span></div>}
+            <div className="pos-linea"><span>Total · {unidades} {unidades === 1 ? 'producto' : 'productos'}</span><strong className="pos-n">{pesos(aCobrar)}</strong></div>
+          </div>}
+        </LeerConCamara>
+      )}
       {ventana?.es === 'cobrar' && <Cobrar onCerrar={cerrar} onListo={(venta, favor) => { setVer(false); setVentana({ es: 'hecha', venta, aFavor: favor }) }} />}
       {ventana?.es === 'hecha' && <VentaHecha venta={ventana.venta} aFavor={ventana.aFavor} onCerrar={cerrar} />}
       {ventana?.es === 'abrir' && <AbrirCaja onCerrar={cerrar} onAbierta={() => (ventana.luego ? setVentana(ventana.luego) : cerrar())} />}
@@ -296,11 +329,15 @@ export default function Vender() {
         </Modal>
       )}
       {ventana?.es === 'desconocido' && (
-        <Modal titulo="Ese código no está cargado" bajada={<span className="pos-n">{ventana.codigo}</span>} onCerrar={cerrar} pie={<>
-          <button type="button" className="rv-btn" onClick={() => setVentana({ es: 'libre', nombre: '' })}>Cobrar un importe libre</button>
-          {carga && <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana({ es: 'producto', codigo: ventana.codigo, cantidad: ventana.cantidad })}>Cargar el producto</button>}
-        </>}>
-          <p className="rv-bajada" style={{ margin: 0 }}>{carga ? 'Cargalo ahora con su nombre y su precio: la próxima vez entra solo.' : 'Cobralo con un importe libre y avisale a quien administra el negocio para que lo cargue.'}</p>
+        <Modal titulo="Ese código no está cargado" bajada={<span className="pos-n">{ventana.codigo}</span>} onCerrar={cerrar} ancho={460}>
+          <div className="pos-pila">
+            <p className="rv-bajada" style={{ margin: 0 }}>{carga ? 'Cargalo ahora con el precio y seguí vendiendo. El resto lo completás después.' : 'Cobralo con «Otro importe» y avisale a quien administra para que lo cargue.'}</p>
+            {carga && <CargarYSumar codigo={ventana.codigo} onListo={p => { cerrar(); sumar(p, ventana.cantidad) }} />}
+            <div className="pos-enlaces">
+              {carga && <button type="button" className="pos-enlace" onClick={() => setVentana({ es: 'producto', codigo: ventana.codigo, cantidad: ventana.cantidad })}>Cargarlo con todos los datos</button>}
+              <button type="button" className="pos-enlace" onClick={() => setVentana({ es: 'libre', nombre: '' })}>Otro importe</button>
+            </div>
+          </div>
         </Modal>
       )}
       {ventana?.es === 'producto' && <FormProducto codigo={ventana.codigo} onCerrar={cerrar} onGuardado={p => { if (!p.unidad) cerrar(); sumar(p, ventana.cantidad) }} />}
@@ -337,6 +374,35 @@ function FilaRenglon({ r, promo, ofertas, nuevo, envase, onMedir, onSerie, onEnv
   )
 }
 
+/** Cargar en el momento lo que no estaba, con lo justo para venderlo. */
+function CargarYSumar({ nombre: inicial = '', codigo, onListo }: { nombre?: string; codigo?: string; onListo: (p: Producto) => void }) {
+  const { motor } = usePos()
+  const [nombre, setNombre] = useState(inicial)
+  const [precio, setPrecio] = useState('')
+  const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const guardar = async () => {
+    if (guardando) return
+    const p = leerImporte(precio)
+    if (!nombre.trim() || !p) { setError(nombre.trim() ? 'Poné el precio.' : 'Poné el nombre.'); return }
+    setGuardando(true)
+    try {
+      const { id } = await posApi.crearProducto({ nombre: nombre.trim(), precio: p, costo: null, codigo: codigo ?? null, categoria: null, stockMin: 0, stock: null })
+      await motor.refrescar()
+      const quedo = motor.leer().base?.productos.find(x => x.id === id)
+      if (quedo) onListo(quedo); else { setError('Quedó cargado. Buscalo de nuevo para sumarlo.'); setGuardando(false) }
+    } catch (e) { setError((e as Error).message); setGuardando(false) }
+  }
+  return (
+    <form className="pos-al-paso" onSubmit={e => { e.preventDefault(); e.stopPropagation(); void guardar() }}>
+      <div className="rv-campo"><label htmlFor="pos-paso-nombre">Nombre</label><input id="pos-paso-nombre" className="rv-input" value={nombre} onChange={e => { setNombre(e.target.value); setError('') }} maxLength={120} autoComplete="off" /></div>
+      <Importe grande={false} label="Precio" value={precio} onChange={v => { setPrecio(v); setError('') }} />
+      <button type="submit" className="rv-btn rv-btn--primario" disabled={guardando}>{guardando ? 'Cargando…' : 'Cargar y sumar'}</button>
+      {error && <p className="rv-error" role="alert">{error}</p>}
+    </form>
+  )
+}
+
 function ImporteLibre({ nombre: inicial, onCerrar, onListo }: { nombre: string; onCerrar: () => void; onListo: (nombre: string, precio: number, cantidad: number) => void }) {
   const [precio, setPrecio] = useState('')
   const [nombre, setNombre] = useState(inicial)
@@ -344,7 +410,7 @@ function ImporteLibre({ nombre: inicial, onCerrar, onListo }: { nombre: string; 
   const campo = useRef<HTMLInputElement>(null)
   const enviar = () => { const p = leerImporte(precio); if (!p) { setError('Poné cuánto cobrás.'); return } onListo(nombre, p, 1) }
   return (
-    <Modal titulo="Importe libre" bajada="Para lo que no está cargado: pan suelto, un caramelo, un arreglo." onCerrar={onCerrar} onEnviar={enviar} foco={campo} ancho={420}
+    <Modal titulo="Otro importe" bajada="Para lo que no está cargado: pan suelto, un caramelo, un arreglo." onCerrar={onCerrar} onEnviar={enviar} foco={campo} ancho={420}
       pie={<button type="submit" className="rv-btn rv-btn--primario rv-btn--lg rv-btn--ancho">Agregar a la venta</button>}>
       <div className="pos-pila">
         <Importe ref={campo} label="Importe" value={precio} onChange={v => { setPrecio(v); setError('') }} error={error} />

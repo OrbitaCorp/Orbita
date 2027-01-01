@@ -1317,7 +1317,7 @@ function TabTesteo() {
   if (error) return <ErrorBox msg="No se pudo cargar la lista de plantillas." />
   if (!templates) return <Loader />
 
-  const grupos: MailTemplateRow['group'][] = ['Cuenta', 'Equipo', 'Pedidos', 'Plataforma']
+  const grupos: MailTemplateRow['group'][] = ['Cuenta', 'Equipo', 'Pedidos', 'Plataforma', 'Punto de venta']
 
   const elegir = (id: string) => { setSelected(id); setSendMsg(null) }
 

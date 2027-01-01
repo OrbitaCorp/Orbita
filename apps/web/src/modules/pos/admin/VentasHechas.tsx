@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Banknote, Receipt, Scale } from 'lucide-react'
-import { Chip, Encabezado, Kpi, Modal, Nota, Seccion, Vacio } from '@/design-system/reservas/piezas'
+import { Chip, Modal, Nota, Seccion, Vacio } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { posApi } from '../datos/api'
 import { queda, sinDevolver } from '../datos/devolucion'
@@ -13,8 +12,9 @@ import { DevolverParte } from './DevolverParte'
 import { DevolverCobro, PROVEEDORES, conQue } from './EsperarCobro'
 import { FacturaVenta } from './Facturas'
 import { Papel, type PapelRef } from './Papel'
-import { Buscador, Partes, Tabla } from './Tabla'
+import { Barra, Buscador, Partes, Tabla } from './Tabla'
 import { usePos } from './usePos'
+import { Cifras, Encabezado } from './Cabeza'
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
 const hoy = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -51,20 +51,20 @@ export default function Ventas() {
     <div className="rv-pagina">
       <Encabezado titulo="Ventas" acciones={!buscado && <input type="date" className="rv-input" style={{ width: 'auto' }} aria-label="Día" value={fecha} max={hoy()} onChange={e => { if (e.target.value) { setFecha(e.target.value); setPagina(1) } }} />} />
       <div className="rv-pila">
-        <form role="search" className="pos-busqueda" onSubmit={e => { e.preventDefault(); buscar(escrito) }}>
+        <Barra><form role="search" className="pos-busqueda" onSubmit={e => { e.preventDefault(); buscar(escrito) }}>
           <Buscador label="Buscar una venta" placeholder="Número, cliente, producto o número de serie" valor={escrito} onCambio={v => { setEscrito(v); if (!v) buscar('') }} />
           <button type="submit" className="rv-btn">Buscar</button>
-        </form>
+        </form></Barra>
         {sinMandar > 0 && <Nota tono="aviso">{sinMandar === 1 ? 'Hay una venta guardada en este dispositivo que todavía no se mandó.' : `Hay ${sinMandar} ventas guardadas en este dispositivo que todavía no se mandaron.`} Aparecen acá cuando vuelva internet.</Nota>}
         {!actual ? <Cargando texto="Buscando las ventas…" forma="pagina" /> : 'error' in actual ? <Vacio titulo="No pudimos traer las ventas" texto={actual.error} accion={<button type="button" className="rv-btn" onClick={() => setVuelta(v => v + 1)}>Probar de nuevo</button>} /> : !actual.d.ventas.length ? <Vacio titulo={buscado ? 'Ninguna venta coincide' : 'Sin ventas ese día'} texto={buscado ? 'Probá con el número del ticket o el nombre del cliente.' : 'Elegí otro día arriba, o buscala por número o cliente.'} /> : <>
-          {!buscado && <div className="rv-kpis rv-kpis--3">
-            <Kpi label="Vendido" valor={pesos(actual.d.resumen.total)} nota={actual.d.resumen.devuelto ? `después se devolvieron ${pesos(actual.d.resumen.devuelto)}` : undefined} Icon={Banknote} />
-            <Kpi label="Ventas" valor={actual.d.resumen.ventas} Icon={Receipt} i={1} />
-            <Kpi label="Por venta" valor={pesos(actual.d.resumen.ventas ? actual.d.resumen.total / actual.d.resumen.ventas : 0)} Icon={Scale} i={2} />
-          </div>}
+          {!buscado && <Cifras de={[
+            { valor: pesos(actual.d.resumen.total), que: actual.d.resumen.devuelto ? `vendido. Después se devolvieron ${pesos(actual.d.resumen.devuelto)}` : 'vendido' },
+            { valor: actual.d.resumen.ventas, que: actual.d.resumen.ventas === 1 ? 'venta' : 'ventas' },
+            { valor: pesos(actual.d.resumen.ventas ? actual.d.resumen.total / actual.d.resumen.ventas : 0), que: 'cada una, en promedio' },
+          ]} />}
           <div className={buscado ? undefined : 'pos-dos-cols'}>
-            <section className="rv-card pos-caja-lista">
-              <Tabla label="Ventas" filas={actual.d.ventas} clave={v => v.id} onAbrir={setAbierta} bajo={v => [cuandoFue(v), comoPago(v), v.cliente?.nombre].filter(Boolean).join(' · ')} columnas={[
+            <section className="pos-caja-lista">
+              <Tabla comoVer label="Ventas" filas={actual.d.ventas} clave={v => v.id} onAbrir={setAbierta} bajo={v => [cuandoFue(v), comoPago(v), v.cliente?.nombre].filter(Boolean).join(' · ')} columnas={[
                 { titulo: 'Venta', de: v => <><b>{!v.renglones.length && 'Devolución'}{v.renglones.map(r => (r.medida ? `${enTexto(r.medida)} ${r.nombre}` : r.cantidad > 1 ? `${r.cantidad} ${r.nombre}` : r.nombre)).join(', ')}</b>{v.numero && <small className="pos-solo-ancha">Nº {v.numero}</small>}</> },
                 { titulo: buscado ? 'Cuándo' : 'Hora', de: cuandoFue },
                 ...(actual.d.ventas.some(v => v.cliente) ? [{ titulo: 'Cliente', de: (v: Venta) => v.cliente?.nombre ?? '—' }] : []),
@@ -72,7 +72,7 @@ export default function Ventas() {
                 { titulo: 'Total', de: v => <b style={v.anulada ? { textDecoration: 'line-through', color: 'var(--color-muted)' } : undefined}>{pesos(v.total)}</b>, der: true, movil: 'lado' },
                 ...(actual.d.ventas.some(v => v.anulada || v.avisos.length || v.devoluciones?.length) ? [{ titulo: 'Estado', de: (v: Venta) => (v.anulada ? <Chip tono="gris">Anulada</Chip> : v.devoluciones?.length ? <Chip tono="gris">Con devolución</Chip> : v.avisos.length > 0 ? <Chip tono="aviso">Para revisar</Chip> : null), movil: 'lado2' as const }] : []),
               ]} />
-              {actual.d.paginas > 1 && <div className="pos-barra" style={{ justifyContent: 'space-between' }}>
+              {actual.d.paginas > 1 && <div className="rv-entre pos-mas-filas">
                 <button type="button" className="rv-btn" disabled={pagina <= 1} onClick={() => setPagina(p => p - 1)}>Anteriores</button>
                 <span className="rv-muted" style={{ fontSize: 13.5 }}>Página {pagina} de {actual.d.paginas}</span>
                 <button type="button" className="rv-btn" disabled={pagina >= actual.d.paginas} onClick={() => setPagina(p => p + 1)}>Siguientes</button>
@@ -123,7 +123,7 @@ function Detalle({ venta, onCerrar, onAnulada }: { venta: Venta; onCerrar: () =>
   const efectivo = venta.pagos.find(p => p.metodo === 'CASH')?.monto ?? 0
   return (
     <>
-      <Modal titulo={venta.numero ? `Venta Nº ${venta.numero}` : 'Venta'} bajada={venta.anulada ? `Anulada${venta.anulada.quien ? ` por ${venta.anulada.quien}` : ''}` : [venta.sucursal, venta.sinConexion && 'Se hizo sin internet'].filter(Boolean).join(' · ') || undefined} onCerrar={onCerrar} ancho={490} pie={<>
+      <Modal lateral titulo={venta.numero ? `Venta Nº ${venta.numero}` : 'Venta'} bajada={venta.anulada ? `Anulada${venta.anulada.quien ? ` por ${venta.anulada.quien}` : ''}` : [venta.sucursal, venta.sinConexion && 'Se hizo sin internet'].filter(Boolean).join(' · ') || undefined} onCerrar={onCerrar} ancho={490} pie={<>
         {devuelve && !venta.anulada && !devoluciones.length && <button type="button" className="rv-btn rv-btn--peligro rv-modal-izq" onClick={() => setConfirmar(true)}>Anular venta</button>}
         {devuelve && !venta.anulada && sinDevolver(venta) > 0 && venta.renglones.some(r => r.id && queda(r) > 0) && <button type="button" className="rv-btn" onClick={() => setParte(true)}>Devolver una parte</button>}
         <button type="button" className="rv-btn rv-btn--primario" onClick={() => papel.current?.imprimir()}>Imprimir ticket</button>

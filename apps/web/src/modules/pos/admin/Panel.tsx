@@ -1,27 +1,28 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeftRight, Beef, Boxes, CalendarClock, ChartColumn, Contact, FileCheck, FileText, HandCoins, Hourglass, House, Package, PackagePlus, Receipt, ScanBarcode, Settings, Tag, TicketPercent, Trash2, Truck, Users, Wallet } from 'lucide-react'
-import LayoutPanel, { type ItemNav } from '@/design-system/reservas/LayoutPanel'
+import { Boxes, CalendarClock, ChartColumn, Contact, House, Package, Receipt, ScanBarcode, Settings, Truck, Users, Wallet, type LucideIcon } from 'lucide-react'
+import { useEsCelular } from '@/design-system/app/barraApp'
 import { Modal } from '@/design-system/reservas/piezas'
 import { EspaciosEnReservas } from '@/components/cuenta/EspaciosEnReservas'
 import { urlDelLoginDelPanel } from '@/lib/auth/volverAlPanel'
 import { conProblema, pendientes } from '../datos/motor'
 import { pesos, sumar } from '../datos/plata'
-import { nombreDe } from '../datos/subrubros'
 import type { Modulo } from '../datos/subrubros'
 import type { Base, Operacion } from '../datos/tipos'
+import { Armazon, type Seccion } from './Armazon'
+import { DondeEstoy, useFormas, type Parte } from './Cabeza'
 import Caja, { CualEs } from './Caja'
 import Clientes from './Clientes'
 import Configuracion from './Configuracion'
 import Cupones from './Cupones'
 import { Encargos, Presupuestos, paraHoy } from './Documentos'
 import Equipo from './Equipo'
-import { ESTILO_POS } from './estilo'
 import Facturas from './Facturas'
 import Gastos from './Gastos'
 import Inicio from './Inicio'
 import { Compras, Despostes, Mermas, Vencimientos } from './Mercaderia'
 import Productos, { leFalta } from './Productos'
 import Promociones from './Promociones'
+import MiCuenta from './MiCuenta'
 import Proveedores from './Proveedores'
 import Reportes from './Reportes'
 import Stock from './Stock'
@@ -30,74 +31,109 @@ import Vender from './Vender'
 import Ventas from './VentasHechas'
 import { puedeEn, sucursalEn, usePos } from './usePos'
 
-const VISTAS = { inicio: Inicio, vender: Vender, ventas: Ventas, caja: Caja, encargos: Encargos, presupuestos: Presupuestos, clientes: Clientes, productos: Productos, stock: Stock, pases: Pases, promos: Promociones, cupones: Cupones, vencimientos: Vencimientos, merma: Mermas, desposte: Despostes, compras: Compras, proveedores: Proveedores, gastos: Gastos, reportes: Reportes, facturas: Facturas, equipo: Equipo, configuracion: Configuracion }
+const VISTAS = { inicio: Inicio, vender: Vender, ventas: Ventas, caja: Caja, encargos: Encargos, presupuestos: Presupuestos, clientes: Clientes, productos: Productos, stock: Stock, pases: Pases, promos: Promociones, cupones: Cupones, vencimientos: Vencimientos, merma: Mermas, desposte: Despostes, compras: Compras, proveedores: Proveedores, gastos: Gastos, reportes: Reportes, facturas: Facturas, equipo: Equipo, configuracion: Configuracion, cuenta: MiCuenta }
 type Vista = keyof typeof VISTAS
 /** La de la dirección, o null: la primera de quien entra. */
 const vistaDe = (search: string): Vista | null => { const v = new URLSearchParams(search).get('vista'); return v && Object.hasOwn(VISTAS, v) ? (v as Vista) : null }
 
+/** Los módulos del menú, en orden. Los que se usan juntos van en uno solo, con pestañas. */
+const MODULOS = {
+  vender: { label: 'Vender', Icon: ScanBarcode },
+  inicio: { label: 'Inicio', Icon: House },
+  ventas: { label: 'Ventas', Icon: Receipt },
+  caja: { label: 'Caja', Icon: Wallet },
+  pedidos: { label: 'Pedidos', Icon: CalendarClock },
+  clientes: { label: 'Clientes', Icon: Contact },
+  productos: { label: 'Productos', Icon: Package },
+  stock: { label: 'Stock', Icon: Boxes },
+  compras: { label: 'Compras', Icon: Truck },
+  reportes: { label: 'Reportes', Icon: ChartColumn },
+  equipo: { label: 'Equipo', Icon: Users },
+  configuracion: { label: 'Configuración', Icon: Settings },
+} satisfies Record<string, { label: string; Icon: LucideIcon }>
+type NombreModulo = keyof typeof MODULOS
+export interface Pantalla extends Parte { modulo: NombreModulo }
+
 /**
- * Las secciones de cada quien: dependen de lo que puede hacer y de las funciones de su rubro. Una función nueva con pantalla
+ * Las pantallas de cada quien: dependen de lo que puede hacer y de las funciones de su rubro. Una función nueva con pantalla
  * propia se suma acá, con su `tiene('…')`. Lo que quedó sin terminar (alguien que debe, un encargo sin entregar) se sigue
- * viendo aunque la función esté apagada. Van agrupadas por tema: con todo prendido son veinte.
+ * viendo aunque la función esté apagada.
  */
-export function seccionesDe({ base, tiene, rol }: { base: Base; tiene: (m: Modulo) => boolean; rol: string }): ItemNav[] {
+export function seccionesDe({ base, tiene, rol }: { base: Base; tiene: (m: Modulo) => boolean; rol: string }): Pantalla[] {
   const puede = puedeEn(base)
   const { gestiona } = base.permisos
   const faltan = base.productos.filter(leFalta).length
   const quedan = (clase: string) => base.documentos?.some(d => d.clase === clase) ?? false
   const fia = tiene('fiado') || base.clientes.some(c => c.saldo > 0)
-  const de = (grupo: string, items: (ItemNav | false)[]): ItemNav[] => items.filter(i => i !== false).map(i => ({ ...i, grupo }))
+  const de = (modulo: NombreModulo, partes: (Parte | false)[]): Pantalla[] => partes.filter(p => p !== false).map(p => ({ ...p, modulo }))
   return [
-    ...(puede('reportes') ? [{ id: 'inicio', label: 'Inicio', Icon: House }] : []),
-    ...de('Mostrador', [
-      { id: 'vender', label: 'Vender', Icon: ScanBarcode },
-      { id: 'ventas', label: 'Ventas', Icon: Receipt },
-      { id: 'caja', label: 'Caja', Icon: Wallet },
-      (tiene('encargos') || quedan('ENCARGO')) && { id: 'encargos', label: 'Encargos', Icon: CalendarClock, badge: paraHoy(base.documentos) || undefined },
-      (tiene('presup') || quedan('PRESUPUESTO')) && { id: 'presupuestos', label: 'Presupuestos', Icon: FileText },
-      (puede('clientes') || fia) && { id: 'clientes', label: fia ? 'Clientes y fiado' : 'Clientes', Icon: Contact },
+    ...de('vender', [{ id: 'vender', label: 'Vender' }]),
+    ...de('inicio', [puede('reportes') && { id: 'inicio', label: 'Inicio' }]),
+    ...de('ventas', [{ id: 'ventas', label: 'Ventas' }, gestiona && { id: 'facturas', label: 'Facturas' }]),
+    ...de('caja', [{ id: 'caja', label: 'Caja' }]),
+    ...de('pedidos', [
+      (tiene('encargos') || quedan('ENCARGO')) && { id: 'encargos', label: 'Encargos', badge: paraHoy(base.documentos) || undefined },
+      (tiene('presup') || quedan('PRESUPUESTO')) && { id: 'presupuestos', label: 'Presupuestos' },
     ]),
-    ...de('Mercadería', [
-      { id: 'productos', label: 'Productos', Icon: Package },
-      puede('productos') && { id: 'stock', label: 'Stock', Icon: Boxes, badge: faltan || undefined },
-      puede('productos') && sucursalEn(base) !== null && { id: 'pases', label: 'Pases', Icon: ArrowLeftRight },
-      puede('productos') && tiene('promos') && { id: 'promos', label: 'Promociones', Icon: Tag },
-      puede('productos') && { id: 'cupones', label: 'Cupones', Icon: TicketPercent },
-      puede('productos') && tiene('venc') && { id: 'vencimientos', label: 'Vencimientos', Icon: Hourglass },
-      puede('productos') && tiene('merma') && { id: 'merma', label: 'Merma', Icon: Trash2 },
-      puede('compras') && tiene('desposte') && { id: 'desposte', label: 'Desposte', Icon: Beef },
+    ...de('clientes', [(puede('clientes') || fia) && { id: 'clientes', label: 'Clientes' }]),
+    ...de('productos', [
+      { id: 'productos', label: 'Productos' },
+      puede('productos') && tiene('promos') && { id: 'promos', label: 'Promociones' },
+      puede('productos') && { id: 'cupones', label: 'Cupones' },
     ]),
-    ...de('Compras y gastos', [
-      puede('compras') && tiene('prov') && { id: 'compras', label: 'Compras', Icon: PackagePlus },
-      puede('compras') && tiene('prov') && { id: 'proveedores', label: 'Proveedores', Icon: Truck },
-      puede('compras') && { id: 'gastos', label: 'Gastos', Icon: HandCoins },
+    ...de('stock', [
+      puede('productos') && { id: 'stock', label: 'Stock', badge: faltan || undefined },
+      puede('productos') && tiene('venc') && { id: 'vencimientos', label: 'Vencimientos' },
+      puede('productos') && tiene('merma') && { id: 'merma', label: 'Merma' },
+      puede('productos') && sucursalEn(base) !== null && { id: 'pases', label: 'Pases' },
+      puede('compras') && tiene('desposte') && { id: 'desposte', label: 'Desposte' },
     ]),
-    ...de('Negocio', [
-      puede('reportes') && { id: 'reportes', label: 'Reportes', Icon: ChartColumn },
-      gestiona && { id: 'facturas', label: 'Facturas', Icon: FileCheck },
-      (rol === 'owner' || rol === 'admin') && { id: 'equipo', label: 'Equipo', Icon: Users },
-      gestiona && { id: 'configuracion', label: 'Configuración', Icon: Settings },
+    ...de('compras', [
+      puede('compras') && tiene('prov') && { id: 'compras', label: 'Compras' },
+      puede('compras') && tiene('prov') && { id: 'proveedores', label: 'Proveedores' },
+      puede('compras') && { id: 'gastos', label: 'Gastos' },
     ]),
+    ...de('reportes', [puede('reportes') && { id: 'reportes', label: 'Reportes' }]),
+    ...de('equipo', [(rol === 'owner' || rol === 'admin') && { id: 'equipo', label: 'Equipo' }]),
+    ...de('configuracion', [gestiona && { id: 'configuracion', label: 'Configuración' }]),
   ]
+}
+
+/** El menú: un ítem por módulo. Si de un módulo se ve una sola pantalla, lleva el nombre de esa. */
+export function menuDe(pantallas: Pantalla[]): Seccion[] {
+  const menu = (Object.keys(MODULOS) as NombreModulo[]).flatMap((id): Seccion[] => {
+    const suyas = pantallas.filter(p => p.modulo === id)
+    if (!suyas.length) return []
+    return [{ id, label: suyas.length === 1 ? suyas[0].label : MODULOS[id].label, Icon: MODULOS[id].Icon, badge: suyas.reduce((t, p) => t + (p.badge ?? 0), 0) || undefined }]
+  })
+  // Una línea entre tema y tema.
+  const temas = [['vender', 'inicio'], ['ventas', 'caja', 'pedidos', 'clientes'], ['productos', 'stock', 'compras'], ['reportes', 'equipo', 'configuracion']]
+  const ultimas = temas.map(t => menu.filter(s => t.includes(s.id)).at(-1)?.id)
+  return menu.map((s, i) => ({ ...s, corte: i < menu.length - 1 && ultimas.includes(s.id) }))
 }
 
 export default function Panel({ alSalir }: { alSalir: () => Promise<void> }) {
   const { base, quien, sucursal, tiene, estado, avisar } = usePos()
   const [pedida, setVista] = useState<Vista | null>(() => vistaDe(window.location.search))
+  const [mas, setMas] = useState(false)
+  const celular = useEsCelular()
+  const [formaDe, ponerForma] = useFormas(quien.miembroId)
   const [verEstado, setVerEstado] = useState(false)
   const items = seccionesDe({ base, tiene, rol: quien.rol })
   const primera = items[0].id as Vista
-  const vista = pedida && items.some(i => i.id === pedida) ? pedida : primera
+  // «Mi cuenta» no está en el menú: se entra desde el de la cuenta, y desde los correos.
+  const vista = pedida && (pedida === 'cuenta' || items.some(i => i.id === pedida)) ? pedida : primera
 
   // Con el historial del navegador y no con el router de Next: su navegación le pregunta algo al servidor, y sin internet
   // termina recargando la página. Las entradas van sin la marca de Next (__N), así él no las toma como suyas.
   useEffect(() => {
     window.history.replaceState({ pos: true }, '')
-    const atras = () => setVista(vistaDe(window.location.search))
+    const atras = () => { setMas(false); setVista(vistaDe(window.location.search)) }
     window.addEventListener('popstate', atras)
     return () => window.removeEventListener('popstate', atras)
   }, [])
   const ir = (id: string) => {
+    setMas(false)
     if (id === vista) return
     window.history.pushState({ pos: true }, '', id === primera ? window.location.pathname : `${window.location.pathname}?vista=${id}`)
     setVista(id as Vista)
@@ -108,7 +144,7 @@ export default function Panel({ alSalir }: { alSalir: () => Promise<void> }) {
   const conFalla = conProblema(estado.cola).length
   const antesDeSalir = async () => {
     if (estado.cola.length) {
-      avisar('Todavía no podés cerrar sesión', 'Hay cosas guardadas en este dispositivo que no se mandaron. Tocá el estado, arriba, para verlas.', 'error')
+      avisar('Todavía no podés cerrar sesión', 'Hay cosas guardadas en este dispositivo que no se mandaron. Tocá el estado de la caja, abajo en el menú, para verlas.', 'error')
       return false
     }
     // Al salir se borra lo guardado en este dispositivo, y sin internet no se puede volver a entrar.
@@ -124,14 +160,20 @@ export default function Panel({ alSalir }: { alSalir: () => Promise<void> }) {
       : estado.conexion === 'sin_internet' ? ['aviso', sinMandar ? `Sin internet · ${sinMandar} por mandar` : 'Sin internet'] as const
         : sinMandar ? ['ok', 'Guardando…'] as const : ['ok', 'Todo guardado'] as const
 
+  const modulo = items.find(i => i.id === vista)?.modulo
+  const partes = items.filter(i => i.modulo === modulo)
+  const cuentaPropia = vista === 'cuenta'
+  // Un módulo se abre en su primera pantalla; tocarlo estando adentro también vuelve a ella.
+  const abrir = (m: string) => { const p = items.find(i => i.modulo === m); if (p) ir(p.id) }
+
   return (
-    <LayoutPanel producto="Punto de venta" negocio={base.negocio.nombre || quien.negocio} rubro={sucursal?.nombre ?? nombreDe(base.negocio.subrubros)} items={items} activo={vista} onIr={ir} sinTira mostrador antesDeSalir={antesDeSalir}
-      usuario={{ id: quien.miembroId, nombre: quien.nombre, rol: quien.rol === 'owner' ? 'Propietario' : quien.rol, color: 'var(--color-primary)' }} pieCuenta={estado.conexion === 'conectada' ? <EspaciosEnReservas /> : undefined}
-      accion={<button type="button" className="pos-estado" data-tono={tono} onClick={() => setVerEstado(true)} aria-label={`Estado: ${rotulo}`}><span role="status">{rotulo}</span></button>}>
-      <style>{ESTILO_POS}</style>
-      {sucursal?.deposito && (vista === 'vender' || vista === 'caja') && !base.caja ? <EnDeposito><CualEs /></EnDeposito> : <Pantalla ir={ir} />}
+    <Armazon secciones={menuDe(items)} activa={modulo ?? ''} onIr={abrir} nombre={quien.nombre} negocio={[base.negocio.nombre || quien.negocio, sucursal?.nombre].filter(Boolean).join(' · ')}
+      estado={{ tono, rotulo, onVer: () => setVerEstado(true) }} enMas={mas} onMas={() => setMas(true)} onMiCuenta={() => ir('cuenta')} otrosEspacios={estado.conexion === 'conectada' ? <EspaciosEnReservas /> : undefined} antesDeSalir={antesDeSalir} celular={celular}>
+      <DondeEstoy.Provider value={modulo && !cuentaPropia ? { titulo: MODULOS[modulo].label, partes, activa: vista, ir, forma: celular ? (modulo === 'vender' ? null : 'lista') : formaDe(modulo), ponerForma: f => ponerForma(modulo, f), celular } : null}>
+        {sucursal?.deposito && (vista === 'vender' || vista === 'caja') && !base.caja ? <EnDeposito><CualEs /></EnDeposito> : <Pantalla ir={ir} />}
+      </DondeEstoy.Provider>
       {verEstado && <EstadoDeLaCaja onCerrar={() => setVerEstado(false)} />}
-    </LayoutPanel>
+    </Armazon>
   )
 }
 

@@ -1,5 +1,6 @@
 import { authedFetch } from '@/lib/auth/authClient'
 import { mensajeDeError } from '@/lib/api'
+import type { Aviso } from './avisos'
 import type { Cupon } from './cupones'
 import type { Unidad } from './medida'
 import type { Promo } from './promos'
@@ -24,9 +25,10 @@ export const ponerSucursal = (s: string) => { sucursal = s }
 
 async function llamar<T>(ruta: string, method = 'GET', cuerpo?: unknown, raiz = '/pos'): Promise<T> {
   const corte = new AbortController()
-  const reloj = setTimeout(() => corte.abort(), ESPERA_MS)
+  const archivo = cuerpo instanceof FormData
+  const reloj = setTimeout(() => corte.abort(), archivo ? 60_000 : ESPERA_MS)
   try {
-    const res = await authedFetch(`${API_BASE}${raiz}${ruta}`, { method, signal: corte.signal, ...(sucursal && { headers: { 'x-pos-sucursal': sucursal } }), ...(cuerpo === undefined ? {} : { body: JSON.stringify(cuerpo) }) })
+    const res = await authedFetch(`${API_BASE}${raiz}${ruta}`, { method, signal: corte.signal, ...(sucursal && { headers: { 'x-pos-sucursal': sucursal } }), ...(cuerpo === undefined ? {} : { body: archivo ? cuerpo : JSON.stringify(cuerpo) }) })
     const json = res.headers.get('content-type')?.includes('application/json') ? await res.json() : null
     if (!res.ok) throw new PosApiError(res.status, mensajeDeError(res.status, json))
     return json as T
@@ -37,6 +39,8 @@ async function llamar<T>(ruta: string, method = 'GET', cuerpo?: unknown, raiz = 
   }
 }
 
+/** Un correo que esta persona puede recibir. */
+export interface MiAviso { id: Aviso; prendido: boolean }
 export interface DatosProducto { nombre: string; marca?: string | null; precio: number; costo: number | null; codigo: string | null; categoria: string | null; unidad?: Unidad | null; stockMin: number; stock?: number | null
   /** Sin esto, lo de cada función queda como estaba. */
   extra?: { mayor: number | null; docena: number | null; bultoUnidades: number | null; bultoPrecio: number | null; envase: number | null; pideSerie: boolean; sueltoId: string | null; sueltoTrae: number | null }
@@ -98,6 +102,8 @@ export interface Reporte {
   /** Lo que cuesta tener abierto, y lo que se compró para vender (que no se resta: ya está en el costo de lo vendido). */
   gastos: number; porGasto: { nombre: string; total: number }[]; compras: number; fiado: number
   dias: { dia: string; ventas: number; total: number }[]
+  /** Opcional: una API anterior no la manda. */
+  horas?: { hora: number; total: number }[]
   medios: PorMedio[]
   vendedores: { nombre: string; ventas: number; total: number }[]
   categorias: { nombre: string; total: number }[]
@@ -152,10 +158,12 @@ export const posApi = {
   crearProducto: (d: DatosProducto) => llamar<{ id: string }>('/productos', 'POST', d),
   cambiarProducto: (id: string, d: DatosProducto) => llamar<{ id: string }>(`/productos/${id}`, 'PUT', d),
   importarProductos: (filas: FilaProducto[]) => llamar<Importado>('/productos/importar', 'POST', { filas }),
+  ponerFoto: (id: string, foto: File) => { const d = new FormData(); d.append('file', foto); return llamar<{ foto: string }>(`/productos/${id}/foto`, 'POST', d) },
+  quitarFoto: (id: string) => llamar<{ foto: null }>(`/productos/${id}/foto`, 'DELETE'),
   enCadaSucursal: (id: string) => llamar<{ id: string; nombre: string; stock: number | null }[]>(`/productos/${id}/sucursales`),
   ajustarStock: (id: string, d: { accion: 'sumar' | 'contar' | 'dejar'; cantidad?: number }) => llamar<{ stock: number | null }>(`/productos/${id}/stock`, 'POST', d),
   agregarVariantes: (productoId: string, variantes: VarianteNueva[]) => llamar<{ productoId: string }>(`/productos/${productoId}/variantes`, 'POST', { variantes }),
-  cambiarPrecios: (precios: { id: string; precio: number }[]) => llamar<{ cambiados: number }>('/precios', 'POST', { precios }),
+  cambiarPrecios: (precios: { id: string; precio: number; costo?: number }[]) => llamar<{ cambiados: number }>('/precios', 'POST', { precios }),
   ponerCodigos: (ids: string[]) => llamar<{ puestos: number }>('/codigos', 'POST', { ids }),
   abrirBolsa: (id: string, cantidad: number) => llamar<{ id: string }>(`/productos/${id}/abrir`, 'POST', { cantidad }),
   merma: () => llamar<Merma[]>('/merma'),
@@ -194,6 +202,8 @@ export const posApi = {
   pasar: (d: { desde: string; hasta: string; nota: string | null; renglones: { varianteId: string; cantidad: number }[] }) => llamar<{ id: string }>('/pases', 'POST', d),
   deshacerPase: (id: string) => llamar<{ id: string }>(`/pases/${id}/deshacer`, 'POST'),
   guardarNegocio: (d: { nombre: string; direccion: string | null; telefono: string | null }) => llamar<{ ok: true }>('/negocio', 'PUT', d),
+  misAvisos: () => llamar<MiAviso[]>('/mis-avisos'),
+  elegirAvisos: (apagados: Aviso[]) => llamar<MiAviso[]>('/mis-avisos', 'PUT', { apagados }),
   guardarConfig: (d: ConfigPos & { subrubros: string[] }) => llamar<ConfigPos>('/config', 'PUT', d),
 }
 export type PosApi = typeof posApi

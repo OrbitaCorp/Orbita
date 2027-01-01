@@ -1,6 +1,6 @@
 import { mensajeDelAnalisis } from '../../weekly-reports/analisis-de-la-pagina';
 import {
-  BOTON_PAGAR_AHORA, NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PAGAR_PLAN, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_PRUEBA_VENCIDA_TRASLADOS, NOMBRE_REPORTE_SEMANAL, NOMBRE_REPORTE_SEMANAL_TRASLADOS, NOMBRE_VOLVER, NOMBRE_VOLVER_ANTERIOR,
+  BOTON_PAGAR_AHORA, NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PAGAR_PLAN, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_PRUEBA_VENCIDA_TRASLADOS, NOMBRE_REPORTE_SEMANAL, NOMBRE_REPORTE_SEMANAL_POS, NOMBRE_REPORTE_SEMANAL_TRASLADOS, NOMBRE_VOLVER, NOMBRE_VOLVER_ANTERIOR,
   mensajeAvisoTiendaPorWhatsapp, nombreRecordatorio, nombreRecordatorioConBotones, plantillaAvisoTiendaPorWhatsapp, plantillaPagarPlan, plantillaPedidoConBotones, plantillaPedidoNuevo, plantillaPruebaVencida,
   plantillaRecordatorio, plantillaRecordatorioConBotones, plantillaReporteSemanal, plantillaVolver,
 } from '../../whatsapp/plantillas';
@@ -306,8 +306,9 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
       conPlantillas('pedido-botones', 0, 'Entró un pedido pendiente', conAcciones.map((p) => deMeta(p.nombre, p.titulo, p.texto)), conAcciones[0].botones, 'Con cada pedido online sin pagar. Plan Avanzado o en prueba. Si es muy distinto de los de siempre, lo avisa.'),
       conPlantillas('reporte', 0, 'Reporte de la semana', [
         deMeta(NOMBRE_REPORTE_SEMANAL, 'Reporte semanal', reporte.texto),
-        deMeta(NOMBRE_REPORTE_SEMANAL_TRASLADOS, 'De Traslados', textoDe(plantillaReporteSemanal(WEB, true)).texto),
-      ], reporte.botones, 'Los lunes. A Traslados le sale la suya cuando Meta la aprueba.'),
+        deMeta(NOMBRE_REPORTE_SEMANAL_TRASLADOS, 'De Traslados', textoDe(plantillaReporteSemanal(WEB, 'traslados')).texto),
+        deMeta(NOMBRE_REPORTE_SEMANAL_POS, 'Del punto de venta', textoDe(plantillaReporteSemanal(WEB, 'pos')).texto),
+      ], reporte.botones, 'Los lunes. A Traslados le sale la suya cuando Meta la aprueba. Al punto de venta le sale solo la suya, y no le llega por correo.'),
       conPlantillas('vence', 0, 'Se vence el plan', [deMeta(NOMBRE_PAGAR_PLAN, 'Pagar el plan', pagar.texto)], pagar.botones, 'Una vez, a quien paga a mano: el último día de la prueba o la cortesía, o apenas vence la suscripción sin débito automático.'),
       conPlantillas('vencida', 0, 'Terminó la prueba gratis', [
         deMeta(NOMBRE_PRUEBA_VENCIDA, 'Prueba vencida', vencida.texto),

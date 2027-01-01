@@ -285,7 +285,10 @@ describe('falló una tarea automática', () => {
     } as unknown as PrismaService);
     Object.assign((reportes as unknown as { logger: object }).logger, { log: jest.fn() });
     await reportes.enviarSemana(AHORA);
-    expect(tiendasDelReporte(EMPRESA)).toEqual(findMany.mock.calls[0][0].where);
+    // A los puntos de venta también se les manda, pero `enviarSemana` los cuenta aparte.
+    const { posConfig, ...tiendas } = tiendasDelReporte(EMPRESA);
+    expect(posConfig).toEqual({ is: null });
+    expect(tiendas).toEqual(findMany.mock.calls[0][0].where);
   });
 
   it('una corrida programada que terminó con error avisa una vez, con a cuántos afectó', async () => {

@@ -142,7 +142,7 @@ describe('GET /business/tutorial: cumplidas de la segunda etapa', () => {
     const prisma = prismaDe({ miembros: 2 });
     await servicio(prisma).getTutorial(BIZ);
     // Sin filtro por status: la tarea es "invitá", no "que acepte".
-    expect(prisma.member.count).toHaveBeenCalledWith({ where: { businessId: BIZ } });
+    expect(prisma.member.count).toHaveBeenCalledWith({ where: { businessId: BIZ, bajaEn: null } });
   });
 
   it('apariencia: guardada después de crearse, o con plantilla de Home puesta', async () => {

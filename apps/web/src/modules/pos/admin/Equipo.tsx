@@ -1,17 +1,21 @@
 // Quién entra a la caja. Las cuentas son las del negocio (/members), las mismas de los demás módulos: acá se
 // suman cajeros y se elige qué puede hacer cada rol en la caja. Lo que ese rol puede en los otros módulos no se toca.
 import { useState } from 'react'
-import { Check, Copy, Plus } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
 import { createRole, deleteRole, getMembers, getRoles, inviteMember, removeMember, resetMemberPassword, updateMember, updateRole, type ApiMember, type ApiRole } from '@/lib/api'
-import { Campo, Chip, Encabezado, FilaSwitch, Modal, Nota, Seccion, Selector, Sigla, Vacio } from '@/design-system/reservas/piezas'
+import { Campo, Chip, FilaSwitch, Modal, Nota, Seccion, Selector, Vacio } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { GESTIONA, TAREAS, VENDE, permisosCon, queHace } from '../datos/tareas'
 import { usePos } from './usePos'
 import { useTraer } from './useTraer'
+import { Encabezado, dosLetras } from './Cabeza'
 
 const traer = async () => { const [personas, roles] = await Promise.all([getMembers(), getRoles()]); return { personas, roles } }
 /** El rol que viene de fábrica se llama "empleado"; acá es quien está en la caja. */
 export const nombreRol = (rol: string) => (rol === 'owner' ? 'Propietario' : rol === 'empleado' ? 'Cajero' : rol.charAt(0).toUpperCase() + rol.slice(1))
+
+/** Cómo entra alguien, y si le llegó por correo. */
+interface Cuenta { nombre: string; email: string; clave: string; mandado: boolean; nueva: boolean }
 
 /** Los que se le pueden dar a alguien: el propietario es uno solo y puede todo. */
 const elegiblesDe = (roles: ApiRole[]) => roles.filter(r => r.name !== 'owner')
@@ -19,12 +23,12 @@ const elegiblesDe = (roles: ApiRole[]) => roles.filter(r => r.name !== 'owner')
 export default function Equipo() {
   const { quien, avisar } = usePos()
   const { datos, error, recargar } = useTraer(traer)
-  const [ventana, setVentana] = useState<{ es: 'sumar' } | { es: 'persona'; p: ApiMember } | { es: 'rol'; rol?: ApiRole } | { es: 'clave'; nombre: string; email: string; clave: string } | null>(null)
+  const [ventana, setVentana] = useState<{ es: 'sumar' } | { es: 'persona'; p: ApiMember } | { es: 'rol'; rol?: ApiRole } | ({ es: 'clave' } & Cuenta) | null>(null)
   const cerrar = () => setVentana(null)
   return (
     <div className="rv-pagina rv-pagina--form">
       <Encabezado titulo="Equipo" bajada="Cada persona entra con su cuenta, y cada venta queda a su nombre."
-        acciones={datos ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana({ es: 'sumar' })}><Plus size={16} aria-hidden /> Sumar a alguien</button> : undefined} />
+        acciones={datos ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana({ es: 'sumar' })}>Sumar a alguien</button> : undefined} />
       <div className="rv-pila">
       {!datos ? error ? <Vacio titulo="No pudimos traer el equipo" texto={error} accion={<button type="button" className="rv-btn" onClick={recargar}>Probar de nuevo</button>} /> : <Cargando texto="Buscando el equipo…" forma="pagina" /> : <>
         <section className="rv-card rv-card--pad">
@@ -33,7 +37,7 @@ export default function Equipo() {
               const dentro = <><b>{p.name}{p.id === quien.miembroId && ' (vos)'}</b><small>{p.email}</small>
                 <span className="pos-der" style={{ fontSize: 14, fontWeight: 500 }}>{nombreRol(p.role.name)}{p.status === 'PENDING' && <Chip tono="aviso">Todavía no entró</Chip>}</span></>
               const fijo = p.id === quien.miembroId || p.role.name === 'owner'
-              return <div key={p.id} className="pos-persona"><Sigla nombre={p.name} />{fijo ? <div className="pos-fila">{dentro}</div> : <button type="button" className="pos-fila" onClick={() => setVentana({ es: 'persona', p })}>{dentro}</button>}</div>
+              return <div key={p.id} className="pos-persona"><span className="pos-avatar" aria-hidden>{dosLetras(p.name)}</span>{fijo ? <div className="pos-fila">{dentro}</div> : <button type="button" className="pos-fila" onClick={() => setVentana({ es: 'persona', p })}>{dentro}</button>}</div>
             })}
           </div>
         </section>
@@ -46,22 +50,22 @@ export default function Equipo() {
                 </button>
               ))}
             </div>
-            <div><button type="button" className="rv-btn" onClick={() => setVentana({ es: 'rol' })}><Plus size={16} aria-hidden /> Rol nuevo</button></div>
+            <div><button type="button" className="rv-btn" onClick={() => setVentana({ es: 'rol' })}>Rol nuevo</button></div>
           </div>
         </Seccion>
       </>}
       </div>
-      {ventana?.es === 'sumar' && datos && <Sumar roles={datos.roles} onCerrar={cerrar} onListo={(nombre, email, clave) => { setVentana({ es: 'clave', nombre, email, clave }); recargar() }} />}
+      {ventana?.es === 'sumar' && datos && <Sumar roles={datos.roles} onCerrar={cerrar} onListo={c => { setVentana({ es: 'clave', ...c }); recargar() }} />}
       {ventana?.es === 'rol' && datos && <FormRol rol={ventana.rol} roles={datos.roles} onCerrar={cerrar} onListo={que => { cerrar(); recargar(); avisar(...que) }} />}
       {ventana?.es === 'persona' && datos && <Persona p={ventana.p} roles={elegiblesDe(datos.roles)} onRol={rol => { cerrar(); recargar(); avisar('Rol cambiado', `${ventana.p.name} ahora es ${nombreRol(rol)}`) }} puedeSacar={quien.rol === 'owner'} onCerrar={cerrar}
-        onClave={clave => { setVentana({ es: 'clave', nombre: ventana.p.name, email: ventana.p.email, clave }); recargar() }}
+        onClave={(clave, mandado) => { setVentana({ es: 'clave', nombre: ventana.p.name, email: ventana.p.email, clave, mandado, nueva: false }); recargar() }}
         onSacar={() => { cerrar(); recargar(); avisar('Ya no puede entrar', ventana.p.name) }} />}
       {ventana?.es === 'clave' && <Clave {...ventana} onCerrar={cerrar} />}
     </div>
   )
 }
 
-function Sumar({ roles, onCerrar, onListo }: { roles: ApiRole[]; onCerrar: () => void; onListo: (nombre: string, email: string, clave: string) => void }) {
+function Sumar({ roles, onCerrar, onListo }: { roles: ApiRole[]; onCerrar: () => void; onListo: (c: Cuenta) => void }) {
   const elegibles = elegiblesDe(roles)
   const [nombre, setNombre] = useState('')
   const [email, setEmail] = useState('')
@@ -75,7 +79,7 @@ function Sumar({ roles, onCerrar, onListo }: { roles: ApiRole[]; onCerrar: () =>
     setMal(e)
     if (Object.keys(e).length || !rol) return
     setGuardando(true)
-    try { const r = await inviteMember({ name: nombre.trim(), email: mail, roleId: rol }); onListo(r.name, r.email, r.tempPassword) } catch (x) { setMal({ general: (x as Error).message }); setGuardando(false) }
+    try { const r = await inviteMember({ name: nombre.trim(), email: mail, roleId: rol }); onListo({ nombre: r.name, email: r.email, clave: r.tempPassword, mandado: r.emailSent !== false, nueva: true }) } catch (x) { setMal({ general: (x as Error).message }); setGuardando(false) }
   }
   return (
     <Modal titulo="Sumar a alguien" onCerrar={onCerrar} onEnviar={() => void enviar()} pie={<button type="submit" className="rv-btn rv-btn--primario" disabled={guardando}>{guardando ? 'Creando la cuenta…' : 'Crear su cuenta'}</button>}>
@@ -138,7 +142,7 @@ export function FormRol({ rol, roles, onCerrar, onListo }: { rol?: ApiRole; role
   )
 }
 
-function Persona({ p, roles, onRol, puedeSacar, onCerrar, onClave, onSacar }: { p: ApiMember; roles: ApiRole[]; onRol: (rol: string) => void; puedeSacar: boolean; onCerrar: () => void; onClave: (c: string) => void; onSacar: () => void }) {
+function Persona({ p, roles, onRol, puedeSacar, onCerrar, onClave, onSacar }: { p: ApiMember; roles: ApiRole[]; onRol: (rol: string) => void; puedeSacar: boolean; onCerrar: () => void; onClave: (clave: string, mandado: boolean) => void; onSacar: () => void }) {
   const [sacar, setSacar] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
@@ -149,17 +153,17 @@ function Persona({ p, roles, onRol, puedeSacar, onCerrar, onClave, onSacar }: { 
       <button type="button" className="rv-btn rv-btn--peligro" disabled={ocupado} onClick={() => void hacer(async () => { await removeMember(p.id); onSacar() })}>Sacar del equipo</button>
     </> : <>
       {puedeSacar && <button type="button" className="rv-btn rv-btn--peligro rv-modal-izq" onClick={() => setSacar(true)}>Sacar</button>}
-      <button type="button" className="rv-btn rv-btn--primario" disabled={ocupado} onClick={() => void hacer(async () => { onClave((await resetMemberPassword(p.id, false)).tempPassword) })}>Darle otra contraseña</button>
+      <button type="button" className="rv-btn rv-btn--primario" disabled={ocupado} onClick={() => void hacer(async () => { const r = await resetMemberPassword(p.id, true); onClave(r.tempPassword, r.emailSent) })}>Darle otra contraseña</button>
     </>}>
       {!sacar && roles.length > 1 && <div style={{ marginBottom: 16 }}><Selector label="Rol" valor={roles.find(r => r.name === p.role.name)?.id ?? ''} ayuda={queHace(roles.find(r => r.name === p.role.name)?.permissions ?? [])}
         onChange={id => { const r = roles.find(x => x.id === id); if (r && r.name !== p.role.name && !ocupado) void hacer(async () => { await updateMember(p.id, { roleId: id }); onRol(r.name) }) }} opciones={roles.map(r => ({ id: r.id, label: nombreRol(r.name) }))} /></div>}
-      <p className="rv-bajada" style={{ margin: 0 }}>{sacar ? 'No va a poder entrar más. Lo que vendió queda como está.' : p.status === 'PENDING' ? 'Todavía no entró. Si perdió la contraseña, dale otra.' : 'Si se olvidó la contraseña, dale otra: la anterior deja de andar.'}</p>
+      <p className="rv-bajada" style={{ margin: 0 }}>{sacar ? 'No va a poder entrar más, y se lo avisamos por correo. Lo que vendió queda a su nombre.' : p.status === 'PENDING' ? 'Todavía no entró. Si perdió la contraseña, dale otra: le llega por correo.' : 'Si se olvidó la contraseña, dale otra: la anterior deja de andar y le llega por correo.'}</p>
       {error && <p className="rv-error" role="alert">{error}</p>}
     </Modal>
   )
 }
 
-function Clave({ nombre, email, clave, onCerrar }: { nombre: string; email: string; clave: string; onCerrar: () => void }) {
+export function Clave({ nombre, email, clave, mandado, nueva, onCerrar }: Cuenta & { onCerrar: () => void }) {
   const [copiada, setCopiada] = useState(false)
   const copiar = async () => { try { await navigator.clipboard.writeText(`${email}\n${clave}`); setCopiada(true) } catch { setCopiada(false) } }
   return (
@@ -167,7 +171,9 @@ function Clave({ nombre, email, clave, onCerrar }: { nombre: string; email: stri
       <div className="pos-pila">
         <dl className="pos-cuenta"><div><dt>Email</dt><dd>{email}</dd></div><div><dt>Contraseña</dt><dd className="rv-mono">{clave}</dd></div></dl>
         <button type="button" className="rv-btn" onClick={() => void copiar()}>{copiada ? <><Check size={16} aria-hidden /> Copiado</> : <><Copy size={16} aria-hidden /> Copiar los dos</>}</button>
-        <Nota tono="info">Pasáselos ahora: la contraseña no se vuelve a mostrar. Sirve por 24 horas y al entrar elige la suya.</Nota>
+        {mandado
+          ? <Nota tono="info">Le mandamos un correo para {nueva ? 'entrar' : 'elegir una nueva'}. Si no lo ve, pasale estos datos: la contraseña no se vuelve a mostrar. Sirve por {nueva ? '24 horas' : '3 días'} y al entrar elige la suya.</Nota>
+          : <Nota tono="aviso">El correo no salió. Pasale estos datos ahora: la contraseña no se vuelve a mostrar. Sirve por {nueva ? '24 horas' : '3 días'} y al entrar elige la suya.</Nota>}
       </div>
     </Modal>
   )

@@ -1,0 +1,15 @@
+{{!-- Estilo "Transaccional sobrio" v2 (equipo 19/08) — ver email-layout.hbs --}}
+{{!-- El correo de la mañana del punto de venta: una parte por tema, con su link. Lo arma src/pos/pos-avisos.service.ts --}}
+<h2 style="margin:0; font-size:20px; font-weight:700; color:#1a1f36; line-height:1.35; letter-spacing:-0.01em;">Para hoy en {{negocio}}</h2>
+{{#each partes}}
+<div style="margin-top:{{#if @first}}20{{else}}30{{/if}}px;">
+<p style="margin:0 0 8px; font-size:14.5px; font-weight:700; color:#1a1f36; line-height:1.5;">{{titulo}}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+{{#each filas}}
+<tr><td style="padding:9px 0; border-top:1px solid #e3e8ee;"><div style="font-size:13.5px; font-weight:600; color:#1a1f36; line-height:1.5;">{{nombre}}</div><div style="font-size:12.5px; color:#4f566b; line-height:1.5;">{{dato}}</div></td></tr>
+{{/each}}
+<tr><td style="padding:9px 0; border-top:1px solid #e3e8ee; font-size:13px; line-height:1.5;"><a href="{{url}}" style="color:{{@root.colorPrimary}}; font-weight:600; text-decoration:none;">{{boton}}</a>{{#if mas}}<span style="color:#4f566b;"> · hay {{mas}} más</span>{{/if}}</td></tr>
+</table>
+</div>
+{{/each}}
+<p style="margin:20px 0 0; color:#8792a2; font-size:11.5px; line-height:1.65;">Llega a la mañana, solo cuando hay algo nuevo. Podés elegir qué te avisamos en <a href="{{cuentaUrl}}" style="color:#8792a2; text-decoration:underline;">Mi cuenta</a>.</p>

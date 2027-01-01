@@ -498,8 +498,9 @@ export class NotificationsService {
 
   private async negociosConEventoHabilitado(event: string): Promise<string[]> {
     const configs = await this.prisma.notificationConfig.findMany({
-      // Traslados no vende online: estos dos avisos son de ventas, pedidos y stock.
-      where: { business: { isActive: true, industry: { not: RUBRO_TRASLADOS } } },
+      // Son avisos de la tienda online. Traslados no vende, y el punto de venta tiene los suyos (src/pos/pos-avisos.service.ts)
+      // y su reporte de la semana por WhatsApp.
+      where: { business: { isActive: true, industry: { not: RUBRO_TRASLADOS }, posConfig: { is: null } } },
       select: { businessId: true, matrix: true },
     });
     return configs

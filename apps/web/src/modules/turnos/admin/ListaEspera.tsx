@@ -2,7 +2,7 @@
 // Quiénes esperan un horario lleno, de hoy en adelante, con dos acciones:
 // darle el lugar (la API crea su turno confirmado si todavía hay lugar) o
 // sacarlo de la lista. Solo aparece en un negocio real (la API) y solo si hay
-// alguien esperando: vive arriba de la Agenda, que es donde se decide.
+// alguien esperando: se abre desde la barra de la Agenda, que es donde se decide.
 import { useState } from 'react'
 import { cuandoTxt } from '../datos/agenda'
 import { horaTxt, type Recurso } from '@/modules/turnos/datos'
@@ -43,12 +43,8 @@ export default function ListaEspera({ esperas, recursos, puedeEditar, verContact
   const ordenadas = [...esperas].sort((a, b) => a.dia - b.dia || a.inicio - b.inicio)
 
   return (
-    <section className="rv-card tu-esp" aria-labelledby="tu-esp-titulo">
+    <>
       <style>{CSS_ESPERA}</style>
-      <div className="tu-esp-cab">
-        <h2 id="tu-esp-titulo">Lista de espera</h2>
-        <span className="rv-num" style={{ fontSize: 13, color: 'var(--color-muted)' }}>{esperas.length}</span>
-      </div>
       <ul className="tu-esp-lista">
         {ordenadas.map(e => {
           const agenda = nombreAgenda(e.recursoId)
@@ -70,6 +66,6 @@ export default function ListaEspera({ esperas, recursos, puedeEditar, verContact
           )
         })}
       </ul>
-    </section>
+    </>
   )
 }

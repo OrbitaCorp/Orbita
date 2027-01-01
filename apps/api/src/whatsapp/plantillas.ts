@@ -162,22 +162,25 @@ export const EN_REVISION: readonly string[] = ['PENDING', 'IN_APPEAL', 'PENDING_
 
 export const NOMBRE_REPORTE_SEMANAL = 'orbita_reporte_semanal';
 export const NOMBRE_REPORTE_SEMANAL_TRASLADOS = 'orbita_reporte_semanal_traslados';
+export const NOMBRE_REPORTE_SEMANAL_POS = 'orbita_reporte_semanal_pos';
 
-const CUERPO_REPORTE_SEMANAL =
-  'Hola, ya está el resumen de la semana de {{1}}: {{2}}. Tocá el botón para ver lo que más miraron, lo que más se vendió y qué conviene hacer esta semana.';
-const CUERPO_REPORTE_SEMANAL_TRASLADOS =
-  'Hola, ya está el resumen de la semana de {{1}}: {{2}}. Tocá el botón para ver qué destinos miraron más y qué conviene hacer esta semana.';
+/** Una por módulo: lo que se ve en el reporte y el ejemplo que pide Meta. */
+const REPORTE_SEMANAL = {
+  tienda: { nombre: NOMBRE_REPORTE_SEMANAL, queVe: 'lo que más miraron, lo que más se vendió', ejemplo: ['Nébula Moda', 'vendiste $120.000 en 6 pedidos y entraron 340 personas a tu tienda'] },
+  traslados: { nombre: NOMBRE_REPORTE_SEMANAL_TRASLADOS, queVe: 'qué destinos miraron más', ejemplo: ['Traslados del Sur', 'entraron 48 personas a tu página y tocaron Llamar o WhatsApp 9 veces'] },
+  pos: { nombre: NOMBRE_REPORTE_SEMANAL_POS, queVe: 'cuánto ganaste, qué se vendió más', ejemplo: ['Kiosco Sol', 'vendiste $1.250.000 en 412 ventas'] },
+} as const;
+export type ReporteDe = keyof typeof REPORTE_SEMANAL;
 
 /** Lo que se manda a Meta para crear la plantilla del reporte semanal. `web`: la base del link, sin barra final. */
-export function plantillaReporteSemanal(web: string, traslados = false) {
+export function plantillaReporteSemanal(web: string, de: ReporteDe = 'tienda') {
+  const { nombre, queVe, ejemplo } = REPORTE_SEMANAL[de];
   return {
-    name: traslados ? NOMBRE_REPORTE_SEMANAL_TRASLADOS : NOMBRE_REPORTE_SEMANAL,
+    name: nombre,
     language: IDIOMA,
     category: 'UTILITY',
     components: [
-      traslados
-        ? { type: 'BODY', text: CUERPO_REPORTE_SEMANAL_TRASLADOS, example: { body_text: [['Traslados del Sur', 'entraron 48 personas a tu página y tocaron Llamar o WhatsApp 9 veces']] } }
-        : { type: 'BODY', text: CUERPO_REPORTE_SEMANAL, example: { body_text: [['Nébula Moda', 'vendiste $120.000 en 6 pedidos y entraron 340 personas a tu tienda']] } },
+      { type: 'BODY', text: `Hola, ya está el resumen de la semana de {{1}}: {{2}}. Tocá el botón para ver ${queVe} y qué conviene hacer esta semana.`, example: { body_text: [[...ejemplo]] } },
       { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Ver mi reporte', url: `${web}/reporte/{{1}}`, example: [`${web}/reporte/Ab3x9KqLmNoPqRsTuVwXyZ0123456789AbCdEfGhIj`] }] },
     ],
   };

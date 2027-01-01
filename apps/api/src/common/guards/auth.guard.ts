@@ -101,7 +101,8 @@ export class AuthGuard implements CanActivate {
           business: { select: { id: true, mode: true, subdomain: true } },
         },
       });
-      if (!member) throw new UnauthorizedException('Token inválido o expirado');
+      // Con fecha de baja, la fila queda solo por el nombre de lo que vendió (members.service.ts).
+      if (!member || member.bajaEn) throw new UnauthorizedException('Token inválido o expirado');
 
       if (slug && member.business.subdomain !== slug) {
         throw new UnauthorizedException('Token no válido para este negocio');

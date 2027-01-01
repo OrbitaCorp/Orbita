@@ -136,6 +136,7 @@ export const PASOS = {
   'turnos-despues': { nombre: 'los correos de después del turno' },
   'turnos-puntos': { nombre: 'los avisos de puntos por vencer' },
   'turnos-membresias': { nombre: 'los avisos de membresías por vencer' },
+  'pos-manana': { nombre: 'los correos de la mañana del punto de venta' },
   'turnos-mostrador': { nombre: 'la limpieza de los pedidos del mostrador' },
   'Turnos pendientes': { nombre: 'los avisos de turnos sin confirmar y señas sin pagar' },
   'Retomar charlas de WhatsApp': { nombre: 'el seguimiento de las conversaciones de WhatsApp' },

@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
+import { nombreDelRol } from '../pos/dominio/permisos';
 import { MailService } from '../mail/mail.service';
 import { AuthContext } from '../common/types/auth-context.type';
 import { RegisterDto } from './dto/register.dto';
@@ -1583,7 +1584,7 @@ export class AuthService implements OnModuleInit {
     const member = await this.prisma.member.findUnique({
       where: { invitationToken: token },
       include: {
-        business: { select: { name: true, storefrontConfig: { select: { storeName: true } } } },
+        business: { select: { name: true, storefrontConfig: { select: { storeName: true } }, posConfig: { select: { businessId: true } } } },
         role: { select: { name: true } },
       },
     });
@@ -1595,7 +1596,7 @@ export class AuthService implements OnModuleInit {
     }
     return {
       storeName: member.business.storefrontConfig?.storeName ?? member.business.name,
-      roleName: member.role.name,
+      roleName: member.business.posConfig ? nombreDelRol(member.role.name) : member.role.name,
       memberName: member.name,
       email: member.email,
       expiresAt: member.invitationTokenExpiresAt.toISOString(),

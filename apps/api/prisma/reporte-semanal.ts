@@ -8,6 +8,8 @@
 // Usa el .env local (base de DEV). Con WEB_URL cambia la base del link
 // (por defecto http://localhost:3001).
 import { PrismaClient } from '@prisma/client';
+import { PosReportesService } from '../src/pos/pos-reportes.service';
+import { PosService } from '../src/pos/pos.service';
 import { WeeklyReportsService, lunesDe } from '../src/weekly-reports/weekly-reports.service';
 
 async function main() {
@@ -18,12 +20,12 @@ async function main() {
     const negocio = await prisma.business.findUnique({ where: { subdomain: subdominio }, select: { id: true, name: true } });
     if (!negocio) throw new Error(`No hay ningún negocio con el subdominio "${subdominio}".`);
     const semana = semanaArg === '--esta' ? lunesDe(new Date()) : semanaArg;
-    const servicio = new WeeklyReportsService(prisma as never);
+    const servicio = new WeeklyReportsService(prisma as never, undefined, undefined, new PosReportesService(prisma as never, new PosService(prisma as never, {} as never)));
     const { token, data } = await servicio.generar(negocio.id, semana);
     const web = process.env.WEB_URL ?? 'http://localhost:3001';
     console.log(`${negocio.name} — semana del ${data.semana.desde} al ${data.semana.hasta}`);
     console.log(
-      `Ventas $${data.ventas.total} · ${data.ventas.pedidos} pedidos · ${data.visitas.total} visitas · ${data.vistasProductos.total} vistas de productos`,
+      `Ventas $${data.ventas.total} · ${data.ventas.pedidos} ${data.pos ? 'ventas' : 'pedidos'} · ${data.visitas.total} visitas · ${data.vistasProductos.total} vistas de productos`,
     );
     console.log(`${web}/reporte/${token}`);
   } finally {

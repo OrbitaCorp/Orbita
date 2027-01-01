@@ -222,6 +222,7 @@ export class AccesoDelEquipoTool implements OrbiTool {
       const exactas = await this.prisma.member.findMany({
         where: {
           businessId: ctx.businessId,
+          bajaEn: null,
           OR: [{ name: { equals: persona, mode: 'insensitive' } }, { email: { equals: persona, mode: 'insensitive' } }],
         },
         select,
@@ -233,6 +234,7 @@ export class AccesoDelEquipoTool implements OrbiTool {
         : await this.prisma.member.findMany({
             where: {
               businessId: ctx.businessId,
+              bajaEn: null,
               OR: [
                 { name: { contains: persona, mode: 'insensitive' } },
                 { email: { contains: persona, mode: 'insensitive' } },

@@ -13,12 +13,12 @@ export const MANUAL_POS: ManualDeModulo = {
           id: 'secciones', titulo: 'Las secciones del panel', pista: 'dónde está cada cosa',
           bloques: [
             { tipo: 'campos', items: [
-              { label: 'Inicio', texto: 'Lo que se vendió hoy, cómo está la caja, qué hay que reponer y quién debe. Mientras falte algo para empezar, muestra los primeros pasos.' },
+              { label: 'Inicio', texto: 'Cuánto vendiste hoy y a qué hora, lo que más salió y lo que hay para hacer: reponer, entregar un encargo, cobrar lo fiado. Mientras falte algo para empezar, muestra los primeros pasos.' },
               { label: 'Vender', texto: 'La caja: se lee o se busca el producto y se cobra.' },
               { label: 'Ventas', texto: 'Las ventas de cada día, para verlas, buscarlas, reimprimir el ticket, facturarlas o anularlas.' },
               { label: 'Encargos y Presupuestos', texto: 'Lo que se guardó sin cobrar. Están en los rubros que los usan.' },
               { label: 'Caja', texto: 'Abrirla, anotar la plata que entra y sale, y cerrarla contando el efectivo.' },
-              { label: 'Clientes', texto: 'Quiénes te compran, qué se llevaron y, si fiás, lo que debe cada uno y sus pagos. Con el fiado prendido se llama Clientes y fiado.' },
+              { label: 'Clientes', texto: 'Quiénes te compran, qué se llevaron y, si fiás, lo que debe cada uno y sus pagos.' },
               { label: 'Productos', texto: 'Precios, códigos y categorías.' },
               { label: 'Stock', texto: 'Cuánto queda de cada producto, qué hay que reponer, cuánto vale la mercadería y por qué subió o bajó.' },
               { label: 'Pases', texto: 'La mercadería que va del depósito a un local, o entre locales. Está si tenés más de un lugar.' },
@@ -32,15 +32,17 @@ export const MANUAL_POS: ManualDeModulo = {
               { label: 'Equipo', texto: 'Quién entra a la caja con su cuenta, y qué puede hacer.' },
               { label: 'Configuración', texto: 'Los datos del negocio, el rubro, las funciones, las sucursales, la balanza y el ticket.' },
             ] },
+            { tipo: 'parrafo', texto: 'Las que se usan juntas están en un mismo lugar del menú, con pestañas arriba: Vencimientos, Merma y Pases en Stock; Proveedores y Gastos en Compras; Promociones y Cupones en Productos; Facturas en Ventas.' },
+            { tipo: 'parrafo', texto: 'En la computadora, los íconos de arriba a la derecha cambian cómo se ve la lista: en renglones o en tarjetas, y en Encargos y Vencimientos también en columnas. Cada persona elige la suya.' },
             { tipo: 'nota', variante: 'dato', texto: 'Cada uno ve lo que su rol le deja. Un cajero entra directo a Vender y no ve Inicio, Stock, las compras, los gastos, Reportes, Facturas, Equipo ni Configuración, salvo que se lo habilites en Equipo.' },
           ],
         },
         {
           id: 'rubros-y-funciones', titulo: 'El rubro y las funciones', pista: 'cambiar de rubro, vendo dos cosas distintas, prender o apagar una función',
           bloques: [
-            { tipo: 'parrafo', texto: 'En Configuración, en **Qué vendés**, se elige uno o varios rubros. Cada uno prende las funciones que usa: un kiosco trae el fiado, por ejemplo. Al sacar un rubro se apagan solo las que nada más usaba ese.' },
-            { tipo: 'parrafo', texto: 'Ahí mismo se elige cómo se ven los productos al vender: [[En lista]], cómodo con lector, o [[En botones]], para lo que se toca con el dedo.' },
-            { tipo: 'parrafo', texto: 'En **Funciones** cada una se prende o se apaga con su interruptor, sean o no de tu rubro. Los cambios se guardan con [[Guardar cambios]].' },
+            { tipo: 'parrafo', texto: 'En Configuración, en **Rubro y funciones**, se elige uno o varios rubros. Cada uno prende las funciones que usa: un kiosco trae el fiado, por ejemplo. Al sacar un rubro se apagan solo las que nada más usaba ese.' },
+            { tipo: 'parrafo', texto: 'Ahí mismo se elige cómo arrancan los productos al vender: [[En lista]], cómodo con lector, o [[En botones]], para lo que se toca con el dedo. Después, en Vender, cada persona elige la suya, también con fotos.' },
+            { tipo: 'parrafo', texto: 'Cada función se prende o se apaga con su interruptor. Las que no son de tu rubro están en [[Ver las que usan otros rubros]]. Los cambios se guardan con [[Guardar cambios]].' },
             { tipo: 'nota', variante: 'dato', texto: 'Apagar el fiado no borra nada: mientras alguien deba, la sección sigue en el menú para poder cobrarle.' },
           ],
         },
@@ -50,14 +52,15 @@ export const MANUAL_POS: ManualDeModulo = {
       id: 'vender', titulo: 'Vender', resumen: 'Cobrar una venta, dejarla en espera, descuentos y ticket.',
       temas: [
         {
-          id: 'cobrar-una-venta', titulo: 'Cobrar una venta', pista: 'cómo vendo, pagar con dos medios, dar vuelto',
+          id: 'cobrar-una-venta', titulo: 'Cobrar una venta', pista: 'cómo vendo, pagar con dos medios, dar vuelto, no tengo lector, leer el código con la cámara del celular',
           bloques: [
             { tipo: 'pasos', items: [
               { titulo: 'Cargá lo que lleva', texto: 'Leé el código con el lector, o escribí parte del nombre y tocá el producto. Para llevar varios, escribí la cantidad antes: 3*gaseosa.' },
-              { titulo: 'Cobrá', texto: 'Tocá [[Cobrar]], o la tecla F2.' },
-              { titulo: 'Elegí cómo paga', texto: 'En efectivo, poné con cuánto paga y te dice el vuelto. Si paga con dos medios, poné la parte del primero y seguí con el otro.' },
+              { titulo: 'Cobrá', texto: 'Tocá [[Cobrar]], o la tecla F4. Con F2 se vuelve al buscador.' },
+              { titulo: 'Elegí cómo paga', texto: 'En efectivo, poné con cuánto paga y te dice el vuelto. Si paga con dos medios, tocá [[Pagar una parte con otro medio]].' },
             ] },
-            { tipo: 'parrafo', texto: 'Lo que no está cargado se cobra con [[Importe libre]]. Si se lee un código que no está, se puede [[Cargar el producto]] en el momento.' },
+            { tipo: 'parrafo', texto: 'Lo que no está cargado se cobra con [[Otro importe]]. Si se lee un código que no está, se carga ahí mismo con el nombre y el precio, y entra en la venta. Al terminar, se puede [[Imprimir ticket]] o mandarlo por WhatsApp.' },
+            { tipo: 'parrafo', texto: 'En el celular o la tablet no hace falta un lector: tocá [[Leer con la cámara]], el botón que está en el buscador, y apuntá al código. Cada producto que muestra entra en la venta, uno tras otro; para sumar otro igual, se aleja y se vuelve a mostrar. Al terminar, [[Ver la venta]].' },
             { tipo: 'parrafo', texto: 'Con [[En espera]] se guarda la venta a medio armar para atender a otra persona y retomarla después.' },
             { tipo: 'nota', variante: 'dato', texto: 'Sin internet se vende igual: las ventas quedan guardadas en ese dispositivo y se mandan solas cuando vuelve.' },
           ],
@@ -66,7 +69,7 @@ export const MANUAL_POS: ManualDeModulo = {
           id: 'cobrar-con-qr', titulo: 'Cobrar con QR de Mercado Pago', pista: 'mostrar el código en la pantalla, QR con el importe, me pagaron y no lo anoté',
           bloques: [
             { tipo: 'pasos', items: [
-              { titulo: 'Conectá tu cuenta', texto: 'Una sola vez: en Configuración, en **Cobrar con QR de Mercado Pago**, tocá [[Conectar Mercado Pago]]. Después elegí en qué local cobrás, o escribí la dirección, y tocá [[Cobrar en este local]].' },
+              { titulo: 'Conectá tu cuenta', texto: 'Una sola vez: en Configuración, en **Medios de pago**, entrá a QR de Mercado Pago y tocá [[Conectar Mercado Pago]]. Después elegí en qué local cobrás, o escribí la dirección, y tocá [[Cobrar en este local]].' },
               { titulo: 'Mostrá el QR', texto: 'Al cobrar, elegí QR y tocá **Mostrar el QR**. Aparece con el importe puesto: el cliente lo escanea y paga.' },
               { titulo: 'Esperá el pago', texto: 'La caja se entera sola y cierra la venta. Si el cliente cambia de idea, tocá [[Cobrar de otra forma]].' },
             ] },
@@ -79,7 +82,7 @@ export const MANUAL_POS: ManualDeModulo = {
           bloques: [
             { tipo: 'pasos', items: [
               { titulo: 'Vinculá el posnet', texto: 'Prendelo, escaneá con la app de Mercado Pago el QR que muestra, y elegí la sucursal y la caja.' },
-              { titulo: 'Elegilo en la caja', texto: 'En Configuración, en **Cobrar con el posnet de Mercado Pago**, elegilo y tocá [[Usar en esta caja]]. Si te lo pide, apagalo y volvé a prenderlo. Antes tenés que haber conectado tu cuenta, en **Cobrar con QR de Mercado Pago**.' },
+              { titulo: 'Elegilo en la caja', texto: 'En Configuración, en **Medios de pago**, entrá a Posnet de Mercado Pago, elegilo y tocá [[Usar en esta caja]]. Si te lo pide, apagalo y volvé a prenderlo. Antes tenés que haber conectado tu cuenta, en QR de Mercado Pago.' },
               { titulo: 'Cobrá', texto: 'Elegí Débito o Crédito y tocá **Mandar al posnet**. El importe aparece solo en el aparato, el cliente pasa la tarjeta, y la venta se cierra sola.' },
             ] },
             { tipo: 'parrafo', texto: 'Si el cliente paga con otra tarjeta que la que elegiste, la venta queda anotada con la que usó. Si la rechazan, la caja te dice por qué.' },
@@ -91,7 +94,7 @@ export const MANUAL_POS: ManualDeModulo = {
           bloques: [
             { tipo: 'pasos', items: [
               { titulo: 'Pedile las claves a Payway', texto: 'Pediles la integración **POS Integrado ECR** para tu comercio. Te dan una clave pública y una secreta.' },
-              { titulo: 'Cargalas', texto: 'Una sola vez: en Configuración, en **Cobrar con el posnet de Payway**, poné el CUIT y las dos claves, y tocá [[Conectar Payway]].' },
+              { titulo: 'Cargalas', texto: 'Una sola vez: en Configuración, en **Medios de pago**, entrá a Posnet de Payway, poné el CUIT y las dos claves, y tocá [[Conectar Payway]].' },
               { titulo: 'Decí cuál usa la caja', texto: 'Escribí el número de terminal, que está en cualquier ticket del posnet al lado de TERM, y tocá [[Usar en esta caja]].' },
               { titulo: 'Cobrá', texto: 'Elegí Débito, Crédito o QR y tocá **Mandar al posnet**. Con Crédito o QR, antes se eligen las cuotas. El importe aparece solo en el aparato, el cliente pasa la tarjeta o escanea el QR, y la venta se cierra sola.' },
               { titulo: 'Al cerrar la caja, dejalo prendido', texto: 'Cuando cerrás la caja, el posnet hace su cierre de lote solo. Sin eso, Payway no te acredita los pagos. En Caja te avisa cuándo lo podés apagar.' },
@@ -106,7 +109,7 @@ export const MANUAL_POS: ManualDeModulo = {
           bloques: [
             { tipo: 'pasos', items: [
               { titulo: 'Buscá el ID en Nave', texto: 'Entrá a tu cuenta de Nave, a Integraciones, y copiá el ID del punto de venta.' },
-              { titulo: 'Pegalo en la caja', texto: 'Una sola vez: en Configuración, en **Cobrar con Nave Point**, pegalo y tocá [[Usar en esta caja]].' },
+              { titulo: 'Pegalo en la caja', texto: 'Una sola vez: en Configuración, en **Medios de pago**, entrá a Nave Point, pegalo y tocá [[Usar en esta caja]].' },
               { titulo: 'Cobrá', texto: 'Elegí Débito o Crédito y tocá **Mandar al posnet**. El importe aparece solo en el Nave Point, el cliente paga, y la venta se cierra sola.' },
             ] },
             { tipo: 'parrafo', texto: 'Si la caja tiene más de un posnet, al elegir la tarjeta se elige en cuál cobrar. Si se corta la conexión justo al mandarlo, la caja te pide que mires el aparato: si el importe está ahí, cobrá; si no, tocá [[Cobrar de otra forma]].' },
@@ -118,7 +121,7 @@ export const MANUAL_POS: ManualDeModulo = {
           bloques: [
             { tipo: 'pasos', items: [
               { titulo: 'Preparalo', texto: 'En el Clover, desde More Tools, instalá la app **Cloud Pay Display**, abrila y tocá Start. Tiene que quedar abierta para cobrar desde la caja.' },
-              { titulo: 'Conectá tu cuenta', texto: 'Una sola vez: en Configuración, en **Cobrar con Clover**, tocá [[Conectar Clover]] y entrá con tu usuario de Clover para dar el permiso.' },
+              { titulo: 'Conectá tu cuenta', texto: 'Una sola vez: en Configuración, en **Medios de pago**, entrá a Clover, tocá [[Conectar Clover]] y entrá con tu usuario de Clover para dar el permiso.' },
               { titulo: 'Elegí el aparato', texto: 'Elegí cuál usa la caja y tocá [[Usar en esta caja]]. Cada Clover va con una sola caja.' },
               { titulo: 'Cobrá', texto: 'Elegí Débito o Crédito y tocá **Mandar al posnet**. El importe aparece solo en el Clover, el cliente paga, y la venta se cierra sola.' },
             ] },
@@ -129,7 +132,7 @@ export const MANUAL_POS: ManualDeModulo = {
         {
           id: 'vender-por-peso', titulo: 'Vender por kilo o por metro', pista: 'fiambre, carne, verdura, pan, cable, dame $5.000 de asado',
           bloques: [
-            { tipo: 'parrafo', texto: 'Al tocar algo que va por kilo o por metro, la caja pregunta cuánto. Escribí lo que marca la balanza (un cuarto es 0,250) o tocá [[Por importe]] y poné la plata: los kilos los calcula sola. Después, [[Agregar a la venta]].' },
+            { tipo: 'parrafo', texto: 'Al tocar algo que va por kilo o por metro, la caja pregunta cuánto. Escribí los gramos (un cuarto son 250), o lo que marca la balanza con su coma, 1,250. O tocá [[Por importe]] y poné la plata: los kilos los calcula sola. Después, [[Agregar a la venta]].' },
             { tipo: 'parrafo', texto: 'Cada pesada queda en su renglón. Para corregirla, tocá el peso en la venta. El stock baja en kilos o en metros y el ticket dice cuánto llevó y a cuánto.' },
             { tipo: 'nota', variante: 'dato', texto: 'Sirve con cualquier balanza, aunque no imprima. Lo que va por kilo o por metro no entra en las promociones por cantidad.' },
           ],
@@ -140,7 +143,7 @@ export const MANUAL_POS: ManualDeModulo = {
             { tipo: 'parrafo', texto: 'Si tu balanza imprime una etiqueta con código de barras, la caja la lee y agrega el producto con su peso. No hace falta conectar la balanza a la computadora.' },
             { tipo: 'pasos', items: [
               { titulo: 'Cargá los productos', texto: 'Los que se pesan van [[Por kilo]], y en **Número en la balanza** ponés el mismo número que tienen ahí.' },
-              { titulo: 'Enseñale una etiqueta', texto: 'En Configuración, en **Balanza**, leé una con el lector y copiá el número del producto y el peso o el importe que dice impreso. Tocá [[Aprender esta etiqueta]]. Es una sola vez.' },
+              { titulo: 'Enseñale una etiqueta', texto: 'En Configuración, en **Balanza e impresora**, leé una con el lector y copiá el número del producto y el peso o el importe que dice impreso. Tocá [[Aprender esta etiqueta]]. Es una sola vez.' },
               { titulo: 'Probá con otra', texto: 'Leé otra en la misma casilla: te dice qué entendió. Si es lo que está impreso, tocá [[Guardar cambios]].' },
             ] },
             { tipo: 'nota', variante: 'aviso', texto: 'Hay balanzas que ponen el peso en la etiqueta y otras el importe. Con el peso se cobra el precio cargado acá; con el importe, lo que dice la etiqueta. Cuando cambies un precio, cambialo también en la balanza.' },
@@ -236,14 +239,14 @@ export const MANUAL_POS: ManualDeModulo = {
           id: 'abrir-y-cerrar', titulo: 'Abrir y cerrar la caja', pista: 'arqueo, me falta plata, saqué plata para pagar',
           bloques: [
             { tipo: 'parrafo', texto: 'Se abre con [[Abrir caja]], poniendo el cambio con el que se empieza. Durante el día, [[Poner plata]] y [[Sacar plata]] anotan lo que entra y sale sin ser una venta, como un pago al proveedor.' },
-            { tipo: 'parrafo', texto: 'Para cerrarla, tocá [[Cerrar caja]], contá el efectivo y escribí cuánto hay. Recién ahí dice si está justo, si sobra o si falta.' },
+            { tipo: 'parrafo', texto: 'Para cerrarla, tocá [[Cerrar la caja]] y contá el efectivo, billete por billete o escribiendo el total. Recién ahí dice si está justo, si sobra o si falta. Al terminar se puede [[Imprimir el cierre]]. Los de antes están en [[Ver los cierres anteriores]].' },
           ],
         },
         {
           id: 'varias-cajas', titulo: 'Tener varias cajas', pista: 'dos cajeros, supermercado, caja 2',
           bloques: [
             { tipo: 'pasos', items: [
-              { titulo: 'Creá las cajas', texto: 'En Configuración, prendé **Varias cajas**, escribí el nombre en **Otra caja** y tocá [[Sumar caja]]. Después, [[Guardar cambios]].' },
+              { titulo: 'Creá las cajas', texto: 'En Configuración, en **Sucursales y cajas**, prendé **Tengo más de una caja**, escribí el nombre en **Otra caja** y tocá [[Sumar caja]]. Después, [[Guardar cambios]].' },
               { titulo: 'Decí cuál es cada computadora', texto: 'En cada una, entrá a Caja y elegí en **Este dispositivo es**. Se hace una sola vez.' },
             ] },
             { tipo: 'parrafo', texto: 'Cada caja se abre y se cierra por su lado, con su efectivo. Quien ve los reportes ve en Caja las otras que están abiertas y lo vendido entre todas.' },
@@ -253,7 +256,7 @@ export const MANUAL_POS: ManualDeModulo = {
           id: 'sucursales', titulo: 'Tener sucursales o un depósito', pista: 'dos locales, otro local, depósito, galpón, stock por sucursal',
           bloques: [
             { tipo: 'pasos', items: [
-              { titulo: 'Agregá el lugar', texto: 'En Configuración, en **Sucursales y depósitos**, tocá [[Agregar una sucursal o un depósito]]. Si ahí solo se guarda mercadería, prendé **Es un depósito**.' },
+              { titulo: 'Agregá el lugar', texto: 'En Configuración, en **Sucursales y cajas**, tocá [[Agregar una sucursal o un depósito]]. Si ahí solo se guarda mercadería, prendé **Es un depósito**.' },
               { titulo: 'Decí dónde está cada computadora', texto: 'En cada una, entrá a Caja y elegí en **Este dispositivo está en**. Desde ahí vende con el stock de ese lugar.' },
               { titulo: 'Mandá la mercadería', texto: 'En Pases, tocá [[Pasar mercadería]].' },
             ] },
@@ -267,9 +270,10 @@ export const MANUAL_POS: ManualDeModulo = {
       id: 'productos', titulo: 'Productos', resumen: 'Cargar, cambiar precios y llevar el stock.',
       temas: [
         {
-          id: 'cargar-producto', titulo: 'Cargar un producto', pista: 'agregar mercadería, cambiar el precio, sin costo',
+          id: 'cargar-producto', titulo: 'Cargar un producto', pista: 'agregar mercadería, cambiar el precio, sin costo, escanear el código con el celular',
           bloques: [
-            { tipo: 'parrafo', texto: 'En Productos, tocá [[Producto nuevo]]. Con el nombre y el precio alcanza; el código se lee con el lector y la categoría se elige o se escribe una nueva. Para cambiar un precio, tocá el producto.' },
+            { tipo: 'parrafo', texto: 'En Productos, tocá [[Producto nuevo]]. Con el nombre y el precio alcanza; el código se lee con el lector o, en el celular, con [[Leer con la cámara]], y la categoría se elige o se escribe una nueva. Para cambiar un precio, tocá el producto. Ahí mismo se le pone la foto, que se ve al vender.' },
+            { tipo: 'parrafo', texto: 'Para cargar muchos seguidos, [[Carga rápida]]: un renglón por producto, y al terminar uno se abre el siguiente.' },
             { tipo: 'parrafo', texto: 'En los rubros que pesan o miden, **Se vende** dice si va por unidad, por kilo o por metro: el precio y el stock pasan a ser de eso.' },
             { tipo: 'parrafo', texto: 'El stock es opcional: se prende con **Llevar el stock** y baja solo con cada venta. Cuando llega mercadería se usa [[Sumar]]; para corregirlo, [[Contar de nuevo]].' },
           ],
@@ -278,11 +282,11 @@ export const MANUAL_POS: ManualDeModulo = {
           id: 'importar-excel', titulo: 'Cargar los productos desde un Excel', pista: 'lista de precios, planilla, subir muchos productos, pasar de otro sistema',
           bloques: [
             { tipo: 'pasos', items: [
-              { titulo: 'Bajá la planilla', texto: 'En Productos, tocá [[Importar desde Excel]] y después [[Bajar la planilla]]. Si ya tenés productos, el botón es [[Bajar mis productos]] y salen todos. También sirve tu propia lista, si la primera fila tiene los títulos.' },
+              { titulo: 'Bajá la planilla', texto: 'En Productos, tocá [[Importar Excel]] y bajá la planilla para completar, o usá tu propia lista: sirve también la que te manda un proveedor, si las columnas tienen título.' },
               { titulo: 'Completala', texto: 'Hacen falta el nombre y el precio. El código, la categoría, la marca, el costo y el stock son opcionales.' },
-              { titulo: 'Subila', texto: 'Tocá [[Elegir el archivo]]. Antes de guardar te muestra cuáles son nuevos, cuáles cambian y cuáles tienen un problema, con la fila de cada uno.' },
+              { titulo: 'Subila', texto: 'Arrastrá el archivo o tocá para elegirlo. Antes de guardar te muestra cuáles son nuevos, qué precio cambia y cuáles tienen un problema. Si la lista trae un solo precio, elegís si es lo que cobrás o lo que te cuesta.' },
             ] },
-            { tipo: 'nota', variante: 'dato', texto: 'Un producto que ya está se reconoce por el código o, si no tiene, por el nombre. Una celda vacía deja lo que había. Los talles y colores nuevos se cargan desde el producto.' },
+            { tipo: 'nota', variante: 'dato', texto: 'Un producto que ya está se reconoce por el código o, si no tiene, por el nombre. Una celda vacía deja lo que había. Los talles y colores nuevos se cargan desde el producto. Con [[Bajar Excel]] te llevás todos los que tenés.' },
           ],
         },
         {
@@ -308,7 +312,7 @@ export const MANUAL_POS: ManualDeModulo = {
         {
           id: 'cambiar-precios', titulo: 'Cambiar muchos precios juntos', pista: 'aumentar un 10%, precio del día, remarcar',
           bloques: [
-            { tipo: 'parrafo', texto: 'En Productos, tocá [[Cambiar precios]]. Se escribe el nuevo al lado de cada uno, o se pone un porcentaje y se toca [[Calcular los precios nuevos]]. Con menos adelante, baja. Nada cambia hasta guardar.' },
+            { tipo: 'parrafo', texto: 'En Productos, tocá [[Cambiar precios]]. Se escribe el nuevo al lado de cada uno, o se pone un porcentaje y se toca [[Calcular los precios nuevos]]. Con menos adelante, baja. Nada cambia hasta guardar. También se pueden ver todos como planilla de precios, con los íconos de arriba a la derecha.' },
           ],
         },
         {
@@ -430,7 +434,7 @@ export const MANUAL_POS: ManualDeModulo = {
           id: 'fiar-y-cobrar', titulo: 'Fiar y cobrar lo que deben', pista: 'cuenta corriente, libreta, pago a cuenta, límite',
           bloques: [
             { tipo: 'parrafo', texto: 'Al cobrar una venta, elegí [[Fiado]] y a quién. Si no está, se anota ahí mismo con [[Cliente nuevo]].' },
-            { tipo: 'parrafo', texto: 'Cuando paga, abrí su cuenta en Clientes y fiado y tocá [[Anotar un pago]]; puede ser una parte. Con [[Editar]] se le pone un límite: si se pasa, la caja avisa pero deja vender.' },
+            { tipo: 'parrafo', texto: 'Cuando paga, abrí su cuenta en Clientes y tocá [[Anotar un pago]]; puede ser una parte. Con [[Editar]] se le pone un límite: si se pasa, la caja avisa pero deja vender.' },
             { tipo: 'parrafo', texto: 'En la misma ventana, **Compras** muestra todo lo que se llevó, haya pagado o no.' },
           ],
         },
@@ -458,7 +462,7 @@ export const MANUAL_POS: ManualDeModulo = {
         {
           id: 'facturas', titulo: 'Facturar una venta', pista: 'ARCA, AFIP, factura B, factura C, monotributo, CUIT',
           bloques: [
-            { tipo: 'parrafo', texto: 'Es opcional. En Facturas se activa con tu CUIT, siguiendo los pasos que muestra la pantalla. Una vez habilitado, abrí la venta en Ventas y tocá [[Facturar]].' },
+            { tipo: 'parrafo', texto: 'Es opcional. En Facturas se activa con tu CUIT, siguiendo los pasos que muestra la pantalla. Una vez habilitado, abrí la venta en Ventas y tocá [[Hacer factura]].' },
             { tipo: 'parrafo', texto: 'Para dar marcha atrás, en la misma venta tocá [[Anular factura]]: se emite la nota de crédito. Recién después se puede anular la venta.' },
           ],
         },
@@ -470,8 +474,8 @@ export const MANUAL_POS: ManualDeModulo = {
         {
           id: 'sumar-cajero', titulo: 'Sumar a un cajero', pista: 'empleado, contraseña, que otro use la caja',
           bloques: [
-            { tipo: 'parrafo', texto: 'En Equipo, tocá [[Sumar a alguien]] y poné su nombre y su email. Aparece su contraseña para pasársela: sirve por 24 horas y al entrar elige la suya.' },
-            { tipo: 'parrafo', texto: 'Un cajero vende, fía y maneja la caja. No cambia precios, no ve costos y no anula ventas, salvo que se lo permitas. Tocando su nombre se le cambia el rol, se le puede dar otra contraseña con [[Darle otra contraseña]] o [[Sacar]] del equipo.' },
+            { tipo: 'parrafo', texto: 'En Equipo, tocá [[Sumar a alguien]] y poné su nombre y su email. Le llega un correo para entrar, y además te aparece su contraseña por si no lo ve: sirve por 24 horas y al entrar elige la suya.' },
+            { tipo: 'parrafo', texto: 'Un cajero vende, fía y maneja la caja. No cambia precios, no ve costos y no anula ventas, salvo que se lo permitas. Tocando su nombre se le cambia el rol, se le puede dar otra contraseña con [[Darle otra contraseña]] o [[Sacar]] del equipo. De cada cambio se entera por correo, y lo que vendió queda a su nombre.' },
           ],
         },
         {
@@ -479,6 +483,26 @@ export const MANUAL_POS: ManualDeModulo = {
           bloques: [
             { tipo: 'parrafo', texto: 'En Equipo, en **Qué puede hacer cada rol**, tocá un rol y prendé lo que le permitís: hacer descuentos, anular y devolver, cambiar productos y precios, cargar compras, cambiar clientes o ver los reportes. Con **Puede todo** entra también a la configuración.' },
             { tipo: 'parrafo', texto: 'Para que dos personas puedan cosas distintas, tocá [[Rol nuevo]], por ejemplo Encargado, y después elegilo al tocar el nombre de cada una.' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'cuenta-y-avisos', titulo: 'Tu cuenta y los avisos', resumen: 'Tu contraseña y los correos que te llegan.',
+      temas: [
+        {
+          id: 'mi-cuenta', titulo: 'Cambiar tu nombre, tu email o tu contraseña', pista: 'mi cuenta, perfil, cambiar clave, cambiar mail',
+          bloques: [
+            { tipo: 'parrafo', texto: 'Tocá tu inicial, arriba a la derecha, y entrá a [[Mi cuenta]]. Ahí cambiás tu nombre, que queda en cada venta que hacés, y tu email, que es con el que entrás. Para la contraseña, tocá [[Cambiar contraseña]]: se cierra la sesión en los otros dispositivos.' },
+          ],
+        },
+        {
+          id: 'avisos', titulo: 'Qué avisos llegan y cómo apagarlos', pista: 'correos, notificaciones, vencimientos, falta stock, caja sin cerrar, reporte semanal',
+          bloques: [
+            { tipo: 'parrafo', texto: 'A la mañana te llega un solo correo con lo nuevo: cajas sin cerrar, cobros para revisar, ventas anuladas, encargos para hoy, productos por vencer y productos para reponer. Los lunes suma el fiado y lo que les debés a los proveedores. Si no hay nada nuevo, no llega.' },
+            { tipo: 'parrafo', texto: 'Si una caja cierra con una diferencia de $500 o más, el correo sale en el momento a quienes ven los reportes. Cada persona recibe solo lo que su rol le deja ver.' },
+            { tipo: 'parrafo', texto: 'Para apagar los tuyos, entrá a [[Mi cuenta]], en **Qué te avisamos**. Para apagarlos en todo el equipo, en Configuración, en **Avisos**.' },
+            { tipo: 'nota', variante: 'dato', texto: 'El reporte de la semana es aparte: llega los lunes por WhatsApp al teléfono del negocio, el que está cargado en Configuración.' },
           ],
         },
       ],

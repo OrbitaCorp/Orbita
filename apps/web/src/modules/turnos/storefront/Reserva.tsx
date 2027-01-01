@@ -49,6 +49,9 @@ import { BotonCarga, Bloque, Fondo } from './reserva/piezas'
 import { SumarServicio } from './reserva/Agregados'
 import { anotarTurno, completarConCuenta } from './cuenta'
 
+/** La vista previa del panel muestra el sitio de verdad: sin esto, probarla dejaría un turno en la agenda. */
+const EN_PREVIA = 'Esto es la vista previa: acá no se reserva. Para probarlo, abrí tu página.'
+
 export default function Reserva({ rubro }: { rubro: RubroTurnos }) {
   const router = useRouter()
   // ?forma=simple: se llegó desde la página simple del negocio y la reserva se abre con el encabezado mínimo.
@@ -310,6 +313,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
   // horario con los de ese día traídos de nuevo; cualquier otro error, el mensaje de la API.
   const confirmarEnApi = async (a: SitioApi) => {
     if (!servicioId || hora === null || !claveDia) return
+    if (sitioReal?.previa) { setErrorApi(EN_PREVIA); return }
     const recursoReal = recursoId === 'cualquiera' ? horariosDia[claveDia]?.find(h => h.m === hora && h.libre)?.recursoId : recursoId
     const volverAElegir = (msg: string) => {
       setErrorApi(msg); setHora(null)
@@ -439,7 +443,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
                   dias={diasApi} buscando={!!api && (!diasApi || (!!claveDia && !horariosDia[claveDia]))}
                   espera={api?.listaDeEspera && servicioId && claveDia ? {
                     de: new Map((horariosDia[claveDia] ?? []).flatMap(h => (h.espera ? [[h.m, h.espera] as const] : []))), nombre: datos.nombre, email: datos.email,
-                    onAnotar: (p, d) => api.esperar({ recursoId: p.recursoId, servicioId, fecha: isoDe(fechaVista), inicio: p.m, ...d }),
+                    onAnotar: (p, d) => sitioReal?.previa ? Promise.reject(new Error(EN_PREVIA)) : api.esperar({ recursoId: p.recursoId, servicioId, fecha: isoDe(fechaVista), inicio: p.m, ...d }),
                   } : undefined} />
               </Bloque>
             )}

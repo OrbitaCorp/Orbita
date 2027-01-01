@@ -133,14 +133,31 @@ const rubroDeEspacio = (e: Espacio) => (e.industry === 'turnos' ? RUBROS_TURNOS.
 export interface NegocioReal {
   rubro: string
   nombre: string
+  /** Su subdominio: <slug>.orbita.site. */
+  slug: string
   /** Con qué cuenta se entró. `completo`: el dueño o un administrador, que ven todo. */
   cuenta?: { memberId: string; email: string; completo: boolean }
+}
+
+/**
+ * El rubro con la identidad del negocio real. Sin esto, las pantallas que muestran su nombre
+ * (Apariencia, el cartel del mostrador, los ejemplos de Avanzado) ponían el del negocio de ejemplo.
+ */
+export function rubroDelPanel(real: Pick<NegocioReal, 'rubro' | 'nombre' | 'slug'>): RubroTurnos {
+  const base = rubroPorKey(real.rubro)
+  return {
+    ...base,
+    alta: {
+      real: true, rubro: base.key, nombre: real.nombre, slug: real.slug, descripcion: '', telefono: '', instagram: '', logo: null,
+      modalidades: [], direccion: '', ciudad: '', zonas: '', horarios: [], servicios: [], sena: base.sena,
+    },
+  }
 }
 
 export default function PanelTurnos({ real }: { real?: NegocioReal }) {
   const [demo] = useRubroDemo()
   // Un negocio real es de su rubro, no del ?rubro= de la demo.
-  const rubro = useMemo(() => (real ? rubroPorKey(real.rubro) : demo), [real, demo])
+  const rubro = useMemo(() => (real ? rubroDelPanel(real) : demo), [real, demo])
   // key: cada rubro arranca con sus propios datos de ejemplo, sin arrastrar lo
   // que se cargó en otro. Y si para este rubro se hizo el alta, el panel se arma
   // de nuevo con ese negocio (nombre, servicios, horarios) en lugar del de muestra.
@@ -1312,7 +1329,10 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       ) : carga.error ? (
         <Vacio titulo="No pudimos abrir el panel" texto={carga.error} accion={<button type="button" className="rv-btn rv-btn--primario" onClick={carga.reintentar}>Reintentar</button>} />
       ) : cargando ? (
-        <SkeletonVista forma={FORMAS[vista]} nombre={vista === 'configuracion' ? SUBS_CONFIG.find(s => s.id === tab)?.label : items.find(i => i.id === vista)?.label} />
+        // La Agenda va a todo el ancho, y su silueta también: si no, al llegar los datos la pantalla pega un salto.
+        <div style={vista === 'agenda' ? { ['--rv-ancho' as string]: 'none' } : undefined}>
+          <SkeletonVista forma={FORMAS[vista]} nombre={vista === 'configuracion' ? SUBS_CONFIG.find(s => s.id === tab)?.label : items.find(i => i.id === vista)?.label} />
+        </div>
       ) : (
         <>
           {tutorial.fila}
@@ -1331,7 +1351,11 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
               rubro={rubro} semana={semana} recursos={recursosVista} turnosDelDia={delDiaVista} jornada={jornada} clientes={clientes} puedeAgendar={puedeAgendar} onAbrir={abrir} onNuevo={agendar}
               onMirar={alMirar} editables={puedeAgendar ? recursosAgendables.map(r => r.id) : []} onMover={(t, d, inicio, recursoId) => moverTurno(t, d, inicio, { recursoId, abrirlo: false })} onEstado={(t, estado) => cambiarEstado(t.id, estado, t)} onVarios={cambiarVarios}
               onCerrarRato={origen.cierres && recursosCerrables.length > 0 ? setCierre : undefined}
-              arriba={bandeja || esperas.length > 0 || (!enDemo && pendientes > 0) ? <>{bandeja}{!enDemo && pendientes > 0 && <PorConfirmar turnos={porConfirmar} recursos={recursosVista} nombreDe={nombreDe} puedeConfirmar={t => editaTurno(t) && ((t.dia ?? 0) > 0 || t.inicio > AHORA)} onAbrir={abrir} onConfirmar={t => cambiarEstado(t.id, 'confirmado', t)} />}{esperas.length > 0 && <ListaEspera esperas={esperas} recursos={recursos} puedeEditar={puedeAgendar} verContacto={verContacto} onDarLugar={darLugar} onQuitar={quitarDeEspera} />}</> : undefined}
+              arriba={bandeja || undefined}
+              avisos={[
+                ...(!enDemo && pendientes > 0 ? [{ id: 'confirmar', titulo: 'Por confirmar', cuantos: porConfirmar.length, lista: (cerrar: () => void) => <PorConfirmar turnos={porConfirmar} recursos={recursosVista} nombreDe={nombreDe} puedeConfirmar={t => editaTurno(t) && ((t.dia ?? 0) > 0 || t.inicio > AHORA)} onAbrir={t => { cerrar(); abrir(t) }} onConfirmar={t => cambiarEstado(t.id, 'confirmado', t)} /> }] : []),
+                ...(esperas.length > 0 ? [{ id: 'espera', titulo: 'Lista de espera', cuantos: esperas.length, lista: () => <ListaEspera esperas={esperas} recursos={recursos} puedeEditar={puedeAgendar} verContacto={verContacto} onDarLugar={darLugar} onQuitar={quitarDeEspera} /> }] : []),
+              ]}
             />
           )}
           {vista === 'clientes' && (

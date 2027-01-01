@@ -105,7 +105,7 @@ describe('La cartera (lo que ve de los negocios el rol MARKETING)', () => {
       expect(SELECT_CARTERA._count.select).not.toHaveProperty('customers');
       expect(Object.keys(SELECT_CARTERA.businessConfig.select).sort()).toEqual(['email', 'facebook', 'instagram', 'tiktok', 'whatsapp']);
       expect(Object.keys(SELECT_CARTERA.members.select).sort()).toEqual(['email', 'lastAccessAt', 'name', 'role', 'status']);
-      expect(SELECT_CARTERA.members.where).toEqual({ readOnly: false });
+      expect(SELECT_CARTERA.members.where).toEqual({ readOnly: false, bajaEn: null });
       expect(SELECT_CARTERA.customDomains.where).toEqual({ status: 'ACTIVE' });
     });
 
